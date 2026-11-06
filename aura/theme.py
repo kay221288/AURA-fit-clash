@@ -38,10 +38,16 @@ NAMED_COLORS = {
 
 CSS = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400;6..96,500;6..96,600;6..96,700&family=Outfit:wght@300;400;500&display=swap');
 
 html, body, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
-  background: #F6F4F1;
+  background: #F4EFE6;
+  color: #111111;
+}
+html, body, [data-testid="stAppViewContainer"],
+[data-testid="stMarkdown"] p, [data-testid="stWidgetLabel"] p,
+label, input, textarea, button {
+  font-family: Outfit, sans-serif;
 }
 footer, [data-testid="stDecoration"], #MainMenu {
   display: none;
@@ -57,7 +63,7 @@ footer, [data-testid="stDecoration"], #MainMenu {
 [data-testid="stHeader"]:has([data-testid="stExpandSidebarButton"]) {
   height: 3.25rem !important;
   min-height: 3.25rem !important;
-  background: #F6F4F1 !important;
+  background: #F4EFE6 !important;
 }
 [data-testid="stExpandSidebarButton"] button,
 [data-testid="stSidebarCollapseButton"] button {
@@ -67,124 +73,195 @@ footer, [data-testid="stDecoration"], #MainMenu {
   visibility: visible !important;
 }
 [data-testid="stSidebar"] {
-  background: #F6F4F1;
-  border-right: 1px solid #e7e2db;
+  background: #F4EFE6;
+  border-right: 1px solid #111111;
 }
 [data-testid="stSidebar"] [data-testid="stSidebarContent"] {
-  background: #F6F4F1;
+  background: #F4EFE6;
 }
 .side-label {
-  font-family: Newsreader, Georgia, serif !important;
-  letter-spacing: 0.18em !important;
+  font-family: Outfit, sans-serif !important;
+  letter-spacing: 0.32em !important;
   text-transform: uppercase;
-  font-size: 0.78rem !important;
-  color: #6f6a64 !important;
-  margin: 0 0 0.75rem !important;
+  font-size: 0.68rem !important;
+  color: #111111 !important;
+  margin: 0 0 1.1rem !important;
 }
 [data-testid="stSidebar"] div.stButton > button {
   width: 100%;
-  border-radius: 12px;
+  border-radius: 0;
   justify-content: flex-start;
   text-align: left;
   border-color: transparent;
   background: transparent;
-  color: #161616;
+  color: #111111;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-family: Outfit, sans-serif;
+  font-size: 0.72rem;
 }
 [data-testid="stSidebar"] div.stButton > button p {
   text-align: left;
   width: 100%;
 }
 [data-testid="stSidebar"] div.stButton > button[kind="primary"] {
-  background: #161616;
-  color: #fff;
-  border-color: #161616;
+  background: #111111;
+  color: #F4EFE6;
+  border-color: #111111;
+}
+[data-testid="stSegmentedControl"] button,
+[data-testid="stBaseButton-segmented_control"] {
+  border-radius: 0 !important;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  font-family: Outfit, sans-serif;
 }
 [data-testid="stMainBlockContainer"] {
-  max-width: 1040px;
-  padding-top: 2.4rem;
-  padding-bottom: 4rem;
+  max-width: 1120px;
+  padding-top: 1.2rem;
+  padding-bottom: 5rem;
 }
-h1, h2, h3, .wordmark, .look-title, .piece-name {
-  font-family: Newsreader, Georgia, serif !important;
-  letter-spacing: -0.03em;
+.wordmark, .cover-name, .section-title, .rank {
+  font-family: "Bodoni Moda", serif !important;
+  font-weight: 500 !important;
+  letter-spacing: -0.02em;
+}
+.issue, .kicker, .piece-meta, .look-meta, .tagline, .day-label {
+  font-family: Outfit, sans-serif !important;
+}
+.issue {
+  text-align: center;
+  letter-spacing: 0.42em !important;
+  text-transform: uppercase;
+  font-size: 0.68rem !important;
+  margin: 0 0 0.35rem !important;
 }
 .wordmark {
-  font-size: 2.75rem !important;
-  line-height: 0.9 !important;
-  letter-spacing: 0.22em !important;
+  font-size: clamp(4.8rem, 13vw, 8.4rem) !important;
+  line-height: 0.78 !important;
+  letter-spacing: 0.14em !important;
+  text-align: center;
   margin: 0 !important;
+  font-weight: 500 !important;
 }
-.tagline {
-  color: #6f6a64 !important;
-  margin: 0.45rem 0 0 !important;
-  font-size: 0.95rem !important;
+.mast-rule {
+  height: 11px;
+  background: #111111;
+  margin: 0.7rem 0 1.5rem;
+}
+.tagline, .kicker {
+  color: #111111 !important;
+  letter-spacing: 0.28em !important;
+  text-transform: uppercase;
+  font-size: 0.72rem !important;
+  margin: 0.2rem 0 0 !important;
+}
+.cover-name {
+  font-size: clamp(3.4rem, 8vw, 6.2rem) !important;
+  line-height: 0.82 !important;
+  margin: 0.15rem 0 0.4rem !important;
+}
+.section-title {
+  font-size: 2rem !important;
+  line-height: 1 !important;
+  margin: 0 0 0.85rem !important;
 }
 .piece-name, .look-title {
-  font-size: 1.35rem !important;
-  margin: 0.75rem 0 0 !important;
+  font-family: Outfit, sans-serif !important;
+  font-size: 1rem !important;
+  font-weight: 500 !important;
+  line-height: 1.25 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  margin: 0.55rem 0 0 !important;
+  min-height: 2.5rem;
+}
+.piece-meta, .look-meta, .kicker, .tagline, .issue, .day-label {
+  font-family: Outfit, sans-serif !important;
 }
 .piece-meta, .look-meta {
-  color: #7a746c !important;
-  font-size: 0.72rem !important;
-  letter-spacing: 0.12em !important;
+  color: #3a342c !important;
+  font-size: 0.68rem !important;
+  letter-spacing: 0.18em !important;
   text-transform: uppercase !important;
-  margin: 0.2rem 0 0.2rem !important;
+  margin: 0.15rem 0 0.55rem !important;
+  min-height: 1rem;
+}
+.section-rule {
+  height: 1px;
+  background: #111111;
+  margin: 1.6rem 0 1.1rem;
 }
 .swatch {
   width: 100%;
   height: 148px;
-  border-radius: 16px;
-  border: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: 0;
+  border: 1px solid rgba(0, 0, 0, 0.08);
 }
 .flatlay {
-  background: #fff;
-  border: 1px solid #e7e2db;
-  border-radius: 20px;
-  padding: 22px 22px 16px;
-  min-height: 220px;
+  background: transparent;
+  border: none;
+  border-top: 1px solid #111111;
+  border-radius: 0;
+  padding: 18px 0 8px;
+  min-height: 180px;
 }
 .flatlay .swatch {
   width: 68%;
   height: 58px;
   margin: 8px auto 0;
   display: block;
-  border-radius: 12px;
+  border-radius: 0;
 }
 .flatlay .swatch:first-of-type { margin-top: 14px; }
 .rank {
-  font-family: Newsreader, Georgia, serif;
-  font-size: 1.7rem !important;
-  margin: 0 !important;
+  font-size: 2rem !important;
+  line-height: 1 !important;
+  margin: 0 0 0.4rem !important;
 }
 div.stButton > button {
-  border-radius: 999px;
-  border: 1px solid #161616;
-  font-weight: 500;
+  border-radius: 0;
+  border: 1px solid #111111;
+  font-weight: 400;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  font-family: Outfit, sans-serif;
+  font-size: 0.72rem;
 }
 div.stButton > button[kind="primary"] {
-  background: #161616;
-  color: #fff;
+  background: #111111;
+  color: #F4EFE6;
 }
 div.stButton > button[kind="secondary"],
 div.stButton > button[kind="tertiary"] {
   background: transparent;
-  color: #161616;
+  color: #111111;
 }
 [data-testid="stExpander"] {
-  background: #fff;
-  border: 1px solid #e7e2db;
-  border-radius: 16px;
+  background: transparent;
+  border: 1px solid #111111;
+  border-radius: 0;
 }
 [data-testid="stAlert"] {
-  background: #fff;
-  border: 1px solid #e7e2db;
-  color: #161616;
+  background: transparent;
+  border: 1px solid #111111;
+  border-radius: 0;
+  color: #111111;
+}
+[data-testid="stTextInput"] input,
+[data-testid="stSelectbox"] div[data-baseweb="select"] > div,
+[data-testid="stDateInput"] input,
+[data-testid="stWidgetLabel"] p {
+  background: transparent !important;
+  border-radius: 0 !important;
+  border-color: #111111 !important;
+  font-family: Outfit, sans-serif !important;
 }
 [data-testid="stImage"] {
-  background: #fff;
-  border: 1px solid #e7e2db;
-  border-radius: 16px;
-  padding: 10px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
 }
 [data-testid="stImage"] img {
   object-fit: contain;
@@ -193,8 +270,8 @@ div.stButton > button[kind="tertiary"] {
   width: 42px;
   height: 72px;
   margin: 8px auto 0;
-  border-radius: 21px 21px 10px 10px;
-  background: #e3dfd8;
+  border-radius: 0;
+  background: #ddd4c6;
 }
 .day-label {
   color: #7a746c !important;
@@ -220,7 +297,7 @@ div.stButton > button[kind="tertiary"] {
 .day-look .chip {
   width: 56px;
   height: 64px;
-  border-radius: 14px;
+  border-radius: 0;
 }
 [data-testid="stHorizontalBlock"] [data-testid="stColumn"] {
   min-width: 0;
@@ -268,20 +345,27 @@ def show_piece(item: dict) -> None:
     st.markdown(piece(item), unsafe_allow_html=True)
 
 
+def _heading(title: str, meta: str) -> str:
+    lines = []
+    if title:
+        lines.append(f'<p class="piece-name">{html.escape(title)}</p>')
+    if meta:
+        lines.append(f'<p class="piece-meta">{html.escape(meta)}</p>')
+    return "".join(lines)
+
+
 def show_flatlay(items: list[dict], title: str, meta: str = "") -> None:
     photos = [item for item in items if image_file(item.get("image_path") or "")]
     if not photos:
         st.markdown(flatlay(items, title, meta), unsafe_allow_html=True)
         return
-    st.markdown(
-        f'<p class="look-title">{html.escape(title)}</p>'
-        f'<p class="look-meta">{html.escape(meta)}</p>',
-        unsafe_allow_html=True,
-    )
+    heading = _heading(title, meta)
+    if heading:
+        st.markdown(heading, unsafe_allow_html=True)
     for item in items:
         path = image_file(item.get("image_path") or "")
         if path is not None:
-            st.image(path, width=220)
+            st.image(path, width="stretch")
         else:
             color = swatch_color(item.get("color") or "")
             label = html.escape(item["name"])
@@ -325,10 +409,4 @@ def flatlay(items: list[dict], title: str, meta: str = "") -> str:
         )
     if not blocks:
         blocks.append('<p class="piece-meta">Nothing selected</p>')
-    return (
-        '<div class="flatlay">'
-        f'<p class="look-title">{html.escape(title)}</p>'
-        f'<p class="look-meta">{html.escape(meta)}</p>'
-        f'{"".join(blocks)}'
-        "</div>"
-    )
+    return f'<div class="flatlay">{_heading(title, meta)}{"".join(blocks)}</div>'

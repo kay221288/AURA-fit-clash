@@ -1,5 +1,6 @@
 """AURA: Fit Clash. Run with `streamlit run app.py`."""
 
+import html
 import importlib
 from datetime import date, datetime, timedelta
 
@@ -49,19 +50,16 @@ st.set_page_config(
 )
 inject()
 
-title_col, name_col = st.columns([3, 1], vertical_alignment="bottom")
-with title_col:
-    st.markdown('<p class="wordmark">AURA</p>', unsafe_allow_html=True)
-    st.markdown(
-        '<p class="tagline">Your closet. A look made from it. One vote.</p>',
-        unsafe_allow_html=True,
-    )
+st.markdown('<p class="issue">The daily issue</p>', unsafe_allow_html=True)
+st.markdown('<p class="wordmark">AURA</p>', unsafe_allow_html=True)
+st.markdown('<div class="mast-rule"></div>', unsafe_allow_html=True)
+_, name_col = st.columns([3, 1])
 with name_col:
     player = st.text_input("Your name", placeholder="Your name", label_visibility="collapsed")
 
 if not player.strip():
     st.markdown(
-        '<p class="tagline">Add your name to open your closet.</p>',
+        '<p class="kicker">Add your name to open the issue</p>',
         unsafe_allow_html=True,
     )
     st.components.v1.html(
@@ -95,7 +93,7 @@ elif st.session_state.page in MAIN_PAGES:
     st.session_state.main_nav = st.session_state.page
 
 with st.sidebar:
-    st.markdown('<p class="side-label">More</p>', unsafe_allow_html=True)
+    st.markdown('<p class="side-label">Contents</p>', unsafe_allow_html=True)
     for name in SIDE_PAGES:
         selected = st.session_state.page == name
         if st.button(
@@ -147,9 +145,15 @@ def today_page() -> None:
     items = list_items(player)
     outfits = list_outfits(player)
     today = date.today()
+    hello = _greeting(player)
+    lead, _, reader = hello.partition(", ")
     left, right = st.columns([2, 1])
     with left:
-        st.markdown(f'<p class="look-title">{_greeting(player)}</p>', unsafe_allow_html=True)
+        st.markdown(
+            f'<p class="kicker">{html.escape(lead)}</p>'
+            f'<p class="cover-name">{html.escape(reader or player.strip())}</p>',
+            unsafe_allow_html=True,
+        )
     with right:
         city = st.text_input("City", placeholder="City for weather", key="weather_city")
     report = current_weather(city) if city.strip() else None
@@ -183,7 +187,10 @@ def today_page() -> None:
             else:
                 st.markdown('<div class="ghost"></div>', unsafe_allow_html=True)
 
-    st.markdown('<p class="look-title">Today\'s suggestion</p>', unsafe_allow_html=True)
+    st.markdown(
+        '<p class="kicker">Cover story</p><p class="section-title">Today\'s look</p>',
+        unsafe_allow_html=True,
+    )
     occasion = st.pills(
         "Occasion",
         OCCASIONS,
@@ -251,7 +258,7 @@ def calendar_page() -> None:
         month_end = date(today.year + 1, 1, 1) - timedelta(days=1)
     else:
         month_end = date(today.year, today.month + 1, 1) - timedelta(days=1)
-    st.markdown('<p class="look-title">Calendar</p>', unsafe_allow_html=True)
+    st.markdown('<p class="section-title">Calendar</p>', unsafe_allow_html=True)
     if not outfits:
         st.markdown(
             '<p class="tagline">Save a look before you log what you wore.</p>',
@@ -288,7 +295,7 @@ def calendar_page() -> None:
 
 
 def trips_page() -> None:
-    st.markdown('<p class="look-title">Trips</p>', unsafe_allow_html=True)
+    st.markdown('<p class="section-title">Trips</p>', unsafe_allow_html=True)
     with st.expander("Plan a trip"):
         name = st.text_input("Trip name", placeholder="Weekend away", key="trip_name")
         destination = st.text_input("Destination", placeholder="Bandung", key="trip_destination")
@@ -335,7 +342,7 @@ def trips_page() -> None:
 
 
 def inspo_page() -> None:
-    st.markdown('<p class="look-title">Inspiration</p>', unsafe_allow_html=True)
+    st.markdown('<p class="section-title">Inspiration</p>', unsafe_allow_html=True)
     title = st.text_input("Title", placeholder="Linen and loafers", key="inspo_title")
     note = st.text_input("Note", placeholder="Wear this when it is hot", key="inspo_note")
     photo = st.file_uploader(
@@ -362,7 +369,7 @@ def inspo_page() -> None:
 
 
 def wishlist_page() -> None:
-    st.markdown('<p class="look-title">Wishlist</p>', unsafe_allow_html=True)
+    st.markdown('<p class="section-title">Wishlist</p>', unsafe_allow_html=True)
     st.markdown(
         '<p class="tagline">Pieces you do not own yet. Photos are cut out the same way as closet items.</p>',
         unsafe_allow_html=True,
@@ -538,12 +545,16 @@ def outfits_page() -> None:
         return
 
     by_id = {item["id"]: item for item in items}
-    look, closet = st.columns([1, 1.35])
+    look, closet = st.columns(2, gap="large")
     with look:
+        st.markdown(
+            '<p class="kicker">Editing</p><p class="section-title">This look</p>',
+            unsafe_allow_html=True,
+        )
         selected = [by_id[item_id] for item_id in draft_ids]
-        show_flatlay(selected, "This look", "From your closet")
+        show_flatlay(selected, "", "")
         look_name = st.text_input("Look name", placeholder="Record store", key="look_name")
-        if st.button("Save look", type="primary"):
+        if st.button("Save look", type="primary", width="stretch"):
             saved_name = look_name
 
             def save() -> None:
@@ -554,9 +565,12 @@ def outfits_page() -> None:
                 st.session_state.clear_look_name = True
                 st.rerun()
     with closet:
-        st.markdown('<p class="piece-meta">Tap a piece</p>', unsafe_allow_html=True)
+        st.markdown(
+            '<p class="kicker">Wardrobe</p><p class="section-title">Closet</p>',
+            unsafe_allow_html=True,
+        )
         for start in range(0, len(items), 2):
-            columns = st.columns(2)
+            columns = st.columns(2, gap="small")
             for column, item in zip(columns, items[start : start + 2]):
                 with column:
                     show_piece(item)
@@ -566,6 +580,7 @@ def outfits_page() -> None:
                         label,
                         key=f"toggle-{item['id']}",
                         type="secondary" if in_look else "primary",
+                        width="stretch",
                     ):
                         if in_look:
                             draft_ids.remove(item["id"])
@@ -576,7 +591,11 @@ def outfits_page() -> None:
     saved = list_outfits(player)
     if not saved:
         return
-    st.markdown('<p class="look-title">Saved looks</p>', unsafe_allow_html=True)
+    st.markdown('<div class="section-rule"></div>', unsafe_allow_html=True)
+    st.markdown(
+        '<p class="kicker">Archive</p><p class="section-title">Saved looks</p>',
+        unsafe_allow_html=True,
+    )
     for start in range(0, len(saved), 2):
         columns = st.columns(2)
         for column, outfit in zip(columns, saved[start : start + 2]):
@@ -587,6 +606,7 @@ def outfits_page() -> None:
                     "Delete look",
                     key=f"delete-outfit-{outfit['id']}",
                     type="tertiary",
+                    width="stretch",
                 ):
                     if try_action(lambda outfit_id=outfit["id"]: delete_outfit(player, outfit_id)):
                         st.rerun()
@@ -594,7 +614,7 @@ def outfits_page() -> None:
 
 def clash_page() -> None:
     theme = current_challenge()
-    st.markdown(f'<p class="look-title">{theme["theme"]}</p>', unsafe_allow_html=True)
+    st.markdown(f'<p class="section-title">{html.escape(theme["theme"])}</p>', unsafe_allow_html=True)
     st.markdown(f'<p class="tagline">{theme["description"]}</p>', unsafe_allow_html=True)
 
     available = [outfit for outfit in list_outfits(player) if not outfit["submitted"]]
@@ -615,7 +635,7 @@ def clash_page() -> None:
         )
 
     board = ranking()
-    st.markdown('<p class="look-title">Ranking</p>', unsafe_allow_html=True)
+    st.markdown('<p class="section-title">Ranking</p>', unsafe_allow_html=True)
     if not board:
         st.markdown('<p class="tagline">No looks entered yet.</p>', unsafe_allow_html=True)
         return
