@@ -457,14 +457,14 @@ do $$ begin
   if not exists (select 1 from pg_policies where schemaname='public' and tablename='submissions' and policyname='aura_submissions_read') then
     create policy aura_submissions_read on public.submissions for select to authenticated using (true);
   end if;
-  if not exists (select 1 from pg_policies where schemaname='public' and tablename='aura_votes_read_self') then
+  if not exists (select 1 from pg_policies where schemaname='public' and tablename='aura_duel_votes' and policyname='aura_votes_read_self') then
     create policy aura_votes_read_self on public.aura_duel_votes for select to authenticated using (voter_id=auth.uid());
   end if;
   drop policy if exists aura_votes_feed_read on public.aura_duel_votes;
-  if not exists (select 1 from pg_policies where schemaname='public' and tablename='aura_critiques_read_self') then
+  if not exists (select 1 from pg_policies where schemaname='public' and tablename='aura_vote_critiques' and policyname='aura_critiques_read_self') then
     create policy aura_critiques_read_self on public.aura_vote_critiques for select to authenticated using (user_id=auth.uid());
   end if;
-  if not exists (select 1 from pg_policies where schemaname='public' and tablename='aura_daily_read_self') then
+  if not exists (select 1 from pg_policies where schemaname='public' and tablename='aura_daily_activity' and policyname='aura_daily_read_self') then
     create policy aura_daily_read_self on public.aura_daily_activity for select to authenticated using (user_id=auth.uid());
   end if;
   if not exists (select 1 from pg_policies where schemaname='storage' and tablename='objects' and policyname='aura_media_upload_self') then
