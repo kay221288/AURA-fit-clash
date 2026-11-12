@@ -1,0 +1,18 @@
+:root {
+  color-scheme: light;
+  --bg: #f2e4dd;
+  --bg-light: #f7ede8;
+  --tile: #e9d8d0;
+  --line: #b9a79e;
+  --ink: #151010;
+  --sidebar: #130e0f;
+  --crimson: #8b1436;
+  --crimson-deep: #5e0b24;
+  --glow-pink: #e8708f;
+  --muted: #72645e;
+  --glass: rgba(160, 101, 104, .32);
+  --glass-line: rgba(255, 242, 235, .68);
+  --font-display: 'Bodoni Moda', 'Playfair Display', Georgia, serif;
+  --font-ui: 'DM Sans', Arial, sans-serif;
+  --sidebar-width: 174px;
+}
