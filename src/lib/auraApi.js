@@ -1,4 +1,4 @@
-import { supabase } from './supabase';
+import { supabase } from './supabase.js';
 
 const signedImage = async (path) => {
   if (!path || path.startsWith('/') || /^https?:\/\//i.test(path)) return path || '';
