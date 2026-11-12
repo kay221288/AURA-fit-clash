@@ -100,11 +100,6 @@ create table if not exists public.aura_daily_activity (
   primary key (user_id, activity_on)
 );
 
-insert into storage.buckets(id, name, public, file_size_limit, allowed_mime_types)
-values ('aura-media', 'aura-media', false, 8388608, array['image/jpeg','image/png','image/webp']::text[])
-on conflict (id) do update set public = false, file_size_limit = 8388608,
-  allowed_mime_types = array['image/jpeg','image/png','image/webp']::text[];
-
 create or replace function public.aura_record_daily_activity(p_user_id uuid, p_image_url text default null)
 returns void
 language plpgsql
@@ -433,7 +428,6 @@ alter table public.submissions enable row level security;
 alter table public.aura_daily_activity enable row level security;
 alter table public.aura_duel_votes enable row level security;
 alter table public.aura_vote_critiques enable row level security;
-alter table storage.objects enable row level security;
 
 do $$ begin
   if not exists (select 1 from pg_policies where schemaname='public' and tablename='profiles' and policyname='aura_profiles_read') then
@@ -466,23 +460,6 @@ do $$ begin
   end if;
   if not exists (select 1 from pg_policies where schemaname='public' and tablename='aura_daily_activity' and policyname='aura_daily_read_self') then
     create policy aura_daily_read_self on public.aura_daily_activity for select to authenticated using (user_id=auth.uid());
-  end if;
-  if not exists (select 1 from pg_policies where schemaname='storage' and tablename='objects' and policyname='aura_media_upload_self') then
-    create policy aura_media_upload_self on storage.objects for insert to authenticated with check (bucket_id='aura-media' and (storage.foldername(name))[1]=auth.uid()::text);
-  end if;
-  drop policy if exists aura_media_read_signed on storage.objects;
-  create policy aura_media_read_signed on storage.objects for select to authenticated using (
-    bucket_id='aura-media' and (
-      (storage.foldername(storage.objects.name))[1]=auth.uid()::text
-      or exists (
-        select 1 from public.submissions s
-        where s.user_id::text=(storage.foldername(storage.objects.name))[1]
-          and s.entry_items @> jsonb_build_array(jsonb_build_object('image_path', storage.objects.name))
-      )
-    )
-  );
-  if not exists (select 1 from pg_policies where schemaname='storage' and tablename='objects' and policyname='aura_media_delete_self') then
-    create policy aura_media_delete_self on storage.objects for delete to authenticated using (bucket_id='aura-media' and (storage.foldername(name))[1]=auth.uid()::text);
   end if;
 end $$;
 

@@ -6,7 +6,8 @@ A fashion community app for building a digital wardrobe, styling looks from owne
 
 1. Install Node.js 20 or newer.
 2. Copy `.env.example` to `.env.local` and add your Supabase publishable key.
-3. In the Supabase SQL Editor for the AURA project, run [`supabase/migrations/20261112010000_fit_clash_core.sql`](supabase/migrations/20261112010000_fit_clash_core.sql). It adds the app's activity, voting, challenge, and storage rules to the existing AURA tables.
+3. In the Supabase SQL Editor for the AURA project, run [`supabase/migrations/20261112010000_fit_clash_core.sql`](supabase/migrations/20261112010000_fit_clash_core.sql). It adds the app's activity, voting, and challenge rules to the existing AURA tables.
+4. In Supabase Storage, create a **private** `aura-media` bucket with an 8 MB limit and JPEG, PNG, and WebP allowed. Add authenticated upload and delete policies limited to the user's own folder. Add an authenticated read policy for the user's own folder and for image paths included in a submitted look. Supabase manages the `storage.objects` table through its Storage controls, separately from the SQL migration.
 4. Run `npm install`, then `npm run dev`.
 
 Do not put a database password or service-role key in the frontend. `.env.local` is ignored by Git.
