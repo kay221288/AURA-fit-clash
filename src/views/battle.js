@@ -1,6 +1,5 @@
 import { S } from '../state.js';
-import { e, I, sparkle } from '../lib/ui.js';
-import { lookPhoto, piecePhoto } from '../lib/media.js';
+import { e, I, sparkle, avatar } from '../lib/ui.js';
 
 function getMatchup() {
   const data = S.store;
@@ -20,7 +19,7 @@ function getMatchup() {
 
 function outfitBoard(entry, side) {
   const pieces = (entry.pieces || []).slice(0, 4);
-  const place = pieces.length ? pieces.map((piece) => `<span class="board-piece">${piece.image_url ? `<img src="${e(piece.image_url)}" alt="">` : `<img class="editorial" src="${piecePhoto(piece.category, piece.name, piece.name)}" alt="">`}<small>${e(piece.name)}</small></span>`).join('') : `<span class="board-neutral"><img class="editorial" src="${lookPhoto(entry.id)}" alt=""><small>Look details</small></span>`;
+  const place = pieces.length ? pieces.map((piece) => `<span class="board-piece">${piece.image_url ? `<img src="${e(piece.image_url)}" alt="">` : ''}<small>${e(piece.name)}</small></span>`).join('') : '<span class="board-neutral"><small>Look details</small></span>';
   return `<article class="duel-card duel-card-${side}" data-side="${side}" aria-label="${e(entry.name)} outfit"><div class="duel-image"><span class="look-number">${e(entry.number)}</span><span class="tag-chip">${e(entry.theme)}</span><div class="fit-board ${pieces.length ? `fit-${Math.min(4, pieces.length)}` : 'fit-neutral'}">${place}</div><div class="fit-board-label">AURA LOOK</div></div><div class="duel-card-foot"><span class="voter-avatar">${e((entry.name || '?')[0].toUpperCase())}</span><div><strong>${e(entry.name)}</strong><small>${e(entry.outfit)}</small></div><span class="elo-tag">${entry.matches >= 5 ? entry.elo : '—'}</span></div></article>`;
 }
 
@@ -46,7 +45,7 @@ function battlePage() {
 
 
 function miniEntry(entry, index = 0) {
-  return `<div class="mini-fit"><img class="mini-photo editorial" src="${e(entry.image || lookPhoto(index))}" alt="" loading="lazy"></div><small>${e(entry.name)}</small>`;
+  return `<div class="mini-fit">${avatar(entry.image, entry.name)}</div><small>${e(entry.name)}</small>`;
 }
 
 

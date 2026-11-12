@@ -1,0 +1,129 @@
+/* Editorial photography layer
+   Keeps real imagery coherent with the printed-magazine palette: warm,
+   gently desaturated, slightly sepia — the grade a lookbook would get. */
+
+.editorial {
+  filter: grayscale(.4) sepia(.16) saturate(.92) contrast(1.05) brightness(1.01);
+}
+.hero-photo {
+  filter: grayscale(.22) sepia(.1) contrast(1.04) saturate(1.02);
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 16%;
+}
+
+/* cover portrait replaces the old silhouette */
+.hero-portrait-placeholder { background: #1a1312; }
+
+/* weekly streak: the day cards become look photographs */
+.week-photo { background: #d8c7bf; }
+.week-photo:before { display: none; }
+.week-photo:after {
+  background: linear-gradient(180deg, #f8ede638 0%, transparent 34%, #2416154d 100%);
+}
+.week-look {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 22%;
+  transition: transform .6s var(--ease-out);
+  will-change: transform;
+}
+.week-card:hover .week-look { transform: scale(1.05); }
+.week-card .day-label { text-shadow: 0 1px 7px #fff7f1e6, 0 0 2px #fff7f1; }
+
+/* wardrobe + builder photography */
+.wardrobe-visual .wardrobe-photo { filter: grayscale(.42) sepia(.14) contrast(1.05); }
+.wardrobe-visual:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(0deg, #2a17131f, transparent 46%);
+}
+.item-photo, .wardrobe-photo { transition: transform .6s var(--ease-out); }
+.garment-stage .item-photo { object-position: 50% 38%; }
+.selected-piece > img { object-position: 50% 40%; }
+.picker-visual > img { object-position: 50% 38%; }
+
+/* battle cards */
+.board-piece > img { object-position: 50% 34%; }
+.mini-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 22%;
+  border-radius: 5px;
+}
+.avatar-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 24%;
+}
+.promo-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 20%;
+  border-radius: 3px;
+}
+.promo-look { padding: 0; overflow: hidden; }
+.auth-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 18%;
+}
+.auth-portrait-placeholder { overflow: hidden; }
+.auth-portrait-placeholder span { z-index: 2; }
+
+/* fit cards: the outfit reads as a photo collage, not a grid of gaps */
+.fit-board .board-piece,
+.fit-board .board-neutral {
+  display: block;
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+  max-height: none;
+  border-radius: 8px;
+  background: #2a1e1c;
+}
+.fit-board.fit-1 { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+.fit-board.fit-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: 1fr; }
+.fit-board .board-piece > img,
+.fit-board .board-neutral > img {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: cover;
+  display: block;
+}
+.fit-board .board-piece small,
+.fit-board .board-neutral small {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-width: none;
+  padding: 22px 9px 8px;
+  background: linear-gradient(0deg, #120c0bdb, transparent);
+  text-align: left;
+  font-size: 11px;
+  letter-spacing: .02em;
+}
+.fit-board .board-neutral { display: flex; align-items: center; justify-content: center; flex-direction: column; padding: 8px; }
+.fit-board .board-neutral > img { border-radius: 6px; object-fit: cover; }
+
+/* wardrobe remove buttons stay out of the photography until needed */
+.wardrobe-card .dots-button { opacity: 0; transition: opacity .18s ease; }
+.wardrobe-card:hover .dots-button,
+.wardrobe-card:focus-within .dots-button { opacity: 1; }
+@media (hover: none) { .wardrobe-card .dots-button { opacity: 1; } }
