@@ -392,3 +392,9 @@ document.addEventListener('click',(event)=>{
 });
 
 boot().catch((error)=>{root.innerHTML=`<div class="auth-loading"><span class="loading-mark">AURA</span><span>${e(error.message||'Could not open AURA.')}</span></div>`;});
+import { createClient } from "@supabase/supabase-js";
+
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+
+export const supabase = createClient(supabaseUrl, supabaseKey);
