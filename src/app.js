@@ -19,7 +19,23 @@ const iconPaths = {
   Trophy: '<path d="M7 4h10v5a5 5 0 0 1-10 0V4Zm0 2H4v2a4 4 0 0 0 4 4m9-6h3v2a4 4 0 0 1-4 4m-4 3v4m-4 2h8m-7 0v-2h6v2"/>',
 };
 
-const S = { user: null, view: 'Home', store: null, filter: 'All pieces', query: '', modal: '', touch: null, drag: 0, voteBusy: false, mobileOpen: false, searchTimer: null, subscription: null, refreshTimer: null, voteCountSeen: 0 };
+const S = {
+  user: null,
+  authMode: 'signup',
+  view: 'Home',
+  store: null,
+  filter: 'All pieces',
+  query: '',
+  modal: '',
+  touch: null,
+  drag: 0,
+  voteBusy: false,
+  mobileOpen: false,
+  searchTimer: null,
+  subscription: null,
+  refreshTimer: null,
+  voteCountSeen: 0,
+};
 const e = (value = '') => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const I = (name, size = 20, extra = '') => `<svg class="icon ${extra}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconPaths[name] || ''}</svg>`;
 const sparkle = (className = '') => `<svg class="sparkle ${className}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0 14.6 9.4 24 12l-9.4 2.6L12 24l-2.6-9.4L0 12l9.4-2.6L12 0Z"/></svg>`;
@@ -384,17 +400,20 @@ function renderQr() {
 function toast(message) {
   const region=root.querySelector('#toast-region');if(!region)return;region.innerHTML=`<div class="toast" role="status">${I('Check',17)}${e(message)}</div>`;setTimeout(()=>{if(region.isConnected)region.innerHTML='';},3200);
 }
-function showError(error){toast(error?.message||'Something went wrong.');}
-
-document.addEventListener('click',(event)=>{
-  if(event.target.closest('[data-stop]'))return;
-  if(event.target.matches('.modal-backdrop')){S.modal='';render();}
-});
+function showError(error) {
+  const message = error?.message || 'Something went wrong.';
+  const authError = root.querySelector('#auth-error');
+  if (authError) {
+    authError.hidden = false;
+    authError.textContent = message;
+    const submitBtn = root.querySelector('#auth-form button[type=submit]');
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = `${S.authMode === 'login' ? 'Sign in to AURA' : 'Create my AURA account'} ${I('Arrow', 15)}`;
+    }
+    return;
+  }
+  toast(message);
+}
 
 boot().catch((error)=>{root.innerHTML=`<div class="auth-loading"><span class="loading-mark">AURA</span><span>${e(error.message||'Could not open AURA.')}</span></div>`;});
-import { createClient } from "@supabase/supabase-js";
-
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
-
-export const supabase = createClient(supabaseUrl, supabaseKey);
