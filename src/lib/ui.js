@@ -1,0 +1,30 @@
+const iconPaths = {
+  Home: '<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V10Z"/>',
+  Wardrobe: '<path d="m12 3 8 4-2 4-3-2v12H9V9L6 11 4 7l8-4Z"/><path d="M9 9c1 2 5 2 6 0"/>',
+  Battle: '<path d="M8 4h8v5a4 4 0 0 1-8 0V4ZM8 6H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4M12 13v5m-4 3h8m-7 0v-3h6v3"/>',
+  Explore: '<circle cx="12" cy="12" r="9"/><path d="m15.6 8.4-2.4 5.1-4.8 2.1 2.2-5 5-2.2Z"/>',
+  Profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.4-4 3.6-6 8-6s7.6 2 8 6H4Z"/>',
+  Search: '<circle cx="10.8" cy="10.8" r="6.5"/><path d="m16 16 4.5 4.5"/>',
+  Arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
+  Check: '<path d="m5 12 4 4L19 6"/>',
+  Plus: '<path d="M12 5v14M5 12h14"/>',
+  Menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  Close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  Trophy: '<path d="M7 4h10v5a5 5 0 0 1-10 0V4Zm0 2H4v2a4 4 0 0 0 4 4m9-6h3v2a4 4 0 0 1-4 4m-4 3v4m-4 2h8m-7 0v-2h6v2"/>',
+  Flame: '<path d="M12 3c3 4 5 5.6 5 9a5 5 0 0 1-10 0c0-2.2 1-3.4 2.2-4.6C10.5 6.2 11 4.6 12 3Z"/><path d="M12 12c1.4 1.5 2 2.3 2 3.6a2 2 0 0 1-4 0c0-1.3.6-2.1 2-3.6Z"/>',
+};
+
+
+const e = (value = '') => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+
+const I = (name, size = 20, extra = '') => `<svg class="icon ${extra}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconPaths[name] || ''}</svg>`;
+
+const sparkle = (className = '') => `<svg class="sparkle ${className}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0 14.6 9.4 24 12l-9.4 2.6L12 24l-2.6-9.4L0 12l9.4-2.6L12 0Z"/></svg>`;
+
+function avatar(path, name = '') {
+  if (path) return `<img src="${e(path)}" alt="">`;
+  return `<span class="avatar-initials" aria-hidden="true">${e(name ? name.trim().slice(0, 1).toUpperCase() : 'A')}</span>`;
+}
+
+
+export { iconPaths, e, I, sparkle, avatar };

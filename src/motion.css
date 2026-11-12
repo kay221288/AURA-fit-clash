@@ -1,0 +1,363 @@
+/* AURA motion & finish layer
+   Direction: a printed fashion magazine. Type sets, cards deal, stamps land.
+   One orchestrated cover sequence, then motion only in answer to an action. */
+
+:root {
+  --ease-out: cubic-bezier(.22, .61, .36, 1);
+  --ease-snap: cubic-bezier(.2, .9, .25, 1.04);
+  --ease-paper: cubic-bezier(.65, .02, .35, 1);
+}
+
+/* ---- print matter: paper grain, ink selection, quiet scrollbars ---- */
+body { -webkit-font-smoothing: antialiased; }
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  pointer-events: none;
+  opacity: .05;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+}
+::selection { background: var(--crimson); color: #fdf4ef; }
+.sidebar { scrollbar-width: thin; scrollbar-color: #4a3433 transparent; }
+.sidebar::-webkit-scrollbar { width: 6px; }
+.sidebar::-webkit-scrollbar-thumb { background: #4a3433; border-radius: 3px; }
+
+/* ---- type craft ---- */
+.hero-copy h1,
+.battle-heading h1,
+.page-header h1,
+.section-heading h2 {
+  font-optical-sizing: auto;
+  font-kerning: normal;
+  font-feature-settings: "liga" 1, "dlig" 1;
+  text-wrap: balance;
+}
+.meter-ring span,
+.streak-orbit strong,
+.round-counter,
+.history-summary strong,
+.profile-stats strong,
+.elo-tag,
+.item-count { font-variant-numeric: tabular-nums; }
+
+/* ---- skip link ---- */
+.skip-link {
+  position: fixed;
+  top: 10px;
+  left: 12px;
+  z-index: 120;
+  padding: 10px 16px;
+  border-radius: 6px;
+  background: #171210;
+  color: #f8ece6;
+  font-size: 12px;
+  letter-spacing: .06em;
+  text-decoration: none;
+  transform: translateY(-160%);
+  transition: transform .2s var(--ease-out);
+}
+.skip-link:focus-visible { transform: translateY(0); }
+
+/* ---- interaction finishes (always on, they are feedback not decoration) ---- */
+.button { position: relative; isolation: isolate; touch-action: manipulation; }
+.button.primary { overflow: hidden; }
+.button.primary::after {
+  content: "";
+  position: absolute;
+  inset: -30% -60%;
+  z-index: 1;
+  background: linear-gradient(100deg, transparent 38%, #ffffff5c 50%, transparent 62%);
+  transform: translateX(-120%) rotate(4deg);
+  pointer-events: none;
+}
+.button:active { transform: translateY(1px) scale(.988); }
+.button.outline:hover { background: rgba(247, 234, 228, .82); border-color: #7d4a4f; }
+
+.nav-item { position: relative; overflow: hidden; }
+.nav-item::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(120px 60px at 12% 50%, #ffffff26, transparent 70%);
+  opacity: 0;
+  transition: opacity .22s var(--ease-out);
+  pointer-events: none;
+}
+.nav-item:hover::after { opacity: 1; }
+.nav-item.active::after { opacity: .55; }
+
+.wardrobe-tile { transition: transform .28s var(--ease-out), box-shadow .28s var(--ease-out); }
+.wardrobe-tile .garment {
+  transition: transform .45s var(--ease-out);
+  transform-origin: 50% 62%;
+}
+.wardrobe-tile .item-photo {
+  transition: transform .6s var(--ease-out);
+  transform-origin: 50% 62%;
+}
+.week-card { transition: transform .3s var(--ease-out), box-shadow .3s var(--ease-out); }
+.text-link { position: relative; }
+.text-link::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 8px;
+  height: 1px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform .28s var(--ease-out);
+}
+.text-link:hover::after { transform: scaleX(1); }
+
+@media (hover: hover) and (pointer: fine) {
+  .button.primary:hover::after { animation: ink-sweep .7s var(--ease-out); }
+  .wardrobe-tile:hover { transform: translateY(-4px); box-shadow: 0 10px 22px #3b241f2e; }
+  .wardrobe-tile:hover .garment,
+  .wardrobe-tile:hover .item-photo { transform: scale(1.06); }
+  .week-card:hover { transform: translateY(-3px); box-shadow: 0 8px 16px #38251d26; }
+  .avatar-button { transition: transform .25s var(--ease-out), box-shadow .25s var(--ease-out); }
+  .avatar-button:hover { transform: scale(1.04); box-shadow: 0 0 0 3px #ffffffa8, 0 6px 14px #4a2a2833; }
+  .spark-button .sparkle { transition: transform .4s var(--ease-out); }
+  .spark-button:hover .sparkle { transform: rotate(90deg) scale(1.08); }
+}
+
+/* search field opens as you reach for it */
+@media (min-width: 921px) {
+  .search-box {
+    transition: width .34s var(--ease-out), box-shadow .34s var(--ease-out), border-color .34s var(--ease-out), background .34s var(--ease-out);
+  }
+  .search-box:focus-within {
+    width: 262px;
+    border-color: #8b5b60;
+    background: #fdf3ee;
+    box-shadow: 0 6px 18px #6b3a3522;
+  }
+}
+
+/* toast reads as a printed slip, with a timer rule */
+.toast { position: fixed; overflow: hidden; padding-bottom: 14px; animation: toast-in .38s var(--ease-snap) both; }
+.toast-timer {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: 100%;
+  background: linear-gradient(90deg, #e08ba0, #f5c3c8);
+  transform-origin: left;
+  animation: toast-timer 3.2s linear forwards;
+}
+
+/* modal sheets */
+.modal-backdrop { animation: backdrop-in .26s ease-out both; overscroll-behavior: contain; }
+.form-modal, .summary-modal { animation: sheet-up .42s var(--ease-snap) both; }
+
+/* voting: stamp + sparks */
+.vote-actions button { transform-origin: 50% 55%; }
+.vote-actions .is-firing { animation: vote-press .5s var(--ease-out); }
+.spark-layer { position: fixed; inset: 0; z-index: 85; pointer-events: none; }
+.spark-particle {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  font-size: var(--size);
+  line-height: 1;
+  color: var(--tone);
+  text-shadow: 0 0 10px #e8708f88;
+  animation: spark-fly .8s var(--ease-out) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes ink-sweep { to { transform: translateX(120%) rotate(4deg); } }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 14px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes toast-timer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@keyframes backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sheet-up { from { opacity: 0; transform: translateY(26px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes vote-press {
+  0% { transform: scale(1); }
+  35% { transform: scale(.9); }
+  70% { transform: scale(1.05); }
+  100% { transform: scale(1); }
+}
+@keyframes spark-fly {
+  from { opacity: 1; transform: translate(0, 0) scale(.6) rotate(0deg); }
+  to { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(var(--scale)) rotate(var(--rot)); }
+}
+
+/* ================= motion, only when the reader allows it ================= */
+@media (prefers-reduced-motion: no-preference) {
+  /* the cover being set: one sequence, only when the visitor arrives */
+  .content-wrap.view-enter .home-hero .hero-mast { animation: mast-in .7s var(--ease-out) backwards; }
+  .content-wrap.view-enter .home-hero .hero-copy h1 > * { animation: title-set .95s var(--ease-out) backwards; }
+  .content-wrap.view-enter .home-hero .hero-copy h1 > :nth-child(1) { animation-delay: .08s; }
+  .content-wrap.view-enter .home-hero .hero-copy h1 > :nth-child(2) { animation-delay: .2s; }
+  .content-wrap.view-enter .home-hero .hero-copy h1 > :nth-child(3) { animation-delay: .32s; }
+  .content-wrap.view-enter .home-hero .hero-desc { animation: rise .8s var(--ease-out) .42s backwards; }
+  .content-wrap.view-enter .home-hero .explore-now { animation: rise .8s var(--ease-out) .52s backwards; }
+  .content-wrap.view-enter .home-hero .hero-inline-star { animation: star-pop .9s var(--ease-snap) .58s backwards; }
+  .content-wrap.view-enter .home-hero .hero-portrait-frame { animation: develop 1.4s var(--ease-paper) .1s backwards; }
+  .content-wrap.view-enter .home-hero .hero-black-card { animation: card-settle 1s var(--ease-out) .3s backwards; }
+  .content-wrap.view-enter .home-hero .hero-tape { animation: rise .8s var(--ease-out) .5s backwards; }
+  .hero-inset-photo { animation: card-settle 1.1s var(--ease-out) .42s backwards; }
+  .content-wrap.view-enter .home-hero .hero-side-note { animation: rise .8s var(--ease-out) .62s backwards; }
+  .content-wrap.view-enter .home-hero .hero-join { animation: rise .8s var(--ease-out) .7s backwards; }
+  .content-wrap.view-enter .home-hero .hero-large-star { animation: star-pop 1s var(--ease-snap) .76s backwards; }
+  .content-wrap.view-enter .home-hero .shard-one,
+  .content-wrap.view-enter .home-hero .shard-two { animation: develop 1.6s var(--ease-paper) backwards; }
+  .content-wrap.view-enter .home-hero .shard-one { animation-delay: .05s; }
+  .content-wrap.view-enter .home-hero .shard-two { animation-delay: .25s; }
+  .content-wrap.view-enter .home-hero .mast-line { animation: rule-draw 1s var(--ease-out) .25s backwards; }
+
+  .content-wrap.view-enter .streak-section .week-card { animation: deal .62s var(--ease-out) backwards; }
+  .content-wrap.view-enter .streak-section .week-card:nth-child(1) { animation-delay: .30s; }
+  .content-wrap.view-enter .streak-section .week-card:nth-child(2) { animation-delay: .36s; }
+  .content-wrap.view-enter .streak-section .week-card:nth-child(3) { animation-delay: .42s; }
+  .content-wrap.view-enter .streak-section .week-card:nth-child(4) { animation-delay: .48s; }
+  .content-wrap.view-enter .streak-section .week-card:nth-child(5) { animation-delay: .54s; }
+  .content-wrap.view-enter .streak-section .week-card:nth-child(6) { animation-delay: .60s; }
+  .content-wrap.view-enter .streak-section .week-card:nth-child(7) { animation-delay: .66s; }
+  .content-wrap.view-enter .streak-section .battle-promo { animation: rise .8s var(--ease-out) .46s backwards; }
+  .content-wrap.view-enter .streak-section .section-rule,
+  .content-wrap.view-enter .wardrobe-preview .section-rule { transform-origin: left; animation: rule-draw 1.1s var(--ease-out) .2s backwards; }
+  .content-wrap.view-enter .streak-section .section-heading h2,
+  .content-wrap.view-enter .wardrobe-preview .section-heading h2 { animation: rise .7s var(--ease-out) .12s backwards; }
+  .content-wrap.view-enter .wardrobe-row .wardrobe-tile,
+  .content-wrap.view-enter .wardrobe-row .add-tile { animation: deal .55s var(--ease-out) backwards; }
+  .content-wrap.view-enter .wardrobe-row > :nth-child(1) { animation-delay: .52s; }
+  .content-wrap.view-enter .wardrobe-row > :nth-child(2) { animation-delay: .56s; }
+  .content-wrap.view-enter .wardrobe-row > :nth-child(3) { animation-delay: .60s; }
+  .content-wrap.view-enter .wardrobe-row > :nth-child(4) { animation-delay: .64s; }
+  .content-wrap.view-enter .wardrobe-row > :nth-child(5) { animation-delay: .68s; }
+  .content-wrap.view-enter .wardrobe-row > :nth-child(6) { animation-delay: .72s; }
+  .content-wrap.view-enter .wardrobe-row > :nth-child(7) { animation-delay: .76s; }
+  .content-wrap.view-enter .wardrobe-row > :nth-child(8) { animation-delay: .80s; }
+  .content-wrap.view-enter .wardrobe-row > :nth-child(9) { animation-delay: .84s; }
+
+  /* the battle being dealt, once, when it opens */
+  .content-wrap.view-enter .battle-heading h1 { animation: title-set 1s var(--ease-out) .05s backwards; }
+  .content-wrap.view-enter .battle-heading p { animation: rise .7s var(--ease-out) .34s backwards; }
+  .content-wrap.view-enter .battle-heading .title-star { animation: star-pop .8s var(--ease-snap) .45s backwards; }
+  .content-wrap.view-enter .round-callout { animation: rise .65s var(--ease-out) .3s backwards; }
+  .content-wrap.view-enter .battle-side-rail > * { animation: rise .7s var(--ease-out) backwards; }
+  .content-wrap.view-enter .battle-side-rail > :nth-child(1) { animation-delay: .38s; }
+  .content-wrap.view-enter .battle-side-rail > :nth-child(2) { animation-delay: .46s; }
+  .content-wrap.view-enter .battle-side-rail > :nth-child(3) { animation-delay: .54s; }
+  .content-wrap.view-enter .duel-stage .duel-card { animation: card-fade .75s var(--ease-out) .18s backwards; }
+  .content-wrap.view-enter .duel-stage .duel-card-front { animation-delay: .26s; }
+  .content-wrap.view-enter .duel-stage .vs-burst { animation: vs-strike .8s var(--ease-snap) .3s backwards; }
+  .content-wrap.view-enter .duel-stage .ghost-card { animation: develop 1.1s var(--ease-paper) .1s backwards; }
+  .content-wrap.view-enter .vote-actions { animation: rise .8s var(--ease-out) .62s backwards; }
+  .content-wrap.view-enter .swipe-instruction,
+  .content-wrap.view-enter .swipe-subtitle { animation: rise .8s var(--ease-out) .7s backwards; }
+
+  /* page turning between screens */
+  .content-wrap.view-enter { animation: page-turn .34s var(--ease-out) both; }
+
+  /* a critique arriving after a vote, and modal contents in reading order */
+  .feedback-card { animation: sheet-up .4s var(--ease-snap) both; }
+  .form-modal > *, .summary-modal > * { animation: rise .5s var(--ease-out) backwards; }
+  .form-modal > :nth-child(2) { animation-delay: .03s; }
+  .form-modal > :nth-child(3) { animation-delay: .06s; }
+  .form-modal > :nth-child(4) { animation-delay: .09s; }
+  .form-modal > :nth-child(5) { animation-delay: .12s; }
+
+  /* wardrobe page cards */
+  .content-wrap.view-enter .wardrobe-grid .wardrobe-card { animation: deal .55s var(--ease-out) backwards; }
+  .content-wrap.view-enter .wardrobe-grid > :nth-child(1) { animation-delay: .05s; }
+  .content-wrap.view-enter .wardrobe-grid > :nth-child(2) { animation-delay: .10s; }
+  .content-wrap.view-enter .wardrobe-grid > :nth-child(3) { animation-delay: .15s; }
+  .content-wrap.view-enter .wardrobe-grid > :nth-child(4) { animation-delay: .20s; }
+  .content-wrap.view-enter .wardrobe-grid > :nth-child(5) { animation-delay: .25s; }
+  .content-wrap.view-enter .wardrobe-grid > :nth-child(6) { animation-delay: .30s; }
+  .content-wrap.view-enter .wardrobe-grid > :nth-child(7) { animation-delay: .35s; }
+  .content-wrap.view-enter .wardrobe-grid > :nth-child(8) { animation-delay: .40s; }
+
+  /* the meter fills on first paint only */
+  .sidebar.is-first .meter-wave i { animation: wave-rise .7s var(--ease-out) backwards; transform-origin: center; }
+  .sidebar.is-first .meter-wave i:nth-child(2n) { animation-delay: .05s; }
+  .sidebar.is-first .meter-wave i:nth-child(3n) { animation-delay: .1s; }
+}
+
+@keyframes mast-in {
+  from { opacity: 0; transform: translateY(9px); letter-spacing: .04em; }
+  to { opacity: 1; transform: none; }
+}
+@keyframes title-set {
+  from { opacity: 0; transform: translateY(.32em) scale(.985); filter: blur(5px); }
+  to { opacity: 1; transform: none; filter: blur(0); }
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes deal {
+  from { opacity: 0; transform: translateY(20px) scale(.965); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes develop {
+  from { opacity: 0; filter: contrast(.7) blur(6px); }
+  to { opacity: 1; filter: none; }
+}
+@keyframes card-settle {
+  from { opacity: 0; transform: rotate(-13deg) translateY(24px) scale(.94); }
+  to { opacity: 1; }
+}
+@keyframes star-pop {
+  0% { opacity: 0; transform: scale(.2) rotate(-90deg); }
+  70% { opacity: 1; transform: scale(1.12) rotate(6deg); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes rule-draw {
+  from { transform: scaleX(0); opacity: 0; }
+  to { transform: scaleX(1); opacity: 1; }
+}
+@keyframes page-turn {
+  from { opacity: 0; transform: translateY(9px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes card-fade {
+  from { opacity: 0; filter: blur(4px); }
+  to { opacity: 1; filter: none; }
+}
+@keyframes vs-strike {
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(-40deg) scale(.3); }
+  65% { opacity: 1; transform: translate(-50%, -50%) rotate(-6deg) scale(1.06); }
+  100% { opacity: 1; transform: translate(-50%, -50%) rotate(-12deg) scale(1); }
+}
+@keyframes wave-rise {
+  from { transform: scaleY(.15); opacity: .4; }
+  to { transform: scaleY(1); opacity: 1; }
+}
+
+/* pointer depth on the cover — collapsed the moment the pointer leaves */
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  .home-hero { --px: 0; --py: 0; }
+  .hero-portrait-frame { transition: transform .7s var(--ease-paper); }
+  .hero-black-card { transition: transform .7s var(--ease-paper); }
+  .hero-inset-photo { transition: transform .7s var(--ease-paper); }
+}
+.home-hero .hero-portrait-frame {
+  transform: rotate(-2deg) skewX(-4deg) translate3d(calc(var(--px, 0) * -13px), calc(var(--py, 0) * -9px), 0);
+}
+.home-hero .hero-black-card {
+  transform: rotate(7deg) translate3d(calc(var(--px, 0) * 12px), calc(var(--py, 0) * 9px), 0);
+}
+.home-hero .hero-inset-photo {
+  transform: rotate(-6deg) translate3d(calc(var(--px, 0) * 16px), calc(var(--py, 0) * 8px), 0);
+}
+
+/* nothing above should move for readers who ask it not to */
+@media (prefers-reduced-motion: reduce) {
+  .hero-portrait-frame,
+  .hero-black-card,
+  .hero-inset-photo { transform: none; }
+  .hero-portrait-frame { transform: rotate(-2deg) skewX(-4deg); }
+  .hero-black-card { transform: rotate(7deg); }
+  .hero-inset-photo { transform: rotate(-6deg); }
+  .button.primary::after { display: none; }
+}
