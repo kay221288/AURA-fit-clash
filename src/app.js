@@ -158,21 +158,38 @@ async function boot() {
 // -- routing ------------------------------------------------------------------
 
 // Sheets a person opens get a URL, so back closes them and refresh reopens them.
-const URL_SHEETS = new Set(['add-item', 'new-challenge', 'enter-challenge', 'edit-profile']);
+const URL_SHEETS = new Set(['add-item', 'new-challenge', 'enter-challenge', 'edit-profile', 'piece', 'look', 'challenge']);
+// Detail sheets grow out of the card that opened them (a shared-element View Transition).
+const growSource = (kind, id) => (kind && id ? root.querySelector(`#${kind}-${CSS.escape(id)} [data-grow]`) : null);
 const prefersMotion = () => !prefersReducedMotion();
 
 function applyLocation() {
   const where = readLocation();
   S.view = where.view;
   S.modal = URL_SHEETS.has(where.sheet) ? where.sheet : '';
+  S.sheetId = S.modal ? where.id : '';
   if (S.modal === 'enter-challenge') S.challengeId = where.id;
   S.sheetPushed = Boolean(history.state?.sheet);
 }
 
 // Page changes cross-fade with a View Transition; the header and tab bar keep their own names, so they stay still.
-function transition(update) {
+// kind "page" fades the content up; kind "grow" leaves the page still and morphs one named element.
+function transition(update, kind = 'page') {
   if (!document.startViewTransition || !prefersMotion()) { update(); return Promise.resolve(); }
-  return document.startViewTransition(update).updateCallbackDone;
+  document.documentElement.dataset.vt = kind;
+  const vt = document.startViewTransition(update);
+  vt.finished.finally(() => {
+    if (document.documentElement.dataset.vt === kind) delete document.documentElement.dataset.vt;
+    root.querySelectorAll('[style*="view-transition-name"]').forEach((node) => { node.style.viewTransitionName = ''; });
+  });
+  return vt.updateCallbackDone;
+}
+
+// Name one element "grow" for the old snapshot, hand the name to the new one inside the update.
+function grow(from, update) {
+  if (!from || !document.startViewTransition || !prefersMotion()) { update(); return; }
+  from.style.viewTransitionName = 'grow';
+  transition(() => { from.style.viewTransitionName = ''; update(); }, 'grow');
 }
 
 function go(view, { keepQuery = false } = {}) {
@@ -192,26 +209,35 @@ function go(view, { keepQuery = false } = {}) {
 function openSheet(name, trigger, id = '') {
   S.opener = trigger;
   if (name === 'enter-challenge') S.challengeId = id;
-  S.modal = name;
   if (URL_SHEETS.has(name)) { history.pushState({ sheet: true }, '', urlFor(S.view, name, id)); S.sheetPushed = true; }
-  render();
+  grow(trigger?.closest('[id]')?.querySelector('[data-grow]'), () => { S.modal = name; S.sheetId = id; render(); });
+}
+
+// The detail sheet shrinks back into its card.
+function renderClosing(kind, id) {
+  const card = growSource(kind, id);
+  const target = root.querySelector('.grow-target');
+  if (!card || !target) { render(); return; }
+  grow(target, () => { render(); const back = growSource(kind, id); if (back) back.style.viewTransitionName = 'grow'; });
 }
 
 // Closing a sheet that has a history entry goes back, so the back button and the close button agree.
 function closeSheet() {
   if (!S.modal) return;
   if (S.sheetPushed && history.state?.sheet) { history.back(); return; }
+  const [kind, id] = [S.modal, S.sheetId];
   S.modal = '';
   if (location.search) history.replaceState(null, '', urlFor(S.view));
-  render();
+  renderClosing(kind, id);
 }
 
 window.addEventListener('popstate', () => {
   if (!S.user || !S.store) return;
-  const before = S.view;
+  const [before, kind, id] = [S.view, S.modal, S.sheetId];
   applyLocation();
   S.mobileOpen = false;
-  if (before === S.view) render();
+  if (before === S.view && kind && !S.modal) renderClosing(kind, id);
+  else if (before === S.view) render();
   else transition(() => { window.scrollTo(0, 0); render(); });
 });
 
@@ -252,7 +278,20 @@ function render() {
   afterRender();
 }
 
+// An entrance plays once per node: once it has finished, the node is marked so un-hiding it later
+// (a wardrobe filter) does not deal it in a second time.
+const ENTRANCES = '.deal, .deal-tilt, .deal-left, .rise';
+let doneTimer = 0;
+function markEntrancesDone() {
+  clearTimeout(doneTimer);
+  doneTimer = setTimeout(() => root.querySelectorAll(ENTRANCES).forEach((node) => {
+    if (!node.dataset.jsDone && !node.getAnimations().length) node.dataset.jsDone = '1';
+  }), 1800);
+}
+
 function afterRender() {
+  placeTabInk();
+  markEntrancesDone();
   const strip = root.querySelector('.week-strip');
   if (strip) {
     const canScroll = strip.scrollWidth > strip.clientWidth + 1;
@@ -310,12 +349,18 @@ function renderAuth() {
 }
 
 // One underline slides between the two tabs.
-function placeTabInk() {
-  const tabs = root.querySelector('.auth-tabs'); const active = tabs?.querySelector('[aria-selected="true"]');
-  if (!active) return;
-  tabs.style.setProperty('--ink-x', `${active.offsetLeft}px`);
-  tabs.style.setProperty('--ink-w', `${active.offsetWidth}px`);
+// One highlight slides to the chosen tab or chip, instead of each one switching on and off.
+function placeInk(group, active) {
+  if (!group || !active) return;
+  group.style.setProperty('--ink-x', `${active.offsetLeft}px`);
+  group.style.setProperty('--ink-y', `${active.offsetTop}px`);
+  group.style.setProperty('--ink-w', `${active.offsetWidth}px`);
+  group.style.setProperty('--ink-h', `${active.offsetHeight}px`);
 }
+const placeTabInk = () => {
+  const tabs = root.querySelector('.auth-tabs'); placeInk(tabs, tabs?.querySelector('[aria-selected="true"]'));
+  root.querySelectorAll('.filter-pills').forEach((pills) => placeInk(pills, pills.querySelector('[aria-pressed="true"], .chosen')));
+};
 
 const AUTH_RULES = {
   display_name: (value) => (value.trim() ? '' : 'Tell us what to call you.'),
@@ -376,8 +421,11 @@ root.addEventListener('click', (event) => {
   if (!node || !root.contains(node)) return;
   if (node.dataset.authMode) { S.authMode = node.dataset.authMode; renderAuth(); }
   else if (node.dataset.view) go(node.dataset.view);
-  else if (node.dataset.modal) openSheet(node.dataset.modal, node);
-  else if (node.dataset.filter) { S.filter = node.dataset.filter; render(); }
+  else if (node.dataset.modal) openSheet(node.dataset.modal, node, node.dataset.id || '');
+  else if (node.dataset.filter) {
+    const pick = () => { S.filter = node.dataset.filter; render(); };
+    if (S.view === 'Wardrobe') flip(() => root, '.wardrobe-card', pick); else pick();
+  }
   else actionClick(event, node);
 });
 
