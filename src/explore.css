@@ -43,7 +43,7 @@
 .champion-2 .champion-badge { color: #4b1a25; background: #f8ece6; border-color: #d9a7af; }
 .champion-elo { margin: 0; text-align: center; font-size: 13px; font-weight: 700; letter-spacing: .12em; opacity: .85; }
 .champion-elo b { font: 600 36px var(--font-display); letter-spacing: -.01em; opacity: 1; }
-.champion-1 .champion-elo b { background: linear-gradient(100deg, #b48a4e 0, #f6e2b8 40%, #fff6e3 50%, #f6e2b8 60%, #b48a4e 100%) 0 0 / 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; }
+.champion-1 .champion-elo b { color: #ecd3a2; }
 .champion-3 .champion-elo b { color: var(--crimson); }
 .champion-photo { position: relative; aspect-ratio: 4 / 5; border-radius: 12px; overflow: hidden; background: #1b1312; }
 .champion-1 .champion-photo { border: 1px solid var(--gold-line); }
@@ -61,11 +61,9 @@
 .champion-1 .champion-cta { color: var(--gold-light); letter-spacing: .12em; text-transform: uppercase; font-size: 12px; font-weight: 700; border-color: #e5385580; background: linear-gradient(110deg, #7e1932, #521321); }
 .champion-3 .champion-cta { border-color: #e5cfc1; background: #fff; }
 .champions-empty { border: 1px dashed #d4bcb2; border-radius: 16px; background: #f8ede7; }
-/* metallic gleam: the #1 badge and its ELO catch the light now and then */
+/* metallic gleam: the #1 badge catches the light now and then */
 .champion-1 .champion-badge::after { content: ""; position: absolute; inset: 0; width: 40%; background: linear-gradient(100deg, transparent, #ffffffcc, transparent); transform: translateX(-160%); animation: gleam 4.5s var(--ease-out) 1.2s infinite; pointer-events: none; }
-.champion-1 .champion-elo b { animation: elo-gleam 4.5s var(--ease-out) 1.2s infinite; }
 @keyframes gleam { 0% { transform: translateX(-160%); } 22%, 100% { transform: translateX(320%); } }
-@keyframes elo-gleam { 0% { background-position: 100% 0; } 22%, 100% { background-position: 0 0; } }
 
 /* ---- toolbar, board, rank ladder ---- */
 .lobby-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 40px 0 16px; padding-bottom: 12px; border-bottom: 1px solid #dcc8bf; }
@@ -130,7 +128,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .champion-1 .champion-badge::after { display: none; }
-  .champion-1 .champion-elo b { animation: none; background-position: 50% 0; }
   .champion:hover, .champion:hover .champion-photo img, .arena-hero:hover .arena-look-a, .arena-hero:hover .arena-look-b { transform: none; }
   .arena-hero:hover .arena-look-a { transform: rotate(-7deg); }
   .arena-hero:hover .arena-look-b { transform: rotate(6deg) translateY(10px); }
