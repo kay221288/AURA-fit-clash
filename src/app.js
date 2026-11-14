@@ -8,6 +8,7 @@ import { api, loadAuraState, subscribeToAura } from './lib/api.js';
 import { demoGrant, demoStore, isDemo } from './lib/demoStore.js';
 import './styles.css';
 import './motion.css';
+import './explore.css';
 import './media.css';
 import './arena.css';
 import './battle.css';
@@ -17,7 +18,7 @@ import { e, I, sparkle, avatar } from './lib/ui.js';
 import { homePage } from './views/home.js';
 import { wardrobePage } from './views/wardrobe.js';
 import { builderPage } from './views/builder.js';
-import { challengesPage } from './views/challenges.js';
+import { challengesPage, countdown } from './views/challenges.js';
 import { battlePage, getMatchup } from './views/battle.js';
 import { leaderboardPage, historyPage } from './views/ranked.js';
 import { profilePage } from './views/profile.js';
@@ -139,6 +140,9 @@ function subscribe() {
   }, 60000);
 }
 
+// The featured challenge's countdown ticks each second without a full render.
+setInterval(() => root.querySelectorAll('[data-ends]').forEach((node) => { node.textContent = countdown(node.dataset.ends); }), 1000);
+
 async function boot() {
   applyLocation();
   const preview = isDemo ? demoStore() : null; // reads ?seed before the URL is tidied
@@ -164,7 +168,7 @@ const URL_SHEETS = new Set(['add-item', 'new-challenge', 'enter-challenge', 'edi
 const growSource = (kind, id) => (kind && id ? root.querySelector(`#${kind}-${CSS.escape(id)} [data-grow]`) : null);
 
 // Each page with chips starts on its "all" chip.
-const DEFAULT_FILTER = { Wardrobe: 'All pieces', Leaderboard: 'All themes' };
+const DEFAULT_FILTER = { Wardrobe: 'All pieces', Leaderboard: 'All themes', Challenges: 'All themes' };
 
 function applyLocation() {
   const where = readLocation();
@@ -434,7 +438,7 @@ root.addEventListener('click', (event) => {
   else if (node.dataset.modal) openSheet(node.dataset.modal, node, node.dataset.id || '');
   else if (node.dataset.filter) {
     const pick = () => { S.filter = node.dataset.filter; render(); };
-    const items = { Wardrobe: '.wardrobe-card', Leaderboard: '.leader-row' }[S.view];
+    const items = { Wardrobe: '.wardrobe-card', Leaderboard: '.leader-row', Challenges: '.challenge-card' }[S.view];
     if (items) flip(() => root, items, pick); else pick();
   }
   else actionClick(event, node);

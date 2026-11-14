@@ -206,6 +206,7 @@ def test_today_progress_counts_daily_caps():
     assert (today["earned"], today["votes"], today["entries"], today["streakPaid"]) == (26, 3, 1, True)
     assert today["voteCap"] == 15 and today["entryCap"] == 3
     assert (today["critiqueReward"], today["streakReward"]) == (1, 10)
+    assert store["ranks"][0] == {"level": 1, "name": "Style Seeker"} and len(store["ranks"]) == 5
     assert store["recentRewards"][0] == {"kind": "entry", "amount": 10, "ref": "entry:e"}
 
 
