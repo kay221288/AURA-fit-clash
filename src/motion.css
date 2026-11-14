@@ -230,8 +230,8 @@ img[data-js-dev="in"] { filter: none; transform: none; opacity: 1; }
 .field-error:empty { display: none; }
 .field-error:not(:empty) { margin-top: 5px; animation: rise var(--dur-fast) var(--ease-out); }
 .field-error:not(:empty)::before { content: "! "; font-weight: 700; }
-.auth-error { border-left: 3px solid #a3213f; animation: rise var(--dur-fast) var(--ease-out); }
-.auth-error.is-note { background: #efe3d6; color: #4f3a2c; border-left-color: #b07d4f; }
+.auth-error { border: 1px solid #d9a7af; animation: rise var(--dur-fast) var(--ease-out); }
+.auth-error.is-note { background: #efe3d6; color: #4f3a2c; border-color: #d8c2a6; }
 .auth-card.is-shaking { animation: shake 360ms var(--ease-out); }
 @keyframes shake { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
 .auth-art-copy h1 .word-mask em { font-style: italic; }
