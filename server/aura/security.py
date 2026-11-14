@@ -1,0 +1,231 @@
+"""HTTP hardening: security headers, a request body cap and write rate limits.
+
+All three are plain ASGI middleware so they also cover multipart uploads
+before Starlette spools the body to disk.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import time
+from collections import deque
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+from urllib.parse import urlparse
+
+Scope = dict
+Receive = Callable[[], Awaitable[dict]]
+Send = Callable[[dict], Awaitable[None]]
+ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
+
+
+async def _send_json(send: Send, status: int, detail: str, headers: list[tuple[bytes, bytes]] = ()) -> None:
+    body = json.dumps({"detail": detail}).encode()
+    await send({
+        "type": "http.response.start",
+        "status": status,
+        "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode()), *headers],
+    })
+    await send({"type": "http.response.body", "body": body})
+
+
+def content_security_policy(supabase_url: str) -> str:
+    """A CSP for the single-page app: our own scripts, Google Fonts, Supabase."""
+    supabase = supabase_url.rstrip("/")
+    host = urlparse(supabase).netloc
+    realtime = f" wss://{host}" if host else ""
+    return "; ".join([
+        "default-src 'self'",
+        "script-src 'self'",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+        "font-src 'self' https://fonts.gstatic.com",
+        f"img-src 'self' data: blob: {supabase}".rstrip(),
+        f"connect-src 'self' {supabase}{realtime}".rstrip(),
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+    ])
+
+
+class SecurityHeaders:
+    """Adds hardening headers to every response."""
+
+    def __init__(self, app: ASGIApp, supabase_url: str = "") -> None:
+        self.app = app
+        self.headers = [
+            (b"x-content-type-options", b"nosniff"),
+            (b"x-frame-options", b"DENY"),
+            (b"referrer-policy", b"strict-origin-when-cross-origin"),
+            (b"permissions-policy", b"camera=(), microphone=(), geolocation=()"),
+            (b"content-security-policy", content_security_policy(supabase_url).encode()),
+        ]
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+
+        async def send_with_headers(message: dict) -> None:
+            if message["type"] == "http.response.start":
+                present = {name.lower() for name, _ in message.get("headers", [])}
+                extra = [(n, v) for n, v in self.headers if n not in present]
+                if scope.get("scheme") == "https" or _forwarded_https(scope):
+                    extra.append((b"strict-transport-security", b"max-age=31536000; includeSubDomains"))
+                message = {**message, "headers": [*message.get("headers", []), *extra]}
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
+
+
+def _forwarded_https(scope: Scope) -> bool:
+    for name, value in scope.get("headers", []):
+        if name == b"x-forwarded-proto":
+            return value.split(b",")[0].strip() == b"https"
+    return False
+
+
+class BodySizeLimit:
+    """Refuses request bodies over ``max_bytes``, declared or streamed."""
+
+    def __init__(self, app: ASGIApp, max_bytes: int) -> None:
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        for name, value in scope.get("headers", []):
+            if name == b"content-length":
+                try:
+                    declared = int(value)
+                except ValueError:
+                    return await _send_json(send, 400, "Bad request.")
+                if declared > self.max_bytes:
+                    return await _send_json(send, 413, "That upload is too large.")
+        received = 0
+        too_large = False
+
+        async def counted() -> dict:
+            nonlocal received, too_large
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > self.max_bytes:
+                    too_large = True
+                    raise _BodyTooLarge
+            return message
+
+        started = False
+
+        async def tracked_send(message: dict) -> None:
+            # FastAPI turns a failed body read into its own 400; answer 413.
+            nonlocal started
+            if too_large:
+                if not started:
+                    started = True
+                    await _send_json(send, 413, "That upload is too large.")
+                return
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await self.app(scope, counted, tracked_send)
+        except Exception:
+            if not too_large:
+                raise
+            if not started:
+                await _send_json(send, 413, "That upload is too large.")
+
+
+class _BodyTooLarge(Exception):
+    pass
+
+
+@dataclass
+class RateRule:
+    limit: int
+    window: float = 60.0
+
+
+# Which write endpoints share a budget. Uploads reach Gemini, so they are the
+# tightest; votes are quick swipes, so they get the most room.
+DEFAULT_RULES: dict[str, RateRule] = {
+    "upload": RateRule(12),
+    "vote": RateRule(90),
+    "write": RateRule(40),
+}
+UPLOAD_PATHS = {"/api/items", "/api/entries", "/api/profile"}
+VOTE_PATHS = {"/api/votes", "/api/critiques"}
+
+
+def bucket_for(method: str, path: str) -> str | None:
+    if method not in {"POST", "PUT", "PATCH", "DELETE"}:
+        return None
+    if not path.startswith(("/api/", "/internal/")):
+        return None
+    if method == "POST" and path in UPLOAD_PATHS:
+        return "upload"
+    if path in VOTE_PATHS:
+        return "vote"
+    return "write"
+
+
+@dataclass
+class RateLimiter:
+    """An in-memory sliding window per caller and bucket.
+
+    The caller is the bearer token (hashed) when there is one, otherwise the
+    client address. One process serves the app, so memory is enough.
+    """
+
+    rules: dict[str, RateRule] = field(default_factory=lambda: dict(DEFAULT_RULES))
+    clock: Callable[[], float] = time.monotonic
+    hits: dict[tuple[str, str], deque[float]] = field(default_factory=dict)
+
+    def check(self, key: str, bucket: str) -> float:
+        """Record a hit. Returns 0 when allowed, else seconds until a slot frees."""
+        rule = self.rules[bucket]
+        now = self.clock()
+        window = self.hits.setdefault((key, bucket), deque())
+        while window and window[0] <= now - rule.window:
+            window.popleft()
+        if len(window) >= rule.limit:
+            return max(0.0, window[0] + rule.window - now)
+        window.append(now)
+        if len(self.hits) > 20_000:
+            self._prune(now)
+        return 0.0
+
+    def _prune(self, now: float) -> None:
+        longest = max(rule.window for rule in self.rules.values())
+        for key in [k for k, hits in self.hits.items() if not hits or hits[-1] <= now - longest]:
+            del self.hits[key]
+
+
+def caller_key(scope: Scope) -> str:
+    for name, value in scope.get("headers", []):
+        if name == b"authorization" and value[:7].lower() == b"bearer ":
+            return "t:" + hashlib.sha256(value[7:].strip()).hexdigest()
+    client = scope.get("client") or ("unknown", 0)
+    return f"ip:{client[0]}"
+
+
+class RateLimit:
+    def __init__(self, app: ASGIApp, limiter: RateLimiter) -> None:
+        self.app = app
+        self.limiter = limiter
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            bucket = bucket_for(scope["method"], scope["path"])
+            if bucket:
+                wait = self.limiter.check(caller_key(scope), bucket)
+                if wait:
+                    retry = str(max(1, math.ceil(wait))).encode()
+                    return await _send_json(
+                        send, 429, "Too many requests. Wait a moment and try again.", [(b"retry-after", retry)]
+                    )
+        await self.app(scope, receive, send)

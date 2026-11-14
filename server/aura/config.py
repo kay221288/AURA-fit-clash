@@ -89,6 +89,7 @@ class Settings:
     themes_per_week: int = 2
     job_secret: str = ""
     cors_origins: tuple[str, ...] = ()
+    api_docs: bool = False
 
     @property
     def configured(self) -> bool:
@@ -125,6 +126,7 @@ def settings_from_env() -> Settings:
         themes_per_week=max(0, int(_number("AURA_THEMES_PER_WEEK", 2))),
         job_secret=_first("AURA_JOB_SECRET"),
         cors_origins=origins,
+        api_docs=_flag("AURA_API_DOCS", False),
     )
 
 

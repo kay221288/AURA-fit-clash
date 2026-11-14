@@ -175,7 +175,7 @@ def test_add_item_swapped_photo_uses_catalog_url_and_skips_upload(client, add_it
 
 def test_add_item_rpc_failure_removes_uploaded_object(no_gemini_client, supabase, upload, storage_remove, jpeg):
     supabase.post(f"{REST}/rpc/aura_add_item").mock(
-        return_value=httpx.Response(400, json={"message": "Your wardrobe is full."})
+        return_value=httpx.Response(400, json={"message": "Your wardrobe is full.", "code": "P0001"})
     )
     response = no_gemini_client.post(
         "/api/items", headers=AUTH, data={"name": "Tee", "category": "top"}, files={"image": photo(jpeg)}
@@ -402,7 +402,7 @@ def test_entry_database_error_removes_worn_photo(client, supabase, entry_env, jp
     supabase.post(url__regex=GEMINI_ANY).mock(
         return_value=gemini_reply({"verdict": "unsure", "reason": "Dark.", "matched_pieces": [], "unlisted_items": []})
     )
-    entry_env.submit.mock(return_value=httpx.Response(400, json={"message": "This challenge is full."}))
+    entry_env.submit.mock(return_value=httpx.Response(400, json={"message": "This challenge is full.", "code": "P0001"}))
     response = enter(client, jpeg)
     assert response.status_code == 400 and response.json()["detail"] == "This challenge is full."
     assert body_of(entry_env.remove) == {"prefixes": uploaded_paths(entry_env.upload)}
