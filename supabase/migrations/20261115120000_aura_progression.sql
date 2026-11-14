@@ -304,7 +304,7 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
--- Settlement: a winner needs 2+ entries and 3+ votes in the challenge, and
+-- Settlement: a winner needs 2+ entries and 2+ votes in the challenge, and
 -- earns 30 + 5 per look in it (up to 10 looks): 40 for a duel, 80 at most.
 -- ---------------------------------------------------------------------------
 
@@ -322,7 +322,7 @@ begin
     select count(*) into entry_total from public.submissions where clash_id = due.id;
     select count(*) into vote_total from public.aura_duel_votes v
       join public.submissions s on s.id = v.winner_submission_id where s.clash_id = due.id;
-    if entry_total >= 2 and vote_total >= 3 then
+    if entry_total >= 2 and vote_total >= 2 then
       select s.id, s.user_id into winning_submission, winner_user
       from public.submissions s
       left join public.aura_duel_votes v on v.winner_submission_id = s.id

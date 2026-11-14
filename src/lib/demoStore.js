@@ -21,7 +21,7 @@ export function demoStore() {
       { label: 'Enter a look', amount: '+10', note: 'first 3 a day' },
       { label: 'Show up daily', amount: '+5–35', note: 'grows each streak day for a week' },
       { label: 'Unlock Taste Match', amount: '+25', note: 'after 20 votes, once' },
-      { label: 'Win a challenge', amount: '+40–80', note: 'more looks, bigger prize; needs 3+ votes' },
+      { label: 'Win a challenge', amount: '+40–80', note: 'more looks, bigger prize; needs 2+ votes' },
     ],
     streak: 0,
     lastActivity: null,

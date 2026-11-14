@@ -9,7 +9,7 @@ It replays every vote in ``created_at`` order per challenge using
 ``aura.rules.apply_vote`` from ``BASE_ELO`` and compares the result with each
 submission's stored ``elo_rating`` and ``match_count``. It also checks that Elo
 is zero-sum per challenge, that settled winners match ``rules.settle_winner``
-(winners chosen by an older rule, before the 2-entry or 3-vote minimum, are
+(winners chosen by an older rule, before the 2-entry or 2-vote minimum, are
 reported as "legacy"), that ``aura_points`` equals the ``aura_rewards`` ledger, that every
 ``pair_key`` is the two ids sorted, and that nobody voted on their own look.
 
@@ -141,7 +141,7 @@ def check_winners(clashes: Sequence[Row], submissions: Sequence[Row], votes: Seq
             findings.append(_finding(
                 "winner_mismatch", clash["id"],
                 f"stored winner {stored}, rules give {expected}"
-                + (" (settled before the 2-entry or 3-vote rule)" if legacy else ""),
+                + (" (settled before the 2-entry or 2-vote rule)" if legacy else ""),
                 "legacy" if legacy else "error",
             ))
     return findings

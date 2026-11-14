@@ -97,8 +97,8 @@ def test_settle_ties_go_to_elo_then_earliest():
     assert rules.settle_winner(entries(), votes) == "b"  # a and b tie on wins, b has higher elo
 
 
-def test_settle_needs_three_votes():
-    votes = [{"winner_submission_id": "a"}, {"winner_submission_id": "a"}]
+def test_settle_needs_two_votes():
+    votes = [{"winner_submission_id": "a"}]
     assert rules.settle_winner(entries(), votes) is None
     assert rules.settle_winner(entries(), votes, min_votes=0) == "a"
     # votes for looks outside the challenge do not count

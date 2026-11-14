@@ -33,7 +33,7 @@ HISTORY_DAYS = 7
 MIN_ENTRIES_TO_WIN = 2
 # A challenge needs this many votes in it before anyone can win it, so two
 # friends cannot trade free wins in an empty duel.
-MIN_VOTES_TO_WIN = 3
+MIN_VOTES_TO_WIN = 2  # raise to 3 once each duel has more possible voters
 
 # -- AURA progression ---------------------------------------------------------
 # AURA is lifetime XP. Every grant is a row in ``aura_rewards`` with a unique

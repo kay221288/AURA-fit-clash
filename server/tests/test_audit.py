@@ -21,7 +21,7 @@ def build():
 
 def test_clean_data_has_no_findings():
     data = build()
-    data["clashes"][0]["winner_submission_id"] = None  # one vote is below the 3-vote minimum
+    data["clashes"][0]["winner_submission_id"] = None  # one vote is below the 2-vote minimum
     report = audit.audit(data)
     assert report["ok"] and report["findings"] == []
     assert report["counts"]["votes"] == 1
