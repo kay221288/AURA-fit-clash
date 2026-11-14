@@ -1,0 +1,20 @@
+# Render blueprint: one Docker web service for the site and the Python API.
+# Secrets marked `sync: false` are entered in the Render dashboard, never here.
+services:
+  - type: web
+    name: aura-fit-clash
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: VITE_SUPABASE_URL
+        value: https://frtkzjjhbwjwldkbrvyn.supabase.co
+      - key: VITE_SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: AURA_JOB_SECRET
+        generateValue: true

@@ -1,0 +1,91 @@
+"""Helpers shared by the route modules."""
+
+from __future__ import annotations
+
+import asyncio
+import uuid
+from pathlib import Path
+
+from fastapi import HTTPException, UploadFile
+
+from ..config import Settings
+from ..images import ImageError, PreparedImage, prepare_upload, storage_path
+from ..supabase import Supabase, SupabaseError
+
+CATALOG_PREFIX = "/catalog/"
+
+
+async def read_upload(upload: UploadFile | None, settings: Settings) -> bytes | None:
+    """Read an optional upload, refusing anything over the size limit early."""
+    if upload is None or not upload.filename:
+        return None
+    data = await upload.read(settings.max_upload_bytes + 1)
+    if not data:
+        return None
+    if len(data) > settings.max_upload_bytes:
+        raise HTTPException(413, f"Images must be smaller than {settings.max_upload_bytes // (1024 * 1024)} MB.")
+    return data
+
+
+async def prepare(data: bytes, settings: Settings) -> PreparedImage:
+    try:
+        return await asyncio.to_thread(prepare_upload, data, settings.max_upload_bytes)
+    except ImageError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+async def store_image(db: Supabase, image: PreparedImage, user_id: str, folder: str, token: str) -> str:
+    path = storage_path(user_id, folder, image.extension)
+    await db.upload(path, image.data, image.content_type, token)
+    return path
+
+
+async def discard_image(db: Supabase, path: str | None, token: str) -> None:
+    """Best-effort cleanup of an upload whose database write failed."""
+    if not path:
+        return
+    try:
+        await db.remove([path], token)
+    except SupabaseError:
+        pass
+
+
+def parse_uuid(value: str | None, what: str) -> str | None:
+    if value in (None, ""):
+        return None
+    try:
+        return str(uuid.UUID(str(value)))
+    except ValueError as exc:
+        raise HTTPException(422, f"That {what} is not valid.") from exc
+
+
+def parse_uuid_list(values: list[str] | None, what: str) -> list[str]:
+    ids: list[str] = []
+    for value in values or []:
+        parsed = parse_uuid(value, what)
+        if parsed and parsed not in ids:
+            ids.append(parsed)
+    return ids
+
+
+def clean_text(value: str | None, limit: int) -> str:
+    return " ".join((value or "").split())[:limit]
+
+
+def catalog_file(url: str, catalog_dir: Path) -> Path | None:
+    """Map ``/catalog/x.png`` to a file inside the catalog, refusing ``..`` tricks."""
+    if not url.startswith(CATALOG_PREFIX):
+        return None
+    images = (catalog_dir / "images").resolve()
+    candidate = (images / url[len(CATALOG_PREFIX) :]).resolve()
+    if images not in candidate.parents or not candidate.is_file():
+        return None
+    return candidate
+
+
+def catalog_reader(catalog_dir: Path):
+    def read(url: str) -> bytes | None:
+        path = catalog_file(url, catalog_dir)
+        return path.read_bytes() if path else None
+
+    return read

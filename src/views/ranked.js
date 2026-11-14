@@ -1,9 +1,11 @@
 import { S } from '../state.js';
 import { e, I, sparkle, avatar } from '../lib/ui.js';
+import { entriesById } from './battle.js';
 
+// Ranking order comes from the server (server/aura/matchmaking.py).
 function leaderboardPage() {
-  const themes = ['All themes', ...new Set(S.store.entries.map((entry) => entry.theme))];
-  const rows = S.store.entries.filter((entry) => S.filter === 'All themes' || entry.theme === S.filter).sort((a, b) => b.elo - a.elo);
+  const themes = ['All themes', ...(S.store.leaderboardThemes || [])];
+  const rows = entriesById(S.store.leaderboard).filter((entry) => S.filter === 'All themes' || entry.theme === S.filter);
   return `<div class="page"><div class="page-header"><div><span class="eyebrow">THE STYLE RANKING</span><h1>Leaderboard</h1><p>The most loved looks, ranked by the community.</p></div></div><div class="filter-pills leaderboard-filter">${themes.map((theme) => `<button class="${S.filter === theme ? 'chosen' : ''}" data-filter="${e(theme)}">${e(theme)}</button>`).join('')}</div><div class="leaderboard-list">${rows.map((entry, index) => `<article class="leader-row"><span class="rank-number ${index < 3 ? 'podium' : ''}">${String(index + 1).padStart(2, '0')}</span><div class="leader-avatar">${avatar(entry.image, entry.name)}</div><div class="leader-details"><strong>${e(entry.name)}</strong><small>${e(entry.outfit)} · ${e(entry.theme)}</small></div><div class="leader-stat"><strong>${entry.matches >= 5 ? entry.elo : '—'}</strong><small>${entry.matches >= 5 ? 'ELO rating' : `${5 - entry.matches} matches to rank`}</small></div><span class="leader-crown">${index < 3 ? '✦' : ''}</span></article>`).join('') || `<div class="empty-state">${sparkle()}<strong>No looks ranked yet.</strong><span>Join a challenge to make the board.</span></div>`}</div><p class="threshold-note"><span class="info-icon">i</span> Leaderboard rank appears after an entry reaches 5 matches.</p></div>`;
 }
 

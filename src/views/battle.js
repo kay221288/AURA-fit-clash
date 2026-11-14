@@ -1,21 +1,24 @@
 import { S } from '../state.js';
 import { e, I, sparkle, avatar } from '../lib/ui.js';
 
+// The server ranks every votable pair (server/aura/matchmaking.py). Here we
+// only take the first one this session hasn't voted on or skipped yet.
 function getMatchup() {
   const data = S.store;
   if (!data) return null;
-  const entries = data.entries.filter((entry) => entry.user_id !== data.userId && (!entry.challenge_ends_at || new Date(entry.challenge_ends_at).getTime() > Date.now()));
-  const pairs = [];
-  for (let i = 0; i < entries.length; i += 1) for (let j = i + 1; j < entries.length; j += 1) {
-    if (entries[i].challenge_id !== entries[j].challenge_id || entries[i].challenge_status !== 'voting') continue;
-    const pairKey = [entries[i].id, entries[j].id].sort().join(':');
-    if (data.votes.includes(pairKey) || (data.skippedPairs || []).includes(pairKey)) continue;
-    pairs.push({ left: entries[i], right: entries[j], pairKey });
+  const byId = new Map(data.entries.map((entry) => [entry.id, entry]));
+  const done = new Set([...(data.votes || []), ...(data.skippedPairs || [])]);
+  for (const pair of data.matchups || []) {
+    const left = byId.get(pair.left); const right = byId.get(pair.right);
+    if (left && right && !done.has(pair.pairKey)) return { left, right, pairKey: pair.pairKey };
   }
-  pairs.sort((a, b) => ((a.left.matches || 0) + (a.right.matches || 0)) - ((b.left.matches || 0) + (b.right.matches || 0))
-    || Math.abs((a.left.elo || 1000) - (a.right.elo || 1000)) - Math.abs((b.left.elo || 1000) - (b.right.elo || 1000)));
-  return pairs[0] || null;
+  return null;
 }
+
+const entriesById = (ids = []) => {
+  const byId = new Map((S.store.entries || []).map((entry) => [entry.id, entry]));
+  return ids.map((id) => byId.get(id)).filter(Boolean);
+};
 
 function outfitBoard(entry, side) {
   const pieces = (entry.pieces || []).slice(0, 4);
@@ -34,7 +37,7 @@ function battlePage() {
   const live = Boolean(pair);
   const showCards = live || Boolean(own);
   const crit = S.activeCritique;
-  const top = [...S.store.entries].sort((a, b) => b.elo - a.elo).slice(0, 3);
+  const top = entriesById(S.store.topPicks);
   const taste = S.store.tasteMatch || { unlocked: false, votes: 0, match_percent: null };
   const next = Math.max(0, 20 - (taste.votes || 0));
   return `<div class="page battle-page"><section class="battle-heading"><div><h1><span>Fit Clash</span><em>Battle</em></h1><p>Swipe. Vote. <strong>Crown the best fit.</strong></p><i class="heading-swish"></i><span class="title-star">✦</span></div><div class="battle-top-meta"><span class="live-pill"><i></i> ${live ? 'LIVE NOW' : own ? 'YOUR ENTRY' : 'WAITING FOR ENTRIES'}</span><span>${sparkle()} Community vote</span></div></section>
@@ -53,4 +56,4 @@ function miniEntry(entry, index = 0) {
 }
 
 
-export { getMatchup, outfitBoard, battlePage, miniEntry };
+export { getMatchup, entriesById, outfitBoard, battlePage, miniEntry };

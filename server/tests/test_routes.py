@@ -1,0 +1,599 @@
+"""The HTTP API through TestClient, with Supabase and Gemini mocked by respx."""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import replace
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from aura.ai.gemini import API_ROOT
+from aura.main import create_app
+from aura.tidy import SWAPPED, TidyResult
+
+from conftest import AUTH, SUPABASE, USER_ID
+
+REST = f"{SUPABASE}/rest/v1"
+STORAGE = f"{SUPABASE}/storage/v1"
+GEMINI = f"{API_ROOT}/models/gemini-flash-latest:generateContent"
+GEMINI_ANY = rf"{re.escape(API_ROOT)}/models/[^/:]+:generateContent"
+ITEM_ID = "22222222-2222-4222-8222-222222222222"
+ITEM2_ID = "33333333-3333-4333-8333-333333333333"
+CHALLENGE_ID = "44444444-4444-4444-8444-444444444444"
+OTHER_USER = "99999999-9999-4999-8999-999999999999"
+
+
+# -- helpers -------------------------------------------------------------------
+
+
+def gemini_reply(data: dict | list) -> httpx.Response:
+    return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": json.dumps(data)}]}}]})
+
+
+def body_of(route) -> dict:
+    return json.loads(route.calls.last.request.content)
+
+
+@pytest.fixture
+def upload(supabase):
+    """Storage upload endpoint. Records every uploaded object path."""
+    return supabase.post(url__regex=rf"{re.escape(STORAGE)}/object/aura-media/.+").mock(
+        return_value=httpx.Response(200, json={"Key": "ok"})
+    )
+
+
+@pytest.fixture
+def storage_remove(supabase):
+    return supabase.delete(f"{STORAGE}/object/aura-media").mock(return_value=httpx.Response(200, json=[]))
+
+
+def uploaded_paths(route) -> list[str]:
+    return [call.request.url.path.split("/object/aura-media/", 1)[1] for call in route.calls]
+
+
+def photo(data: bytes, name: str = "a.jpg") -> tuple[str, bytes, str]:
+    return (name, data, "image/jpeg")
+
+
+@pytest.fixture
+def no_gemini_client(settings, supabase):
+    with TestClient(create_app(replace(settings, gemini_api_key=""), start_jobs=False)) as test_client:
+        yield test_client
+
+
+# -- health and auth -----------------------------------------------------------
+
+
+def test_health_flags(client):
+    data = client.get("/api/health").json()
+    assert data["ok"] is True
+    assert data["features"] == {
+        "supabase": True, "tidyCheck": True, "catalog": False, "catalogSwap": False,
+        "fitVerification": True, "entries": True, "themedChallenges": True,
+    }
+
+
+def test_health_flags_without_keys(settings, supabase):
+    bare = replace(settings, service_role_key="", gemini_api_key="")
+    with TestClient(create_app(bare, start_jobs=False)) as client:
+        features = client.get("/api/health").json()["features"]
+    assert not any(features[k] for k in ("tidyCheck", "fitVerification", "entries", "themedChallenges"))
+
+
+def test_requires_bearer_token(client):
+    assert client.get("/api/state").status_code == 401
+    assert client.get("/api/state", headers={"Authorization": "Basic abc"}).status_code == 401
+    assert client.get("/api/state", headers={"Authorization": "Bearer "}).status_code == 401
+
+
+def test_rejected_token_is_401(client, supabase):
+    supabase.get(f"{SUPABASE}/auth/v1/user").mock(return_value=httpx.Response(401, json={"msg": "bad jwt"}))
+    response = client.get("/api/state", headers=AUTH)
+    assert response.status_code == 401 and response.json()["detail"] == "Sign in again to continue."
+
+
+def test_missing_supabase_settings_is_503(settings):
+    with TestClient(create_app(replace(settings, supabase_url="", anon_key=""), start_jobs=False)) as client:
+        assert client.get("/api/state", headers=AUTH).status_code == 503
+
+
+# -- state ---------------------------------------------------------------------
+
+
+def test_state_happy_path(client, supabase):
+    def rest(request):
+        table = request.url.path.rsplit("/", 1)[1]
+        if table == "profiles":
+            return httpx.Response(200, json=[{"id": USER_ID, "username": "Ana", "aura_points": 150}])
+        if table == "items":
+            return httpx.Response(200, json=[{"id": ITEM_ID, "name": "Tee", "category": "top", "image_url": "/catalog/t.png"}])
+        return httpx.Response(200, json=[])
+
+    supabase.get(url__regex=rf"{re.escape(REST)}/\w+").mock(side_effect=rest)
+    supabase.post(url__regex=rf"{re.escape(REST)}/rpc/\w+").mock(return_value=httpx.Response(200, json=[]))
+    data = client.get("/api/state", headers=AUTH).json()
+    assert data["name"] == "Ana" and data["userId"] == USER_ID
+    assert data["aura"] == 100 and data["auraPoints"] == 150
+    assert data["wardrobe"][0]["image_url"] == "/catalog/t.png"
+    assert {"matchups", "leaderboard", "lobby", "topPicks"} <= set(data)
+
+
+# -- POST /api/items --------------------------------------------------------------
+
+
+@pytest.fixture
+def add_item_rpc(supabase):
+    return supabase.post(f"{REST}/rpc/aura_add_item").mock(return_value=httpx.Response(200, json={"id": ITEM_ID}))
+
+
+def test_add_item_without_photo(client, add_item_rpc, upload):
+    response = client.post("/api/items", headers=AUTH, data={"name": "  Tee ", "category": "Top", "color": "white"})
+    assert response.status_code == 200
+    assert response.json() == {"item": {"id": ITEM_ID}, "tidy": None}
+    assert body_of(add_item_rpc) == {"p_name": "Tee", "p_category": "top", "p_color": "white", "p_image_url": None}
+    assert upload.call_count == 0
+
+
+def test_add_item_photo_with_gemini_off_uploads_then_calls_rpc(no_gemini_client, add_item_rpc, upload, jpeg):
+    response = no_gemini_client.post(
+        "/api/items", headers=AUTH, data={"name": "Tee", "category": "top"}, files={"image": photo(jpeg)}
+    )
+    assert response.status_code == 200 and response.json()["tidy"]["status"] == "skipped"
+    (path,) = uploaded_paths(upload)
+    assert path.startswith(f"{USER_ID}/wardrobe/") and path.endswith(".jpg")
+    assert body_of(add_item_rpc)["p_image_url"] == path
+    # Uploaded as the player, not with the service key.
+    assert upload.calls.last.request.headers["authorization"] == "Bearer player-jwt"
+
+
+def test_add_item_rejects_non_clothing_without_uploading(client, supabase, add_item_rpc, upload, jpeg):
+    supabase.post(url__regex=GEMINI_ANY).mock(
+        return_value=gemini_reply({"is_clothing": False, "messy": False, "category": "unknown", "description": "a cat"})
+    )
+    response = client.post(
+        "/api/items", headers=AUTH, data={"name": "Cat", "category": "top"}, files={"image": photo(jpeg)}
+    )
+    assert response.status_code == 422 and "doesn't look like a clothing item" in response.json()["detail"]
+    assert upload.call_count == 0 and add_item_rpc.call_count == 0
+
+
+def test_add_item_swapped_photo_uses_catalog_url_and_skips_upload(client, add_item_rpc, upload, jpeg, monkeypatch):
+    async def fake_tidy(*args, **kwargs):
+        return TidyResult(SWAPPED, "swapped", catalog_url="/catalog/clean-tee.png", catalog_name="Clean Tee")
+
+    monkeypatch.setattr("aura.routes.player.run_tidy_check", fake_tidy)
+    response = client.post(
+        "/api/items", headers=AUTH, data={"name": "Tee", "category": "top"}, files={"image": photo(jpeg)}
+    )
+    assert response.status_code == 200 and response.json()["tidy"]["status"] == "swapped"
+    assert upload.call_count == 0
+    assert body_of(add_item_rpc)["p_image_url"] == "/catalog/clean-tee.png"
+
+
+def test_add_item_rpc_failure_removes_uploaded_object(no_gemini_client, supabase, upload, storage_remove, jpeg):
+    supabase.post(f"{REST}/rpc/aura_add_item").mock(
+        return_value=httpx.Response(400, json={"message": "Your wardrobe is full."})
+    )
+    response = no_gemini_client.post(
+        "/api/items", headers=AUTH, data={"name": "Tee", "category": "top"}, files={"image": photo(jpeg)}
+    )
+    assert response.status_code == 400 and response.json()["detail"] == "Your wardrobe is full."
+    (path,) = uploaded_paths(upload)
+    assert body_of(storage_remove) == {"prefixes": [path]}
+
+
+def test_add_item_bad_category_and_name(client, add_item_rpc):
+    assert client.post("/api/items", headers=AUTH, data={"name": "Tee", "category": "hat"}).status_code == 422
+    assert client.post("/api/items", headers=AUTH, data={"name": "  ", "category": "top"}).status_code == 422
+    assert add_item_rpc.call_count == 0
+
+
+def test_add_item_missing_field_message(client):
+    response = client.post("/api/items", headers=AUTH, data={"category": "top"})
+    assert response.status_code == 422 and response.json()["detail"] == "Missing name."
+
+
+def test_add_item_unreadable_photo(no_gemini_client, add_item_rpc, upload, garbage):
+    response = no_gemini_client.post(
+        "/api/items", headers=AUTH, data={"name": "Tee", "category": "top"}, files={"image": photo(garbage)}
+    )
+    assert response.status_code == 422 and upload.call_count == 0
+
+
+def test_add_item_too_large(settings, supabase, jpeg):
+    small = replace(settings, max_upload_bytes=100)
+    with TestClient(create_app(small, start_jobs=False)) as client:
+        response = client.post(
+            "/api/items", headers=AUTH, data={"name": "Tee", "category": "top"}, files={"image": photo(jpeg)}
+        )
+    assert response.status_code == 413
+
+
+# -- DELETE /api/items/{id} -------------------------------------------------------
+
+
+def test_delete_item_404_when_nothing_deleted(client, supabase, storage_remove):
+    route = supabase.delete(f"{REST}/items").mock(return_value=httpx.Response(200, json=[]))
+    assert client.delete(f"/api/items/{ITEM_ID}", headers=AUTH).status_code == 404
+    params = route.calls.last.request.url.params
+    # Scoped to both the id and the caller, so one player cannot delete another's piece.
+    assert params["id"] == f"eq.{ITEM_ID}" and params["user_id"] == f"eq.{USER_ID}"
+    assert storage_remove.call_count == 0
+
+
+def test_delete_item_invalid_id(client):
+    assert client.delete("/api/items/not-a-uuid", headers=AUTH).status_code == 422
+
+
+def test_delete_item_removes_image_when_unused(client, supabase, storage_remove):
+    path = f"{USER_ID}/wardrobe/x.jpg"
+    supabase.delete(f"{REST}/items").mock(return_value=httpx.Response(200, json=[{"id": ITEM_ID, "image_url": path}]))
+    in_use = supabase.get(f"{REST}/submissions").mock(return_value=httpx.Response(200, json=[]))
+    assert client.delete(f"/api/items/{ITEM_ID}", headers=AUTH).json() == {"removed": ITEM_ID}
+    assert json.loads(in_use.calls.last.request.url.params["entry_items"][3:]) == [{"image_path": path}]
+    assert body_of(storage_remove) == {"prefixes": [path]}
+
+
+def test_delete_item_keeps_image_used_by_a_submission(client, supabase, storage_remove):
+    path = f"{USER_ID}/wardrobe/x.jpg"
+    supabase.delete(f"{REST}/items").mock(return_value=httpx.Response(200, json=[{"id": ITEM_ID, "image_url": path}]))
+    supabase.get(f"{REST}/submissions").mock(return_value=httpx.Response(200, json=[{"id": "s1"}]))
+    assert client.delete(f"/api/items/{ITEM_ID}", headers=AUTH).status_code == 200
+    assert storage_remove.call_count == 0
+
+
+def test_delete_item_with_catalog_image_touches_no_storage(client, supabase, storage_remove):
+    supabase.delete(f"{REST}/items").mock(
+        return_value=httpx.Response(200, json=[{"id": ITEM_ID, "image_url": "/catalog/t.png"}])
+    )
+    subs = supabase.get(f"{REST}/submissions")
+    assert client.delete(f"/api/items/{ITEM_ID}", headers=AUTH).status_code == 200
+    assert subs.call_count == 0 and storage_remove.call_count == 0
+
+
+# -- outfits and duels ----------------------------------------------------------
+
+
+def test_outfit_requires_pieces(client):
+    assert client.post("/api/outfits", headers=AUTH, json={"name": "x", "item_ids": []}).status_code == 422
+
+
+def test_outfit_rejects_invalid_ids(client):
+    response = client.post("/api/outfits", headers=AUTH, json={"item_ids": ["nope"]})
+    assert response.status_code == 422 and "not valid" in response.json()["detail"]
+
+
+def test_outfit_dedupes_ids_and_defaults_name(client, supabase):
+    rpc = supabase.post(f"{REST}/rpc/aura_save_outfit").mock(return_value=httpx.Response(200, json={"id": "o1"}))
+    response = client.post("/api/outfits", headers=AUTH, json={"item_ids": [ITEM_ID, ITEM_ID.upper(), ITEM2_ID]})
+    assert response.json() == {"outfit": {"id": "o1"}}
+    assert body_of(rpc) == {"p_name": "Untitled look", "p_item_ids": [ITEM_ID, ITEM2_ID]}
+
+
+def test_duel_theme_falls_back_to_everyday(client, supabase):
+    rpc = supabase.post(f"{REST}/rpc/aura_create_challenge").mock(return_value=httpx.Response(200, json={"id": "c1"}))
+    assert client.post("/api/challenges", headers=AUTH, json={"title": "  Me   vs You ", "theme": "bogus"}).status_code == 200
+    args = body_of(rpc)
+    assert args["p_title"] == "Me vs You" and args["p_theme"] == "everyday" and args["p_ends_at"]
+    client.post("/api/challenges", headers=AUTH, json={"title": "Go", "theme": "Night Out"})
+    assert body_of(rpc)["p_theme"] == "night out"
+
+
+def test_duel_needs_a_title(client):
+    assert client.post("/api/challenges", headers=AUTH, json={"title": "   ", "theme": "x"}).status_code == 422
+
+
+# -- POST /api/entries -----------------------------------------------------------
+
+
+STORED_ITEM = {
+    "id": ITEM_ID, "name": "Tee", "category": "top", "color": "white", "image_url": f"{USER_ID}/wardrobe/ref.jpg",
+}
+
+
+OPEN_CLASH = {
+    "id": CHALLENGE_ID, "is_active": True, "status": "open", "ends_at": "2999-01-01T00:00:00+00:00",
+    "entries_close_at": None, "max_entries": 2,
+}
+
+
+@pytest.fixture
+def entry_env(supabase, upload, storage_remove, jpeg):
+    """Own-wardrobe lookups, the reference photo download and the server-only RPC."""
+    items = supabase.get(f"{REST}/items").mock(return_value=httpx.Response(200, json=[STORED_ITEM]))
+    clash = supabase.get(f"{REST}/clashes").mock(return_value=httpx.Response(200, json=[OPEN_CLASH]))
+    entries = supabase.get(f"{REST}/submissions").mock(return_value=httpx.Response(200, json=[]))
+    supabase.get(url__regex=rf"{re.escape(STORAGE)}/object/authenticated/aura-media/.+").mock(
+        return_value=httpx.Response(200, content=jpeg)
+    )
+    submit = supabase.post(f"{REST}/rpc/aura_submit_verified_entry").mock(
+        return_value=httpx.Response(200, json={"id": "e1"})
+    )
+    return type(
+        "Env", (),
+        {"items": items, "clash": clash, "entries": entries, "submit": submit, "upload": upload, "remove": storage_remove},
+    )
+
+
+def enter(client, jpeg, **extra):
+    data = {"challenge_id": CHALLENGE_ID, "item_ids": [ITEM_ID], **extra}
+    return client.post("/api/entries", headers=AUTH, data=data, files={"worn_photo": photo(jpeg)})
+
+
+def test_entry_requires_worn_photo(client, entry_env):
+    response = client.post("/api/entries", headers=AUTH, data={"challenge_id": CHALLENGE_ID, "item_ids": [ITEM_ID]})
+    assert response.status_code == 422 and "photo of yourself" in response.json()["detail"]
+    assert entry_env.submit.call_count == 0
+
+
+def test_entry_with_unowned_items_is_rejected(client, entry_env, jpeg):
+    entry_env.items.mock(return_value=httpx.Response(200, json=[]))
+    response = enter(client, jpeg)
+    assert response.status_code == 422 and "own wardrobe" in response.json()["detail"]
+    assert entry_env.upload.call_count == 0 and entry_env.submit.call_count == 0
+
+
+def test_entry_needs_pieces_or_outfit(client, entry_env, jpeg):
+    response = client.post(
+        "/api/entries", headers=AUTH, data={"challenge_id": CHALLENGE_ID}, files={"worn_photo": photo(jpeg)}
+    )
+    assert response.status_code == 422
+
+
+def test_entry_that_fails_verification_is_rejected_and_photo_removed(client, supabase, entry_env, jpeg):
+    supabase.post(url__regex=GEMINI_ANY).mock(
+        return_value=gemini_reply(
+            {"verdict": "fail", "reason": "Nice jacket.", "matched_pieces": [1], "unlisted_items": ["denim jacket"]}
+        )
+    )
+    response = enter(client, jpeg)
+    assert response.status_code == 422
+    body = response.json()
+    assert body["verification"]["status"] == "fail" and "denim jacket" in body["detail"]
+    (worn,) = uploaded_paths(entry_env.upload)
+    assert worn.startswith(f"{USER_ID}/worn/")
+    assert body_of(entry_env.remove) == {"prefixes": [worn]}
+    assert entry_env.submit.call_count == 0
+
+
+def test_entry_pass_uses_service_key_and_auth_user_id(client, supabase, entry_env, jpeg):
+    supabase.post(url__regex=GEMINI_ANY).mock(
+        return_value=gemini_reply({"verdict": "pass", "reason": "Matches.", "matched_pieces": [1], "unlisted_items": []})
+    )
+    # A hostile form tries to enter as someone else; it must be ignored.
+    response = enter(client, jpeg, user_id=OTHER_USER, p_user_id=OTHER_USER, outfit_name="  My   look ")
+    assert response.status_code == 200
+    assert response.json()["entry"] == {"id": "e1"} and response.json()["verification"]["status"] == "pass"
+
+    request = entry_env.submit.calls.last.request
+    assert request.headers["authorization"] == "Bearer service"
+    args = json.loads(request.content)
+    assert args["p_user_id"] == USER_ID != OTHER_USER
+    assert args["p_clash_id"] == CHALLENGE_ID and args["p_item_ids"] == [ITEM_ID] and args["p_outfit_id"] is None
+    assert args["p_outfit_name"] == "My look"
+    assert args["p_worn_photo_path"] == uploaded_paths(entry_env.upload)[0]
+    assert args["p_verification"]["matched"] == ["white Tee (top)"]
+    # Reads of the player's own data used the player's token, never the service key.
+    assert entry_env.items.calls.last.request.headers["authorization"] == "Bearer player-jwt"
+    assert entry_env.remove.call_count == 0
+
+
+def test_entry_with_outfit_sends_outfit_id_not_items(client, supabase, entry_env, jpeg):
+    outfit_id = "55555555-5555-4555-8555-555555555555"
+    supabase.get(f"{REST}/outfits").mock(
+        return_value=httpx.Response(200, json=[{"id": outfit_id, "item_ids": [ITEM_ID]}])
+    )
+    supabase.post(url__regex=GEMINI_ANY).mock(
+        return_value=gemini_reply({"verdict": "pass", "reason": "Matches.", "matched_pieces": [1], "unlisted_items": []})
+    )
+    response = client.post(
+        "/api/entries", headers=AUTH, data={"challenge_id": CHALLENGE_ID, "outfit_id": outfit_id},
+        files={"worn_photo": photo(jpeg)},
+    )
+    assert response.status_code == 200 and response.json()["verification"]["status"] == "pass"
+    args = body_of(entry_env.submit)
+    assert args["p_outfit_id"] == outfit_id and args["p_item_ids"] is None
+
+
+def test_entry_database_error_removes_worn_photo(client, supabase, entry_env, jpeg):
+    supabase.post(url__regex=GEMINI_ANY).mock(
+        return_value=gemini_reply({"verdict": "unsure", "reason": "Dark.", "matched_pieces": [], "unlisted_items": []})
+    )
+    entry_env.submit.mock(return_value=httpx.Response(400, json={"message": "This challenge is full."}))
+    response = enter(client, jpeg)
+    assert response.status_code == 400 and response.json()["detail"] == "This challenge is full."
+    assert body_of(entry_env.remove) == {"prefixes": uploaded_paths(entry_env.upload)}
+
+
+def test_entry_without_service_key_is_503(settings, supabase, entry_env, jpeg):
+    with TestClient(create_app(replace(settings, service_role_key=""), start_jobs=False)) as client:
+        response = enter(client, jpeg)
+    assert response.status_code == 503 and "SUPABASE_SERVICE_ROLE_KEY" in response.json()["detail"]
+    assert entry_env.upload.call_count == 0
+
+
+def test_busy_verification_refuses_entry_instead_of_letting_it_in(client, supabase, entry_env, jpeg):
+    """With Gemini switched on, "skipped" must not become a bypass."""
+    supabase.post(url__regex=GEMINI_ANY).mock(return_value=httpx.Response(429))
+    response = enter(client, jpeg)
+    assert response.status_code == 503 and "Try again" in response.json()["detail"]
+    assert entry_env.submit.call_count == 0
+    assert body_of(entry_env.remove) == {"prefixes": uploaded_paths(entry_env.upload)}
+
+
+def test_unsure_verification_lets_entry_in(client, supabase, entry_env, jpeg):
+    supabase.post(url__regex=GEMINI_ANY).mock(
+        return_value=gemini_reply({"verdict": "unsure", "reason": "Dark.", "matched_pieces": [], "unlisted_items": []})
+    )
+    response = enter(client, jpeg)
+    assert response.status_code == 200 and response.json()["verification"]["status"] == "unsure"
+
+
+def test_piece_without_photo_is_refused_before_any_upload(client, entry_env, jpeg):
+    entry_env.items.mock(return_value=httpx.Response(200, json=[{**STORED_ITEM, "image_url": None}]))
+    response = enter(client, jpeg)
+    assert response.status_code == 422 and "photo to every piece" in response.json()["detail"]
+    assert entry_env.upload.call_count == 0
+
+
+def test_no_gemini_key_accepts_entry_unverified(settings, supabase, entry_env, jpeg):
+    with TestClient(create_app(replace(settings, gemini_api_key=""), start_jobs=False)) as client:
+        response = enter(client, jpeg)
+    assert response.status_code == 200 and response.json()["verification"]["status"] == "skipped"
+
+
+@pytest.mark.parametrize(
+    "clash, existing, message",
+    [
+        ({**OPEN_CLASH, "status": "voting"}, [], "closed"),
+        ({**OPEN_CLASH, "entries_close_at": "2000-01-01T00:00:00+00:00"}, [], "closed"),
+        ({**OPEN_CLASH, "ends_at": "2000-01-01T00:00:00+00:00"}, [], "ended"),
+        (OPEN_CLASH, [{"id": "a"}, {"id": "b"}], "already entered"),
+    ],
+)
+def test_doomed_entries_stop_before_upload_or_gemini(client, entry_env, jpeg, clash, existing, message):
+    """Cheap checks run first, so a doomed entry never spends Gemini quota."""
+    entry_env.clash.mock(return_value=httpx.Response(200, json=[clash]))
+    entry_env.entries.mock(return_value=httpx.Response(200, json=existing))
+    response = enter(client, jpeg)
+    assert response.status_code == 409 and message in response.json()["detail"]
+    assert entry_env.upload.call_count == 0
+
+
+def test_unknown_challenge_is_404(client, entry_env, jpeg):
+    entry_env.clash.mock(return_value=httpx.Response(200, json=[]))
+    assert enter(client, jpeg).status_code == 404
+
+
+# -- votes, critiques, error pass-through ------------------------------------------
+
+
+def test_vote_calls_rpc_as_the_player(client, supabase):
+    rpc = supabase.post(f"{REST}/rpc/aura_cast_vote").mock(return_value=httpx.Response(200, json={"id": "v1"}))
+    response = client.post("/api/votes", headers=AUTH, json={"left": ITEM_ID, "right": ITEM2_ID, "winner": ITEM2_ID})
+    assert response.json() == {"vote": {"id": "v1"}}
+    assert body_of(rpc) == {"p_left": ITEM_ID, "p_right": ITEM2_ID, "p_winner": ITEM2_ID}
+    assert rpc.calls.last.request.headers["authorization"] == "Bearer player-jwt"
+
+
+def test_vote_with_invalid_id_is_422(client):
+    response = client.post("/api/votes", headers=AUTH, json={"left": "x", "right": ITEM2_ID, "winner": ITEM2_ID})
+    assert response.status_code == 422
+
+
+def test_critique_tags_are_filtered_and_deduped(client, supabase):
+    rpc = supabase.post(f"{REST}/rpc/aura_add_vote_critique").mock(return_value=httpx.Response(200, json={"id": "k"}))
+    response = client.post(
+        "/api/critiques", headers=AUTH,
+        json={"vote_id": ITEM_ID, "tags": ["Color", "color", "bogus"], "body": "  Nice   palette "},
+    )
+    assert response.status_code == 200
+    assert body_of(rpc) == {"p_vote_id": ITEM_ID, "p_tags": ["color"], "p_body": "Nice palette"}
+
+
+def test_critique_allows_at_most_three_tags(client):
+    response = client.post("/api/critiques", headers=AUTH, json={"vote_id": ITEM_ID, "tags": ["a", "b", "c", "d"]})
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("status", [400, 404, 409])
+def test_supabase_messages_pass_through_verbatim(client, supabase, status):
+    supabase.post(f"{REST}/rpc/aura_cast_vote").mock(
+        return_value=httpx.Response(status, json={"message": "You already voted on this pair.", "code": "P0001"})
+    )
+    response = client.post("/api/votes", headers=AUTH, json={"left": ITEM_ID, "right": ITEM2_ID, "winner": ITEM_ID})
+    assert response.status_code == status
+    assert response.json() == {"detail": "You already voted on this pair.", "code": "P0001"}
+
+
+def test_supabase_outage_is_503(client, supabase):
+    supabase.post(f"{REST}/rpc/aura_cast_vote").mock(side_effect=httpx.ConnectError("down"))
+    response = client.post("/api/votes", headers=AUTH, json={"left": ITEM_ID, "right": ITEM2_ID, "winner": ITEM_ID})
+    assert response.status_code == 503
+
+
+# -- job trigger -------------------------------------------------------------------
+
+
+def test_tick_is_404_without_a_configured_secret(client):
+    assert client.post("/internal/jobs/tick", headers={"X-Aura-Job-Secret": "x"}).status_code == 404
+
+
+def test_tick_wrong_or_missing_secret_is_403(settings, supabase):
+    with TestClient(create_app(replace(settings, job_secret="s3cret"), start_jobs=False)) as client:
+        assert client.post("/internal/jobs/tick").status_code == 403
+        assert client.post("/internal/jobs/tick", headers={"X-Aura-Job-Secret": "wrong"}).status_code == 403
+
+
+def test_tick_with_right_secret_runs_the_job(settings, supabase):
+    supabase.get(f"{REST}/clashes").mock(return_value=httpx.Response(200, json=[]))
+    rpc = supabase.post(f"{REST}/rpc/aura_create_themed_challenge").mock(return_value=httpx.Response(200, json={}))
+    supabase.post(url__regex=GEMINI_ANY).mock(return_value=httpx.Response(429))  # Gemini busy -> built-in themes
+    with TestClient(create_app(replace(settings, job_secret="s3cret"), start_jobs=False)) as client:
+        response = client.post("/internal/jobs/tick", headers={"X-Aura-Job-Secret": "s3cret"})
+    assert response.status_code == 200
+    report = response.json()
+    assert len(report["created"]) == 2 and report["themes_from"] == "built-in"
+    assert rpc.calls.last.request.headers["authorization"] == "Bearer service"
+
+
+# -- the website ---------------------------------------------------------------------
+
+
+@pytest.fixture
+def built(settings, tmp_path):
+    dist = settings.static_dir
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<html>AURA</html>")
+    (dist / "assets" / "x.js").write_text("console.log(1)")
+    (dist / "robots.txt").write_text("User-agent: *")
+    (tmp_path / "secret.txt").write_text("TOP SECRET")
+    (settings.catalog_dir / "images").mkdir(parents=True)
+    (settings.catalog_dir / "images" / "tee.png").write_bytes(b"png-bytes")
+
+
+def test_unknown_api_path_is_json_404(built, client):
+    for path in ("/api/unknown", "/internal/nothing"):
+        response = client.get(path)
+        assert response.status_code == 404 and response.json() == {"detail": "Not found."}
+
+
+def test_index_is_served_without_cache(built, client):
+    for path in ("/", "/battle/anything"):
+        response = client.get(path)
+        assert response.status_code == 200 and "AURA" in response.text
+        assert response.headers["cache-control"] == "no-cache"
+
+
+def test_hashed_assets_are_immutable(built, client):
+    response = client.get("/assets/x.js")
+    assert response.text == "console.log(1)"
+    assert "immutable" in response.headers["cache-control"] and "max-age=31536000" in response.headers["cache-control"]
+
+
+def test_other_static_files_are_not_cached(built, client):
+    response = client.get("/robots.txt")
+    assert response.text == "User-agent: *" and response.headers["cache-control"] == "no-cache"
+
+
+@pytest.mark.parametrize("path", ["/../secret.txt", "/%2e%2e/secret.txt", "/assets/../../secret.txt", "/..%2fsecret.txt"])
+def test_path_traversal_is_refused(built, client, path):
+    response = client.get(path)
+    assert "TOP SECRET" not in response.text
+
+
+def test_site_not_built_message(client):
+    response = client.get("/")
+    assert response.status_code == 404 and "not built yet" in response.json()["detail"]
+
+
+def test_catalog_images_are_served(built, client):
+    response = client.get("/catalog/tee.png")
+    assert response.status_code == 200 and response.content == b"png-bytes"
+
+
+def test_catalog_not_mounted_without_images(client):
+    assert client.get("/catalog/tee.png").status_code == 404

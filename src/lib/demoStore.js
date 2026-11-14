@@ -21,5 +21,10 @@ export function demoStore() {
     settledResults: [],
     tasteMatch: { unlocked: false, votes: 0, match_percent: null },
     weekActivity: [],
+    matchups: [],
+    leaderboard: [],
+    leaderboardThemes: [],
+    topPicks: [],
+    lobby: {},
   };
 }

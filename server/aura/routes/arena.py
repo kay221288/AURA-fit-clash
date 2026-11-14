@@ -1,0 +1,220 @@
+"""Challenges, verified entries, votes and critiques."""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+
+from ..ai.gemini import Gemini
+from ..config import Settings
+from ..deps import Player, current_player, get_db, get_gemini, get_settings, service_db
+from ..state import parse_time
+from ..supabase import Supabase, SupabaseError
+from ..verify import load_reference_images, rejection_message, verify_entry
+from .common import (
+    catalog_reader,
+    clean_text,
+    discard_image,
+    parse_uuid,
+    parse_uuid_list,
+    prepare,
+    read_upload,
+    store_image,
+)
+
+router = APIRouter(prefix="/api", tags=["arena"])
+
+DUEL_DAYS = 7
+DUEL_THEMES = ("night out", "street style", "everyday", "color story")
+CRITIQUE_TAGS = ("color", "fit", "theme")
+
+
+class DuelIn(BaseModel):
+    title: str = Field(..., max_length=80)
+    theme: str = Field(..., max_length=40)
+
+
+@router.post("/challenges")
+async def create_duel(body: DuelIn, player: Player = Depends(current_player), db: Supabase = Depends(get_db)) -> dict:
+    """Open a 1v1 duel. It locks and moves to voting once a second look joins."""
+    title = clean_text(body.title, 80)
+    theme = clean_text(body.theme, 40).lower()
+    if not title:
+        raise HTTPException(422, "Give your duel a name.")
+    if theme not in DUEL_THEMES:
+        theme = "everyday"
+    ends_at = datetime.now(timezone.utc) + timedelta(days=DUEL_DAYS)
+    challenge = await db.rpc(
+        "aura_create_challenge", player.token, {"p_title": title, "p_theme": theme, "p_ends_at": ends_at.isoformat()}
+    )
+    return {"challenge": challenge}
+
+
+async def _check_can_enter(db: Supabase, player: Player, challenge_id: str) -> None:
+    """Refuse entries the database would refuse anyway, before any upload or AI call.
+
+    The database function repeats every check inside its transaction; this is
+    only an early exit so failed entries cost nothing.
+    """
+    clashes, mine, entries = await asyncio.gather(
+        db.select(
+            "clashes",
+            player.token,
+            "id,is_active,status,ends_at,entries_close_at,max_entries",
+            {"id": challenge_id},
+        ),
+        db.select("submissions", player.token, "id", {"clash_id": challenge_id, "user_id": player.id}),
+        db.select("submissions", player.token, "id", {"clash_id": challenge_id}),
+    )
+    if not clashes:
+        raise HTTPException(404, "That challenge was not found.")
+    clash = clashes[0]
+    now = datetime.now(timezone.utc)
+    ends, closes = parse_time(clash.get("ends_at")), parse_time(clash.get("entries_close_at"))
+    if not clash.get("is_active") or (ends and ends <= now):
+        raise HTTPException(409, "This challenge has ended.")
+    if clash.get("status") != "open" or (closes and closes <= now):
+        raise HTTPException(409, "Entries for this challenge are closed.")
+    if mine:
+        raise HTTPException(409, "You already entered this challenge.")
+    if len(entries) >= (clash.get("max_entries") or 24):
+        raise HTTPException(409, "This challenge is full.")
+
+
+async def _entry_items(db: Supabase, player: Player, outfit_id: str | None, item_ids: list[str]) -> list[dict]:
+    """The wardrobe pieces in this entry, read as the player so RLS applies."""
+    if outfit_id:
+        outfits = await db.select("outfits", player.token, "id,item_ids", {"id": outfit_id, "user_id": player.id})
+        if not outfits:
+            raise HTTPException(422, "Choose an outfit you built from your own wardrobe.")
+        item_ids = parse_uuid_list(outfits[0].get("item_ids") or [], "piece")
+    if not item_ids:
+        raise HTTPException(422, "Choose at least one piece from your wardrobe.")
+    items = await db.select(
+        "items", player.token, "id,name,category,color,image_url", {"id": item_ids, "user_id": player.id}
+    )
+    if len(items) != len(item_ids):
+        raise HTTPException(422, "Only clothes from your own wardrobe can be entered.")
+    order = {item_id: index for index, item_id in enumerate(item_ids)}
+    return sorted(items, key=lambda item: order[item["id"]])
+
+
+@router.post("/entries")
+async def enter_challenge(
+    challenge_id: str = Form(...),
+    outfit_id: str | None = Form(None),
+    item_ids: list[str] | None = Form(None),
+    outfit_name: str | None = Form(None),
+    worn_photo: UploadFile | None = File(None),
+    player: Player = Depends(current_player),
+    db: Supabase = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    gemini: Gemini | None = Depends(get_gemini),
+    service: tuple[Supabase, str] = Depends(service_db),
+):
+    """Enter a challenge with a worn photo, which is verified before saving.
+
+    1. Check the pieces belong to the player (RLS, as the player).
+    2. Store the worn photo in the player's private ``worn/`` folder.
+    3. Ask Gemini whether the photo shows only those pieces.
+    4. Save the entry with the server-only database function, passing the user
+       id that Supabase Auth confirmed, never one from the request.
+    """
+    challenge_id = parse_uuid(challenge_id, "challenge")
+    if not challenge_id:
+        raise HTTPException(422, "Choose a challenge to enter.")
+    outfit_id = parse_uuid(outfit_id, "outfit")
+    # Cheap checks first, so a doomed entry never spends Gemini quota.
+    await _check_can_enter(db, player, challenge_id)
+    items = await _entry_items(db, player, outfit_id, parse_uuid_list(item_ids, "piece"))
+    verifying = gemini is not None and gemini.enabled
+    if verifying and any(not item.get("image_url") for item in items):
+        raise HTTPException(422, "Add a photo to every piece in this look, so AURA can check your outfit.")
+
+    data = await read_upload(worn_photo, settings)
+    if data is None:
+        raise HTTPException(422, "Add a photo of yourself wearing this look.")
+    prepared = await prepare(data, settings)
+    worn_path = await store_image(db, prepared, player.id, "worn", player.token)
+
+    try:
+        references = await load_reference_images(db, player.token, items, catalog_reader(settings.catalog_dir))
+        result = await verify_entry(gemini, references, prepared.data)
+    except Exception:
+        await discard_image(db, worn_path, player.token)
+        raise
+    if result.rejected:
+        await discard_image(db, worn_path, player.token)
+        return JSONResponse(
+            status_code=422,
+            content={"detail": rejection_message(result), "verification": result.to_json()},
+        )
+    # With verification switched on, a skipped check must not let an entry in:
+    # otherwise retrying until Gemini is busy would bypass it.
+    if verifying and result.status == "skipped":
+        await discard_image(db, worn_path, player.token)
+        raise HTTPException(503, "Verification is busy right now. Try again in a minute.")
+
+    service_client, service_key = service
+    try:
+        entry = await service_client.rpc(
+            "aura_submit_verified_entry",
+            service_key,
+            {
+                "p_user_id": player.id,
+                "p_clash_id": challenge_id,
+                "p_outfit_id": outfit_id,
+                "p_item_ids": None if outfit_id else [item["id"] for item in items],
+                "p_outfit_name": clean_text(outfit_name, 60) or None,
+                "p_worn_photo_path": worn_path,
+                "p_verification": result.to_json(),
+            },
+        )
+    except SupabaseError:
+        await discard_image(db, worn_path, player.token)
+        raise
+    return {"entry": entry, "verification": result.to_json()}
+
+
+class VoteIn(BaseModel):
+    left: str
+    right: str
+    winner: str
+
+
+@router.post("/votes")
+async def cast_vote(body: VoteIn, player: Player = Depends(current_player), db: Supabase = Depends(get_db)) -> dict:
+    """Record a vote. Elo updates happen in the same database transaction."""
+    vote = await db.rpc(
+        "aura_cast_vote",
+        player.token,
+        {
+            "p_left": parse_uuid(body.left, "look"),
+            "p_right": parse_uuid(body.right, "look"),
+            "p_winner": parse_uuid(body.winner, "look"),
+        },
+    )
+    return {"vote": vote}
+
+
+class CritiqueIn(BaseModel):
+    vote_id: str
+    tags: list[str] = Field(default_factory=list, max_length=3)
+    body: str | None = Field(None, max_length=300)
+
+
+@router.post("/critiques")
+async def add_critique(
+    body: CritiqueIn, player: Player = Depends(current_player), db: Supabase = Depends(get_db)
+) -> dict:
+    tags = [tag for tag in dict.fromkeys(tag.lower() for tag in body.tags) if tag in CRITIQUE_TAGS]
+    critique = await db.rpc(
+        "aura_add_vote_critique",
+        player.token,
+        {"p_vote_id": parse_uuid(body.vote_id, "vote"), "p_tags": tags, "p_body": clean_text(body.body, 300) or None},
+    )
+    return {"critique": critique}

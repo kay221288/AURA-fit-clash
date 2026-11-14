@@ -1,0 +1,12 @@
+.git
+.claude
+node_modules
+dist
+server/.venv
+**/__pycache__
+**/.pytest_cache
+graphify-out
+supabase/.temp
+.env
+.env.*
+!.env.example

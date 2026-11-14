@@ -1,0 +1,4 @@
+file,is_clothing,messy,category
+example-clean-top.jpg,true,false,top
+example-messy-shoes.jpg,true,true,shoes
+example-not-clothing.jpg,false,false,

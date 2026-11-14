@@ -1,0 +1,156 @@
+"""Matchmaking, leaderboard and lobby rules."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+from aura.matchmaking import add_rankings, build_matchups, leaderboard_order, lobby_state, pair_key
+
+NOW = datetime(2026, 11, 14, 12, 0, tzinfo=timezone.utc)
+FUTURE = (NOW + timedelta(days=1)).isoformat()
+PAST = (NOW - timedelta(hours=1)).isoformat()
+
+
+def entry(entry_id, user="other", challenge="c1", status="voting", elo=1000, matches=0, ends=FUTURE, theme="denim"):
+    return {
+        "id": entry_id, "user_id": user, "challenge_id": challenge, "challenge_status": status,
+        "challenge_ends_at": ends, "elo": elo, "matches": matches, "theme": theme,
+    }
+
+
+def keys(matchups):
+    return [m["pairKey"] for m in matchups]
+
+
+def test_pair_key_is_sorted_and_symmetric():
+    assert pair_key("b", "a") == pair_key("a", "b") == "a:b"
+
+
+def test_pairs_only_within_the_same_challenge():
+    entries = [entry("a", challenge="c1"), entry("b", challenge="c1"), entry("c", challenge="c2")]
+    assert keys(build_matchups(entries, "me", [], NOW)) == ["a:b"]
+
+
+def test_excludes_own_entries():
+    entries = [entry("a", user="me"), entry("b"), entry("c")]
+    assert keys(build_matchups(entries, "me", [], NOW)) == ["b:c"]
+
+
+def test_excludes_already_voted_pairs():
+    entries = [entry("a"), entry("b"), entry("c")]
+    assert sorted(keys(build_matchups(entries, "me", ["a:b"], NOW))) == ["a:c", "b:c"]
+
+
+def test_excludes_ended_and_non_voting_challenges():
+    entries = [
+        entry("a", ends=PAST), entry("b", ends=PAST),
+        entry("c", status="open"), entry("d", status="open"),
+        entry("e", status="settled"), entry("f", status="settled"),
+    ]
+    assert build_matchups(entries, "me", [], NOW) == []
+
+
+def test_entry_without_end_date_is_votable():
+    assert len(build_matchups([entry("a", ends=None), entry("b", ends=None)], "me", [], NOW)) == 1
+
+
+def test_least_exposed_pairs_come_first_then_closest_elo():
+    entries = [
+        entry("a", matches=10, elo=1000),
+        entry("b", matches=10, elo=1000),
+        entry("c", matches=0, elo=1400),
+        entry("d", matches=0, elo=1000),
+        entry("e", matches=0, elo=1050),
+    ]
+    order = keys(build_matchups(entries, "me", [], NOW))
+    # The three fresh looks pair up first, closest ratings first: d:e (50), c:e (350), c:d (400).
+    assert order[:3] == ["d:e", "c:e", "c:d"]
+    assert order[-1] == "a:b"  # the most-seen pair is last
+
+
+def test_ties_break_on_pair_key_for_stable_output():
+    entries = [entry(name) for name in "dcba"]
+    first = keys(build_matchups(entries, "me", [], NOW))
+    assert first == sorted(first)
+    assert first == keys(build_matchups(list(reversed(entries)), "me", [], NOW))
+
+
+def test_limit_caps_the_list():
+    entries = [entry(str(i)) for i in range(6)]
+    assert len(build_matchups(entries, "me", [], NOW, limit=4)) == 4
+
+
+def test_matchup_shape():
+    (matchup,) = build_matchups([entry("a"), entry("b")], "me", [], NOW)
+    assert matchup == {"left": "a", "right": "b", "pairKey": "a:b"}
+
+
+def test_leaderboard_order_ties_go_to_more_matches_then_id():
+    entries = [
+        {"id": "b", "elo": 1000, "matches": 2},
+        {"id": "a", "elo": 1000, "matches": 2},
+        {"id": "c", "elo": 1000, "matches": 9},
+        {"id": "d", "elo": 1200, "matches": 0},
+        {"id": "e"},  # defaults to 1000 Elo, 0 matches
+    ]
+    assert leaderboard_order(entries) == ["d", "c", "a", "b", "e"]
+
+
+# -- lobby -------------------------------------------------------------------
+
+
+def challenge(cid="c1", status="open", count=1, cap=24, closes=FUTURE):
+    return {"id": cid, "status": status, "entry_count": count, "max_entries": cap, "entries_close_at": closes}
+
+
+def lobby(ch, entries=()):
+    return lobby_state([ch], list(entries), "me", NOW)[ch["id"]]
+
+
+def test_lobby_open_challenge_can_be_entered():
+    assert lobby(challenge()) == {"entered": False, "full": False, "canEnter": True, "label": "Enter a look"}
+
+
+def test_lobby_entered():
+    state = lobby(challenge(), [{"user_id": "me", "challenge_id": "c1"}])
+    assert state["entered"] and not state["canEnter"] and state["label"] == "Your look is in"
+
+
+def test_lobby_other_players_entry_does_not_count_as_mine():
+    assert not lobby(challenge(), [{"user_id": "other", "challenge_id": "c1"}])["entered"]
+
+
+def test_lobby_full_challenge_is_live():
+    state = lobby(challenge(count=2, cap=2))
+    assert state["full"] and not state["canEnter"] and state["label"] == "Battle is live"
+
+
+def test_lobby_voting_challenge_is_live():
+    state = lobby(challenge(status="voting"))
+    assert state["label"] == "Battle is live" and not state["canEnter"]
+
+
+def test_lobby_closed_entries():
+    state = lobby(challenge(closes=PAST))
+    assert state["label"] == "Entries closed" and not state["canEnter"]
+
+
+def test_lobby_settled_full_challenge_is_not_live():
+    assert lobby(challenge(status="settled", count=2, cap=2))["label"] == "Enter a look"
+
+
+def test_add_rankings_keys():
+    store = {
+        "userId": "me",
+        "votes": ["a:b"],
+        "challenges": [challenge()],
+        "entries": [entry("a", elo=1100, theme="denim"), entry("b", theme="denim"), entry("c", theme="night"), entry("d", elo=900)],
+    }
+    result = add_rankings(store, NOW)
+    assert result is store
+    assert {"matchups", "leaderboard", "leaderboardThemes", "topPicks", "lobby"} <= set(result)
+    assert result["leaderboard"][0] == "a"
+    assert result["topPicks"] == result["leaderboard"][:3]
+    assert result["leaderboardThemes"] == ["denim", "night"]
+    assert "a:b" not in keys(result["matchups"])
+    assert "c1" in result["lobby"]

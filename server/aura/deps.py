@@ -1,0 +1,72 @@
+"""Shared FastAPI dependencies: settings, clients and the signed-in player."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+from fastapi import Depends, Header, HTTPException, Request
+
+from .ai.gemini import Gemini
+from .config import Settings
+from .supabase import Supabase, SupabaseError
+
+
+@dataclass(frozen=True)
+class Player:
+    """The signed-in player, as confirmed by Supabase Auth."""
+
+    id: str
+    token: str
+    user: dict[str, Any]
+
+
+def get_settings(request: Request) -> Settings:
+    return request.app.state.settings
+
+
+def get_db(request: Request) -> Supabase:
+    db: Supabase | None = getattr(request.app.state, "db", None)
+    if db is None:
+        raise HTTPException(503, "The server is missing its Supabase settings.")
+    return db
+
+
+def get_gemini(request: Request) -> Gemini | None:
+    return getattr(request.app.state, "gemini", None)
+
+
+def bearer_token(authorization: str | None) -> str:
+    if not authorization:
+        raise HTTPException(401, "Sign in to continue.")
+    scheme, _, token = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        raise HTTPException(401, "Sign in to continue.")
+    return token.strip()
+
+
+async def current_player(
+    authorization: str | None = Header(default=None),
+    db: Supabase = Depends(get_db),
+) -> Player:
+    """Validate the access token with Supabase Auth on every request.
+
+    The user id always comes from Supabase, never from the request body, so a
+    player cannot act as someone else even on server-only functions.
+    """
+    token = bearer_token(authorization)
+    try:
+        user = await db.get_user(token)
+    except SupabaseError as exc:
+        raise HTTPException(401 if exc.status in (401, 403) else exc.status, "Sign in again to continue.") from exc
+    return Player(id=user["id"], token=token, user=user)
+
+
+def service_db(db: Supabase = Depends(get_db), settings: Settings = Depends(get_settings)) -> tuple[Supabase, str]:
+    """Supabase plus the service-role key, for server-only database functions."""
+    if not settings.has_service_role:
+        raise HTTPException(
+            503,
+            "Challenge entries need SUPABASE_SERVICE_ROLE_KEY on the server. Ask the app owner to set it.",
+        )
+    return db, settings.service_role_key
