@@ -4,12 +4,17 @@ import { e, I, sparkle } from '../lib/ui.js';
 const sheet = (kind, labelId, body) => `<div class="modal-backdrop" data-action="close-modal"><section class="${kind}" data-stop role="dialog" aria-modal="true" aria-labelledby="${labelId}"><button class="modal-close" data-action="close-modal" aria-label="Close">${I('Close')}</button>${body}</section></div>`;
 
 // a foil ring that fills from `from` to `to` (0–100) when the sheet opens
-const ring = (from, to, label, suffix = '') => `<div class="reward-ring" style="--from:${from};--to:${to}" role="img" aria-label="${e(label)}"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="ring-track" cx="60" cy="60" r="52"/><circle class="ring-fill" cx="60" cy="60" r="52" pathLength="100"/></svg><strong data-tween="${to}" data-from="${from}">${to}</strong><small>${suffix}</small></div>`;
+// `shown` is the number in the middle when it differs from the fill (a level).
+const ring = (from, to, label, suffix = '', shown = to, shownFrom = from) => `<div class="reward-ring" style="--from:${from};--to:${to}" role="img" aria-label="${e(label)}"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="ring-track" cx="60" cy="60" r="52"/><circle class="ring-fill" cx="60" cy="60" r="52" pathLength="100"/></svg><strong data-tween="${shown}" data-from="${shownFrom}">${shown}</strong><small>${suffix}</small></div>`;
 
 function renderModal() {
   if (S.modal === 'reward' && S.reward) {
-    const { from, to, gain } = S.reward;
-    return sheet('summary-modal reward-modal', 'reward-title', `${ring(from, to, `AURA meter ${to} of 100`, '/ 100')}<h2 id="reward-title">Challenge won.</h2><p class="reward-gain">${sparkle()} +${e(gain)} AURA</p><p>The community crowned your look. Your meter is at ${e(to)} of 100.</p><button class="button primary" data-action="close-modal">Keep playing ${I('Arrow', 16)}</button>`);
+    const { from, to, gain, won, levelUp, level, sources = [] } = S.reward;
+    const title = won ? 'Challenge won.' : `Level ${level.level}.`;
+    const line = won
+      ? `The community crowned your look.${levelUp ? ` You reached level ${level.level}: ${level.rank}.` : ''}`
+      : `You’re a ${level.rank} now. ${level.cost - level.into} AURA to level ${level.level + 1}.`;
+    return sheet('summary-modal reward-modal', 'reward-title', `${ring(from, to, `Level ${level.level}, ${level.into} of ${level.cost} AURA`, 'Level', level.level, levelUp ? level.level - 1 : level.level)}<h2 id="reward-title">${e(title)}</h2><p class="reward-gain">${sparkle()} +${e(gain)} AURA</p>${sources.length ? `<p class="reward-sources">${sources.map((source) => e(source)).join(' · ')}</p>` : ''}<p>${e(line)}</p><button class="button primary" data-action="close-modal">Keep playing ${I('Arrow', 16)}</button>`);
   }
   if (S.modal === 'taste') {
     const pct = S.store.tasteMatch.match_percent;

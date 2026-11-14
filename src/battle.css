@@ -312,3 +312,14 @@
   .battle-extras { grid-template-columns: 1fr; gap: 12px; }
   .votes-card { grid-column: auto; }
 }
+
+/* ---------- today's AURA, inside the Taste Match card ---------- */
+.daily-strip { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--gold-line); }
+.daily-head { display: flex; align-items: baseline; gap: 8px; }
+.daily-head .sparkle { width: 13px; height: 13px; color: var(--gold); align-self: center; }
+.daily-head strong { font: 600 22px var(--font-display); color: var(--crimson); font-variant-numeric: tabular-nums; }
+.daily-head span { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.daily-track { height: 4px; margin-top: 10px; border-radius: 99px; background: #e8d6cc; overflow: hidden; }
+.daily-track span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--gold), var(--gold-light)); transition: width .9s var(--ease-expo); }
+.daily-strip p { margin: 9px 0 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
+.daily-strip p strong { color: var(--gold-ink); }

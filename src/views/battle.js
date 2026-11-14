@@ -55,6 +55,16 @@ function scene(mode, own) {
   return `<div class="arena-scene is-${mode}">${left}<div class="scene-copy"><h2>${copy[0]}</h2><p>${copy[1]}</p><div class="scene-actions">${copy[2]}</div></div>${right}</div>`;
 }
 
+// Today's AURA and how many paid votes are left; voting past the cap still counts.
+function dailyStrip() {
+  const today = S.store.today;
+  if (!today) return '';
+  const left = Math.max(0, today.voteCap - today.votes);
+  const fill = Math.min(100, (today.votes / today.voteCap) * 100);
+  const note = left ? `Next vote <strong>+${today.voteReward}</strong> · ${left} paid votes left today` : 'Daily vote AURA collected. Your votes still shape the ranking.';
+  return `<div class="daily-strip"><div class="daily-head">${sparkle()}<strong>+${today.earned}</strong><span>AURA today</span></div><div class="daily-track" role="progressbar" aria-label="Paid votes today" aria-valuemin="0" aria-valuemax="${today.voteCap}" aria-valuenow="${Math.min(today.votes, today.voteCap)}"><span style="width:${fill}%"></span></div><p>${note}</p></div>`;
+}
+
 function battlePage() {
   const pairs = openPairs();
   const pair = pairs[0] || null;
@@ -73,7 +83,7 @@ function battlePage() {
     <section class="arena is-${mode}" aria-label="Duel">${scoreboard(mode, pairs.length)}${pair ? liveStage(pair) : scene(mode, own)}</section>
     ${crit ? `<div class="feedback-card"><div><strong>Why this look?</strong><small>A quick note for the look you picked. Optional.</small></div><div class="critique-tags">${['Color', 'Fit', 'Theme'].map((tag) => `<button data-action="critique-tag" data-tag="${tag.toLowerCase()}" aria-pressed="${crit.tags.includes(tag.toLowerCase())}" class="${crit.tags.includes(tag.toLowerCase()) ? 'selected' : ''}">${tag}</button>`).join('')}<button class="skip-feedback" data-action="critique-skip">Skip</button></div><textarea id="critique-text" rows="2" maxlength="300" placeholder="What made this look work?" aria-label="Critique note">${e(crit.body || '')}</textarea><button class="button primary" data-action="save-critique">Send critique ${I('Arrow', 14)}</button></div>` : ''}
     <div class="battle-extras">
-      <div class="taste-card ${S.dealIn ? 'bump' : ''}"><div class="taste-head">${I('Trophy', 19)}<strong>Taste Match</strong><span>${Math.min(votes, TASTE_GOAL)}<small> / ${TASTE_GOAL}</small></span></div><div class="taste-progress" role="progressbar" aria-label="Votes toward Taste Match" aria-valuemin="0" aria-valuemax="${TASTE_GOAL}" aria-valuenow="${Math.min(votes, TASTE_GOAL)}"><span style="width:${Math.min(100, (votes / TASTE_GOAL) * 100)}%"></span></div><p>${tasteLine}</p></div>
+      <div class="taste-card ${S.dealIn ? 'bump' : ''}"><div class="taste-head">${I('Trophy', 19)}<strong>Taste Match</strong><span>${Math.min(votes, TASTE_GOAL)}<small> / ${TASTE_GOAL}</small></span></div><div class="taste-progress" role="progressbar" aria-label="Votes toward Taste Match" aria-valuemin="0" aria-valuemax="${TASTE_GOAL}" aria-valuenow="${Math.min(votes, TASTE_GOAL)}"><span style="width:${Math.min(100, (votes / TASTE_GOAL) * 100)}%"></span></div><p>${tasteLine}</p>${dailyStrip()}</div>
       <button class="top-picks-card" data-view="Leaderboard"><span class="top-picks-head">${sparkle()}<span>Top picks this week</span>${I('Arrow', 16)}</span><span class="top-pick-images">${top.length ? top.map((entry, index) => `<span class="top-pick-mini"><span class="mini-fit">${avatar(entry.image, entry.name)}</span><small>${String(index + 1).padStart(2, '0')} · ${e(entry.name)}</small></span>`).join('') : '<span class="top-pick-empty">The first winners land here.</span>'}</span></button>
       <button class="votes-card" data-view="Vote History"><span class="votes-count">${cast}</span><span><strong>Your picks</strong><small>${cast ? 'Winners you crowned in the last 7 days' : 'Your picks from the last 7 days land here'}</small></span>${I('Arrow', 16)}</button>
     </div>

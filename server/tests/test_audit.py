@@ -14,12 +14,15 @@ def build():
         "winner_submission_id": "a", "loser_submission_id": "b", "pair_key": "a:b", "created_at": "2026-01-03",
     }]
     clashes = [{"id": "c1", "status": "settled", "winner_submission_id": "a"}]
-    profiles = [{"id": "ua", "aura_points": 25}]
-    return {"clashes": clashes, "submissions": subs, "aura_duel_votes": votes, "profiles": profiles}
+    profiles = [{"id": "ua", "aura_points": 47}, {"id": "voter", "aura_points": 0}]
+    rewards = [{"user_id": "ua", "amount": 7}, {"user_id": "ua", "amount": 40}]
+    return {"clashes": clashes, "submissions": subs, "aura_duel_votes": votes, "profiles": profiles, "aura_rewards": rewards}
 
 
 def test_clean_data_has_no_findings():
-    report = audit.audit(build())
+    data = build()
+    data["clashes"][0]["winner_submission_id"] = None  # one vote is below the 2-vote minimum
+    report = audit.audit(data)
     assert report["ok"] and report["findings"] == []
     assert report["counts"]["votes"] == 1
 
@@ -72,9 +75,16 @@ def test_bad_pair_key_is_found():
     assert [f["check"] for f in audit.check_votes(data["aura_duel_votes"], data["submissions"])] == ["bad_pair_key"]
 
 
-def test_aura_points_range():
-    findings = audit.check_aura_points([{"id": "x", "aura_points": 125}, {"id": "y", "aura_points": 100}, {"id": "z", "aura_points": -1}])
-    assert [f["id"] for f in findings] == ["x", "z"]
+def test_aura_points_must_match_the_ledger():
+    profiles = [{"id": "x", "aura_points": 125}, {"id": "y", "aura_points": 100}, {"id": "z", "aura_points": None}]
+    rewards = [{"user_id": "x", "amount": 100}, {"user_id": "y", "amount": 60}, {"user_id": "y", "amount": 40}]
+    findings = audit.check_aura_points(profiles, rewards)
+    assert [f["id"] for f in findings] == ["x"] and findings[0]["check"] == "aura_ledger_mismatch"
+
+
+def test_one_vote_winner_is_legacy_under_the_three_vote_rule():
+    findings = audit.audit(build())["findings"]
+    assert [(f["check"], f["severity"]) for f in findings] == [("winner_mismatch", "legacy")]
 
 
 def test_votes_replayed_in_created_at_order():

@@ -46,11 +46,35 @@ def test_apply_vote_many_votes_conserves_elo():
     assert sum(m.values()) == 10
 
 
-def test_aura_cap():
-    assert rules.aura_after_win(0) == 25
-    assert rules.aura_after_win(None) == 25
-    assert rules.aura_after_win(80) == 100
-    assert rules.aura_after_win(100) == 100
+def test_win_reward_grows_with_the_field():
+    assert rules.win_reward(2) == 40  # a 1v1 duel
+    assert rules.win_reward(8) == 70
+    assert rules.win_reward(10) == rules.win_reward(24) == 80
+
+
+def test_streak_reward_climbs_for_a_week_then_holds():
+    assert [rules.streak_reward(day) for day in (0, 1, 2, 7, 30)] == [5, 5, 10, 35, 35]
+
+
+def test_level_curve():
+    assert [rules.level_cost(n) for n in (1, 2, 3, 8, 9, 20)] == [30, 80, 130, 380, 400, 400]
+    assert rules.level_for(0) == {"level": 1, "into": 0, "cost": 30, "rank": "Style Seeker"}
+    assert rules.level_for(None)["level"] == 1
+    assert rules.level_for(29)["level"] == 1 and rules.level_for(30)["level"] == 2
+    assert rules.level_for(110) == {"level": 3, "into": 0, "cost": 130, "rank": "Trendsetter"}
+    assert rules.level_for(2040)["level"] == 10 and rules.level_for(2040)["rank"] == "Style Icon"
+
+
+def test_ranks():
+    assert [rules.rank_for(n) for n in (1, 2, 3, 6, 10, 15, 40)] == [
+        "Style Seeker", "Style Seeker", "Trendsetter", "Tastemaker", "Style Icon", "Fashion Legend", "Fashion Legend",
+    ]
+
+
+def test_first_session_reaches_level_two():
+    """Ten votes, one entry and the day-one streak bonus are a level."""
+    first_day = 10 * rules.VOTE_REWARD + rules.ENTRY_REWARD + rules.streak_reward(1)
+    assert first_day >= rules.level_cost(1)
 
 
 def entries():
@@ -69,8 +93,16 @@ def test_settle_most_wins_first():
 def test_settle_ties_go_to_elo_then_earliest():
     votes = [{"winner_submission_id": "a"}, {"winner_submission_id": "b"}, {"winner_submission_id": "c"}]
     assert rules.settle_winner(entries(), votes) == "c"  # b and c tie on elo, c is earlier
-    votes = [{"winner_submission_id": "a"}, {"winner_submission_id": "b"}]
+    votes = [{"winner_submission_id": "a"}, {"winner_submission_id": "b"}] * 2
     assert rules.settle_winner(entries(), votes) == "b"  # a and b tie on wins, b has higher elo
+
+
+def test_settle_needs_two_votes():
+    votes = [{"winner_submission_id": "a"}]
+    assert rules.settle_winner(entries(), votes) is None
+    assert rules.settle_winner(entries(), votes, min_votes=0) == "a"
+    # votes for looks outside the challenge do not count
+    assert rules.settle_winner(entries(), votes + [{"winner_submission_id": "zz"}]) is None
 
 
 def test_settle_needs_two_entries():

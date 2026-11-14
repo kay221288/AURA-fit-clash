@@ -27,12 +27,63 @@ from typing import Any
 
 K_FACTOR = 32
 BASE_ELO = 1000
-WIN_REWARD = 25
-AURA_CAP = 100
 TASTE_UNLOCK_VOTES = 20
 TASTE_MIN_PAIR_VOTES = 3
 HISTORY_DAYS = 7
 MIN_ENTRIES_TO_WIN = 2
+# A challenge needs this many votes in it before anyone can win it, so two
+# friends cannot trade free wins in an empty duel.
+MIN_VOTES_TO_WIN = 2  # raise to 3 once each duel has more possible voters
+
+# -- AURA progression ---------------------------------------------------------
+# AURA is lifetime XP. Every grant is a row in ``aura_rewards`` with a unique
+# ``ref``, so a reward can never be paid twice, and ``profiles.aura_points`` is
+# always the sum of the ledger. Daily caps count grants per UTC day.
+VOTE_REWARD = 2
+VOTE_DAILY_CAP = 15  # rewarded votes per day; voting past it still counts
+CRITIQUE_REWARD = 1
+CRITIQUE_DAILY_CAP = 10
+ENTRY_REWARD = 10
+ENTRY_DAILY_CAP = 3
+STREAK_STEP = 5  # first activity of the day pays STREAK_STEP x streak day ...
+STREAK_MAX_DAYS = 7  # ... growing until a week, then holding at 35
+TASTE_UNLOCK_REWARD = 25
+WIN_BASE = 30
+WIN_PER_ENTRY = 5  # bigger fields pay more: a 1v1 is 40, ten or more looks is 80
+WIN_ENTRY_CAP = 10
+
+LEVEL_STEP = 50  # level n -> n+1 costs 50n - 20 (30, 80, 130 ...): a first session reaches level 2 ...
+LEVEL_OFFSET = 20
+LEVEL_COST_MAX = 400  # ... and later levels hold at 400
+RANKS = ((1, "Style Seeker"), (3, "Trendsetter"), (6, "Tastemaker"), (10, "Style Icon"), (15, "Fashion Legend"))
+
+
+def win_reward(entry_count: int) -> int:
+    """AURA for winning a challenge with ``entry_count`` looks in it."""
+    return WIN_BASE + WIN_PER_ENTRY * min(max(entry_count, 0), WIN_ENTRY_CAP)
+
+
+def streak_reward(streak: int) -> int:
+    """AURA for the first activity of a day, on day ``streak`` of a streak."""
+    return STREAK_STEP * min(max(streak, 1), STREAK_MAX_DAYS)
+
+
+def level_cost(level: int) -> int:
+    """AURA needed to go from ``level`` to ``level + 1``."""
+    return min(LEVEL_COST_MAX, LEVEL_STEP * level - LEVEL_OFFSET)
+
+
+def level_for(total: int | None) -> dict[str, Any]:
+    """Level, progress into it and its cost, from lifetime AURA."""
+    remaining, level = max(0, total or 0), 1
+    while remaining >= level_cost(level):
+        remaining -= level_cost(level)
+        level += 1
+    return {"level": level, "into": remaining, "cost": level_cost(level), "rank": rank_for(level)}
+
+
+def rank_for(level: int) -> str:
+    return [name for floor, name in RANKS if level >= floor][-1]
 
 
 def expected_score(winner_elo: float, loser_elo: float) -> float:
@@ -72,26 +123,27 @@ def apply_vote(
     return new_ratings, new_matches
 
 
-def settle_winner(entries: Sequence[Mapping[str, Any]], votes: Iterable[Mapping[str, Any]]) -> str | None:
+def settle_winner(
+    entries: Sequence[Mapping[str, Any]], votes: Iterable[Mapping[str, Any]], min_votes: int = MIN_VOTES_TO_WIN
+) -> str | None:
     """Pick the winning entry id of a challenge, or ``None``.
 
     ``entries`` have ``id``, ``elo`` and ``created_at``; ``votes`` have
     ``winner_submission_id``. Order: most vote wins, then higher Elo, then the
-    earliest ``created_at``. Fewer than ``MIN_ENTRIES_TO_WIN`` entries has no winner.
+    earliest ``created_at``. Fewer than ``MIN_ENTRIES_TO_WIN`` entries, or fewer
+    than ``min_votes`` votes on them, has no winner.
     """
     if len(entries) < MIN_ENTRIES_TO_WIN:
         return None
-    wins = Counter(vote.get("winner_submission_id") for vote in votes)
+    ids = {entry["id"] for entry in entries}
+    wins = Counter(vote.get("winner_submission_id") for vote in votes if vote.get("winner_submission_id") in ids)
+    if sum(wins.values()) < min_votes:
+        return None
     best = min(
         entries,
         key=lambda e: (-wins[e["id"]], -(e.get("elo") if e.get("elo") is not None else BASE_ELO), str(e.get("created_at"))),
     )
     return best["id"]
-
-
-def aura_after_win(points: int | None) -> int:
-    """AURA meter after a win: ``least(100, points + 25)``."""
-    return min(AURA_CAP, (points or 0) + WIN_REWARD)
 
 
 def taste_match(votes: Sequence[Mapping[str, Any]], voter: str) -> dict[str, Any]:

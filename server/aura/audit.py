@@ -9,8 +9,8 @@ It replays every vote in ``created_at`` order per challenge using
 ``aura.rules.apply_vote`` from ``BASE_ELO`` and compares the result with each
 submission's stored ``elo_rating`` and ``match_count``. It also checks that Elo
 is zero-sum per challenge, that settled winners match ``rules.settle_winner``
-(challenges with fewer than 2 entries settled before the 2-entry rule are
-reported as "legacy"), that ``aura_points`` is within 0..100, that every
+(winners chosen by an older rule, before the 2-entry or 2-vote minimum, are
+reported as "legacy"), that ``aura_points`` equals the ``aura_rewards`` ledger, that every
 ``pair_key`` is the two ids sorted, and that nobody voted on their own look.
 
 Fetching (``fetch_all``) is kept apart from checking (the ``check_*`` functions
@@ -39,6 +39,7 @@ COLUMNS = {
     "submissions": "id,clash_id,user_id,elo_rating,match_count,created_at",
     "aura_duel_votes": "id,voter_id,clash_id,submission_a,submission_b,winner_submission_id,loser_submission_id,pair_key,created_at",
     "profiles": "id,aura_points",
+    "aura_rewards": "user_id,amount",
 }
 
 Row = Mapping[str, Any]
@@ -132,24 +133,29 @@ def check_winners(clashes: Sequence[Row], submissions: Sequence[Row], votes: Seq
             {"id": s["id"], "elo": s.get("elo_rating"), "created_at": s.get("created_at")}
             for s in submissions if s.get("clash_id") == clash["id"]
         ]
-        expected = rules.settle_winner(entries, [v for v in votes if v.get("clash_id") == clash["id"]])
+        clash_votes = [v for v in votes if v.get("clash_id") == clash["id"]]
+        expected = rules.settle_winner(entries, clash_votes)
         stored = clash.get("winner_submission_id")
         if stored != expected:
-            legacy = len(entries) < rules.MIN_ENTRIES_TO_WIN
+            legacy = len(entries) < rules.MIN_ENTRIES_TO_WIN or stored == rules.settle_winner(entries, clash_votes, 0)
             findings.append(_finding(
                 "winner_mismatch", clash["id"],
                 f"stored winner {stored}, rules give {expected}"
-                + (" (settled before the 2-entry rule)" if legacy else ""),
+                + (" (settled before the 2-entry or 2-vote rule)" if legacy else ""),
                 "legacy" if legacy else "error",
             ))
     return findings
 
 
-def check_aura_points(profiles: Sequence[Row]) -> list[Finding]:
+def check_aura_points(profiles: Sequence[Row], rewards: Sequence[Row] = ()) -> list[Finding]:
+    """``aura_points`` is lifetime AURA, so it must equal the player's ledger total."""
+    ledger: dict[str, int] = {}
+    for row in rewards:
+        ledger[row["user_id"]] = ledger.get(row["user_id"], 0) + (row.get("amount") or 0)
     return [
-        _finding("aura_out_of_range", p["id"], f"aura_points is {p['aura_points']}, expected 0..{rules.AURA_CAP}")
+        _finding("aura_ledger_mismatch", p["id"], f"aura_points is {p.get('aura_points') or 0}, ledger sums to {ledger.get(p['id'], 0)}")
         for p in profiles
-        if p.get("aura_points") is not None and not 0 <= p["aura_points"] <= rules.AURA_CAP
+        if (p.get("aura_points") or 0) != ledger.get(p["id"], 0)
     ]
 
 
@@ -173,7 +179,7 @@ def audit(data: Mapping[str, Sequence[Row]]) -> dict[str, Any]:
     votes, profiles = data["aura_duel_votes"], data["profiles"]
     findings = (
         check_elo(subs, votes) + check_zero_sum(subs) + check_winners(clashes, subs, votes)
-        + check_aura_points(profiles) + check_votes(votes, subs)
+        + check_aura_points(profiles, data.get("aura_rewards", [])) + check_votes(votes, subs)
     )
     errors = [f for f in findings if f["severity"] == "error"]
     return {

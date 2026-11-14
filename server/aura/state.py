@@ -17,9 +17,9 @@ from collections.abc import Iterable, Mapping
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
+from . import rules
 from .supabase import Supabase, is_storage_path
 
-AURA_METER_MAX = 100
 DEFAULT_ELO = 1000
 DEFAULT_MAX_ENTRIES = 24
 LEADERBOARD_MIN_MATCHES = 5
@@ -41,7 +41,8 @@ PROFILE_COLUMNS = (
 SUBMISSION_COLUMNS = (
     "id,clash_id,outfit_id,user_id,elo_rating,win_streak,outfit_name,entry_items,match_count,created_at"
 )
-VOTE_COLUMNS ="id,pair_key,winner_submission_id,loser_submission_id,history_visible_until,created_at"
+REWARD_COLUMNS = "kind,amount,ref,created_at"
+VOTE_COLUMNS = "id,pair_key,winner_submission_id,loser_submission_id,history_visible_until,created_at"
 
 
 # -- small pure helpers (mirrors of the old JS helpers) ----------------------
@@ -93,6 +94,32 @@ def time_left(ends_at: str | None, now: datetime) -> str:
 
 def entry_number(entry_id: str) -> str:
     return f"#{str(entry_id)[:3].upper()}"
+
+
+def earn_table() -> list[dict[str, str]]:
+    """Every way to earn AURA, for the profile page. Numbers come from ``rules``."""
+    return [
+        {"label": "Vote in a battle", "amount": f"+{rules.VOTE_REWARD}", "note": f"first {rules.VOTE_DAILY_CAP} a day"},
+        {"label": "Leave a critique", "amount": f"+{rules.CRITIQUE_REWARD}", "note": f"first {rules.CRITIQUE_DAILY_CAP} a day"},
+        {"label": "Enter a look", "amount": f"+{rules.ENTRY_REWARD}", "note": f"first {rules.ENTRY_DAILY_CAP} a day"},
+        {"label": "Show up daily", "amount": f"+{rules.streak_reward(1)}–{rules.streak_reward(rules.STREAK_MAX_DAYS)}",
+         "note": "grows each streak day for a week"},
+        {"label": "Unlock Taste Match", "amount": f"+{rules.TASTE_UNLOCK_REWARD}", "note": f"after {rules.TASTE_UNLOCK_VOTES} votes, once"},
+        {"label": "Win a challenge", "amount": f"+{rules.win_reward(rules.MIN_ENTRIES_TO_WIN)}–{rules.win_reward(rules.WIN_ENTRY_CAP)}",
+         "note": f"more looks, bigger prize; needs {rules.MIN_VOTES_TO_WIN}+ votes"},
+    ]
+
+
+def today_progress(rewards: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
+    """How much of each daily AURA cap the player has used today."""
+    counts = Counter(row.get("kind") for row in rewards)
+    return {
+        "earned": sum(row.get("amount") or 0 for row in rewards),
+        "votes": counts["vote"], "voteCap": rules.VOTE_DAILY_CAP, "voteReward": rules.VOTE_REWARD,
+        "critiques": counts["critique"], "critiqueCap": rules.CRITIQUE_DAILY_CAP,
+        "entries": counts["entry"], "entryCap": rules.ENTRY_DAILY_CAP, "entryReward": rules.ENTRY_REWARD,
+        "streakPaid": counts["streak"] > 0,
+    }
 
 
 # -- the shaping step ------------------------------------------------------
@@ -251,7 +278,8 @@ def shape_store(
                 "id": challenge["id"],
                 "title": challenge.get("title") or challenge.get("theme"),
                 "theme": challenge.get("theme"),
-                "prize": challenge.get("prize") or ("1v1 duel" if is_duel else "250 Aura"),
+                # A win pays more the more looks a challenge has, so the prize grows.
+                "prize": challenge.get("prize") or f"+{rules.win_reward(max(rules.MIN_ENTRIES_TO_WIN, count))} AURA",
                 "entries": f"{count} / {capacity}",
                 "entry_count": count,
                 "max_entries": capacity,
@@ -277,13 +305,23 @@ def shape_store(
     metadata = user.get("user_metadata") or {}
     email = user.get("email") or ""
     aura_points = profile.get("aura_points") or 0
+    level = rules.level_for(aura_points)
+    today_rewards = raw.get("rewards", [])
     taste = raw.get("taste") or {"unlocked": False, "votes": 0, "match_percent": None}
 
     return {
         "name": profile.get("username") or metadata.get("display_name") or email.split("@")[0],
         "userId": user["id"],
-        "aura": min(AURA_METER_MAX, aura_points),
+        # ``aura`` is the ring fill (percent of the current level); the totals sit beside it.
+        "aura": round(100 * level["into"] / level["cost"]),
         "auraPoints": aura_points,
+        "level": level,
+        "today": today_progress(today_rewards),
+        "earn": earn_table(),
+        "recentRewards": [
+            {"kind": row.get("kind"), "amount": row.get("amount") or 0, "ref": row.get("ref")}
+            for row in sorted(today_rewards, key=lambda row: row.get("created_at") or "", reverse=True)[:8]
+        ],
         "streak": profile.get("daily_streak") or 0,
         "lastActivity": profile.get("last_activity_on"),
         "avatarPath": _image(profile.get("avatar_path") or profile.get("avatar_url"), signed),
@@ -319,6 +357,7 @@ async def fetch_raw(db: Supabase, token: str, user_id: str, today: date) -> dict
         critiques,
         taste,
         activity,
+        rewards,
     ) = await asyncio.gather(
         db.select("profiles", token, PROFILE_COLUMNS, {"id": user_id}),
         db.select("items", token, filters={"user_id": user_id}, order="created_at.desc"),
@@ -336,6 +375,7 @@ async def fetch_raw(db: Supabase, token: str, user_id: str, today: date) -> dict
             {"user_id": user_id},
             extra={"and": f"(activity_on.gte.{monday},activity_on.lte.{today.isoformat()})"},
         ),
+        db.select("aura_rewards", token, REWARD_COLUMNS, {"user_id": user_id, "reward_day": today.isoformat()}),
     )
     author_ids = sorted({row.get("user_id") for row in submissions if row.get("user_id")})
     authors = await db.select("profiles", token, "id,username", {"id": author_ids}) if author_ids else []
@@ -350,6 +390,7 @@ async def fetch_raw(db: Supabase, token: str, user_id: str, today: date) -> dict
         "critiques": critiques,
         "taste": taste,
         "activity": activity,
+        "rewards": rewards,
         "usernames": {row["id"]: row.get("username") for row in authors},
     }
 
