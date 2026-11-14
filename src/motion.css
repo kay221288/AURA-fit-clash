@@ -370,3 +370,16 @@ img[data-js-dev="in"] { filter: none; transform: none; opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) { .live-dot::after { animation: none; } }
 .challenge-card .card-meta::before { display: none; }
+
+/* ============================ Profile ============================ */
+/* the AURA meter fills from zero once, then one glint runs across it */
+.meter-track { position: relative; overflow: hidden; }
+.meter-track i { width: 100%; transform-origin: left; transform: scaleX(var(--fill, 0)); transition: transform 1000ms var(--ease-out); animation: meter-fill 1000ms var(--ease-out) 200ms backwards; }
+.meter-track::after { content: ""; position: absolute; inset: 0; width: 40%; background: linear-gradient(90deg, transparent, #ffffffb3, transparent); transform: translateX(-120%); animation: glint 700ms var(--ease-out) 1250ms 1 both; pointer-events: none; }
+@keyframes meter-fill { from { transform: scaleX(0); } }
+@keyframes glint { to { transform: translateX(260%); } }
+.profile-signout { margin-top: 34px; padding-top: 20px; border-top: 1px solid #dcc8bf; display: flex; justify-content: flex-start; }
+.confirm-modal { width: min(420px, calc(100vw - 28px)); }
+.confirm-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+@media (max-width: 700px) { .confirm-actions .button { flex: 1; } }
+@media (prefers-reduced-motion: reduce) { @keyframes meter-fill { from { opacity: 0; } } .meter-track::after { display: none; } }

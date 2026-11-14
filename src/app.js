@@ -306,6 +306,11 @@ function afterRender() {
   if (S.modal) enterDialog(root.querySelector('[role="dialog"]'), S.opener);
   else if (closed) leaveDialog(() => root.querySelector(`[data-modal="${closed}"]`) || root.querySelector('#main-content'));
   animateDashboard();
+  // Profile stats count up the first time the page is seen this session, never again.
+  if (S.view === 'Profile' && !S.profileCounted) {
+    S.profileCounted = true;
+    root.querySelectorAll('[data-countup]').forEach((el) => tween(0, Number(el.dataset.countup || 0), 1000, (value) => { el.textContent = String(Math.round(value)); }));
+  }
   root.querySelectorAll('[data-tween]').forEach((el) => !tweened.has(el) && tweened.add(el) && tween(Number(el.dataset.from || 0), Number(el.dataset.tween), 1200, (value) => { el.textContent = String(Math.round(value)); }));
   S.dealIn = false;
   if (S.view === 'Home') renderQr();
@@ -313,7 +318,7 @@ function afterRender() {
 
 function sidebar(firstPaint = false) {
   const nav = VIEWS.map((label) => `<button class="nav-item ${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 23)}<span>${label}</span></button>`).join('');
-  return `<aside id="side-menu" class="sidebar ${S.mobileOpen ? 'is-open' : ''} ${firstPaint ? 'is-first' : ''}"><button class="brand-mark" data-view="Home"><span>AURA:</span><em>Fit &amp; Clash</em></button><div class="streak-orbit ${S.store.streak ? 'is-hot' : ''}"><span class="orbit-spark">${I('Flame', 22)}</span><strong data-count="${S.store.streak || 0}">${S.store.streak || 0}</strong><small>Day streak</small></div><nav class="side-nav" aria-label="Main navigation">${nav}</nav>${auraMeter()}<div class="sidebar-bottom"><button data-action="sign-out">${I('Profile', 17)} Sign out</button></div></aside>`;
+  return `<aside id="side-menu" class="sidebar ${S.mobileOpen ? 'is-open' : ''} ${firstPaint ? 'is-first' : ''}"><button class="brand-mark" data-view="Home"><span>AURA:</span><em>Fit &amp; Clash</em></button><div class="streak-orbit ${S.store.streak ? 'is-hot' : ''}"><span class="orbit-spark">${I('Flame', 22)}</span><strong data-count="${S.store.streak || 0}">${S.store.streak || 0}</strong><small>Day streak</small></div><nav class="side-nav" aria-label="Main navigation">${nav}</nav>${auraMeter()}<div class="sidebar-bottom"><button data-modal="sign-out">${I('Profile', 17)} Sign out</button></div></aside>`;
 }
 
 // Lifetime AURA as a level: the ring fills toward the next level.
@@ -468,7 +473,7 @@ async function actionClick(event, node) {
   else if (action === 'profile') go('Profile');
   else if (action === 'search') go('Challenges', { keepQuery: true }).then(() => root.querySelector('#explore-search')?.focus());
   else if (action === 'sign-out') {
-    if (isDemo) { toast('Sign out is disabled in design preview mode.'); return; }
+    if (isDemo) { closeSheet(); toast('Sign out is disabled in design preview mode.'); return; }
     await supabase.auth.signOut();
   }
   else if (action === 'vote-left') castVote(-1, node);

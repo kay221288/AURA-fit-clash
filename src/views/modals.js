@@ -22,6 +22,7 @@ function renderModal() {
     const votes = S.store.tasteMatch.votes || 20;
     return sheet('summary-modal reward-modal', 'taste-title', `${pct == null ? `<div class="reward-ring is-locked" role="img" aria-label="Taste Match unlocked">${sparkle()}</div>` : ring(0, pct, `Taste Match ${pct}%`, '%')}<h2 id="taste-title">${plural(votes, 'vote')}. Taste Match unlocked.</h2><p>${pct == null ? 'Your score appears once the pairs you voted on have at least three crowd votes each.' : 'That’s how often your picks agree with the crowd on pairs with three or more votes.'}</p><button class="button primary" data-action="close-modal">Back to the battle ${I('Arrow', 16)}</button>`);
   }
+  if (S.modal === 'sign-out') return sheet('form-modal confirm-modal', 'signout-title', `<h2 id="signout-title">Sign out of AURA?</h2><p class="modal-intro">Your wardrobe, looks and AURA stay saved to your account.</p><div class="confirm-actions"><button class="button outline" data-action="close-modal" autofocus>Stay signed in</button><button class="button primary" data-action="sign-out">Sign out</button></div>`);
   if (S.modal === 'challenge') {
     const challenge = (S.store.challenges || []).find((row) => row.id === S.sheetId);
     return sheet('detail-sheet', 'challenge-title', challenge ? challengeSheetBody(challenge) : '<div class="detail-body"><h2 id="challenge-title">That challenge has closed.</h2></div>');
