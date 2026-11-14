@@ -122,4 +122,24 @@ async function flip(scope, selector, change) {
   });
 }
 
-export { develop, flip, loadGsap, pointerEffects, reduced, touchTilt };
+// -- fly: a copy of one element travels to where another sits (builder pieces) ---------
+
+async function fly(ghost, fromRect, to, { hideTarget = false } = {}) {
+  if (reduced() || !ghost || !fromRect || !to) return;
+  const { gsap } = await loadGsap();
+  const toRect = to.getBoundingClientRect();
+  Object.assign(ghost.style, { position: 'fixed', left: `${fromRect.left}px`, top: `${fromRect.top}px`, width: `${fromRect.width}px`, height: `${fromRect.height}px`, margin: '0', zIndex: '90', pointerEvents: 'none' });
+  ghost.removeAttribute('id');
+  ghost.setAttribute('aria-hidden', 'true');
+  ghost.classList.add('fly-ghost');
+  document.body.appendChild(ghost);
+  if (hideTarget) to.style.opacity = '0';
+  gsap.to(ghost, {
+    x: toRect.left - fromRect.left, y: toRect.top - fromRect.top,
+    scaleX: toRect.width / fromRect.width, scaleY: toRect.height / fromRect.height,
+    transformOrigin: '0 0', duration: 0.45, ease: 'power3.out',
+    onComplete: () => { ghost.remove(); to.style.opacity = ''; },
+  });
+}
+
+export { develop, flip, fly, loadGsap, pointerEffects, reduced, touchTilt };

@@ -2,7 +2,7 @@ import QRCode from 'qrcode';
 import { Idiomorph } from 'idiomorph';
 import { readLocation, urlFor } from './lib/router.js';
 import { enterDialog, leaveDialog, trapTab } from './lib/a11y.js';
-import { develop, flip, pointerEffects, touchTilt } from './lib/motion.js';
+import { develop, flip, fly, pointerEffects, touchTilt } from './lib/motion.js';
 import { hasSupabaseConfig, supabase } from './lib/supabase.js';
 import { api, loadAuraState, subscribeToAura } from './lib/api.js';
 import { demoGrant, demoStore, isDemo } from './lib/demoStore.js';
@@ -468,7 +468,7 @@ async function actionClick(event, node) {
   }
   else if (action === 'vote-left') castVote(-1, node);
   else if (action === 'vote-right') castVote(1, node);
-  else if (action === 'toggle-piece') { S.builder = S.builder || { name: '', items: [] }; S.builder.items = S.builder.items.includes(id) ? S.builder.items.filter((item) => item !== id) : [...S.builder.items, id]; render(); }
+  else if (action === 'toggle-piece') togglePiece(id);
   else if (action === 'save-outfit') saveOutfit();
   else if (action === 'enter-challenge') openSheet('enter-challenge', node, id);
   else if (action === 'critique-tag') { const tag = node.dataset.tag; if (S.activeCritique) { S.activeCritique.tags = S.activeCritique.tags.includes(tag) ? S.activeCritique.tags.filter((x) => x !== tag) : [...S.activeCritique.tags, tag]; render(); } }
@@ -484,6 +484,19 @@ function dismissSheet() {
   if (S.sheetPushed && history.state?.sheet) history.back();
   else if (location.search) history.replaceState(null, '', urlFor(S.view));
   S.sheetPushed = false;
+}
+
+// A picked piece flies from the picker into the look; a removed one flies back.
+function togglePiece(id) {
+  S.builder = S.builder || { name: '', items: [] };
+  const adding = !S.builder.items.includes(id);
+  const from = root.querySelector(adding ? `#pick-${CSS.escape(id)} .picker-visual` : `#sel-${CSS.escape(id)}`);
+  const fromRect = from?.getBoundingClientRect();
+  const ghost = from?.cloneNode(true);
+  S.builder.items = adding ? [...S.builder.items, id] : S.builder.items.filter((item) => item !== id);
+  render();
+  const to = root.querySelector(adding ? `#sel-${CSS.escape(id)}` : `#pick-${CSS.escape(id)} .picker-visual`);
+  fly(ghost, fromRect, to, { hideTarget: adding });
 }
 
 const liveOnly = () => { if (!isDemo) return true; toast('Connect Supabase to save changes in design preview.'); return false; };
