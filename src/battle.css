@@ -135,15 +135,15 @@
 .duel-stage[data-drag="left"] .lane-right::before, .duel-stage[data-drag="right"] .lane-left::before,
 .duel-stage[data-result="left"] .lane-right::before, .duel-stage[data-result="right"] .lane-left::before { opacity: .12; }
 .duel-stage[data-drag="left"] .duel-card-back, .duel-stage[data-drag="right"] .duel-card-front { box-shadow: 0 0 0 2px var(--gold-light), 0 30px 50px -26px rgba(0, 0, 0, .9); }
-.duel-stage[data-drag="left"] .duel-card-back { transform: translateX(calc(var(--drag-x) * .2)) rotate(calc(var(--drag-x) / 80)) scale(calc(1 + var(--drag-p) * .03)); }
-.duel-stage[data-drag="right"] .duel-card-front { transform: translateX(calc(var(--drag-x) * .2)) rotate(calc(var(--drag-x) / 80)) scale(calc(1 + var(--drag-p) * .03)); }
-.duel-stage[data-drag="left"] .duel-card-front, .duel-stage[data-drag="right"] .duel-card-back { opacity: calc(1 - var(--drag-p) * .45); filter: saturate(calc(1 - var(--drag-p) * .8)); }
+.duel-stage[data-drag="left"] .duel-card-back, .duel-stage[data-drag="right"] .duel-card-front { transform: translateX(calc(var(--drag-n, 0) * .45px)) rotate(calc(var(--drag-n, 0) * .07deg)) scale(calc(1 + var(--drag-p) * .03)); }
+.duel-stage.is-dragging .duel-card { transition: none; }
+.duel-stage[data-drag="left"] .duel-card-front, .duel-stage[data-drag="right"] .duel-card-back { opacity: calc(1 - var(--drag-p) * .45); }
 .duel-stage[data-drag="left"] .duel-card-back .vote-stamp, .duel-stage[data-drag="right"] .duel-card-front .vote-stamp { opacity: calc(var(--drag-p) * .85); transform: translate(-50%, -50%) rotate(-9deg) scale(calc(1.5 - var(--drag-p) * .45)); }
 
 /* the result: stamped and lifted into the light; the other look steps back into the dark */
 .duel-stage[data-result] .vs-burst { opacity: 0; transform: translate(-50%, -50%) scale(.6); }
 .duel-stage[data-result="left"] .duel-card-back, .duel-stage[data-result="right"] .duel-card-front { transform: translateY(-10px) scale(1.035); box-shadow: 0 0 0 2px var(--gold-light), 0 40px 70px -24px rgba(184, 48, 79, .55); }
-.duel-stage[data-result="left"] .duel-card-front, .duel-stage[data-result="right"] .duel-card-back { transform: translateY(14px) scale(.95); opacity: .3; filter: grayscale(.9); }
+.duel-stage[data-result="left"] .duel-card-front, .duel-stage[data-result="right"] .duel-card-back { transform: translateY(14px) scale(.95); opacity: .3; }
 .duel-stage[data-result="left"] .duel-card-back .vote-stamp, .duel-stage[data-result="right"] .duel-card-front .vote-stamp { opacity: 1; transform: translate(-50%, -50%) rotate(-9deg) scale(1); }
 
 /* ---------- the quiet scenes: empty runway, waiting, every duel judged ---------- */
@@ -196,8 +196,6 @@
 .taste-head strong { font: 600 20px var(--font-display); }
 .taste-head span { margin-left: auto; font: 600 22px var(--font-display); color: var(--crimson); font-variant-numeric: tabular-nums; }
 .taste-head span small { font: 500 12px var(--font-ui); color: var(--muted); }
-.taste-progress { position: relative; height: 6px; margin-top: 16px; border-radius: 99px; background: #e8d6cc; overflow: hidden; }
-.taste-progress span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--crimson), var(--gold)); transition: width .9s var(--ease-expo); }
 .taste-card p { margin: 12px 0 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
 .taste-card p strong { color: var(--crimson); }
 
@@ -225,6 +223,11 @@
 
 /* ---------- motion ---------- */
 @keyframes deal-card { from { opacity: 0; transform: translateY(40px) rotate(var(--deal-r, -6deg)) scale(.92); } }
+@keyframes from-left { from { opacity: 0; transform: translateX(-60px) rotate(-4deg); } }
+@keyframes from-right { from { opacity: 0; transform: translateX(60px) rotate(4deg); } }
+@keyframes vs-stamp { 0% { opacity: 0; transform: translate(-50%, -50%) scale(1.4); } 60% { opacity: 1; transform: translate(-50%, -50%) scale(.94); } 100% { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+@keyframes vs-glow { 0% { opacity: 0; transform: scale(.8); } 40% { opacity: .9; } 100% { opacity: 0; transform: scale(1.7); } }
+@keyframes breathe { 50% { opacity: .55; transform: scale(.985); } }
 @keyframes vs-in { from { opacity: 0; transform: translate(-50%, -50%) scale(.4) rotate(-30deg); } }
 @keyframes lights-up { from { opacity: 0; } }
 @keyframes live-ping { from { box-shadow: 0 0 0 0 rgba(226, 72, 109, .6); } to { box-shadow: 0 0 0 9px rgba(226, 72, 109, 0); } }
@@ -235,19 +238,19 @@
 @media (prefers-reduced-motion: no-preference) {
   .arena-status.is-live i { animation: live-ping 1.6s ease-out 5; }
   .vote-pick.is-firing { animation: press .4s var(--ease-expo); }
-  .duel-stage.deal-in .duel-card { animation: deal-card .65s var(--ease-expo) backwards; }
-  .duel-stage.deal-in .lane-right .duel-card { --deal-r: 6deg; animation-delay: .07s; }
-  .duel-stage.deal-in .duel-lane::before { animation: lights-up .8s ease-out .15s backwards; }
-  .duel-stage.deal-in .vs-burst { animation: vs-in .5s var(--ease-expo) .22s backwards; }
-  .taste-card.bump .taste-progress::after { content: ""; position: absolute; inset: 0; width: 40%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .8), transparent); animation: bar-glint .9s ease-out .25s backwards; }
+  /* each new pair: the looks walk in from opposite sides, then the VS stamps down */
+  .duel-stage .lane-left .duel-card { animation: from-left 600ms var(--ease-out) 80ms backwards; }
+  .duel-stage .lane-right .duel-card { animation: from-right 600ms var(--ease-out) 80ms backwards; }
+  .duel-stage .duel-lane::before { animation: lights-up .8s ease-out .15s backwards; }
+  .duel-stage .vs-burst { animation: vs-stamp 520ms var(--ease-stamp) 560ms backwards; }
+  .duel-stage .vs-glow { animation: vs-glow 900ms var(--ease-out) 640ms backwards; }
   .feedback-card { animation: rise .5s var(--ease-expo) backwards; }
 
   .content-wrap.view-enter .battle-head { animation: rise .6s var(--ease-expo) backwards; }
   .content-wrap.view-enter .arena { animation: stage-in .7s var(--ease-expo) .05s backwards; }
   .content-wrap.view-enter .duel-lane::before, .content-wrap.view-enter .ghost-frame { animation: lights-up 1.2s ease-out .35s backwards; }
-  .content-wrap.view-enter .duel-card { animation: deal-card .8s var(--ease-expo) .25s backwards; }
-  .content-wrap.view-enter .lane-right .duel-card { --deal-r: 6deg; animation-delay: .33s; }
-  .content-wrap.view-enter .vs-burst { animation: vs-in .6s var(--ease-expo) .55s backwards; }
+  /* waiting: the empty challenger frame breathes softly */
+  .arena-scene.is-waiting .ghost-right { animation: lights-up 1.2s ease-out .35s backwards, breathe 3.2s ease-in-out 1.6s infinite; }
   .content-wrap.view-enter .vote-pick, .content-wrap.view-enter .scene-copy { animation: rise .6s var(--ease-expo) .6s backwards; }
   .content-wrap.view-enter .battle-extras > * { animation: rise .6s var(--ease-expo) .3s backwards; }
   .content-wrap.view-enter .battle-extras > :nth-child(2) { animation-delay: .38s; }
@@ -323,3 +326,23 @@
 .daily-track span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--gold), var(--gold-light)); transition: width .9s var(--ease-expo); }
 .daily-strip p { margin: 9px 0 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
 .daily-strip p strong { color: var(--gold-ink); }
+
+.vs-glow { position: absolute; inset: -6px; border-radius: 50%; box-shadow: 0 0 26px 6px #e8708f; opacity: 0; pointer-events: none; }
+
+/* ---------- the crown beat (motion.js crownBeat) ---------- */
+.crown-layer { position: fixed; inset: 0; z-index: 90; pointer-events: none; }
+.crown { position: absolute; left: var(--cx); top: var(--cy); width: 54px; margin: -30px 0 0 -27px; color: #e9c46a; filter: drop-shadow(0 4px 10px #6b3a1a66); }
+.crown svg { display: block; width: 100%; fill: currentColor; }
+.crown-spark { position: absolute; left: var(--cx); top: var(--cy); width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; background: #f3dcb0; opacity: 0; }
+.crown-spark:nth-child(3n) { background: #e8708f; }
+.crown-layer.is-still .crown { animation: fade-in var(--dur-move) var(--ease-out) both; }
+.result-bar { position: absolute; z-index: 7; left: 50%; top: calc((100% - 66px) / 2); width: min(300px, 72%); transform: translate(-50%, -50%); padding: 8px 12px 10px; border-radius: 12px; background: #120d0de6; color: #f8ece6; box-shadow: 0 10px 30px #0006; animation: fade-in var(--dur-fast) var(--ease-out) both; }
+.result-bar b { display: block; margin-top: 7px; font-size: 12px; font-weight: 600; letter-spacing: .04em; }
+.result-fill { display: block; height: 4px; border-radius: 99px; background: linear-gradient(90deg, #e8708f, #e9c46a); transform-origin: left; transform: scaleX(var(--odds, 0)); }
+/* Taste Match ring: the stroke offset glides when a vote lands (the node is kept by the morph) */
+.taste-ring { position: relative; width: 40px; height: 40px; display: grid; place-items: center; flex: none; color: var(--crimson); }
+.taste-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.taste-track, .taste-fill { fill: none; stroke-width: 3.5; }
+.taste-track { stroke: #e8d6cc; }
+.taste-fill { stroke: var(--crimson); stroke-linecap: round; stroke-dasharray: 100 100; transition: stroke-dashoffset 800ms var(--ease-out); }
+.taste-card.bump .taste-ring { animation: pulse-once 600ms var(--ease-out) 300ms; }

@@ -2,7 +2,7 @@ import QRCode from 'qrcode';
 import { Idiomorph } from 'idiomorph';
 import { readLocation, urlFor } from './lib/router.js';
 import { enterDialog, leaveDialog, trapTab } from './lib/a11y.js';
-import { develop, flip, fly, pointerEffects, touchTilt } from './lib/motion.js';
+import { crownBeat, develop, flip, fly, pointerEffects, touchTilt } from './lib/motion.js';
 import { hasSupabaseConfig, supabase } from './lib/supabase.js';
 import { api, loadAuraState, subscribeToAura } from './lib/api.js';
 import { demoGrant, demoStore, isDemo } from './lib/demoStore.js';
@@ -99,7 +99,8 @@ async function refresh(isBackground = false) {
     }
 
     if (!isBackground || JSON.stringify(S.store) !== prevSnapshot) {
-      render();
+      // Leaderboard rows glide to their new ranks instead of jumping.
+      if (S.view === 'Leaderboard' && !S.modal) await flip(() => root, '.leader-row', render); else render();
     }
     if (rewardNote) rewardToast(rewardNote);
   } finally {
@@ -163,8 +164,12 @@ const URL_SHEETS = new Set(['add-item', 'new-challenge', 'enter-challenge', 'edi
 const growSource = (kind, id) => (kind && id ? root.querySelector(`#${kind}-${CSS.escape(id)} [data-grow]`) : null);
 const prefersMotion = () => !prefersReducedMotion();
 
+// Each page with chips starts on its "all" chip.
+const DEFAULT_FILTER = { Wardrobe: 'All pieces', Leaderboard: 'All themes' };
+
 function applyLocation() {
   const where = readLocation();
+  if (where.view !== S.view && DEFAULT_FILTER[where.view]) S.filter = DEFAULT_FILTER[where.view];
   S.view = where.view;
   S.modal = URL_SHEETS.has(where.sheet) ? where.sheet : '';
   S.sheetId = S.modal ? where.id : '';
@@ -196,8 +201,7 @@ function go(view, { keepQuery = false } = {}) {
   const next = view === 'Explore' ? 'Challenges' : view;
   const changed = next !== S.view;
   S.view = next;
-  if (next === 'Wardrobe') S.filter = 'All pieces';
-  if (next === 'Leaderboard') S.filter = 'All themes';
+  if (DEFAULT_FILTER[next]) S.filter = DEFAULT_FILTER[next];
   S.mobileOpen = false; S.modal = ''; S.sheetPushed = false;
   if (!keepQuery) S.query = '';
   const url = urlFor(next);
@@ -424,7 +428,8 @@ root.addEventListener('click', (event) => {
   else if (node.dataset.modal) openSheet(node.dataset.modal, node, node.dataset.id || '');
   else if (node.dataset.filter) {
     const pick = () => { S.filter = node.dataset.filter; render(); };
-    if (S.view === 'Wardrobe') flip(() => root, '.wardrobe-card', pick); else pick();
+    const items = { Wardrobe: '.wardrobe-card', Leaderboard: '.leader-row' }[S.view];
+    if (items) flip(() => root, items, pick); else pick();
   }
   else actionClick(event, node);
 });
@@ -578,22 +583,23 @@ async function removeItem(id) {
   await refresh(); toast('Wardrobe piece removed.');
 }
 
-const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 // The vote lands in three beats: the chosen card is stamped and lifts while the
 // other falls back (CSS on [data-result]), sparks fly off the winner, then the
 // next pair is dealt in. The request runs during the stamp, so it adds no wait.
 async function castVote(direction) {
-  if (S.voteBusy) return; const pair = getMatchup(); if (!pair) { toast('No open matchups yet. Join a challenge in Explore.'); return; }
+  // A second vote during the crown beat fast-forwards it, so the animation never holds the player up.
+  if (S.voteBusy) { S.beat?.skip(); return; }
+  const pair = getMatchup(); if (!pair) { toast('No open matchups yet. Join a challenge in Explore.'); return; }
   S.voteBusy = true;
   const side = direction < 0 ? 'left' : 'right';
   const winner = direction < 0 ? pair.left : pair.right;
+  const loser = direction < 0 ? pair.right : pair.left;
   const stage = root.querySelector('.duel-stage');
-  const chosen = stage?.querySelector(direction < 0 ? '.duel-card-back' : '.duel-card-front');
   root.querySelector(direction < 0 ? '.vote-no' : '.vote-yes')?.classList.add('is-firing');
   if (stage) { stage.dataset.result = side; stage.dataset.drag = side; }
-  const stamp = wait(prefersReducedMotion() ? 120 : 460);
-  sparkBurst(chosen?.getBoundingClientRect());
+  S.beat = crownBeat(stage, side, winner, loser);
+  const stamp = S.beat.done;
 
   if (isDemo) {
     const voteId = `demo-vote-${Date.now()}`;
@@ -621,7 +627,8 @@ async function castVote(direction) {
   try { [{ vote }] = await Promise.all([api('/votes', { method: 'POST', json: { left: pair.left.id, right: pair.right.id, winner: winner.id } }), stamp]); }
   catch (error) {
     S.voteBusy = false;
-    if (stage?.isConnected) { delete stage.dataset.result; stage.dataset.drag = 'none'; stage.style.removeProperty('--drag-x'); }
+    S.beat?.undo();
+    if (stage?.isConnected) { delete stage.dataset.result; stage.dataset.drag = 'none'; stage.style.removeProperty('--drag-x'); stage.style.removeProperty('--drag-n'); }
     toast(error.message); return;
   }
   S.voteBusy = false; S.sessionPicks += 1; S.dealIn = true;
@@ -639,6 +646,7 @@ root.addEventListener('pointerdown', (event) => {
 root.addEventListener('pointermove', (event) => {
   if (!S.touch) return; const { stage } = S.touch; S.drag = event.clientX - S.touch.x;
   stage.style.setProperty('--drag-x', `${S.drag}px`);
+  stage.style.setProperty('--drag-n', S.drag.toFixed(1));
   stage.style.setProperty('--drag-p', Math.min(1, Math.abs(S.drag) / 110).toFixed(3));
   stage.dataset.drag = Math.abs(S.drag) < 6 ? 'none' : S.drag > 0 ? 'right' : 'left';
 });
@@ -709,34 +717,6 @@ function animateDashboard() {
     const target = Number(el.dataset.count || 0);
     tween(0, target, 1000, (value) => { el.textContent = String(Math.round(value)); });
   });
-}
-
-// sparks and foil flecks thrown off the chosen card
-function sparkBurst(rect) {
-  if (!rect || prefersReducedMotion()) return;
-  const layer = document.createElement('div');
-  layer.className = 'spark-layer';
-  layer.setAttribute('aria-hidden', 'true');
-  const tones = ['#f3dcb0', '#c9a46a', '#c33a5a', '#fff4ee'];
-  for (let index = 0; index < 14; index += 1) {
-    const angle = (Math.PI * 2 * index) / 14 + Math.random() * .3;
-    const distance = Math.max(rect.width, 120) * (.45 + Math.random() * .35);
-    const spark = document.createElement('span');
-    spark.className = `spark-particle ${index % 3 === 0 ? 'is-star' : ''}`;
-    if (index % 3 === 0) spark.innerHTML = sparkle();
-    spark.style.setProperty('--x', `${rect.left + rect.width / 2}px`);
-    spark.style.setProperty('--y', `${rect.top + rect.height / 2}px`);
-    spark.style.setProperty('--dx', `${Math.cos(angle) * distance}px`);
-    spark.style.setProperty('--dy', `${Math.sin(angle) * distance}px`);
-    spark.style.setProperty('--size', `${8 + Math.random() * 10}px`);
-    spark.style.setProperty('--scale', (0.5 + Math.random()).toFixed(2));
-    spark.style.setProperty('--rot', `${Math.round(Math.random() * 220 - 110)}deg`);
-    spark.style.setProperty('--tone', tones[index % tones.length]);
-    spark.style.animationDelay = `${Math.random() * 60}ms`;
-    layer.appendChild(spark);
-  }
-  document.body.appendChild(layer);
-  setTimeout(() => layer.remove(), 1000);
 }
 
 document.addEventListener('click', (event) => {

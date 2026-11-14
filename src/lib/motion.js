@@ -142,4 +142,62 @@ async function fly(ghost, fromRect, to, { hideTarget = false } = {}) {
   });
 }
 
-export { develop, flip, fly, loadGsap, pointerEffects, reduced, touchTilt };
+// -- the battle showpiece: loser flies off, crown drops, particles, result bar -----------
+
+const CROWN = '<svg viewBox="0 0 48 36" aria-hidden="true"><path d="M4 30 2 8l12 10L24 2l10 16L46 8l-2 22H4Z"/><rect x="4" y="31" width="40" height="4" rx="1.5"/></svg>';
+const PARTICLES = 8;
+
+// Elo expected score: how likely the crowd's ratings made this pick, before the vote.
+const forecast = (mine = 1000, theirs = 1000) => Math.round(100 / (1 + 10 ** ((theirs - mine) / 400)));
+
+// Returns { done, skip, undo }. `done` resolves after ~1.1s, or at once when skipped.
+function crownBeat(stage, side, winner, loser) {
+  const chosen = stage?.querySelector(side === 'left' ? '.duel-card-back' : '.duel-card-front');
+  const other = stage?.querySelector(side === 'left' ? '.duel-card-front' : '.duel-card-back');
+  const odds = forecast(winner?.elo, loser?.elo);
+  if (!stage || !chosen) return { done: Promise.resolve(), skip() {}, undo() {} };
+
+  const rect = chosen.getBoundingClientRect();
+  const layer = document.createElement('div');
+  layer.className = 'crown-layer';
+  layer.setAttribute('aria-hidden', 'true');
+  layer.style.setProperty('--cx', `${rect.left + rect.width / 2}px`);
+  layer.style.setProperty('--cy', `${rect.top + 18}px`);
+  layer.innerHTML = `<span class="crown">${CROWN}</span>${'<i class="crown-spark"></i>'.repeat(PARTICLES)}`;
+  document.body.appendChild(layer);
+  const bar = document.createElement('div');
+  bar.className = 'result-bar';
+  bar.setAttribute('role', 'status');
+  bar.innerHTML = `<span class="result-fill" style="--odds:${odds / 100}"></span><b>Crowd forecast ${odds}% for your pick</b>`;
+  stage.appendChild(bar);
+
+  let finish;
+  const done = new Promise((resolve) => { finish = resolve; });
+  let tl = null;
+  const cleanup = () => { layer.remove(); };
+  const skip = () => { if (tl) tl.progress(1); else finish(); };
+  const undo = () => { tl?.kill(); cleanup(); bar.remove(); if (other) other.style.cssText = ''; };
+
+  if (reduced()) {
+    layer.classList.add('is-still');
+    setTimeout(() => { cleanup(); finish(); }, 700);
+    return { done, skip, undo };
+  }
+  loadGsap().then(({ gsap }) => {
+    const dir = side === 'left' ? -1 : 1;
+    const sparks = layer.querySelectorAll('.crown-spark');
+    tl = gsap.timeline({ onComplete: () => { cleanup(); finish(); } });
+    if (other) tl.to(other, { x: -dir * Math.max(window.innerWidth * 0.6, 320), rotation: -dir * 16, opacity: 0, duration: 0.5, ease: 'power2.in', transition: 'none' }, 0);
+    tl.fromTo(bar.querySelector('.result-fill'), { scaleX: 0 }, { scaleX: odds / 100, duration: 0.8, ease: 'power3.out' }, 0.15);
+    tl.fromTo(layer.querySelector('.crown'), { y: -80, scale: 1.4, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.45, ease: 'back.out(2.2)' }, 0.12);
+    tl.fromTo(sparks, { x: 0, y: 0, scale: 0.4, opacity: 1 }, {
+      x: (index) => Math.cos((index / PARTICLES) * Math.PI * 2) * (54 + (index % 3) * 14),
+      y: (index) => Math.sin((index / PARTICLES) * Math.PI * 2) * (40 + (index % 2) * 16),
+      scale: 1, opacity: 0, duration: 0.6, ease: 'power2.out',
+    }, 0.45);
+    tl.to({}, { duration: 0.1 });
+  }).catch(() => { cleanup(); finish(); });
+  return { done, skip, undo };
+}
+
+export { crownBeat, develop, flip, fly, forecast, loadGsap, pointerEffects, reduced, touchTilt };
