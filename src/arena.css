@@ -96,12 +96,6 @@ body { font-size: 14px; }
 .winner-crown { color: var(--gold); }
 .rank-number, .leader-stat strong { font-variant-numeric: tabular-nums; }
 
-/* sparks */
-.spark-layer { position: fixed; inset: 0; z-index: 85; pointer-events: none; }
-.spark-particle { position: absolute; left: var(--x); top: var(--y); width: 5px; height: 5px; border-radius: 50%; background: var(--tone); animation: spark-fly .9s var(--ease-expo) forwards; will-change: transform, opacity; }
-.spark-particle.is-star { width: auto; height: auto; background: none; color: var(--tone); }
-.spark-particle.is-star .sparkle { width: var(--size); height: var(--size); filter: drop-shadow(0 2px 3px rgba(60, 20, 20, .35)); }
-
 /* ---------- reward sheets: AURA won, Taste Match unlocked ---------- */
 .reward-modal { padding: 40px 32px 30px; text-align: center; border-color: var(--gold-line); background: radial-gradient(circle at 50% 0%, #fffaf4, var(--bone) 60%); }
 .reward-modal h2 { margin: 0 0 8px; font-size: 30px; }
@@ -118,10 +112,6 @@ body { font-size: 14px; }
 .reward-gain .sparkle { width: 16px; height: 16px; color: var(--gold); }
 
 /* ---------- motion ---------- */
-@keyframes spark-fly {
-  from { opacity: 1; transform: translate(-50%, -50%) scale(.6) rotate(0deg); }
-  to { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(var(--scale)) rotate(var(--rot)); }
-}
 @keyframes ring-fill { from { stroke-dasharray: calc(var(--from) * 1px) 200px; } }
 @keyframes ring-glow { 0%, 100% { box-shadow: 0 0 0 0 rgba(236, 211, 162, 0); } 40% { box-shadow: 0 0 0 10px rgba(236, 211, 162, .18); } }
 

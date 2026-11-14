@@ -1,4 +1,8 @@
 import QRCode from 'qrcode';
+import { Idiomorph } from 'idiomorph';
+import { readLocation, urlFor } from './lib/router.js';
+import { enterDialog, leaveDialog, trapTab } from './lib/a11y.js';
+import { crownBeat, develop, flip, fly, pointerEffects, reduced, touchTilt } from './lib/motion.js';
 import { hasSupabaseConfig, supabase } from './lib/supabase.js';
 import { api, loadAuraState, subscribeToAura } from './lib/api.js';
 import { demoGrant, demoStore, isDemo } from './lib/demoStore.js';
@@ -63,7 +67,7 @@ function stabilizeImages(nextData, prevStore) {
 
 async function refresh(isBackground = false) {
   if (isDemo || !S.user || !supabase || refreshInFlight) return;
-  if (isBackground && (S.modal || document.activeElement?.matches('input, textarea, select'))) return;
+  if (isBackground && (S.modal || S.voteBusy || document.activeElement?.matches('input, textarea, select'))) return;
 
   refreshInFlight = true;
   try {
@@ -95,7 +99,8 @@ async function refresh(isBackground = false) {
     }
 
     if (!isBackground || JSON.stringify(S.store) !== prevSnapshot) {
-      render();
+      // Leaderboard rows glide to their new ranks instead of jumping.
+      if (S.view === 'Leaderboard' && !S.modal) await flip(() => root, '.leader-row', render); else render();
     }
     if (rewardNote) rewardToast(rewardNote);
   } finally {
@@ -135,46 +140,186 @@ function subscribe() {
 }
 
 async function boot() {
-  if (isDemo) { S.user = { id: 'demo-user', created_at: '2025-01-05T00:00:00.000Z' }; S.store = demoStore(); render(); return; }
+  applyLocation();
+  const preview = isDemo ? demoStore() : null; // reads ?seed before the URL is tidied
+  history.replaceState(history.state, '', urlFor(S.view, S.modal, S.sheetId));
+  if (isDemo) { S.user = { id: 'demo-user', created_at: '2025-01-05T00:00:00.000Z' }; S.store = preview; render(); return; }
   if (!hasSupabaseConfig) { renderAuth(); return; }
   const { data: { session } } = await supabase.auth.getSession();
   S.user = session?.user || null;
   supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const hadUser = Boolean(S.user);
     S.user = nextSession?.user || null;
-    if (S.user) { S.view = 'Home'; refresh().then(subscribe).catch(showError); }
-    else { S.store = null; S.view = 'Home'; renderAuth(); }
+    if (S.user && !hadUser) refresh().then(subscribe).catch(showError);
+    else if (!S.user && hadUser) { S.store = null; S.modal = ''; S.opener = null; shownModal = ''; renderAuth(); }
   });
   if (S.user) { await refresh(); subscribe(); } else renderAuth();
 }
 
+// -- routing ------------------------------------------------------------------
+
+// Sheets a person opens get a URL, so back closes them and refresh reopens them.
+const URL_SHEETS = new Set(['add-item', 'new-challenge', 'enter-challenge', 'edit-profile', 'piece', 'look', 'challenge']);
+// Detail sheets grow out of the card that opened them (a shared-element View Transition).
+const growSource = (kind, id) => (kind && id ? root.querySelector(`#${kind}-${CSS.escape(id)} [data-grow]`) : null);
+
+// Each page with chips starts on its "all" chip.
+const DEFAULT_FILTER = { Wardrobe: 'All pieces', Leaderboard: 'All themes' };
+
+function applyLocation() {
+  const where = readLocation();
+  if (where.view !== S.view && DEFAULT_FILTER[where.view]) S.filter = DEFAULT_FILTER[where.view];
+  S.view = where.view;
+  S.modal = URL_SHEETS.has(where.sheet) ? where.sheet : '';
+  S.sheetId = S.modal ? where.id : '';
+  if (S.modal === 'enter-challenge') S.challengeId = where.id;
+  S.sheetPushed = Boolean(history.state?.sheet);
+}
+
+// Page changes cross-fade with a View Transition; the header and tab bar keep their own names, so they stay still.
+// kind "page" fades the content up; kind "grow" leaves the page still and morphs one named element.
+function transition(update, kind = 'page') {
+  if (!document.startViewTransition || reduced()) { update(); return Promise.resolve(); }
+  document.documentElement.dataset.vt = kind;
+  const vt = document.startViewTransition(update);
+  vt.finished.finally(() => {
+    if (document.documentElement.dataset.vt === kind) delete document.documentElement.dataset.vt;
+    root.querySelectorAll('[style*="view-transition-name"]').forEach((node) => { node.style.viewTransitionName = ''; });
+  });
+  return vt.updateCallbackDone;
+}
+
+// Name one element "grow" for the old snapshot, hand the name to the new one inside the update.
+function grow(from, update) {
+  if (!from || !document.startViewTransition || reduced()) { update(); return; }
+  from.style.viewTransitionName = 'grow';
+  transition(() => { from.style.viewTransitionName = ''; update(); }, 'grow');
+}
+
+function go(view, { keepQuery = false } = {}) {
+  const next = view === 'Explore' ? 'Challenges' : view;
+  const changed = next !== S.view;
+  S.view = next;
+  if (DEFAULT_FILTER[next]) S.filter = DEFAULT_FILTER[next];
+  S.mobileOpen = false; S.modal = ''; S.sheetPushed = false;
+  if (!keepQuery) S.query = '';
+  const url = urlFor(next);
+  if (location.pathname + location.search !== url) history.pushState(null, '', url);
+  if (!changed) { render(); window.scrollTo({ top: 0, behavior: 'smooth' }); return Promise.resolve(); }
+  return transition(() => { window.scrollTo(0, 0); render(); });
+}
+
+function openSheet(name, trigger, id = '') {
+  S.opener = trigger;
+  if (name === 'enter-challenge') S.challengeId = id;
+  if (URL_SHEETS.has(name)) { history.pushState({ sheet: true }, '', urlFor(S.view, name, id)); S.sheetPushed = true; }
+  grow(growSource(name, id), () => { S.modal = name; S.sheetId = id; render(); });
+}
+
+// The detail sheet shrinks back into its card.
+function renderClosing(kind, id) {
+  const card = growSource(kind, id);
+  const target = root.querySelector('.grow-target');
+  if (!card || !target) { render(); return; }
+  grow(target, () => { render(); const back = growSource(kind, id); if (back) back.style.viewTransitionName = 'grow'; });
+}
+
+// Closing a sheet that has a history entry goes back, so the back button and the close button agree.
+function closeSheet() {
+  if (!S.modal) return;
+  if (S.sheetPushed && history.state?.sheet) { history.back(); return; }
+  const [kind, id] = [S.modal, S.sheetId];
+  S.modal = '';
+  if (location.search) history.replaceState(null, '', urlFor(S.view));
+  renderClosing(kind, id);
+}
+
+window.addEventListener('popstate', () => {
+  if (!S.user || !S.store) return;
+  // Going back after a form succeeds must not reopen a parent sheet underneath it.
+  if (S.dismissing) { S.dismissing = false; S.modal = ''; S.sheetId = ''; history.replaceState(null, '', urlFor(S.view)); render(); return; }
+  const [before, kind, id] = [S.view, S.modal, S.sheetId];
+  applyLocation();
+  S.mobileOpen = false;
+  if (before === S.view && kind && !S.modal) renderClosing(kind, id);
+  else if (before === S.view) render();
+  else transition(() => { window.scrollTo(0, 0); render(); });
+});
+
+// -- rendering ----------------------------------------------------------------
+
+// Morph instead of replacing innerHTML: unchanged nodes (and their loaded images) stay put.
+// Nodes marked data-keep (QR code, toasts) keep the content scripts put in them.
+const MORPH = {
+  morphStyle: 'innerHTML',
+  ignoreActiveValue: true,
+  callbacks: {
+    beforeNodeMorphed: (node) => !(node.nodeType === 1 && node.hasAttribute('data-keep') && node.childNodes.length),
+    // data-js-* attributes hold motion state set by scripts; templates never carry them.
+    beforeAttributeUpdated: (name, _node, kind) => !(kind === 'remove' && name.startsWith('data-js-')),
+  },
+};
+const paint = (html) => { Idiomorph.morph(root, html, MORPH); develop(root); };
+const pageKey = () => (S.view || 'Home').toLowerCase().replace(/\s+/g, '-');
+let shownModal = '';
+const tweened = new WeakSet(); // a tween plays once per node, not on every morph
+
 function render() {
   if (!S.user || !S.store) { renderAuth(); return; }
   const firstPaint = !S.countersShown;
-  const viewChanged = S.lastView !== S.view;
-  S.lastView = S.view;
-  const animateView = viewChanged && !S.query;
-  root.innerHTML = `<div class="app-shell">
+  // A new id per page means the page's nodes are new, so its entrance plays once; re-renders morph in place.
+  paint(`<div class="app-shell">
     <a class="skip-link" href="#main-content">Skip to content</a>
     ${sidebar(firstPaint)}
     <main class="main-area" id="main-content"><header class="topbar">
-      <button class="mobile-menu" data-action="mobile-nav" aria-label="Open menu">${I('Menu', 22)}</button>
+      <button class="mobile-menu" data-action="mobile-nav" aria-label="Menu" aria-expanded="${S.mobileOpen}" aria-controls="side-menu">${I('Menu', 22)}</button>
       <span class="mobile-brand">AURA <i>Fit &amp; Clash</i></span><div class="topbar-spacer"></div>
-      <label class="search-box">${I('Search', 17)}<input id="theme-search" placeholder="Search outfits, styles…" aria-label="Search challenge themes" value="${e(S.query)}"><kbd>⌘ K</kbd></label>
+      <label class="search-box">${I('Search', 17)}<input id="theme-search" type="search" placeholder="Search challenges…" aria-label="Search challenges" value="${e(S.query)}"></label><button class="search-jump" data-action="search" aria-label="Search challenges">${I('Search', 19)}</button>
       <button class="spark-button" aria-label="Play a round" title="Play a round" data-view="Battle">${sparkle()}</button>
       <span class="avatar-wrap"><button class="avatar-button" data-action="profile" aria-label="Open profile, level ${S.store.level?.level || 1}">${avatar(S.store.avatarPath, S.store.name)}</button><span class="level-pip" aria-hidden="true">${S.store.level?.level || 1}</span></span>
-    </header><div class="content-wrap ${animateView ? 'view-enter' : ''}">${renderPage()}</div>${mobileTabs()}</main>
-    ${S.modal ? renderModal() : ''}<div id="toast-region" aria-live="polite"></div>
-  </div>`;
-  bind();
+    </header><div class="content-wrap view-enter" id="page-${pageKey()}">${renderPage()}</div>${mobileTabs()}</main>
+    ${S.modal ? renderModal() : ''}<div id="toast-region" aria-live="polite" data-keep></div>
+  </div>`);
+  afterRender();
+}
+
+// An entrance plays once per node: once it has finished, the node is marked so un-hiding it later
+// (a wardrobe filter) does not deal it in a second time.
+const ENTRANCES = '.deal, .deal-tilt, .deal-left, .rise';
+let doneTimer = 0;
+function markEntrancesDone() {
+  clearTimeout(doneTimer);
+  doneTimer = setTimeout(() => root.querySelectorAll(ENTRANCES).forEach((node) => {
+    if (!node.dataset.jsDone && !node.getAnimations().length) node.dataset.jsDone = '1';
+  }), 1800);
+}
+
+function afterRender() {
+  placeTabInk();
+  markEntrancesDone();
+  const strip = root.querySelector('.week-strip');
+  if (strip) {
+    const canScroll = strip.scrollWidth > strip.clientWidth + 1;
+    root.querySelectorAll('[data-action="week-left"], [data-action="week-right"]').forEach((button) => { button.disabled = !canScroll; });
+  }
+  const closed = shownModal && !S.modal ? shownModal : '';
+  shownModal = S.modal;
+  if (S.modal) enterDialog(root.querySelector('[role="dialog"]'), S.opener);
+  else if (closed) leaveDialog(() => root.querySelector(`[data-modal="${closed}"]`) || root.querySelector('#main-content'));
   animateDashboard();
-  root.querySelectorAll('[data-tween]').forEach((el) => tween(Number(el.dataset.from || 0), Number(el.dataset.tween), 1200, (value) => { el.textContent = String(Math.round(value)); }));
+  // Profile stats count up the first time the page is seen this session, never again.
+  if (S.view === 'Profile' && !S.profileCounted) {
+    S.profileCounted = true;
+    root.querySelectorAll('[data-countup]').forEach((el) => tween(0, Number(el.dataset.countup || 0), 1000, (value) => { el.textContent = String(Math.round(value)); }));
+  }
+  root.querySelectorAll('[data-tween]').forEach((el) => !tweened.has(el) && tweened.add(el) && tween(Number(el.dataset.from || 0), Number(el.dataset.tween), 1200, (value) => { el.textContent = String(Math.round(value)); }));
   S.dealIn = false;
   if (S.view === 'Home') renderQr();
 }
 
 function sidebar(firstPaint = false) {
   const nav = VIEWS.map((label) => `<button class="nav-item ${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 23)}<span>${label}</span></button>`).join('');
-  return `<aside class="sidebar ${S.mobileOpen ? 'is-open' : ''} ${firstPaint ? 'is-first' : ''}"><button class="brand-mark" data-view="Home"><span>AURA:</span><em>Fit &amp; Clash</em></button><div class="streak-orbit ${S.store.streak ? 'is-hot' : ''}"><span class="orbit-spark">${I('Flame', 22)}</span><strong data-count="${S.store.streak || 0}">${S.store.streak || 0}</strong><small>Day streak</small></div><nav class="side-nav" aria-label="Main navigation">${nav}</nav>${auraMeter()}<div class="sidebar-bottom"><button data-action="sign-out">${I('Profile', 17)} Sign out</button></div></aside>`;
+  return `<aside id="side-menu" class="sidebar ${S.mobileOpen ? 'is-open' : ''} ${firstPaint ? 'is-first' : ''}"><button class="brand-mark" data-view="Home"><span>AURA:</span><em>Fit &amp; Clash</em></button><div class="streak-orbit ${S.store.streak ? 'is-hot' : ''}"><span class="orbit-spark">${I('Flame', 22)}</span><strong data-count="${S.store.streak || 0}">${S.store.streak || 0}</strong><small>Day streak</small></div><nav class="side-nav" aria-label="Main navigation">${nav}</nav>${auraMeter()}<div class="sidebar-bottom"><button data-modal="sign-out">${I('Profile', 17)} Sign out</button></div></aside>`;
 }
 
 // Lifetime AURA as a level: the ring fills toward the next level.
@@ -203,17 +348,68 @@ function renderPage() {
 
 function renderAuth() {
   if (!hasSupabaseConfig && !isDemo) {
-    root.innerHTML = `<main class="auth-shell"><section class="auth-screen setup-screen"><div class="auth-card"><h2>Connect Supabase to start.</h2><p>Copy <code>.env.example</code> to <code>.env.local</code>, add your project URL and publishable key, then restart the dev server.</p><div class="auth-demo-note">Previewing the interface only? Run with <code>VITE_DEMO=1</code>.</div></div></section></main>`;
+    paint(`<main class="auth-shell"><section class="auth-screen setup-screen"><div class="auth-card"><h2>Connect Supabase to start.</h2><p>Copy <code>.env.example</code> to <code>.env.local</code>, add your project URL and publishable key, then restart the dev server.</p><div class="auth-demo-note">Previewing the interface only? Run with <code>VITE_DEMO=1</code>.</div></div></section></main>`);
     return;
   }
-  root.innerHTML = `<main class="auth-shell"><section class="auth-screen"><div class="auth-art"><div class="auth-portrait-placeholder" aria-hidden="true"><img class="auth-photo editorial" src="${heroPhoto}" alt="" width="1000" height="1400"><span>${sparkle()}</span></div><div class="auth-art-copy"><h1>Discover.<br><em>Style.</em> Battle.</h1><p>A DIGITAL WARDROBE<br>AND FASHION COMMUNITY</p></div></div><div class="auth-card"><h2>Your style starts here.</h2><p>Sign in to build your wardrobe, enter a challenge, and vote with the community.</p><div class="auth-tabs"><button class="active" data-auth-mode="signup">Create account</button><button data-auth-mode="login">Sign in</button></div><form id="auth-form" class="form-stack">${S.authMode !== 'login' ? `<label>Your name<input name="display_name" required autocomplete="name" placeholder="How should we call you?"></label>` : ''}<label>Email<input name="email" type="email" required autocomplete="email" placeholder="you@example.com"></label><label>Password<input name="password" type="password" required minlength="8" autocomplete="${S.authMode === 'login' ? 'current-password' : 'new-password'}" placeholder="At least 8 characters"></label><div class="auth-error" id="auth-error" hidden></div><button class="button primary auth-submit" type="submit">${S.authMode === 'login' ? 'Sign in to AURA' : 'Create my AURA account'} ${I('Arrow', 15)}</button></form><div class="auth-demo-note">Your wardrobe and vote history stay connected to your account on every device.</div></div></section></main>`;
-  root.querySelectorAll('[data-auth-mode]').forEach((button) => button.addEventListener('click', () => { S.authMode = button.dataset.authMode; renderAuth(); }));
-  root.querySelector('#auth-form')?.addEventListener('submit', authSubmit);
+  const login = S.authMode === 'login';
+  const field = (name, label, type, complete, hint) => `<label class="auth-field">${label}<input name="${name}" type="${type}" required autocomplete="${complete}" placeholder="${hint}" aria-describedby="err-${name}"><small class="field-error" id="err-${name}"></small></label>`;
+  const tab = (mode, label) => `<button type="button" role="tab" id="tab-${mode}" aria-controls="auth-form" aria-selected="${S.authMode === mode}" tabindex="${S.authMode === mode ? 0 : -1}" class="${S.authMode === mode ? 'active' : ''}" data-auth-mode="${mode}">${label}</button>`;
+  paint(`<main class="auth-shell"><section class="auth-screen"><div class="auth-art"><div class="auth-portrait-placeholder" aria-hidden="true"><img class="auth-photo editorial" src="${heroPhoto}" alt="" width="1000" height="1400"><span>${sparkle()}</span></div><div class="auth-art-copy"><h1 aria-label="Discover. Style. Battle."><span class="word-mask" aria-hidden="true"><span class="word" style="--i:0">Discover.</span></span><br><span class="word-mask" aria-hidden="true"><em class="word is-slow" style="--i:1">Style.</em></span> <span class="word-mask" aria-hidden="true"><span class="word" style="--i:2">Battle.</span></span></h1><p>A DIGITAL WARDROBE<br>AND FASHION COMMUNITY</p></div></div><div class="auth-card"><h2>Your style starts here.</h2><p>Sign in to build your wardrobe, enter a challenge, and vote with the community.</p><div class="auth-tabs" role="tablist" aria-label="Account">${tab('signup', 'Create account')}${tab('login', 'Sign in')}<span class="tab-ink" aria-hidden="true"></span></div><form id="auth-form" class="form-stack" role="tabpanel" aria-labelledby="tab-${S.authMode}" novalidate>${!login ? field('display_name', 'Your name', 'text', 'name', 'How should we call you?') : ''}${field('email', 'Email', 'email', 'email', 'you@example.com')}${field('password', 'Password', 'password', login ? 'current-password' : 'new-password', 'At least 8 characters')}<div class="auth-error" id="auth-error" role="alert" hidden></div><button class="button primary auth-submit" type="submit">${login ? 'Sign in to AURA' : 'Create my AURA account'} ${I('Arrow', 15)}</button></form><div class="auth-demo-note">Your wardrobe and vote history stay connected to your account on every device.</div></div></section></main>`);
+  placeTabInk();
 }
+
+// One highlight slides to the chosen tab or chip, instead of each one switching on and off.
+function placeInk(group, active) {
+  if (!group || !active) return;
+  group.style.setProperty('--ink-x', `${active.offsetLeft}px`);
+  group.style.setProperty('--ink-y', `${active.offsetTop}px`);
+  group.style.setProperty('--ink-w', `${active.offsetWidth}px`);
+  group.style.setProperty('--ink-h', `${active.offsetHeight}px`);
+}
+const placeTabInk = () => {
+  const tabs = root.querySelector('.auth-tabs'); placeInk(tabs, tabs?.querySelector('[aria-selected="true"]'));
+  root.querySelectorAll('.filter-pills').forEach((pills) => placeInk(pills, pills.querySelector('[aria-pressed="true"], .chosen')));
+};
+
+const AUTH_RULES = {
+  display_name: (value) => (value.trim() ? '' : 'Tell us what to call you.'),
+  email: (value) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()) ? '' : 'Enter an email like you@example.com.'),
+  password: (value) => (value.length >= 8 ? '' : 'Use at least 8 characters.'),
+};
+
+function fieldError(input, message) {
+  input.setAttribute('aria-invalid', String(Boolean(message)));
+  const slot = root.querySelector(`#err-${input.name}`); if (slot) slot.textContent = message;
+}
+
+// A small sideways shake says "not yet" without moving anything else.
+function shake(node) {
+  if (!node || reduced()) return;
+  node.classList.remove('is-shaking'); void node.offsetWidth; node.classList.add('is-shaking');
+  node.addEventListener('animationend', () => node.classList.remove('is-shaking'), { once: true });
+}
+
+function authMessage(text, kind = 'error') {
+  const box = root.querySelector('#auth-error'); if (!box) return;
+  box.hidden = false; box.textContent = text; box.classList.toggle('is-note', kind === 'note');
+  if (kind === 'error') shake(root.querySelector('.auth-card'));
+}
+
+let inkFrame = 0;
+window.addEventListener('resize', () => { cancelAnimationFrame(inkFrame); inkFrame = requestAnimationFrame(placeTabInk); });
+root.addEventListener('focusout', (event) => {
+  const input = event.target; const rule = input.closest?.('#auth-form') && AUTH_RULES[input.name];
+  if (rule && input.value) fieldError(input, rule(input.value));
+});
+root.addEventListener('input', (event) => { if (event.target.getAttribute?.('aria-invalid') === 'true') fieldError(event.target, AUTH_RULES[event.target.name]?.(event.target.value) || ''); });
 
 async function authSubmit(event) {
   event.preventDefault();
-  const form = new FormData(event.currentTarget); const button = event.currentTarget.querySelector('button[type=submit]');
+  const formNode = event.target;
+  const invalid = [...formNode.querySelectorAll('input[name]')].filter((input) => { const message = AUTH_RULES[input.name]?.(input.value) || ''; fieldError(input, message); return message; });
+  if (invalid.length) { invalid[0].focus(); shake(root.querySelector('.auth-card')); return; }
+  root.querySelector('#auth-error').hidden = true;
+  const form = new FormData(formNode); const button = formNode.querySelector('button[type=submit]');
   button.disabled = true; button.textContent = 'One moment…';
   try {
     const email = String(form.get('email')); const password = String(form.get('password'));
@@ -222,75 +418,100 @@ async function authSubmit(event) {
       : await supabase.auth.signUp({ email, password, options: { data: { display_name: String(form.get('display_name') || '').trim() } } });
     if (result.error) throw result.error;
     if (S.authMode === 'signup' && !result.data.session) {
-      const error = root.querySelector('#auth-error'); error.hidden = false; error.textContent = 'Check your email to verify your account, then sign in.'; button.disabled = false; button.innerHTML = 'Create my AURA account';
+      authMessage('Check your email to verify your account, then sign in.', 'note'); button.disabled = false; button.innerHTML = `Create my AURA account ${I('Arrow', 15)}`;
     }
-  } catch (error) { const box = root.querySelector('#auth-error'); box.hidden = false; box.textContent = error.message || 'Could not sign in.'; button.disabled = false; button.innerHTML = `${S.authMode === 'login' ? 'Sign in to AURA' : 'Create my AURA account'} ${I('Arrow', 15)}`; }
+  } catch (error) { authMessage(error.message || 'Could not sign in.'); button.disabled = false; button.innerHTML = `${S.authMode === 'login' ? 'Sign in to AURA' : 'Create my AURA account'} ${I('Arrow', 15)}`; }
 }
 
-function bind() {
-  root.querySelectorAll('[data-view]').forEach((node) => node.addEventListener('click', () => { S.view = node.dataset.view === 'Explore' ? 'Challenges' : node.dataset.view; if (S.view === 'Wardrobe') S.filter = 'All pieces'; if (S.view === 'Leaderboard') S.filter = 'All themes'; S.mobileOpen = false; S.query = ''; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }));
-  root.querySelectorAll('[data-modal]').forEach((node) => node.addEventListener('click', () => { S.modal = node.dataset.modal; render(); }));
-  root.querySelectorAll('[data-filter]').forEach((node) => node.addEventListener('click', () => { S.filter = node.dataset.filter; render(); }));
-  root.querySelectorAll('[data-action]').forEach((node) => node.addEventListener('click', actionClick));
-  root.querySelector('#theme-search')?.addEventListener('input', (event) => {
-    S.query = event.target.value;
-    if (S.searchTimer) clearTimeout(S.searchTimer);
-    S.searchTimer = setTimeout(() => {
-      S.view = 'Challenges';
-      render();
-      const input = root.querySelector('#theme-search');
-      if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
-    }, 220);
-  });
-  root.querySelector('#add-item-form')?.addEventListener('submit', addWardrobeItem);
-  root.querySelector('#new-challenge-form')?.addEventListener('submit', createChallenge);
-  root.querySelector('#enter-challenge-form')?.addEventListener('submit', enterChallenge);
-  root.querySelector('#profile-form')?.addEventListener('submit', updateProfile);
-  root.querySelector('#outfit-name')?.addEventListener('input', (event) => { S.builder = S.builder || { name: '', items: [] }; S.builder.name = event.target.value; });
-  root.querySelector('#critique-text')?.addEventListener('input', (event) => { if (S.activeCritique) S.activeCritique.body = event.target.value; });
-  const strip = root.querySelector('.week-strip');
-  if (strip) {
-    const canScroll = strip.scrollWidth > strip.clientWidth + 1;
-    root.querySelectorAll('[data-action="week-left"], [data-action="week-right"]').forEach((button) => { button.disabled = !canScroll; });
-  }
-  const hero = root.querySelector('.home-hero');
-  if (hero && window.matchMedia('(hover: hover) and (pointer: fine)').matches && !prefersReducedMotion()) {
-    hero.addEventListener('pointermove', (event) => {
-      const box = hero.getBoundingClientRect();
-      hero.style.setProperty('--px', ((event.clientX - box.left) / box.width - .5).toFixed(3));
-      hero.style.setProperty('--py', ((event.clientY - box.top) / box.height - .5).toFixed(3));
-    });
-    hero.addEventListener('pointerleave', () => { hero.style.setProperty('--px', 0); hero.style.setProperty('--py', 0); });
-  }
-  if (S.view === 'Battle') bindSwipe();
-}
+// Events are delegated from #root once, so morphing never needs to rebind.
+const SUBMITS = { 'auth-form': (event) => authSubmit(event), 'add-item-form': (event) => addWardrobeItem(event), 'new-challenge-form': (event) => createChallenge(event), 'enter-challenge-form': (event) => enterChallenge(event), 'profile-form': (event) => updateProfile(event) };
 
-async function actionClick(event) {
+root.addEventListener('click', (event) => {
+  const node = event.target.closest('[data-auth-mode], [data-view], [data-modal], [data-filter], [data-action]');
+  if (!node || !root.contains(node)) return;
+  if (node.dataset.authMode) { S.authMode = node.dataset.authMode; renderAuth(); }
+  else if (node.dataset.view) go(node.dataset.view);
+  else if (node.dataset.modal) openSheet(node.dataset.modal, node, node.dataset.id || '');
+  else if (node.dataset.filter) {
+    const pick = () => { S.filter = node.dataset.filter; render(); };
+    const items = { Wardrobe: '.wardrobe-card', Leaderboard: '.leader-row' }[S.view];
+    if (items) flip(() => root, items, pick); else pick();
+  }
+  else actionClick(event, node);
+});
 
-  const node = event.currentTarget;
+root.addEventListener('submit', (event) => { const handler = SUBMITS[event.target.id]; if (handler) handler(event); });
+
+root.addEventListener('input', (event) => {
+  const { id, value } = event.target;
+  if (id === 'theme-search' || id === 'explore-search') {
+    S.query = value;
+    clearTimeout(S.searchTimer);
+    S.searchTimer = setTimeout(() => { if (S.view === 'Challenges') render(); else go('Challenges', { keepQuery: true }); }, 220);
+  }
+  else if (id === 'outfit-name') { S.builder = S.builder || { name: '', items: [] }; S.builder.name = value; }
+  else if (id === 'critique-text' && S.activeCritique) S.activeCritique.body = value;
+});
+
+// Auth tabs follow the ARIA tabs pattern: arrow keys move between them.
+root.addEventListener('keydown', (event) => {
+  const tab = event.target.closest?.('[role="tab"]');
+  if (!tab || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+  event.preventDefault();
+  S.authMode = S.authMode === 'login' ? 'signup' : 'login';
+  renderAuth();
+  root.querySelector(`#tab-${S.authMode}`)?.focus();
+});
+
+async function actionClick(event, node) {
   const action = node.dataset.action;
   const id = node.dataset.id;
   if (action === 'close-modal') {
     if (node.classList.contains('modal-backdrop') && event.target !== node) return;
-    S.modal = '';
-    render();
+    closeSheet();
   }
-  else if (action === 'mobile-nav') { S.mobileOpen = !S.mobileOpen; render(); }
-  else if (action === 'profile') { S.view = 'Profile'; render(); }
+  else if (action === 'mobile-nav') {
+    S.mobileOpen = !S.mobileOpen; render();
+    // the menu sits before the page in the DOM, so opening it moves focus in
+    if (S.mobileOpen) root.querySelector('.sidebar [aria-current="page"], .sidebar .nav-item')?.focus();
+  }
+  else if (action === 'profile') go('Profile');
+  else if (action === 'search') go('Challenges', { keepQuery: true }).then(() => root.querySelector('#explore-search')?.focus());
   else if (action === 'sign-out') {
-    if (isDemo) { toast('Sign out is disabled in design preview mode.'); return; }
+    if (isDemo) { closeSheet(); toast('Sign out is disabled in design preview mode.'); return; }
     await supabase.auth.signOut();
   }
   else if (action === 'vote-left') castVote(-1, node);
   else if (action === 'vote-right') castVote(1, node);
-  else if (action === 'toggle-piece') { S.builder = S.builder || { name: '', items: [] }; S.builder.items = S.builder.items.includes(id) ? S.builder.items.filter((item) => item !== id) : [...S.builder.items, id]; render(); }
+  else if (action === 'toggle-piece') togglePiece(id);
   else if (action === 'save-outfit') saveOutfit();
-  else if (action === 'enter-challenge') { S.challengeId = id; S.modal = 'enter-challenge'; render(); }
+  else if (action === 'enter-challenge') openSheet('enter-challenge', node, id);
   else if (action === 'critique-tag') { const tag = node.dataset.tag; if (S.activeCritique) { S.activeCritique.tags = S.activeCritique.tags.includes(tag) ? S.activeCritique.tags.filter((x) => x !== tag) : [...S.activeCritique.tags, tag]; render(); } }
   else if (action === 'critique-skip') { S.activeCritique = null; render(); }
   else if (action === 'save-critique') saveCritique();
   else if (action === 'remove-item') removeItem(id);
   else if (action === 'week-left' || action === 'week-right') { const strip = root.querySelector('.week-strip'); if (!strip) return; const step = strip.querySelector('.week-card')?.getBoundingClientRect().width || 90; strip.scrollBy({ left: action === 'week-left' ? -(step + 9) * 2 : (step + 9) * 2, behavior: 'smooth' }); }
+}
+
+// After a sheet's form succeeds: drop its URL entry without waiting for popstate.
+function dismissSheet() {
+  S.modal = '';
+  if (S.sheetPushed && history.state?.sheet) { S.dismissing = true; history.back(); }
+  else if (location.search) history.replaceState(null, '', urlFor(S.view));
+  S.sheetPushed = false;
+}
+
+// A picked piece flies from the picker into the look; a removed one flies back.
+function togglePiece(id) {
+  S.builder = S.builder || { name: '', items: [] };
+  const adding = !S.builder.items.includes(id);
+  const from = root.querySelector(adding ? `#pick-${CSS.escape(id)} .picker-visual` : `#sel-${CSS.escape(id)}`);
+  const fromRect = from?.getBoundingClientRect();
+  const ghost = from?.cloneNode(true);
+  S.builder.items = adding ? [...S.builder.items, id] : S.builder.items.filter((item) => item !== id);
+  render();
+  const to = root.querySelector(adding ? `#sel-${CSS.escape(id)}` : `#pick-${CSS.escape(id)} .picker-visual`);
+  fly(ghost, fromRect, to, { hideTarget: adding });
 }
 
 const liveOnly = () => { if (!isDemo) return true; toast('Connect Supabase to save changes in design preview.'); return false; };
@@ -308,10 +529,10 @@ async function submitting(form, work) {
 
 async function addWardrobeItem(event) {
   event.preventDefault(); if (!liveOnly()) return;
-  const formNode = event.currentTarget;
+  const formNode = event.target;
   await submitting(formNode, async () => {
     const { tidy } = await api('/items', { method: 'POST', form: withoutEmptyFiles(new FormData(formNode)) });
-    S.modal = ''; await refresh(); toast(tidy?.message || 'Added to your wardrobe.');
+    dismissSheet(); await refresh(); toast(tidy?.message || 'Added to your wardrobe.');
   });
 }
 
@@ -326,16 +547,16 @@ async function saveOutfit() {
 
 async function createChallenge(event) {
   event.preventDefault(); if (!liveOnly()) return;
-  const formNode = event.currentTarget; const form = new FormData(formNode);
+  const formNode = event.target; const form = new FormData(formNode);
   await submitting(formNode, async () => {
     await api('/challenges', { method: 'POST', json: { title: String(form.get('title') || '').trim(), theme: String(form.get('theme') || '') } });
-    S.modal = ''; await refresh(); toast('Your 1v1 challenge is open.');
+    dismissSheet(); await refresh(); toast('Your 1v1 challenge is open.');
   });
 }
 
 async function enterChallenge(event) {
   event.preventDefault(); if (!liveOnly()) return;
-  const formNode = event.currentTarget; const form = withoutEmptyFiles(new FormData(formNode));
+  const formNode = event.target; const form = withoutEmptyFiles(new FormData(formNode));
   if (!form.get('outfit_id')) form.delete('outfit_id');
   if (!form.get('outfit_id') && !form.getAll('item_ids').length) { toast('Choose at least one piece from your wardrobe.'); return; }
   if (!form.get('worn_photo')) { toast('Add a photo of yourself wearing this look.'); return; }
@@ -343,17 +564,17 @@ async function enterChallenge(event) {
   if (form.get('outfit_id')) form.delete('item_ids');
   await submitting(formNode, async () => {
     const { verification } = await api('/entries', { method: 'POST', form });
-    S.modal = ''; await refresh();
+    dismissSheet(); await refresh();
     toast(verification?.status === 'pass' ? 'Fit verified. Your wardrobe look is in.' : 'Your wardrobe look is in.');
   });
 }
 
 async function updateProfile(event) {
   event.preventDefault(); if (!liveOnly()) return;
-  const formNode = event.currentTarget;
+  const formNode = event.target;
   await submitting(formNode, async () => {
     await api('/profile', { method: 'POST', form: withoutEmptyFiles(new FormData(formNode)) });
-    S.modal = ''; await refresh(); toast('Profile saved.');
+    dismissSheet(); await refresh(); toast('Profile saved.');
   });
 }
 
@@ -372,22 +593,23 @@ async function removeItem(id) {
   await refresh(); toast('Wardrobe piece removed.');
 }
 
-const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 // The vote lands in three beats: the chosen card is stamped and lifts while the
 // other falls back (CSS on [data-result]), sparks fly off the winner, then the
 // next pair is dealt in. The request runs during the stamp, so it adds no wait.
 async function castVote(direction) {
-  if (S.voteBusy) return; const pair = getMatchup(); if (!pair) { toast('No open matchups yet. Join a challenge in Explore.'); return; }
+  // A second vote during the crown beat fast-forwards it, so the animation never holds the player up.
+  if (S.voteBusy) { S.beat?.skip(); return; }
+  const pair = getMatchup(); if (!pair) { toast('No open matchups yet. Join a challenge in Explore.'); return; }
   S.voteBusy = true;
   const side = direction < 0 ? 'left' : 'right';
   const winner = direction < 0 ? pair.left : pair.right;
+  const loser = direction < 0 ? pair.right : pair.left;
   const stage = root.querySelector('.duel-stage');
-  const chosen = stage?.querySelector(direction < 0 ? '.duel-card-back' : '.duel-card-front');
   root.querySelector(direction < 0 ? '.vote-no' : '.vote-yes')?.classList.add('is-firing');
   if (stage) { stage.dataset.result = side; stage.dataset.drag = side; }
-  const stamp = wait(prefersReducedMotion() ? 120 : 460);
-  sparkBurst(chosen?.getBoundingClientRect());
+  S.beat = crownBeat(stage, side, winner, loser);
+  const stamp = S.beat.done;
 
   if (isDemo) {
     const voteId = `demo-vote-${Date.now()}`;
@@ -415,7 +637,8 @@ async function castVote(direction) {
   try { [{ vote }] = await Promise.all([api('/votes', { method: 'POST', json: { left: pair.left.id, right: pair.right.id, winner: winner.id } }), stamp]); }
   catch (error) {
     S.voteBusy = false;
-    if (stage?.isConnected) { delete stage.dataset.result; stage.dataset.drag = 'none'; stage.style.removeProperty('--drag-x'); }
+    S.beat?.undo();
+    if (stage?.isConnected) { delete stage.dataset.result; stage.dataset.drag = 'none'; stage.style.removeProperty('--drag-x'); stage.style.removeProperty('--drag-n'); }
     toast(error.message); return;
   }
   S.voteBusy = false; S.sessionPicks += 1; S.dealIn = true;
@@ -424,25 +647,27 @@ async function castVote(direction) {
 }
 
 // Drag toward the look you prefer: past 110px (or a quick flick) it counts as a vote.
-function bindSwipe() {
-  const stage = root.querySelector('.duel-stage'); if (!stage || stage.classList.contains('waiting')) return;
-  stage.addEventListener('pointerdown', (event) => {
-    if (S.voteBusy || !event.target.closest('.duel-card')) return; S.touch = { x: event.clientX, y: event.clientY, time: performance.now() }; stage.setPointerCapture(event.pointerId); stage.classList.add('is-dragging');
-  });
-  stage.addEventListener('pointermove', (event) => {
-    if (!S.touch) return; S.drag = event.clientX - S.touch.x;
-    stage.style.setProperty('--drag-x', `${S.drag}px`);
-    stage.style.setProperty('--drag-p', Math.min(1, Math.abs(S.drag) / 110).toFixed(3));
-    stage.dataset.drag = Math.abs(S.drag) < 6 ? 'none' : S.drag > 0 ? 'right' : 'left';
-  });
-  const finish = (event) => {
-    if (!S.touch) return; const dx = event.clientX - S.touch.x; const duration = performance.now() - S.touch.time; const flick = Math.abs(dx) > 55 && duration < 190;
-    S.touch = null; S.drag = 0; stage.classList.remove('is-dragging');
-    if (Math.abs(dx) > 110 || flick) { castVote(dx < 0 ? -1 : 1); return; }
-    stage.dataset.drag = 'none'; stage.style.removeProperty('--drag-x'); stage.style.removeProperty('--drag-p');
-  };
-  stage.addEventListener('pointerup', finish); stage.addEventListener('pointercancel', finish);
-}
+root.addEventListener('pointerdown', (event) => {
+  const stage = event.target.closest('.duel-stage');
+  if (!stage || stage.classList.contains('waiting') || S.voteBusy || !event.target.closest('.duel-card')) return;
+  S.touch = { x: event.clientX, y: event.clientY, time: performance.now(), stage };
+  stage.setPointerCapture(event.pointerId); stage.classList.add('is-dragging');
+});
+root.addEventListener('pointermove', (event) => {
+  if (!S.touch) return; const { stage } = S.touch; S.drag = event.clientX - S.touch.x;
+  stage.style.setProperty('--drag-x', `${S.drag}px`);
+  stage.style.setProperty('--drag-n', S.drag.toFixed(1));
+  stage.style.setProperty('--drag-p', Math.min(1, Math.abs(S.drag) / 110).toFixed(3));
+  stage.dataset.drag = Math.abs(S.drag) < 6 ? 'none' : S.drag > 0 ? 'right' : 'left';
+});
+const finishSwipe = (event) => {
+  if (!S.touch) return; const { stage } = S.touch;
+  const dx = event.clientX - S.touch.x; const duration = performance.now() - S.touch.time; const flick = Math.abs(dx) > 55 && duration < 190;
+  S.touch = null; S.drag = 0; stage.classList.remove('is-dragging');
+  if (Math.abs(dx) > 110 || flick) { castVote(dx < 0 ? -1 : 1); return; }
+  stage.dataset.drag = 'none'; stage.style.removeProperty('--drag-x'); stage.style.removeProperty('--drag-p');
+};
+root.addEventListener('pointerup', finishSwipe); root.addEventListener('pointercancel', finishSwipe);
 
 window.addEventListener('keydown', (event) => {
   if (S.view !== 'Battle' || S.modal || event.altKey || event.ctrlKey || event.metaKey) return;
@@ -452,7 +677,7 @@ window.addEventListener('keydown', (event) => {
 });
 
 function renderQr() {
-  const box = root.querySelector('#aura-qr'); if (!box) return;
+  const box = root.querySelector('#aura-qr'); if (!box || box.dataset.done) return; box.dataset.done = '1';
   const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname);
   if (isLocal) { box.innerHTML = '<span class="qr-not-live">LINK<br>AFTER<br>DEPLOY</span>'; return; }
   QRCode.toDataURL(location.origin, { margin: 0, width: 96, color: { dark: '#171211', light: '#f8eee9' } }).then((src) => { if (box.isConnected) box.innerHTML = `<img alt="QR code to open AURA Fit &amp; Clash" src="${src}">`; }).catch(() => { });
@@ -461,20 +686,19 @@ function renderQr() {
 function rewardToast(message) {
   const region = root.querySelector('#toast-region'); if (!region) return;
   region.innerHTML = `<div class="toast reward-toast" role="status">${sparkle()}<span>${e(message)}</span><i class="toast-timer" aria-hidden="true"></i></div>`;
-  setTimeout(() => { if (region.isConnected) region.innerHTML = ''; }, 2600);
+  setTimeout(() => { if (region.isConnected) region.innerHTML = ''; }, 3000);
 }
 
 function toast(message) {
-  const region = root.querySelector('#toast-region'); if (!region) return; region.innerHTML = `<div class="toast" role="status">${I('Check', 17)}${e(message)}<i class="toast-timer" aria-hidden="true"></i></div>`; setTimeout(() => { if (region.isConnected) region.innerHTML = ''; }, 3200);
+  const region = root.querySelector('#toast-region'); if (!region) return; region.innerHTML = `<div class="toast" role="status">${I('Check', 17)}${e(message)}<i class="toast-timer" aria-hidden="true"></i></div>`; setTimeout(() => { if (region.isConnected) region.innerHTML = ''; }, 3000);
 }
 function showError(error) { toast(error?.message || 'Something went wrong.'); }
 
-const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Eased tween from `from` to `to`; calls paint(value) each frame. Reduced
 // motion jumps straight to the end value.
 function tween(from, to, duration, paint) {
-  if (prefersReducedMotion() || from === to) { paint(to); return; }
+  if (reduced() || from === to) { paint(to); return; }
   const start = performance.now();
   const step = (now) => {
     const progress = Math.max(0, Math.min(1, (now - start) / duration));
@@ -504,34 +728,6 @@ function animateDashboard() {
   });
 }
 
-// sparks and foil flecks thrown off the chosen card
-function sparkBurst(rect) {
-  if (!rect || prefersReducedMotion()) return;
-  const layer = document.createElement('div');
-  layer.className = 'spark-layer';
-  layer.setAttribute('aria-hidden', 'true');
-  const tones = ['#f3dcb0', '#c9a46a', '#c33a5a', '#fff4ee'];
-  for (let index = 0; index < 14; index += 1) {
-    const angle = (Math.PI * 2 * index) / 14 + Math.random() * .3;
-    const distance = Math.max(rect.width, 120) * (.45 + Math.random() * .35);
-    const spark = document.createElement('span');
-    spark.className = `spark-particle ${index % 3 === 0 ? 'is-star' : ''}`;
-    if (index % 3 === 0) spark.innerHTML = sparkle();
-    spark.style.setProperty('--x', `${rect.left + rect.width / 2}px`);
-    spark.style.setProperty('--y', `${rect.top + rect.height / 2}px`);
-    spark.style.setProperty('--dx', `${Math.cos(angle) * distance}px`);
-    spark.style.setProperty('--dy', `${Math.sin(angle) * distance}px`);
-    spark.style.setProperty('--size', `${8 + Math.random() * 10}px`);
-    spark.style.setProperty('--scale', (0.5 + Math.random()).toFixed(2));
-    spark.style.setProperty('--rot', `${Math.round(Math.random() * 220 - 110)}deg`);
-    spark.style.setProperty('--tone', tones[index % tones.length]);
-    spark.style.animationDelay = `${Math.random() * 60}ms`;
-    layer.appendChild(spark);
-  }
-  document.body.appendChild(layer);
-  setTimeout(() => layer.remove(), 1000);
-}
-
 document.addEventListener('click', (event) => {
   if (!S.mobileOpen) return;
   if (event.target.closest('.sidebar') || event.target.closest('[data-action="mobile-nav"]')) return;
@@ -540,9 +736,13 @@ document.addEventListener('click', (event) => {
 });
 
 window.addEventListener('keydown', (event) => {
+  if (S.modal) trapTab(event, root.querySelector('[role="dialog"]'));
   if (event.key !== 'Escape') return;
-  if (S.modal) { S.modal = ''; render(); }
-  else if (S.mobileOpen) { S.mobileOpen = false; render(); }
+  if (S.modal) closeSheet();
+  else if (S.mobileOpen) { S.mobileOpen = false; render(); root.querySelector('[data-action="mobile-nav"]')?.focus(); }
 });
+
+pointerEffects(root);
+touchTilt(root);
 
 boot().catch((error) => { root.innerHTML = `<div class="auth-loading"><span class="loading-mark">AURA</span><span>${e(error.message || 'Could not open AURA.')}</span></div>`; });

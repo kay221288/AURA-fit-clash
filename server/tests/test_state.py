@@ -168,8 +168,10 @@ def test_settled_results_need_a_winner():
 @pytest.mark.parametrize(
     ("delta", "expected"),
     [
-        (timedelta(hours=5, minutes=30), "Ends in 5 hours"),
-        (timedelta(minutes=30), "Ends in 30 minutes"),
+        (timedelta(days=4, hours=17), "Ends in 4 days"),
+        (timedelta(hours=47), "Ends in 47 h"),
+        (timedelta(hours=5, minutes=30), "Ends in 5 h"),
+        (timedelta(minutes=30), "Ends in 30 min"),
         (timedelta(seconds=30), "Ending soon"),
         (timedelta(seconds=-5), "Ended"),
     ],
@@ -203,6 +205,7 @@ def test_today_progress_counts_daily_caps():
     today = store["today"]
     assert (today["earned"], today["votes"], today["entries"], today["streakPaid"]) == (26, 3, 1, True)
     assert today["voteCap"] == 15 and today["entryCap"] == 3
+    assert (today["critiqueReward"], today["streakReward"]) == (1, 10)
     assert store["recentRewards"][0] == {"kind": "entry", "amount": 10, "ref": "entry:e"}
 
 

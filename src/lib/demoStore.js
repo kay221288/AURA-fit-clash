@@ -13,7 +13,7 @@ export function demoStore() {
     aura: 0,
     auraPoints: 0,
     level: demoLevel(0),
-    today: { earned: 0, votes: 0, voteCap: 15, voteReward: 2, critiques: 0, critiqueCap: 10, entries: 0, entryCap: 3, entryReward: 10, streakPaid: false },
+    today: { earned: 0, votes: 0, voteCap: 15, voteReward: 2, critiques: 0, critiqueCap: 10, critiqueReward: 1, entries: 0, entryCap: 3, entryReward: 10, streakPaid: false, streakReward: 0 },
     recentRewards: [],
     earn: [
       { label: 'Vote in a battle', amount: '+2', note: 'first 15 a day' },
@@ -49,7 +49,7 @@ export function demoStore() {
     game.entries = [{ ...game.entries[0], user_id: 'demo-user' }, ...game.entries.slice(1)];
   }
   const level = demoLevel(game.auraPoints);
-  return { ...game, level, aura: level.pct, today: { ...base.today, earned: 15, streakPaid: true } };
+  return { ...game, level, aura: level.pct, today: { ...base.today, earned: 15, streakPaid: true, streakReward: 15 } };
 }
 
 // Preview-only copy of the level curve in server/aura/rules.py (50n - 20, max 400).

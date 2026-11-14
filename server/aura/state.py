@@ -85,10 +85,15 @@ def time_left(ends_at: str | None, now: datetime) -> str:
     seconds = max(0, int((end - now).total_seconds()))
     if not seconds:
         return "Ended"
-    if seconds > 3600:
-        return f"Ends in {seconds // 3600} hours"
+    # Days past 48 hours, then hours, then minutes: "Ends in 4 days", "Ends in 6 h".
+    if seconds >= 172800:
+        days = seconds // 86400
+        return f"Ends in {days} days"
+    if seconds >= 3600:
+        return f"Ends in {seconds // 3600} h"
     if seconds > 60:
-        return f"Ends in {seconds // 60} minutes"
+        minutes = seconds // 60
+        return f"Ends in {minutes} min"
     return "Ending soon"
 
 
@@ -113,12 +118,15 @@ def earn_table() -> list[dict[str, str]]:
 def today_progress(rewards: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
     """How much of each daily AURA cap the player has used today."""
     counts = Counter(row.get("kind") for row in rewards)
+    rewards = list(rewards)
     return {
         "earned": sum(row.get("amount") or 0 for row in rewards),
         "votes": counts["vote"], "voteCap": rules.VOTE_DAILY_CAP, "voteReward": rules.VOTE_REWARD,
         "critiques": counts["critique"], "critiqueCap": rules.CRITIQUE_DAILY_CAP,
+        "critiqueReward": rules.CRITIQUE_REWARD,
         "entries": counts["entry"], "entryCap": rules.ENTRY_DAILY_CAP, "entryReward": rules.ENTRY_REWARD,
         "streakPaid": counts["streak"] > 0,
+        "streakReward": sum(row.get("amount") or 0 for row in rewards if row.get("kind") == "streak"),
     }
 
 

@@ -1,5 +1,5 @@
 import { S } from '../state.js';
-import { e, I, sparkle, avatar } from '../lib/ui.js';
+import { e, I, sparkle, avatar, plural } from '../lib/ui.js';
 
 // The server ranks every votable pair (server/aura/matchmaking.py). Here we
 // only take the ones this session hasn't voted on or skipped yet.
@@ -36,19 +36,19 @@ function scoreboard(mode, queue) {
   const pips = Math.min(queue, 6);
   return `<div class="arena-board"><span class="arena-status is-${mode}"><i></i>${status}</span>
     <span class="arena-queue" aria-label="${queue} ${queue === 1 ? 'duel' : 'duels'} waiting">${pips ? `<span class="queue-pips">${Array.from({ length: pips }, (_, index) => `<i class="${index === 0 ? 'now' : ''}"></i>`).join('')}</span>` : ''}<b>${queue}</b> ${queue === 1 ? 'duel' : 'duels'} waiting</span>
-    <span class="arena-picks ${S.sessionPicks ? '' : 'is-zero'}" aria-label="${S.sessionPicks} picks this session">${sparkle()}<b>${S.sessionPicks}</b> ${S.sessionPicks === 1 ? 'pick' : 'picks'}</span></div>`;
+    <span class="arena-picks ${S.sessionPicks ? '' : 'is-zero'}" aria-label="${plural(S.sessionPicks, 'pick')} this session">${sparkle()}<b>${S.sessionPicks}</b> ${S.sessionPicks === 1 ? 'pick' : 'picks'}</span></div>`;
 }
 
 function liveStage(pair) {
   const lane = (entry, side, action, number, cls) => `<div class="duel-lane lane-${side}">${outfitBoard(entry, side === 'left' ? 'back' : 'front')}<button class="vote-pick ${cls}" data-action="${action}" aria-label="Pick look ${number}, ${e(entry.name)}">${side === 'left' ? `<kbd aria-hidden="true">${I('Arrow', 15, 'flip')}</kbd>` : ''}<span>Pick look ${number}</span>${side === 'right' ? `<kbd aria-hidden="true">${I('Arrow', 15)}</kbd>` : ''}</button></div>`;
-  return `<div class="duel-stage ${S.dealIn ? 'deal-in' : ''}" data-drag="none">${lane(pair.left, 'left', 'vote-left', '01', 'vote-no')}<div class="vs-burst" aria-hidden="true"><span>VS</span></div>${lane(pair.right, 'right', 'vote-right', '02', 'vote-yes')}</div><p class="arena-hint"><span>Drag a look toward its side</span><span class="hint-keys">or press <kbd>←</kbd> <kbd>→</kbd></span></p>`;
+  return `<div class="duel-stage ${S.dealIn ? 'deal-in' : ''}" id="duel-${e(pair.pairKey)}" data-drag="none">${lane(pair.left, 'left', 'vote-left', '01', 'vote-no')}<div class="vs-burst" aria-hidden="true"><i class="vs-glow"></i><span>VS</span></div>${lane(pair.right, 'right', 'vote-right', '02', 'vote-yes')}</div><p class="arena-hint"><span>Drag a look toward its side</span><span class="hint-keys">or press <kbd>←</kbd> <kbd>→</kbd></span></p>`;
 }
 
 function scene(mode, own) {
   const copy = {
     waiting: ['Your look is on the runway.', 'The duel opens the moment a challenger enters. You can’t vote on your own look.', `<button class="button primary" data-view="Explore">Explore challenges ${I('Arrow', 14)}</button>`],
     empty: ['The runway is empty.', 'Duels open here once two looks enter the same challenge. Start one, or join an open challenge.', `<button class="button primary" data-view="Explore">Find a challenge ${I('Arrow', 14)}</button><button class="button ghost" data-modal="new-challenge">${I('Plus', 14)} Create a duel</button>`],
-    done: ['Every duel judged.', `You made ${S.sessionPicks} ${S.sessionPicks === 1 ? 'pick' : 'picks'} this session. New duels arrive as players enter looks.`, `<button class="button primary" data-view="Vote History">See your picks ${I('Arrow', 14)}</button><button class="button ghost" data-view="Explore">Explore challenges</button>`],
+    done: ['Every duel judged.', `You made ${plural(S.sessionPicks, 'pick')} this session. New duels arrive as players enter looks.`, `<button class="button primary" data-view="Vote History">See your picks ${I('Arrow', 14)}</button><button class="button ghost" data-view="Explore">Explore challenges</button>`],
   }[mode];
   const left = mode === 'waiting' && own ? `<div class="duel-lane lane-left">${outfitBoard({ ...own, isOwn: true }, 'back')}</div>` : ghostFrame('Look 01', 'left');
   const right = ghostFrame(mode === 'waiting' ? 'Challenger wanted' : 'Look 02', 'right');
@@ -83,7 +83,7 @@ function battlePage() {
     <section class="arena is-${mode}" aria-label="Duel">${scoreboard(mode, pairs.length)}${pair ? liveStage(pair) : scene(mode, own)}</section>
     ${crit ? `<div class="feedback-card"><div><strong>Why this look?</strong><small>A quick note for the look you picked. Optional.</small></div><div class="critique-tags">${['Color', 'Fit', 'Theme'].map((tag) => `<button data-action="critique-tag" data-tag="${tag.toLowerCase()}" aria-pressed="${crit.tags.includes(tag.toLowerCase())}" class="${crit.tags.includes(tag.toLowerCase()) ? 'selected' : ''}">${tag}</button>`).join('')}<button class="skip-feedback" data-action="critique-skip">Skip</button></div><textarea id="critique-text" rows="2" maxlength="300" placeholder="What made this look work?" aria-label="Critique note">${e(crit.body || '')}</textarea><button class="button primary" data-action="save-critique">Send critique ${I('Arrow', 14)}</button></div>` : ''}
     <div class="battle-extras">
-      <div class="taste-card ${S.dealIn ? 'bump' : ''}"><div class="taste-head">${I('Trophy', 19)}<strong>Taste Match</strong><span>${Math.min(votes, TASTE_GOAL)}<small> / ${TASTE_GOAL}</small></span></div><div class="taste-progress" role="progressbar" aria-label="Votes toward Taste Match" aria-valuemin="0" aria-valuemax="${TASTE_GOAL}" aria-valuenow="${Math.min(votes, TASTE_GOAL)}"><span style="width:${Math.min(100, (votes / TASTE_GOAL) * 100)}%"></span></div><p>${tasteLine}</p>${dailyStrip()}</div>
+      <div class="taste-card ${S.dealIn ? 'bump' : ''}"><div class="taste-head"><span class="taste-ring" role="progressbar" aria-label="Votes toward Taste Match" aria-valuemin="0" aria-valuemax="${TASTE_GOAL}" aria-valuenow="${Math.min(votes, TASTE_GOAL)}"><svg viewBox="0 0 40 40" aria-hidden="true"><circle class="taste-track" cx="20" cy="20" r="16" pathLength="100"/><circle class="taste-fill" cx="20" cy="20" r="16" pathLength="100" style="stroke-dashoffset:${100 - Math.min(100, (votes / TASTE_GOAL) * 100)}"/></svg>${I('Trophy', 15)}</span><strong>Taste Match</strong><span>${Math.min(votes, TASTE_GOAL)}<small> / ${TASTE_GOAL}</small></span></div><p>${tasteLine}</p>${dailyStrip()}</div>
       <button class="top-picks-card" data-view="Leaderboard"><span class="top-picks-head">${sparkle()}<span>Top picks this week</span>${I('Arrow', 16)}</span><span class="top-pick-images">${top.length ? top.map((entry, index) => `<span class="top-pick-mini"><span class="mini-fit">${avatar(entry.image, entry.name)}</span><small>${String(index + 1).padStart(2, '0')} · ${e(entry.name)}</small></span>`).join('') : '<span class="top-pick-empty">The first winners land here.</span>'}</span></button>
       <button class="votes-card" data-view="Vote History"><span class="votes-count">${cast}</span><span><strong>Your picks</strong><small>${cast ? 'Winners you crowned in the last 7 days' : 'Your picks from the last 7 days land here'}</small></span>${I('Arrow', 16)}</button>
     </div>
