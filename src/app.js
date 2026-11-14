@@ -6,6 +6,7 @@ import './styles.css';
 import './motion.css';
 import './media.css';
 import './arena.css';
+import './battle.css';
 import { heroPhoto } from './lib/media.js';
 import { S, VIEWS } from './state.js';
 import { e, I, sparkle, avatar } from './lib/ui.js';
