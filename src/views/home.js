@@ -14,8 +14,33 @@ function homePage() {
     <div class="hero-collage" aria-hidden="true"><div class="paper-shard shard-one"></div><div class="paper-shard shard-two"></div><div class="hero-tape"></div><div class="hero-portrait-frame"><img class="hero-photo" src="${heroPhoto}" alt="Editorial portrait from the AURA lookbook" width="1100" height="840" fetchpriority="high"></div><div class="hero-inset-photo"><img src="${heroInset}" alt="" width="760" height="570" loading="lazy"></div><div class="hero-black-card"><span>BOLD<br>FASHION</span><i></i></div><div class="hero-side-note"><span>${sparkle()}</span><small>STYLE<br>IS AN ATTITUDE.</small></div><div class="hero-join"><span class="qr-pattern" id="aura-qr" data-keep><i>AURA</i></span><small>SCAN TO JOIN<br>AURA</small></div><div class="hero-large-star spark-once">${sparkle()}</div></div>
   </section>
   <section class="streak-section"><div class="section-heading"><span class="section-spark" aria-hidden="true">${sparkle()}</span><h2>YOUR WEEKLY OUTFIT STREAK</h2><i class="section-rule"></i><span class="streak-count ${S.store.streak ? 'is-hot' : ''}">${I('Flame', 18)} ${S.store.streak || 0} ${S.store.streak === 1 ? 'day' : 'days'}</span></div><div class="streak-layout"><div class="week-carousel"><button class="carousel-arrow" data-action="week-left" aria-label="Previous week">‹</button><div class="week-strip" role="region" aria-label="This week's outfit streak" tabindex="0">${days.map((day) => { const hit = activity.get(day.iso); return `<div class="week-card deal-left ${day.today ? 'today' : ''} ${hit ? 'completed' : 'is-empty'}" style="--i:${day.index}"><span class="sr-only">${day.long}${day.today ? ', today' : ''}: ${hit ? 'look logged' : 'nothing logged yet'}</span><div class="week-photo" aria-hidden="true">${hit?.image ? `<img class="week-look" src="${e(hit.image)}" alt="" loading="lazy">` : ''}<span class="day-label">${day.label}</span>${hit ? `<b class="day-check" aria-hidden="true">${I('Check', 14)}</b>` : day.today ? '<span class="day-todo">Today</span>' : ''}</div></div>`; }).join('')}</div><button class="carousel-arrow" data-action="week-right" aria-label="Next week">›</button></div><button class="battle-promo" data-view="Battle"><span class="promo-copy"><strong>FASHION<br>BATTLE</strong><em>Which look wins?</em><span class="promo-cta">JOIN NOW ${I('Arrow', 15)}</span></span><div class="promo-look promo-look-a"></div><div class="promo-look promo-look-b"></div><span class="promo-versus">VS</span></button></div></section>
+  ${questsSection()}
   <section class="wardrobe-preview"><div class="section-heading"><h2>WARDROBE</h2><i class="section-rule"></i><button class="text-link" data-view="Wardrobe">VIEW ALL ${I('Arrow', 14)}</button></div><div class="wardrobe-row">${used.slice(0, 8).map((item, index) => wardrobeTile(item, index)).join('')}<button class="add-tile deal" style="--i:${Math.min(used.length, 8)}" data-view="Wardrobe" data-cursor="ADD">${I('Plus', 27)}<span>Add item</span></button></div></section>
   <div class="home-greeting"><span aria-hidden="true">${sparkle()}</span> ${S.store.name ? `Welcome back, ${e(S.store.name)}.` : 'Your next great look is waiting.'}<button data-view="Profile">YOUR WEEK IN STYLE ${I('Arrow', 14)}</button></div>`;
+}
+
+
+// Today's AURA quests: each daily cap from the reward ledger, shown as a goal with its payout.
+function questsSection() {
+  const t = S.store.today; if (!t) return '';
+  const quests = [
+    { label: 'Show up today', note: 'Vote, enter a look or add a piece', done: t.streakPaid ? 1 : 0, goal: 1, reward: t.streakPaid ? `+${t.streakReward}` : 'Streak bonus', view: 'Battle', icon: 'Flame' },
+    { label: 'Judge duels', note: 'Pick the stronger look', done: t.votes, goal: t.voteCap, reward: `+${t.voteCap * t.voteReward}`, view: 'Battle', icon: 'Battle' },
+    { label: 'Leave critiques', note: 'Tag what made a look win', done: t.critiques, goal: t.critiqueCap, reward: `+${t.critiqueCap * (t.critiqueReward || 1)}`, view: 'Battle', icon: 'Search' },
+    { label: 'Enter challenges', note: 'Send a look into a theme', done: t.entries, goal: t.entryCap, reward: `+${t.entryCap * t.entryReward}`, view: 'Explore', icon: 'Explore' },
+  ];
+  const cleared = quests.filter((quest) => quest.done >= quest.goal).length;
+  return `<section class="quests-section"><div class="section-heading"><span class="section-spark" aria-hidden="true">${sparkle()}</span><h2>TODAY'S AURA QUESTS</h2><i class="section-rule"></i><span class="quests-earned"><b>+${t.earned}</b> AURA today · ${cleared}/${quests.length} cleared</span></div>
+  <div class="quest-grid">${quests.map((quest, index) => {
+    const done = Math.min(quest.done, quest.goal); const full = done >= quest.goal;
+    return `<button class="quest-card deal ${full ? 'is-done' : ''}" style="--i:${index}" data-view="${quest.view}" aria-label="${e(quest.label)}: ${done} of ${quest.goal}${full ? ', cleared' : ''}. ${e(quest.reward)} AURA. Go to ${quest.view}.">
+      <span class="quest-icon" aria-hidden="true">${full ? I('Check', 17) : I(quest.icon, 17)}</span>
+      <span class="quest-copy"><strong>${e(quest.label)}</strong><small>${e(quest.note)}</small></span>
+      <span class="quest-reward" aria-hidden="true">${full ? 'Cleared' : `${e(quest.reward)}${quest.reward.startsWith('+') ? ' AURA' : ''}`}</span>
+      <span class="quest-bar" aria-hidden="true"><i style="--fill:${(done / Math.max(1, quest.goal)).toFixed(3)}"></i></span>
+      <span class="quest-count" aria-hidden="true">${quest.goal > 1 ? `${done} / ${quest.goal}` : full ? '' : 'Not yet'}</span>
+    </button>`;
+  }).join('')}</div><p class="quests-note">Quests reset each day. Votes past the cap still count toward rankings.</p></section>`;
 }
 
 
