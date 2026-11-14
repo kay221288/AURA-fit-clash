@@ -118,12 +118,15 @@ def earn_table() -> list[dict[str, str]]:
 def today_progress(rewards: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
     """How much of each daily AURA cap the player has used today."""
     counts = Counter(row.get("kind") for row in rewards)
+    rewards = list(rewards)
     return {
         "earned": sum(row.get("amount") or 0 for row in rewards),
         "votes": counts["vote"], "voteCap": rules.VOTE_DAILY_CAP, "voteReward": rules.VOTE_REWARD,
         "critiques": counts["critique"], "critiqueCap": rules.CRITIQUE_DAILY_CAP,
+        "critiqueReward": rules.CRITIQUE_REWARD,
         "entries": counts["entry"], "entryCap": rules.ENTRY_DAILY_CAP, "entryReward": rules.ENTRY_REWARD,
         "streakPaid": counts["streak"] > 0,
+        "streakReward": sum(row.get("amount") or 0 for row in rewards if row.get("kind") == "streak"),
     }
 
 
