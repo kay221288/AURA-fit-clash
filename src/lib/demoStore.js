@@ -1,10 +1,13 @@
 // Local design preview: VITE_DEMO=1 renders the app without a Supabase project.
 // It starts deliberately empty — no sample wardrobe, looks, challenges, votes or
 // streak — so every number on screen comes from what the player adds themselves.
+// Add `?seed` to the URL to preview the game with sample looks instead.
 export const isDemo = import.meta.env.VITE_DEMO === '1';
 
+const seeded = () => typeof location !== 'undefined' && new URLSearchParams(location.search).has('seed');
+
 export function demoStore() {
-  return {
+  const base = {
     name: 'AURA member',
     userId: 'demo-user',
     aura: 0,
@@ -26,5 +29,44 @@ export function demoStore() {
     leaderboardThemes: [],
     topPicks: [],
     lobby: {},
+  };
+  return seeded() ? { ...base, ...sampleGame() } : base;
+}
+
+function sampleGame() {
+  const photo = ['/media/hero.jpg', '/media/hero-inset.jpg'];
+  const piece = (name, index) => ({ name, image_url: photo[index % 2] });
+  const looks = [
+    ['Mira', 'Velvet after dark', 'Night out', ['Velvet blazer', 'Silk slip', 'Pointed heels']],
+    ['Jonah', 'Tailored noir', 'Night out', ['Wool coat', 'Fedora']],
+    ['Ines', 'Soft power', 'Office', ['Cream shirt', 'Pleated trousers', 'Loafers', 'Gold cuff']],
+    ['Theo', 'Borrowed classics', 'Office', ['Grey suit']],
+    ['Ama', 'Red on red', 'Color story', ['Crimson knit', 'Wide-leg pants']],
+    ['Kai', 'Street ceremony', 'Street style', ['Bomber', 'Cargo', 'High-tops']],
+  ];
+  const entries = looks.map(([name, outfit, theme, pieces], index) => ({
+    id: `e${index}`, user_id: `u${index}`, challenge_id: `c${index >> 1}`, name, outfit, theme,
+    number: `#${String(index + 1).padStart(2, '0')}`, elo: 1040 - index * 18, matches: 6 - (index % 3),
+    image: photo[index % 2], pieces: pieces.map(piece),
+  }));
+  const day = (offset) => new Date(Date.now() - offset * 86400000).toISOString().slice(0, 10);
+  return {
+    aura: 50, auraPoints: 50, streak: 3,
+    wardrobe: ['Velvet blazer', 'Silk slip', 'Wool coat', 'Pleated trousers', 'Crimson knit'].map((name, index) => ({
+      id: `w${index}`, name, category: ['outerwear', 'dress', 'outerwear', 'bottom', 'top'][index], color: ['Burgundy', 'Ivory', 'Charcoal', 'Black', 'Crimson'][index], image_url: photo[index % 2], count: index % 3,
+    })),
+    entries,
+    matchups: [['e0', 'e1'], ['e2', 'e3'], ['e4', 'e5']].map(([left, right]) => ({ left, right, pairKey: `${left}:${right}` })),
+    leaderboard: entries.map((entry) => entry.id),
+    leaderboardThemes: ['Night out', 'Office', 'Color story', 'Street style'],
+    topPicks: ['e0', 'e2', 'e4'],
+    tasteMatch: { unlocked: false, votes: 17, match_percent: 72 },
+    weekActivity: [day(0), day(1), day(2)].map((date, index) => ({ date, image: photo[index % 2] })),
+    challenges: [
+      { id: 'c0', title: 'Office, But Make It Fun', theme: 'Office', type: 'theme', status: 'open', prize: '+25 AURA', entries: '4 looks', time: '3 days left' },
+      { id: 'c1', title: 'Denim after dark', theme: 'Night out', type: 'duel', status: 'open', prize: '+25 AURA', entries: '1 of 2', time: 'Open' },
+    ],
+    lobby: { c0: { canEnter: true, label: 'Enter a look' }, c1: { canEnter: true, label: 'Take the duel' } },
+    settledResults: [{ challenge: 'One Statement Piece', winner: 'Mira' }],
   };
 }

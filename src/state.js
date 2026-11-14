@@ -34,4 +34,8 @@ export const S = {
   // one-off animation bookkeeping
   voteCountSeen: 0,
   countersShown: false,
+  auraShown: null,     // AURA value the sidebar ring last displayed
+  sessionPicks: 0,     // votes cast since the page opened
+  dealIn: false,       // the next render deals a fresh pair onto the stage
+  reward: null,        // { from, to } for the AURA win moment
 };
