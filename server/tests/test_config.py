@@ -89,7 +89,7 @@ def test_defaults_and_clamps(monkeypatch):
     settings = settings_from_env()
     assert not settings.configured
     assert settings.run_jobs is True
-    assert settings.gemini_model == "gemini-3.8-flash"
+    assert settings.gemini_model == "gemini-flash-latest"
     monkeypatch.setenv("AURA_THEME_SECONDS", "5")
     monkeypatch.setenv("AURA_THEMES_PER_WEEK", "-3")
     monkeypatch.setenv("AURA_RUN_JOBS", "no")

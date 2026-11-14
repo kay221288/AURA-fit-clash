@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 
 import httpx
 import pytest
@@ -133,13 +134,14 @@ def test_themes_truncate_and_ignore_non_list():
 
 # -- Gemini.generate --------------------------------------------------------
 
-ENDPOINT = f"{API_ROOT}/models/gemini-3.8-flash:generateContent"
+ENDPOINT = f"{API_ROOT}/models/gemini-flash-latest:generateContent"
+ENDPOINT_ANY = rf"{re.escape(API_ROOT)}/models/[^/:]+:generateContent"
 
 
 async def test_generate_request_shape_and_key_header():
     gemini = Gemini("secret-key")
     with respx.mock(assert_all_mocked=True) as mock:
-        route = mock.post(ENDPOINT).mock(return_value=httpx.Response(200, json=reply('{"verdict": "pass"}')))
+        route = mock.post(url__regex=ENDPOINT_ANY).mock(return_value=httpx.Response(200, json=reply('{"verdict": "pass"}')))
         result = await gemini.generate([Part(text="hello"), Part(image=b"\xff\xd8img")], FIT_SCHEMA)
     assert result == {"verdict": "pass"}
     request = route.calls.last.request
@@ -156,14 +158,14 @@ async def test_generate_request_shape_and_key_header():
 @pytest.mark.parametrize("status", [429, 500])
 async def test_generate_http_errors_are_unavailable(status):
     with respx.mock() as mock:
-        mock.post(ENDPOINT).mock(return_value=httpx.Response(status, text="nope"))
+        mock.post(url__regex=ENDPOINT_ANY).mock(return_value=httpx.Response(status, text="nope"))
         with pytest.raises(GeminiUnavailable):
             await Gemini("k").generate([Part(text="x")], FIT_SCHEMA)
 
 
 async def test_generate_network_error_is_unavailable():
     with respx.mock() as mock:
-        mock.post(ENDPOINT).mock(side_effect=httpx.ConnectError("down"))
+        mock.post(url__regex=ENDPOINT_ANY).mock(side_effect=httpx.ConnectError("down"))
         with pytest.raises(GeminiUnavailable):
             await Gemini("k").generate([Part(text="x")], FIT_SCHEMA)
 
@@ -177,7 +179,7 @@ async def test_generate_without_key_never_calls_out():
 
 async def test_verify_fit_orders_prompt_parts():
     with respx.mock() as mock:
-        route = mock.post(ENDPOINT).mock(
+        route = mock.post(url__regex=ENDPOINT_ANY).mock(
             return_value=httpx.Response(200, json=reply('{"verdict":"pass","reason":"ok","matched_pieces":[1],"unlisted_items":[]}'))
         )
         verdict = await Gemini("k").verify_fit([("white tee (top)", b"a")], b"worn")
@@ -185,3 +187,21 @@ async def test_verify_fit_orders_prompt_parts():
     parts = json.loads(route.calls.last.request.content)["contents"][0]["parts"]
     assert parts[1] == {"text": "Reference piece 1: white tee (top)"}
     assert "inline_data" in parts[2] and "inline_data" in parts[4]
+
+
+@respx.mock
+async def test_busy_main_model_falls_back_to_lite_model():
+    """Each Gemini model has its own free quota, so a fallback often still answers."""
+    import httpx as _httpx
+
+    from aura.ai.gemini import Gemini as _Gemini
+
+    main = respx.post(f"{API_ROOT}/models/gemini-flash-latest:generateContent").mock(return_value=_httpx.Response(429))
+    lite = respx.post(f"{API_ROOT}/models/gemini-flash-lite-latest:generateContent").mock(
+        return_value=_httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": '{"ok": true}'}]}}]})
+    )
+    async with _httpx.AsyncClient() as http:
+        gemini = _Gemini("key", http=http)
+        assert await gemini.generate([], {}) == {"ok": True}
+    assert main.call_count == 1 and lite.call_count == 1
+    assert gemini.last_model == "gemini-flash-lite-latest"

@@ -25,6 +25,7 @@ log = logging.getLogger("aura.gemini")
 
 API_ROOT = "https://generativelanguage.googleapis.com/v1beta"
 CATEGORIES = ("top", "bottom", "dress", "shoes", "outerwear", "accessory")
+FALLBACK_STATUSES = {404, 429, 500, 502, 503, 504}
 
 
 class GeminiUnavailable(Exception):
@@ -145,11 +146,15 @@ Decide:
 @dataclass
 class Gemini:
     api_key: str
-    model: str = "gemini-3.8-flash"
+    model: str = "gemini-flash-latest"
     http: httpx.AsyncClient | None = None
     timeout: float = 40.0
     retries: int = 2  # extra attempts when Gemini is overloaded (503/500) or times out
     retry_delay: float = 1.5
+    # Tried in order when the main model is busy, over its free quota, or retired.
+    # Each model has its own free-tier quota, so a fallback often still answers.
+    fallback_models: tuple[str, ...] = ("gemini-flash-lite-latest",)
+    last_model: str = field(default="", repr=False)  # the model that answered last
     _owned: bool = field(default=False, repr=False)
 
     @property
@@ -169,8 +174,20 @@ class Gemini:
             },
         }
         client = self.http or httpx.AsyncClient()
+        models = list(dict.fromkeys((self.model, *self.fallback_models)))
         try:
-            response = await self._post_with_retry(client, body)
+            for index, model in enumerate(models):
+                try:
+                    response = await self._post_with_retry(client, body, model)
+                except GeminiUnavailable:
+                    if index == len(models) - 1:
+                        raise
+                    continue
+                # 404: model retired; 429: this model's quota is used up; 5xx: overloaded.
+                if response.status_code in FALLBACK_STATUSES and index < len(models) - 1:
+                    log.warning("Gemini %s returned %s, trying %s", model, response.status_code, models[index + 1])
+                    continue
+                break
         finally:
             if self.http is None:
                 await client.aclose()
@@ -178,16 +195,19 @@ class Gemini:
             raise GeminiUnavailable("Gemini free-tier limit reached.")
         if response.status_code >= 400:
             raise GeminiUnavailable(f"Gemini returned {response.status_code}: {response.text[:200]}")
+        self.last_model = model
         return parse_reply(response.json())
 
-    async def _post_with_retry(self, client: httpx.AsyncClient, body: dict[str, Any]) -> httpx.Response:
+    async def _post_with_retry(
+        self, client: httpx.AsyncClient, body: dict[str, Any], model: str | None = None
+    ) -> httpx.Response:
         """POST to Gemini, retrying overloads and timeouts with a growing pause.
 
         Free-tier Gemini often answers 503 "high demand" for a few seconds, so a
         couple of quick retries turn most of those into a normal answer. Quota
         errors (429) are not retried: waiting a second does not refill a quota.
         """
-        url = f"{API_ROOT}/models/{self.model}:generateContent"
+        url = f"{API_ROOT}/models/{model or self.model}:generateContent"
         headers = {"x-goog-api-key": self.api_key, "Content-Type": "application/json"}
         for attempt in range(self.retries + 1):
             last = attempt == self.retries

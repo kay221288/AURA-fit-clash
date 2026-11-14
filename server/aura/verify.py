@@ -101,12 +101,12 @@ async def verify_entry(
     if gemini is None or not gemini.enabled:
         return Verification("skipped", "Fit verification is off on this server.")
     if not references:
-        return Verification("skipped", "The selected pieces have no photos to compare against.", model=gemini.model)
+        return Verification("skipped", "The selected pieces have no photos to compare against.", model=getattr(gemini, "last_model", "") or gemini.model)
     try:
         verdict = await gemini.verify_fit(references, for_ai(worn_photo))
     except GeminiUnavailable as exc:
         log.warning("Fit verification skipped: %s", exc)
-        return Verification("skipped", "Fit verification is busy right now.", model=gemini.model)
+        return Verification("skipped", "Fit verification is busy right now.", model=getattr(gemini, "last_model", "") or gemini.model)
     labels = [label for label, _ in references]
     matched = tuple(labels[number - 1] for number in verdict.matched if 0 < number <= len(labels))
-    return Verification(verdict.verdict, verdict.reason, matched, verdict.unlisted, gemini.model)
+    return Verification(verdict.verdict, verdict.reason, matched, verdict.unlisted, getattr(gemini, "last_model", "") or gemini.model)

@@ -77,7 +77,7 @@ class Settings:
     anon_key: str
     service_role_key: str = ""
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-3.8-flash"
+    gemini_model: str = "gemini-flash-latest"
     bucket: str = "aura-media"
     max_upload_bytes: int = 8 * 1024 * 1024
     signed_url_seconds: int = 3600
@@ -116,7 +116,7 @@ def settings_from_env() -> Settings:
         anon_key=_first("SUPABASE_ANON_KEY", "VITE_SUPABASE_ANON_KEY"),
         service_role_key=_first("SUPABASE_SERVICE_ROLE_KEY"),
         gemini_api_key=_first("GEMINI_API_KEY", "GOOGLE_API_KEY"),
-        gemini_model=_first("GEMINI_MODEL") or "gemini-3.8-flash",
+        gemini_model=_first("GEMINI_MODEL") or "gemini-flash-latest",
         catalog_dir=Path(catalog) if catalog else REPO_ROOT / "catalog",
         static_dir=Path(static) if static else REPO_ROOT / "dist",
         run_jobs=_flag("AURA_RUN_JOBS", True),

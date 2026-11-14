@@ -18,7 +18,8 @@ from conftest import AUTH, SUPABASE, USER_ID
 
 REST = f"{SUPABASE}/rest/v1"
 STORAGE = f"{SUPABASE}/storage/v1"
-GEMINI = f"{API_ROOT}/models/gemini-3.8-flash:generateContent"
+GEMINI = f"{API_ROOT}/models/gemini-flash-latest:generateContent"
+GEMINI_ANY = rf"{re.escape(API_ROOT)}/models/[^/:]+:generateContent"
 ITEM_ID = "22222222-2222-4222-8222-222222222222"
 ITEM2_ID = "33333333-3333-4333-8333-333333333333"
 CHALLENGE_ID = "44444444-4444-4444-8444-444444444444"
@@ -149,7 +150,7 @@ def test_add_item_photo_with_gemini_off_uploads_then_calls_rpc(no_gemini_client,
 
 
 def test_add_item_rejects_non_clothing_without_uploading(client, supabase, add_item_rpc, upload, jpeg):
-    supabase.post(GEMINI).mock(
+    supabase.post(url__regex=GEMINI_ANY).mock(
         return_value=gemini_reply({"is_clothing": False, "messy": False, "category": "unknown", "description": "a cat"})
     )
     response = client.post(
@@ -343,7 +344,7 @@ def test_entry_needs_pieces_or_outfit(client, entry_env, jpeg):
 
 
 def test_entry_that_fails_verification_is_rejected_and_photo_removed(client, supabase, entry_env, jpeg):
-    supabase.post(GEMINI).mock(
+    supabase.post(url__regex=GEMINI_ANY).mock(
         return_value=gemini_reply(
             {"verdict": "fail", "reason": "Nice jacket.", "matched_pieces": [1], "unlisted_items": ["denim jacket"]}
         )
@@ -359,7 +360,7 @@ def test_entry_that_fails_verification_is_rejected_and_photo_removed(client, sup
 
 
 def test_entry_pass_uses_service_key_and_auth_user_id(client, supabase, entry_env, jpeg):
-    supabase.post(GEMINI).mock(
+    supabase.post(url__regex=GEMINI_ANY).mock(
         return_value=gemini_reply({"verdict": "pass", "reason": "Matches.", "matched_pieces": [1], "unlisted_items": []})
     )
     # A hostile form tries to enter as someone else; it must be ignored.
@@ -385,7 +386,7 @@ def test_entry_with_outfit_sends_outfit_id_not_items(client, supabase, entry_env
     supabase.get(f"{REST}/outfits").mock(
         return_value=httpx.Response(200, json=[{"id": outfit_id, "item_ids": [ITEM_ID]}])
     )
-    supabase.post(GEMINI).mock(
+    supabase.post(url__regex=GEMINI_ANY).mock(
         return_value=gemini_reply({"verdict": "pass", "reason": "Matches.", "matched_pieces": [1], "unlisted_items": []})
     )
     response = client.post(
@@ -398,7 +399,7 @@ def test_entry_with_outfit_sends_outfit_id_not_items(client, supabase, entry_env
 
 
 def test_entry_database_error_removes_worn_photo(client, supabase, entry_env, jpeg):
-    supabase.post(GEMINI).mock(
+    supabase.post(url__regex=GEMINI_ANY).mock(
         return_value=gemini_reply({"verdict": "unsure", "reason": "Dark.", "matched_pieces": [], "unlisted_items": []})
     )
     entry_env.submit.mock(return_value=httpx.Response(400, json={"message": "This challenge is full."}))
@@ -416,7 +417,7 @@ def test_entry_without_service_key_is_503(settings, supabase, entry_env, jpeg):
 
 def test_busy_verification_refuses_entry_instead_of_letting_it_in(client, supabase, entry_env, jpeg):
     """With Gemini switched on, "skipped" must not become a bypass."""
-    supabase.post(GEMINI).mock(return_value=httpx.Response(429))
+    supabase.post(url__regex=GEMINI_ANY).mock(return_value=httpx.Response(429))
     response = enter(client, jpeg)
     assert response.status_code == 503 and "Try again" in response.json()["detail"]
     assert entry_env.submit.call_count == 0
@@ -424,7 +425,7 @@ def test_busy_verification_refuses_entry_instead_of_letting_it_in(client, supaba
 
 
 def test_unsure_verification_lets_entry_in(client, supabase, entry_env, jpeg):
-    supabase.post(GEMINI).mock(
+    supabase.post(url__regex=GEMINI_ANY).mock(
         return_value=gemini_reply({"verdict": "unsure", "reason": "Dark.", "matched_pieces": [], "unlisted_items": []})
     )
     response = enter(client, jpeg)
@@ -530,7 +531,7 @@ def test_tick_wrong_or_missing_secret_is_403(settings, supabase):
 def test_tick_with_right_secret_runs_the_job(settings, supabase):
     supabase.get(f"{REST}/clashes").mock(return_value=httpx.Response(200, json=[]))
     rpc = supabase.post(f"{REST}/rpc/aura_create_themed_challenge").mock(return_value=httpx.Response(200, json={}))
-    supabase.post(GEMINI).mock(return_value=httpx.Response(429))  # Gemini busy -> built-in themes
+    supabase.post(url__regex=GEMINI_ANY).mock(return_value=httpx.Response(429))  # Gemini busy -> built-in themes
     with TestClient(create_app(replace(settings, job_secret="s3cret"), start_jobs=False)) as client:
         response = client.post("/internal/jobs/tick", headers={"X-Aura-Job-Secret": "s3cret"})
     assert response.status_code == 200
