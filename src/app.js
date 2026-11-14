@@ -1,6 +1,6 @@
 import QRCode from 'qrcode';
 import { hasSupabaseConfig, supabase } from './lib/supabase.js';
-import { loadAuraState, subscribeToAura, uploadImage } from './lib/auraApi.js';
+import { api, loadAuraState, subscribeToAura } from './lib/api.js';
 import { demoStore, isDemo } from './lib/demoStore.js';
 import './styles.css';
 import './motion.css';
@@ -20,7 +20,6 @@ import { renderModal } from './views/modals.js';
 const root = document.querySelector('#root');
 const isActiveView = (label) => S.view === label || (label === 'Explore' && S.view === 'Challenges');
 let refreshInFlight = false;
-let lastSettleAt = 0;
 let realtimeTimer = null;
 
 const baseUrl = (url = '') => String(url || '').split('?')[0];
@@ -66,14 +65,8 @@ async function refresh(isBackground = false) {
 
   refreshInFlight = true;
   try {
-    const shouldSettle = !isBackground || Date.now() - lastSettleAt > 60000;
-    if (shouldSettle) {
-      lastSettleAt = Date.now();
-      const { error: settleError } = await supabase.rpc('aura_settle_due_challenges');
-      if (settleError) console.warn('Challenge settlement:', settleError.message);
-    }
-
-    const rawData = await loadAuraState(S.user);
+    // Settlement runs on a schedule in the database (pg_cron), not here.
+    const rawData = await loadAuraState();
     const sameUser = S.store?.userId === rawData.userId;
     const data = stabilizeImages(rawData, S.store);
     const nextStore = {
@@ -272,60 +265,81 @@ async function actionClick(event) {
 
 const liveOnly = () => { if (!isDemo) return true; toast('Connect Supabase to save changes in design preview.'); return false; };
 
+// Empty file inputs still post an empty part; drop them so the server sees "no photo".
+function withoutEmptyFiles(form) {
+  for (const [key, value] of [...form.entries()]) if (value instanceof File && !value.size) form.delete(key);
+  return form;
+}
+
+async function submitting(form, work) {
+  const button = form.querySelector('[type=submit]'); if (button) button.disabled = true;
+  try { await work(); } catch (error) { toast(error.message || 'That could not be saved.'); if (button?.isConnected) button.disabled = false; }
+}
+
 async function addWardrobeItem(event) {
-  if (!liveOnly()) return;
-  event.preventDefault(); const form = new FormData(event.currentTarget); const button = event.currentTarget.querySelector('[type=submit]'); button.disabled = true;
-  try {
-    const imageFile = form.get('image'); const imagePath = imageFile?.size ? await uploadImage(imageFile, S.user.id, 'wardrobe') : null;
-    const { error } = await supabase.rpc('aura_add_item', { p_name: String(form.get('name')).trim(), p_category: String(form.get('category')), p_color: String(form.get('color') || '').trim() || null, p_image_url: imagePath });
-    if (error) throw error; S.modal = ''; await refresh(); toast('Added to your wardrobe.');
-  } catch (error) { toast(error.message || 'This piece could not be saved.'); button.disabled = false; }
+  event.preventDefault(); if (!liveOnly()) return;
+  const formNode = event.currentTarget;
+  await submitting(formNode, async () => {
+    const { tidy } = await api('/items', { method: 'POST', form: withoutEmptyFiles(new FormData(formNode)) });
+    S.modal = ''; await refresh(); toast(tidy?.message || 'Added to your wardrobe.');
+  });
 }
 
 async function saveOutfit() {
   if (!liveOnly()) return;
   const name = root.querySelector('#outfit-name')?.value?.trim() || ''; const pieces = S.builder?.items || [];
   if (!pieces.length) { toast('Choose at least one piece from your wardrobe.'); return; }
-  const { error } = await supabase.rpc('aura_save_outfit', { p_name: name || 'Untitled look', p_item_ids: pieces });
-  if (error) { toast(error.message); return; } S.builder = { name: '', items: [] }; await refresh(); toast('Look saved from pieces you own.');
+  try { await api('/outfits', { method: 'POST', json: { name, item_ids: pieces } }); }
+  catch (error) { toast(error.message); return; }
+  S.builder = { name: '', items: [] }; await refresh(); toast('Look saved from pieces you own.');
 }
 
 async function createChallenge(event) {
-  if (!liveOnly()) return;
-  event.preventDefault(); const form = new FormData(event.currentTarget);
-  const { error } = await supabase.rpc('aura_create_challenge', { p_title: String(form.get('title')).trim(), p_theme: String(form.get('theme')).toLowerCase(), p_ends_at: new Date(Date.now() + 7 * 86400000).toISOString() });
-  if (error) { toast(error.message); return; } S.modal = ''; await refresh(); toast('Your 1v1 challenge is open.');
+  event.preventDefault(); if (!liveOnly()) return;
+  const formNode = event.currentTarget; const form = new FormData(formNode);
+  await submitting(formNode, async () => {
+    await api('/challenges', { method: 'POST', json: { title: String(form.get('title') || '').trim(), theme: String(form.get('theme') || '') } });
+    S.modal = ''; await refresh(); toast('Your 1v1 challenge is open.');
+  });
 }
 
 async function enterChallenge(event) {
-  if (!liveOnly()) return;
-  event.preventDefault(); const form = new FormData(event.currentTarget); const outfitId = form.get('outfit_id');
-  if (!outfitId && !form.getAll('item_ids').length) { toast('Choose at least one piece from your wardrobe.'); return; }
-  const { error } = await supabase.rpc('aura_submit_challenge_entry', { p_clash_id: S.challengeId, p_outfit_id: outfitId || null, p_item_ids: outfitId ? null : form.getAll('item_ids'), p_outfit_name: String(form.get('outfit_name') || '').trim() || null });
-  if (error) { toast(error.message); return; } S.modal = ''; await refresh(); toast('Your wardrobe look is in.');
+  event.preventDefault(); if (!liveOnly()) return;
+  const formNode = event.currentTarget; const form = withoutEmptyFiles(new FormData(formNode));
+  if (!form.get('outfit_id')) form.delete('outfit_id');
+  if (!form.get('outfit_id') && !form.getAll('item_ids').length) { toast('Choose at least one piece from your wardrobe.'); return; }
+  if (!form.get('worn_photo')) { toast('Add a photo of yourself wearing this look.'); return; }
+  form.set('challenge_id', S.challengeId);
+  if (form.get('outfit_id')) form.delete('item_ids');
+  await submitting(formNode, async () => {
+    const { verification } = await api('/entries', { method: 'POST', form });
+    S.modal = ''; await refresh();
+    toast(verification?.status === 'pass' ? 'Fit verified. Your wardrobe look is in.' : 'Your wardrobe look is in.');
+  });
 }
 
 async function updateProfile(event) {
-  if (!liveOnly()) return;
-  event.preventDefault(); const form = new FormData(event.currentTarget); const username = String(form.get('username')).trim(); const avatarFile = form.get('avatar');
-  try {
-    const avatarPath = avatarFile?.size ? await uploadImage(avatarFile, S.user.id, 'avatar') : null;
-    const { error } = await supabase.rpc('aura_update_profile', { p_username: username, p_avatar_path: avatarPath }); if (error) throw error;
+  event.preventDefault(); if (!liveOnly()) return;
+  const formNode = event.currentTarget;
+  await submitting(formNode, async () => {
+    await api('/profile', { method: 'POST', form: withoutEmptyFiles(new FormData(formNode)) });
     S.modal = ''; await refresh(); toast('Profile saved.');
-  } catch (error) { toast(error.message || 'Profile could not be saved.'); }
+  });
 }
 
 async function saveCritique() {
   if (!liveOnly()) return;
   if (!S.activeCritique) return; const body = root.querySelector('#critique-text')?.value?.trim() || null;
-  const { error } = await supabase.rpc('aura_add_vote_critique', { p_vote_id: S.activeCritique.voteId, p_tags: S.activeCritique.tags, p_body: body });
-  if (error) { toast(error.message); return; } S.activeCritique = null; await refresh(); toast('Critique saved.');
+  try { await api('/critiques', { method: 'POST', json: { vote_id: S.activeCritique.voteId, tags: S.activeCritique.tags, body } }); }
+  catch (error) { toast(error.message); return; }
+  S.activeCritique = null; await refresh(); toast('Critique saved.');
 }
 
 async function removeItem(id) {
   if (isDemo) { S.store = { ...S.store, wardrobe: S.store.wardrobe.filter((item) => item.id !== id) }; render(); toast('Wardrobe piece removed.'); return; }
-  const { error } = await supabase.from('items').delete().eq('id', id).eq('user_id', S.user.id);
-  if (error) { toast(error.message); return; } await refresh(); toast('Wardrobe piece removed.');
+  try { await api(`/items/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
+  catch (error) { toast(error.message); return; }
+  await refresh(); toast('Wardrobe piece removed.');
 }
 
 async function castVote(direction, anchor) {
@@ -349,10 +363,11 @@ async function castVote(direction, anchor) {
     toast(`Voted for ${winner.name}.`);
     return;
   }
-  const { data, error } = await supabase.rpc('aura_cast_vote', { p_left: pair.left.id, p_right: pair.right.id, p_winner: winner.id });
-  S.voteBusy = false;
-  if (error) { toast(error.message); return; }
-  S.activeCritique = { voteId: data.id, tags: [], body: '' };
+  let vote;
+  try { ({ vote } = await api('/votes', { method: 'POST', json: { left: pair.left.id, right: pair.right.id, winner: winner.id } })); }
+  catch (error) { toast(error.message); return; }
+  finally { S.voteBusy = false; }
+  S.activeCritique = { voteId: vote.id, tags: [], body: '' };
   sparkBurst(pressRect);
   await refresh();
 }

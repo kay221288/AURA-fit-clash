@@ -1,0 +1,38 @@
+import { supabase } from './supabase.js';
+
+// Every data call goes through the Python server (server/aura). The browser
+// keeps Supabase only for sign-in and realtime change notifications.
+
+async function accessToken() {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error('Sign in again to continue.');
+  return token;
+}
+
+export async function api(path, { method = 'GET', json, form } = {}) {
+  const headers = { Authorization: `Bearer ${await accessToken()}` };
+  let body;
+  if (json !== undefined) { headers['Content-Type'] = 'application/json'; body = JSON.stringify(json); }
+  else if (form) body = form;
+  let response;
+  try { response = await fetch(`/api${path}`, { method, headers, body }); }
+  catch { throw new Error('Could not reach AURA. Check your connection and try again.'); }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(typeof data.detail === 'string' ? data.detail : 'Something went wrong.');
+    error.status = response.status;
+    error.data = data;
+    throw error;
+  }
+  return data;
+}
+
+export const loadAuraState = () => api('/state');
+
+export function subscribeToAura(onChange) {
+  const channel = supabase.channel(`aura-live-${crypto.randomUUID()}`);
+  ['profiles', 'items', 'outfits', 'clashes', 'submissions', 'aura_duel_votes', 'aura_vote_critiques', 'aura_daily_activity']
+    .forEach((table) => channel.on('postgres_changes', { event: '*', schema: 'public', table }, onChange));
+  return channel.subscribe();
+}

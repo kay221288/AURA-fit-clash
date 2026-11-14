@@ -1,0 +1,141 @@
+"""Matchmaking, ranking and lobby rules, computed on the server.
+
+The browser used to work these out itself. Moving them here keeps the rules in
+one tested place:
+
+* **Matchmaking** pairs two looks from the same challenge while it is in
+  voting. It never shows a player their own look or a pair they have already
+  voted on. Pairs whose looks have had the fewest matches come first, then
+  pairs with the closest Elo ratings, so new looks get seen and close duels
+  are favoured.
+* **Leaderboard** order is by Elo, but a look only shows its rating after
+  ``LEADERBOARD_MIN_MATCHES`` matches.
+* **Lobby** works out, for each open challenge, whether this player can still
+  enter and what the button should say.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping, Sequence
+from datetime import datetime
+from itertools import combinations
+from typing import Any
+
+from .state import DEFAULT_ELO, LEADERBOARD_MIN_MATCHES, epoch_ms
+
+MAX_MATCHUPS = 200
+TOP_PICKS = 3
+
+
+def pair_key(left_id: str, right_id: str) -> str:
+    """The key the database uses for a pair: both ids, sorted, joined by ``:``."""
+    return ":".join(sorted((str(left_id), str(right_id))))
+
+
+def _votable(entry: Mapping[str, Any], user_id: str, now_ms: int) -> bool:
+    if entry.get("user_id") == user_id or entry.get("challenge_status") != "voting":
+        return False
+    ends = entry.get("challenge_ends_at")
+    return not ends or epoch_ms(ends) > now_ms
+
+
+def _pair_order(left: Mapping[str, Any], right: Mapping[str, Any]) -> tuple[int, int]:
+    exposure = (left.get("matches") or 0) + (right.get("matches") or 0)
+    gap = abs((left.get("elo") or DEFAULT_ELO) - (right.get("elo") or DEFAULT_ELO))
+    return exposure, gap
+
+
+def build_matchups(
+    entries: Sequence[Mapping[str, Any]],
+    user_id: str,
+    voted: Iterable[str],
+    now: datetime,
+    limit: int = MAX_MATCHUPS,
+) -> list[dict[str, str]]:
+    """Every pair this player can vote on, best first.
+
+    Returns ``[{"left": id, "right": id, "pairKey": key}, ...]``. The browser
+    takes the first pair the player has not skipped in this session.
+    """
+    now_ms = int(now.timestamp() * 1000)
+    already = set(voted)
+    by_challenge: dict[str, list[Mapping[str, Any]]] = {}
+    for entry in entries:
+        if _votable(entry, user_id, now_ms):
+            by_challenge.setdefault(entry.get("challenge_id"), []).append(entry)
+
+    ranked: list[tuple[tuple[int, int], str, dict[str, str]]] = []
+    for group in by_challenge.values():
+        for left, right in combinations(group, 2):
+            key = pair_key(left["id"], right["id"])
+            if key in already:
+                continue
+            ranked.append((_pair_order(left, right), key, {"left": left["id"], "right": right["id"], "pairKey": key}))
+    # The key is a stable tiebreak, so the same data always gives the same order.
+    ranked.sort(key=lambda row: (row[0], row[1]))
+    return [row[2] for row in ranked[:limit]]
+
+
+def leaderboard_order(entries: Sequence[Mapping[str, Any]]) -> list[str]:
+    """Entry ids by Elo (highest first). Ties go to the look with more matches."""
+    ordered = sorted(
+        entries,
+        key=lambda entry: (-(entry.get("elo") or DEFAULT_ELO), -(entry.get("matches") or 0), str(entry.get("id"))),
+    )
+    return [entry["id"] for entry in ordered]
+
+
+def leaderboard_themes(entries: Sequence[Mapping[str, Any]]) -> list[str]:
+    """Themes in first-seen order, for the leaderboard filter pills."""
+    seen: list[str] = []
+    for entry in entries:
+        theme = entry.get("theme")
+        if theme and theme not in seen:
+            seen.append(theme)
+    return seen
+
+
+def is_ranked(entry: Mapping[str, Any]) -> bool:
+    return (entry.get("matches") or 0) >= LEADERBOARD_MIN_MATCHES
+
+
+def lobby_state(
+    challenges: Sequence[Mapping[str, Any]], entries: Sequence[Mapping[str, Any]], user_id: str, now: datetime
+) -> dict[str, dict[str, Any]]:
+    """For each challenge: can this player enter, and what the button says."""
+    now_ms = int(now.timestamp() * 1000)
+    mine = {entry.get("challenge_id") for entry in entries if entry.get("user_id") == user_id}
+    result: dict[str, dict[str, Any]] = {}
+    for challenge in challenges:
+        entered = challenge["id"] in mine
+        full = (challenge.get("entry_count") or 0) >= (challenge.get("max_entries") or 0)
+        closes = challenge.get("entries_close_at")
+        closed = bool(closes) and epoch_ms(closes) <= now_ms
+        status = challenge.get("status")
+        if entered:
+            label = "Your look is in"
+        elif status == "voting" or (full and status != "settled"):
+            label = "Battle is live"
+        elif closed:
+            label = "Entries closed"
+        else:
+            label = "Enter a look"
+        result[challenge["id"]] = {
+            "entered": entered,
+            "full": full,
+            "canEnter": not entered and not full and not closed and status == "open",
+            "label": label,
+        }
+    return result
+
+
+def add_rankings(store: dict[str, Any], now: datetime) -> dict[str, Any]:
+    """Attach matchups, leaderboard and lobby info to a shaped store."""
+    entries = store.get("entries", [])
+    store["matchups"] = build_matchups(entries, store["userId"], store.get("votes", []), now)
+    order = leaderboard_order(entries)
+    store["leaderboard"] = order
+    store["leaderboardThemes"] = leaderboard_themes(entries)
+    store["topPicks"] = order[:TOP_PICKS]
+    store["lobby"] = lobby_state(store.get("challenges", []), entries, store["userId"], now)
+    return store

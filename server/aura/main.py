@@ -1,0 +1,128 @@
+"""The FastAPI app: API routes, the built website and background jobs.
+
+Run it with ``uvicorn aura.main:app`` from the ``server`` folder. In
+production the same process serves the Vite build in ``dist/``, so the site and
+its API share one URL and need no CORS setup.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+from collections.abc import AsyncIterator
+from pathlib import Path
+
+import httpx
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from . import __version__
+from .ai.gemini import Gemini
+from .config import Settings, get_settings
+from .jobs import job_loop
+from .routes import arena, player, system
+from .supabase import Supabase, SupabaseError
+
+log = logging.getLogger("aura")
+
+NO_CACHE = {"Cache-Control": "no-cache"}
+IMMUTABLE = {"Cache-Control": "public, max-age=31536000, immutable"}
+API_PREFIXES = ("api/", "internal/")
+
+
+def _validation_message(exc: RequestValidationError) -> str:
+    """A short, readable message instead of FastAPI's raw validation list."""
+    for error in exc.errors():
+        field = str(error.get("loc", ["", "value"])[-1]).replace("_", " ")
+        if error.get("type") == "missing":
+            return f"Missing {field}."
+        return f"Check the {field}: {error.get('msg', 'invalid value')}."
+    return "Check the form and try again."
+
+
+def install_error_handlers(app: FastAPI) -> None:
+    @app.exception_handler(SupabaseError)
+    async def supabase_error(_: Request, exc: SupabaseError) -> JSONResponse:
+        # Database messages such as "This challenge is full." are written for
+        # players, so they are passed through as they are.
+        return JSONResponse(status_code=exc.status, content={"detail": exc.message, "code": exc.code})
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"detail": _validation_message(exc)})
+
+
+def install_site(app: FastAPI, static_dir: Path, catalog_dir: Path) -> None:
+    """Serve catalog images and the built website, after the API routes."""
+    catalog_images = catalog_dir / "images"
+    if catalog_images.is_dir():
+        app.mount("/catalog", StaticFiles(directory=catalog_images), name="catalog")
+
+    index = static_dir / "index.html"
+    root = static_dir.resolve()
+
+    @app.get("/{path:path}", include_in_schema=False)
+    async def site(path: str):
+        if path.startswith(API_PREFIXES):
+            raise HTTPException(404, "Not found.")
+        if not index.is_file():
+            return JSONResponse(
+                {"detail": "The website is not built yet. Run `npm run build`, or use `npm run dev` while developing."},
+                status_code=404,
+            )
+        if path:
+            candidate = (static_dir / path).resolve()
+            if root in candidate.parents and candidate.is_file():
+                headers = IMMUTABLE if path.startswith("assets/") else NO_CACHE
+                return FileResponse(candidate, headers=headers)
+        # The app has a single page, so every other path gets index.html.
+        return FileResponse(index, headers=NO_CACHE)
+
+
+def create_app(settings: Settings | None = None, *, start_jobs: bool | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    run_jobs = settings.run_jobs if start_jobs is None else start_jobs
+
+    @contextlib.asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        http = httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=5.0))
+        app.state.http = http
+        app.state.db = Supabase(settings, http) if settings.configured else None
+        app.state.gemini = Gemini(settings.gemini_api_key, settings.gemini_model, http) if settings.has_gemini else None
+        task = None
+        if run_jobs and app.state.db is not None and settings.has_service_role:
+            task = asyncio.create_task(job_loop(app.state))
+        if not settings.configured:
+            log.warning("Supabase is not configured: set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.")
+        try:
+            yield
+        finally:
+            if task:
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
+            await http.aclose()
+
+    app = FastAPI(title="AURA Fit & Clash API", version=__version__, lifespan=lifespan)
+    app.state.settings = settings
+    if settings.cors_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=list(settings.cors_origins),
+            allow_methods=["GET", "POST", "DELETE"],
+            allow_headers=["Authorization", "Content-Type"],
+        )
+    install_error_handlers(app)
+    app.include_router(system.router)
+    app.include_router(player.router)
+    app.include_router(arena.router)
+    install_site(app, settings.static_dir, settings.catalog_dir)
+    return app
+
+
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+app = create_app()

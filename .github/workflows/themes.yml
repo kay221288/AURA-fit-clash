@@ -1,0 +1,26 @@
+# Wakes the server every 6 hours to create the week's themed challenges.
+# Free hosts sleep when idle, so this keeps the weekly themes on time.
+# Needs repository secrets AURA_URL (e.g. https://aura.onrender.com) and AURA_JOB_SECRET.
+name: Themed challenges
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run the themed-challenge job
+        env:
+          AURA_URL: ${{ secrets.AURA_URL }}
+          AURA_JOB_SECRET: ${{ secrets.AURA_JOB_SECRET }}
+        run: |
+          if [ -z "$AURA_URL" ] || [ -z "$AURA_JOB_SECRET" ]; then
+            echo "AURA_URL or AURA_JOB_SECRET is not set; skipping."
+            exit 0
+          fi
+          curl --fail --silent --show-error --max-time 120 \
+            -X POST -H "X-Aura-Job-Secret: $AURA_JOB_SECRET" \
+            "$AURA_URL/internal/jobs/tick"

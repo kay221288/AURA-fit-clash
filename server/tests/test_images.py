@@ -1,0 +1,129 @@
+"""Upload validation and normalisation."""
+
+from __future__ import annotations
+
+import io
+import uuid
+
+import pytest
+from PIL import Image
+
+from aura.images import STORE_MAX_SIDE, ImageError, for_ai, prepare_upload, storage_path
+
+LIMIT = 8 * 1024 * 1024
+
+
+def reopen(data: bytes) -> Image.Image:
+    return Image.open(io.BytesIO(data))
+
+
+def test_jpeg_stays_jpeg(jpeg):
+    prepared = prepare_upload(jpeg, LIMIT)
+    assert prepared.content_type == "image/jpeg" and prepared.extension == "jpg"
+    assert (prepared.width, prepared.height) == (64, 48)
+    assert reopen(prepared.data).format == "JPEG"
+
+
+def test_alpha_png_stays_png_with_transparency(make_png_alpha):
+    prepared = prepare_upload(make_png_alpha(), LIMIT)
+    assert prepared.content_type == "image/png" and prepared.extension == "png"
+    assert reopen(prepared.data).convert("RGBA").getpixel((0, 0))[3] == 0
+
+
+def test_opaque_png_becomes_jpeg():
+    buffer = io.BytesIO()
+    Image.new("RGB", (20, 20), (1, 2, 3)).save(buffer, format="PNG")
+    assert prepare_upload(buffer.getvalue(), LIMIT).content_type == "image/jpeg"
+
+
+def test_webp_becomes_jpeg():
+    buffer = io.BytesIO()
+    Image.new("RGB", (20, 20), (1, 2, 3)).save(buffer, format="WEBP")
+    assert prepare_upload(buffer.getvalue(), LIMIT).content_type == "image/jpeg"
+
+
+def test_exif_orientation_applied_and_exif_stripped(make_exif_jpeg):
+    source = make_exif_jpeg(6)
+    assert reopen(source).getexif().get(0x010F) == "SecretCamera"
+    prepared = prepare_upload(source, LIMIT)
+    assert (prepared.width, prepared.height) == (30, 60)  # rotated upright
+    assert len(reopen(prepared.data).getexif()) == 0
+
+
+def test_large_images_are_shrunk_to_store_max_side(make_jpeg):
+    prepared = prepare_upload(make_jpeg(size=(3200, 1600)), LIMIT)
+    assert (prepared.width, prepared.height) == (STORE_MAX_SIDE, STORE_MAX_SIDE // 2)
+    assert reopen(prepared.data).size == (prepared.width, prepared.height)
+
+
+def test_small_images_are_not_enlarged(jpeg):
+    assert prepare_upload(jpeg, LIMIT).width == 64
+
+
+def test_size_limit(jpeg):
+    with pytest.raises(ImageError, match="smaller than"):
+        prepare_upload(jpeg, 100)
+
+
+def test_empty_upload():
+    with pytest.raises(ImageError, match="Choose an image"):
+        prepare_upload(b"", LIMIT)
+
+
+def test_unreadable_file(garbage):
+    with pytest.raises(ImageError, match="not a photo"):
+        prepare_upload(garbage, LIMIT)
+
+
+def test_truncated_file_is_refused(jpeg):
+    with pytest.raises(ImageError):
+        prepare_upload(jpeg[: len(jpeg) // 2], LIMIT)
+
+
+def test_gif_is_the_wrong_format():
+    buffer = io.BytesIO()
+    Image.new("P", (10, 10)).save(buffer, format="GIF")
+    with pytest.raises(ImageError, match="JPEG, PNG or WebP"):
+        prepare_upload(buffer.getvalue(), LIMIT)
+
+
+# -- storage_path --------------------------------------------------------------
+
+
+def test_storage_path_layout():
+    user = str(uuid.uuid4())
+    path = storage_path(user, "wardrobe", "jpg")
+    head, folder, name = path.split("/")
+    assert (head, folder) == (user, "wardrobe") and name.endswith(".jpg")
+    uuid.UUID(name[:-4])
+
+
+def test_storage_path_is_random():
+    user = str(uuid.uuid4())
+    assert storage_path(user, "worn", "png") != storage_path(user, "worn", "png")
+
+
+def test_storage_path_rejects_bad_folder_and_user():
+    with pytest.raises(ValueError):
+        storage_path(str(uuid.uuid4()), "../etc", "jpg")
+    with pytest.raises(ValueError):
+        storage_path("not-a-uuid", "wardrobe", "jpg")
+    with pytest.raises(ValueError):
+        storage_path("../other", "wardrobe", "jpg")
+
+
+# -- for_ai --------------------------------------------------------------------
+
+
+def test_for_ai_shrinks_to_jpeg(make_jpeg):
+    out = reopen(for_ai(make_jpeg(size=(1600, 800))))
+    assert out.format == "JPEG" and out.size == (768, 384)
+
+
+def test_for_ai_flattens_alpha_onto_white(make_png_alpha):
+    out = reopen(for_ai(make_png_alpha())).convert("RGB")
+    assert all(channel > 240 for channel in out.getpixel((5, 5)))
+
+
+def test_for_ai_honours_exif(make_exif_jpeg):
+    assert reopen(for_ai(make_exif_jpeg(6))).size == (30, 60)

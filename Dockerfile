@@ -1,0 +1,33 @@
+# One container serves the whole app: FastAPI (Python) answers /api and
+# serves the Vite build of the website.
+
+# --- 1. Build the website -----------------------------------------------------
+FROM node:20-slim AS web
+WORKDIR /app
+# Vite bakes VITE_* values into the JavaScript at build time, so they are
+# build arguments. Both are public (the anon key is meant for browsers).
+ARG VITE_SUPABASE_URL
+ARG VITE_SUPABASE_ANON_KEY
+ENV VITE_SUPABASE_URL=$VITE_SUPABASE_URL VITE_SUPABASE_ANON_KEY=$VITE_SUPABASE_ANON_KEY
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY index.html vite.config.js ./
+COPY public ./public
+COPY src ./src
+RUN npm run build
+
+# --- 2. Run the Python server -------------------------------------------------
+FROM python:3.12-slim AS app
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
+WORKDIR /app
+COPY server/pyproject.toml server/
+COPY server/aura server/aura
+RUN pip install ./server
+COPY --from=web /app/dist ./dist
+# Optional FashionCLIP catalog (images + embeddings + ONNX encoder).
+COPY catalog ./catalog
+ENV AURA_STATIC_DIR=/app/dist AURA_CATALOG_DIR=/app/catalog PORT=8000
+RUN useradd --create-home aura && chown -R aura /app
+USER aura
+EXPOSE 8000
+CMD ["sh", "-c", "uvicorn aura.main:app --host 0.0.0.0 --port ${PORT} --proxy-headers --forwarded-allow-ips='*'"]

@@ -1,0 +1,368 @@
+"""Build the single "store" object the frontend renders from.
+
+This replaces ``loadAuraState`` from the old ``src/lib/auraApi.js``. It returns
+the same shape, so the views did not have to change. The main differences:
+
+* Every image is signed in one batched Storage request instead of one request
+  per picture.
+* The shaping is pure Python (``shape_store``), which makes it easy to test
+  without a database.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections import Counter
+from collections.abc import Iterable, Mapping
+from datetime import date, datetime, timedelta, timezone
+from typing import Any
+
+from .supabase import Supabase, is_storage_path
+
+AURA_METER_MAX = 100
+DEFAULT_ELO = 1000
+DEFAULT_MAX_ENTRIES = 24
+LEADERBOARD_MIN_MATCHES = 5
+
+CATEGORY_ICONS = {
+    "top": "tee",
+    "bottom": "skirt",
+    "dress": "dress",
+    "shoes": "shoe",
+    "outerwear": "blazer",
+    "accessory": "bag",
+}
+
+PROFILE_COLUMNS = (
+    "id,username,aura_points,daily_streak,last_activity_on,avatar_path,avatar_url,style_xp,stylist_rank"
+)
+# Players may not read each other's worn photo path or verification result,
+# so submissions are always selected with an explicit column list.
+SUBMISSION_COLUMNS = (
+    "id,clash_id,outfit_id,user_id,elo_rating,win_streak,outfit_name,entry_items,match_count,created_at"
+)
+VOTE_COLUMNS ="id,pair_key,winner_submission_id,loser_submission_id,history_visible_until,created_at"
+
+
+# -- small pure helpers (mirrors of the old JS helpers) ----------------------
+
+
+def title_case(value: str | None) -> str:
+    value = value or ""
+    return value[:1].upper() + value[1:]
+
+
+def icon_for(category: str | None) -> str:
+    return CATEGORY_ICONS.get((category or "").lower(), "tee")
+
+
+def week_start(today: date) -> date:
+    """Monday of the ISO week containing ``today``."""
+    return today - timedelta(days=today.weekday())
+
+
+def parse_time(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    text = value.replace("Z", "+00:00")
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def epoch_ms(value: str | None) -> int:
+    parsed = parse_time(value)
+    return int(parsed.timestamp() * 1000) if parsed else 0
+
+
+def time_left(ends_at: str | None, now: datetime) -> str:
+    end = parse_time(ends_at)
+    if end is None:
+        return "Ongoing"
+    seconds = max(0, int((end - now).total_seconds()))
+    if not seconds:
+        return "Ended"
+    if seconds > 3600:
+        return f"Ends in {seconds // 3600} hours"
+    if seconds > 60:
+        return f"Ends in {seconds // 60} minutes"
+    return "Ending soon"
+
+
+def entry_number(entry_id: str) -> str:
+    return f"#{str(entry_id)[:3].upper()}"
+
+
+# -- the shaping step ------------------------------------------------------
+
+
+def collect_image_paths(raw: Mapping[str, Any]) -> set[str]:
+    """Every private storage path the store will show, for one signing call."""
+    paths: set[str] = set()
+    profile = raw.get("profile") or {}
+    for key in ("avatar_path", "avatar_url"):
+        if is_storage_path(profile.get(key)):
+            paths.add(profile[key])
+    for item in raw.get("items", []):
+        if is_storage_path(item.get("image_url")):
+            paths.add(item["image_url"])
+    for outfit in raw.get("outfits", []):
+        if is_storage_path(outfit.get("image_url")):
+            paths.add(outfit["image_url"])
+    for entry in raw.get("submissions", []):
+        for piece in entry.get("entry_items") or []:
+            if isinstance(piece, dict) and is_storage_path(piece.get("image_path")):
+                paths.add(piece["image_path"])
+    for day in raw.get("activity", []):
+        if is_storage_path(day.get("activity_image_url")):
+            paths.add(day["activity_image_url"])
+    return paths
+
+
+def _image(path: str | None, signed: Mapping[str, str]) -> str:
+    """Signed URL for a bucket path, the path itself for public URLs."""
+    if not path:
+        return ""
+    if is_storage_path(path):
+        return signed.get(path, "")
+    # Site paths such as /catalog/x.png are served by this app. Anything else
+    # (odd relative paths, other websites) is not shown.
+    return path if path.startswith("/") and not path.startswith("//") else ""
+
+
+def shape_store(
+    raw: Mapping[str, Any],
+    user: Mapping[str, Any],
+    signed: Mapping[str, str],
+    now: datetime,
+) -> dict[str, Any]:
+    """Turn raw rows into the store object the views read.
+
+    ``raw`` holds the rows fetched from Supabase: ``profile``, ``items``,
+    ``outfits``, ``clashes``, ``submissions``, ``vote_totals``, ``votes``,
+    ``critiques``, ``taste``, ``activity`` and ``usernames`` ({user_id: name}).
+    """
+    items = list(raw.get("items", []))
+    outfits = list(raw.get("outfits", []))
+    clashes = list(raw.get("clashes", []))
+    submissions = list(raw.get("submissions", []))
+    own_votes = list(raw.get("votes", []))
+    usernames: Mapping[str, str] = raw.get("usernames", {})
+    now_ms = int(now.timestamp() * 1000)
+
+    used_counts: Counter[str] = Counter()
+    for outfit in outfits:
+        for item_id in outfit.get("item_ids") or []:
+            used_counts[item_id] += 1
+
+    wardrobe = [
+        {
+            "id": item["id"],
+            "name": item.get("name"),
+            "category": title_case(item.get("category")),
+            "color": item.get("color") or "",
+            "image_url": _image(item.get("image_url"), signed),
+            "icon": icon_for(item.get("category")),
+            "count": used_counts.get(item["id"], 0),
+        }
+        for item in items
+    ]
+
+    mapped_outfits = [
+        {
+            "id": outfit["id"],
+            "name": outfit.get("name"),
+            "pieces": outfit.get("item_ids") or [],
+            "savedAt": epoch_ms(outfit.get("created_at")),
+            "image": _image(outfit.get("image_url"), signed),
+        }
+        for outfit in outfits
+    ]
+
+    outfit_by_id = {outfit["id"]: outfit for outfit in outfits}
+    challenge_by_id = {challenge["id"]: challenge for challenge in clashes}
+    vote_totals = {
+        row.get("submission_id"): int(row.get("vote_count") or 0) for row in raw.get("vote_totals", [])
+    }
+
+    entries = []
+    for entry in submissions:
+        outfit = outfit_by_id.get(entry.get("outfit_id"))
+        challenge = challenge_by_id.get(entry.get("clash_id")) or {}
+        pieces = [
+            {**piece, "image_url": _image(piece.get("image_path"), signed)}
+            for piece in (entry.get("entry_items") or [])
+            if isinstance(piece, dict)
+        ]
+        entries.append(
+            {
+                "id": entry["id"],
+                "user_id": entry.get("user_id"),
+                "challenge_id": entry.get("clash_id"),
+                "challenge_status": challenge.get("status"),
+                "challenge_ends_at": challenge.get("ends_at"),
+                "number": entry_number(entry["id"]),
+                "name": usernames.get(entry.get("user_id")) or "AURA member",
+                "outfit": entry.get("outfit_name") or (outfit or {}).get("name") or "Community look",
+                "theme": challenge.get("theme") or "Community",
+                "image": "",
+                "pieces": pieces,
+                "elo": entry.get("elo_rating") or DEFAULT_ELO,
+                "matches": entry.get("match_count") or 0,
+                "votes": vote_totals.get(entry["id"], 0),
+            }
+        )
+
+    entry_by_id = {entry["id"]: entry for entry in entries}
+    critique_by_vote = {critique.get("vote_id"): critique for critique in raw.get("critiques", [])}
+
+    visible = [vote for vote in own_votes if epoch_ms(vote.get("history_visible_until")) > now_ms]
+    visible.sort(key=lambda vote: epoch_ms(vote.get("created_at")), reverse=True)
+    history = []
+    for vote in visible:
+        winner = entry_by_id.get(vote.get("winner_submission_id")) or {}
+        loser = entry_by_id.get(vote.get("loser_submission_id")) or {}
+        critique = critique_by_vote.get(vote["id"]) or {}
+        tags = critique.get("tags") or []
+        history.append(
+            {
+                "id": vote["id"],
+                "winnerId": vote.get("winner_submission_id"),
+                "winner": winner.get("name") or "AURA member",
+                "winnerImage": winner.get("image") or "",
+                "winnerPieces": winner.get("pieces") or [],
+                "loser": loser.get("name") or "AURA member",
+                "date": epoch_ms(vote.get("created_at")),
+                "visibleUntil": epoch_ms(vote.get("history_visible_until")),
+                "feedback": tags[0] if tags else None,
+            }
+        )
+
+    entry_counts = Counter(entry.get("clash_id") for entry in submissions)
+    challenges = []
+    for challenge in clashes:
+        count = entry_counts.get(challenge["id"], 0)
+        capacity = challenge.get("max_entries") or DEFAULT_MAX_ENTRIES
+        is_duel = challenge.get("challenge_type") == "duel"
+        challenges.append(
+            {
+                "id": challenge["id"],
+                "title": challenge.get("title") or challenge.get("theme"),
+                "theme": challenge.get("theme"),
+                "prize": challenge.get("prize") or ("1v1 duel" if is_duel else "250 Aura"),
+                "entries": f"{count} / {capacity}",
+                "entry_count": count,
+                "max_entries": capacity,
+                "time": time_left(challenge.get("ends_at"), now) if challenge.get("ends_at") else "Ongoing",
+                "live": challenge.get("status") == "voting",
+                "status": challenge.get("status"),
+                "type": challenge.get("challenge_type"),
+                "ends_at": challenge.get("ends_at"),
+                "entries_close_at": challenge.get("entries_close_at"),
+            }
+        )
+
+    settled_results = [
+        {
+            "challenge": challenge.get("title") or challenge.get("theme"),
+            "winner": (entry_by_id.get(challenge.get("winner_submission_id")) or {}).get("name") or "AURA member",
+        }
+        for challenge in clashes
+        if challenge.get("status") == "settled" and challenge.get("winner_submission_id")
+    ]
+
+    profile = raw.get("profile") or {}
+    metadata = user.get("user_metadata") or {}
+    email = user.get("email") or ""
+    aura_points = profile.get("aura_points") or 0
+    taste = raw.get("taste") or {"unlocked": False, "votes": 0, "match_percent": None}
+
+    return {
+        "name": profile.get("username") or metadata.get("display_name") or email.split("@")[0],
+        "userId": user["id"],
+        "aura": min(AURA_METER_MAX, aura_points),
+        "auraPoints": aura_points,
+        "streak": profile.get("daily_streak") or 0,
+        "lastActivity": profile.get("last_activity_on"),
+        "avatarPath": _image(profile.get("avatar_path") or profile.get("avatar_url"), signed),
+        "wardrobe": wardrobe,
+        "outfits": mapped_outfits,
+        "entries": entries,
+        "challenges": challenges,
+        "votes": [vote.get("pair_key") for vote in own_votes],
+        "voteHistory": history,
+        "settledResults": settled_results,
+        "tasteMatch": taste,
+        "weekActivity": [
+            {"date": day.get("activity_on"), "image": _image(day.get("activity_image_url"), signed)}
+            for day in raw.get("activity", [])
+        ],
+    }
+
+
+# -- fetching ------------------------------------------------------------------
+
+
+async def fetch_raw(db: Supabase, token: str, user_id: str, today: date) -> dict[str, Any]:
+    """Fetch every row the store needs, in parallel, as the signed-in player."""
+    monday = week_start(today).isoformat()
+    (
+        profiles,
+        items,
+        outfits,
+        clashes,
+        submissions,
+        vote_totals,
+        votes,
+        critiques,
+        taste,
+        activity,
+    ) = await asyncio.gather(
+        db.select("profiles", token, PROFILE_COLUMNS, {"id": user_id}),
+        db.select("items", token, filters={"user_id": user_id}, order="created_at.desc"),
+        db.select("outfits", token, filters={"user_id": user_id}, order="created_at.desc"),
+        db.select("clashes", token, order="ends_at.asc.nullslast"),
+        db.select("submissions", token, SUBMISSION_COLUMNS, order="created_at.desc"),
+        db.rpc("aura_public_vote_totals", token),
+        db.select("aura_duel_votes", token, VOTE_COLUMNS, {"voter_id": user_id}),
+        db.select("aura_vote_critiques", token, "vote_id,tags,body", {"user_id": user_id}),
+        db.rpc("aura_taste_match", token),
+        db.select(
+            "aura_daily_activity",
+            token,
+            "activity_on,activity_image_url",
+            {"user_id": user_id},
+            extra={"and": f"(activity_on.gte.{monday},activity_on.lte.{today.isoformat()})"},
+        ),
+    )
+    author_ids = sorted({row.get("user_id") for row in submissions if row.get("user_id")})
+    authors = await db.select("profiles", token, "id,username", {"id": author_ids}) if author_ids else []
+    return {
+        "profile": profiles[0] if profiles else None,
+        "items": items,
+        "outfits": outfits,
+        "clashes": clashes,
+        "submissions": submissions,
+        "vote_totals": vote_totals or [],
+        "votes": votes,
+        "critiques": critiques,
+        "taste": taste,
+        "activity": activity,
+        "usernames": {row["id"]: row.get("username") for row in authors},
+    }
+
+
+async def load_store(db: Supabase, token: str, user: Mapping[str, Any], now: datetime | None = None) -> dict[str, Any]:
+    now = now or datetime.now(timezone.utc)
+    raw = await fetch_raw(db, token, user["id"], now.date())
+    signed = await db.sign_many(collect_image_paths(raw), token)
+    return shape_store(raw, user, signed, now)
+
+
+def iter_piece_paths(entries: Iterable[Mapping[str, Any]]) -> Iterable[str]:
+    for entry in entries:
+        for piece in entry.get("entry_items") or []:
+            if isinstance(piece, dict) and piece.get("image_path"):
+                yield piece["image_path"]

@@ -1,0 +1,282 @@
+"""shape_store is pure, so most of these tests need no database."""
+
+from __future__ import annotations
+
+import json
+from datetime import date, datetime, timedelta, timezone
+
+import httpx
+import pytest
+import respx
+
+from aura.state import (
+    collect_image_paths,
+    epoch_ms,
+    load_store,
+    shape_store,
+    time_left,
+    week_start,
+)
+from aura.supabase import Supabase
+
+URL = "https://example.supabase.co"
+NOW = datetime(2026, 11, 14, 12, 0, tzinfo=timezone.utc)
+USER = {"id": "u1", "email": "ana@example.com", "user_metadata": {"display_name": "Meta Ana"}}
+
+
+def iso(delta: timedelta) -> str:
+    return (NOW + delta).isoformat()
+
+
+def shape(raw=None, user=USER, signed=None):
+    return shape_store(raw or {}, user, signed or {}, NOW)
+
+
+# -- wardrobe ------------------------------------------------------------------
+
+
+def test_wardrobe_counts_use_in_outfits_and_title_cases_category():
+    raw = {
+        "items": [
+            {"id": "i1", "name": "Tee", "category": "top", "color": "white", "image_url": "/catalog/tee.png"},
+            {"id": "i2", "name": "Jeans", "category": "bottom", "image_url": None},
+        ],
+        "outfits": [
+            {"id": "o1", "name": "A", "item_ids": ["i1", "i2"], "created_at": iso(-timedelta(hours=1))},
+            {"id": "o2", "name": "B", "item_ids": ["i1"]},
+        ],
+    }
+    store = shape(raw)
+    tee, jeans = store["wardrobe"]
+    assert (tee["count"], jeans["count"]) == (2, 1)
+    assert tee["category"] == "Top" and tee["icon"] == "tee" and jeans["icon"] == "skirt"
+    assert jeans["image_url"] == "" and jeans["color"] == ""
+    assert store["outfits"][0]["pieces"] == ["i1", "i2"]
+    assert store["outfits"][1]["savedAt"] == 0
+
+
+def test_catalog_urls_pass_through_and_private_paths_are_signed():
+    raw = {
+        "items": [
+            {"id": "i1", "category": "top", "image_url": "/catalog/tee.png"},
+            {"id": "i2", "category": "top", "image_url": "u1/wardrobe/a.jpg"},
+            {"id": "i3", "category": "top", "image_url": "u1/wardrobe/unsigned.jpg"},
+        ]
+    }
+    store = shape(raw, signed={"u1/wardrobe/a.jpg": "https://signed/a"})
+    assert [item["image_url"] for item in store["wardrobe"]] == ["/catalog/tee.png", "https://signed/a", ""]
+
+
+# -- entries -------------------------------------------------------------------
+
+
+def entry_raw():
+    return {
+        "clashes": [{"id": "c1", "status": "voting", "theme": "denim", "title": "Denim Day", "ends_at": iso(timedelta(hours=5))}],
+        "outfits": [{"id": "o1", "name": "Outfit Name", "item_ids": []}],
+        "submissions": [
+            {"id": "abcdef", "user_id": "u2", "clash_id": "c1", "outfit_id": "o1", "outfit_name": "Custom",
+             "elo_rating": 1100, "match_count": 3,
+             "entry_items": [{"name": "Tee", "image_path": "u2/wardrobe/t.jpg"}, "junk"]},
+            {"id": "xyz", "user_id": "u1", "clash_id": "c1", "outfit_id": "o1"},
+            {"id": "orphan", "user_id": "u9", "clash_id": "missing"},
+        ],
+        "vote_totals": [{"submission_id": "abcdef", "vote_count": 7}],
+        "usernames": {"u2": "Bea"},
+    }
+
+
+def test_entry_names_and_fallbacks():
+    entries = {e["id"]: e for e in shape(entry_raw(), signed={"u2/wardrobe/t.jpg": "https://s/t"})["entries"]}
+    first = entries["abcdef"]
+    assert first["name"] == "Bea" and first["outfit"] == "Custom" and first["theme"] == "denim"
+    assert first["number"] == "#ABC" and first["elo"] == 1100 and first["matches"] == 3
+    assert first["votes"] == 7
+    assert first["pieces"] == [{"name": "Tee", "image_path": "u2/wardrobe/t.jpg", "image_url": "https://s/t"}]
+    # No username -> "AURA member"; no outfit_name -> the outfit's name.
+    second = entries["xyz"]
+    assert second["name"] == "AURA member" and second["outfit"] == "Outfit Name"
+    assert second["elo"] == 1000 and second["votes"] == 0
+    # An entry whose challenge is unknown still renders.
+    assert entries["orphan"]["theme"] == "Community" and entries["orphan"]["outfit"] == "Community look"
+
+
+# -- history & critiques -----------------------------------------------------
+
+
+def test_history_hides_expired_votes_and_sorts_newest_first():
+    raw = entry_raw()
+    raw["votes"] = [
+        {"id": "v-old", "pair_key": "a:b", "winner_submission_id": "abcdef", "loser_submission_id": "xyz",
+         "history_visible_until": iso(timedelta(hours=1)), "created_at": iso(-timedelta(days=2))},
+        {"id": "v-expired", "pair_key": "c:d", "winner_submission_id": "abcdef", "loser_submission_id": "xyz",
+         "history_visible_until": iso(-timedelta(hours=1)), "created_at": iso(-timedelta(days=3))},
+        {"id": "v-new", "pair_key": "e:f", "winner_submission_id": "xyz", "loser_submission_id": "abcdef",
+         "history_visible_until": iso(timedelta(days=1)), "created_at": iso(-timedelta(hours=1))},
+    ]
+    store = shape(raw)
+    assert [h["id"] for h in store["voteHistory"]] == ["v-new", "v-old"]
+    # Every own vote key is listed even if its history has expired.
+    assert store["votes"] == ["a:b", "c:d", "e:f"]
+    assert store["voteHistory"][0]["winner"] == "AURA member"
+    assert store["voteHistory"][1]["winner"] == "Bea" and store["voteHistory"][1]["loser"] == "AURA member"
+
+
+def test_critique_feedback_uses_first_tag():
+    raw = entry_raw()
+    raw["votes"] = [
+        {"id": "v1", "pair_key": "a:b", "winner_submission_id": "abcdef", "loser_submission_id": "xyz",
+         "history_visible_until": iso(timedelta(days=1)), "created_at": iso(-timedelta(hours=1))},
+        {"id": "v2", "pair_key": "c:d", "winner_submission_id": "abcdef", "loser_submission_id": "xyz",
+         "history_visible_until": iso(timedelta(days=1)), "created_at": iso(-timedelta(hours=2))},
+    ]
+    raw["critiques"] = [{"vote_id": "v1", "tags": ["fit", "color"]}, {"vote_id": "v2", "tags": []}]
+    feedback = {h["id"]: h["feedback"] for h in shape(raw)["voteHistory"]}
+    assert feedback == {"v1": "fit", "v2": None}
+
+
+# -- challenges ---------------------------------------------------------------
+
+
+def test_challenge_prize_labels_and_counts():
+    raw = {
+        "clashes": [
+            {"id": "d", "challenge_type": "duel", "title": "Duel", "status": "open"},
+            {"id": "t", "challenge_type": "theme", "theme": "denim", "status": "voting", "max_entries": 10,
+             "ends_at": iso(timedelta(hours=5))},
+            {"id": "p", "challenge_type": "theme", "prize": "A trophy"},
+        ],
+        "submissions": [{"id": "s1", "clash_id": "t"}, {"id": "s2", "clash_id": "t"}],
+    }
+    by_id = {c["id"]: c for c in shape(raw)["challenges"]}
+    assert by_id["d"]["prize"] == "1v1 duel" and by_id["d"]["entries"] == "0 / 24" and by_id["d"]["time"] == "Ongoing"
+    assert by_id["t"]["prize"] == "250 Aura" and by_id["t"]["entries"] == "2 / 10"
+    assert by_id["t"]["live"] is True and by_id["t"]["title"] == "denim"
+    assert by_id["p"]["prize"] == "A trophy"
+
+
+def test_settled_results_need_a_winner():
+    raw = entry_raw()
+    raw["clashes"] = [
+        {"id": "c1", "status": "settled", "title": "Done", "winner_submission_id": "abcdef"},
+        {"id": "c2", "status": "settled", "title": "No winner"},
+        {"id": "c3", "status": "voting", "title": "Live", "winner_submission_id": "abcdef"},
+    ]
+    assert shape(raw)["settledResults"] == [{"challenge": "Done", "winner": "Bea"}]
+
+
+@pytest.mark.parametrize(
+    ("delta", "expected"),
+    [
+        (timedelta(hours=5, minutes=30), "Ends in 5 hours"),
+        (timedelta(minutes=30), "Ends in 30 minutes"),
+        (timedelta(seconds=30), "Ending soon"),
+        (timedelta(seconds=-5), "Ended"),
+    ],
+)
+def test_time_left(delta, expected):
+    assert time_left(iso(delta), NOW) == expected
+
+
+def test_time_left_without_end_is_ongoing():
+    assert time_left(None, NOW) == "Ongoing"
+    assert time_left("garbage", NOW) == "Ongoing"
+
+
+# -- profile -------------------------------------------------------------------
+
+
+def test_aura_meter_is_capped_at_100_but_points_are_not():
+    store = shape({"profile": {"aura_points": 340, "daily_streak": 4}})
+    assert (store["aura"], store["auraPoints"], store["streak"]) == (100, 340, 4)
+
+
+def test_name_fallback_order():
+    assert shape({"profile": {"username": "Prof"}})["name"] == "Prof"
+    assert shape({})["name"] == "Meta Ana"
+    assert shape({}, user={"id": "u1", "email": "ana@example.com"})["name"] == "ana"
+
+
+def test_avatar_and_week_activity_are_signed():
+    raw = {
+        "profile": {"avatar_path": "u1/avatar/a.jpg"},
+        "activity": [{"activity_on": "2026-11-12", "activity_image_url": "u1/worn/w.jpg"}],
+    }
+    signed = {"u1/avatar/a.jpg": "https://s/a", "u1/worn/w.jpg": "https://s/w"}
+    store = shape(raw, signed=signed)
+    assert store["avatarPath"] == "https://s/a"
+    assert store["weekActivity"] == [{"date": "2026-11-12", "image": "https://s/w"}]
+    assert shape({})["tasteMatch"] == {"unlocked": False, "votes": 0, "match_percent": None}
+
+
+# -- helpers -------------------------------------------------------------------
+
+
+def test_collect_image_paths_only_private_paths():
+    raw = {
+        "profile": {"avatar_path": "u1/avatar/a.jpg", "avatar_url": "https://x/a.png"},
+        "items": [{"image_url": "u1/wardrobe/i.jpg"}, {"image_url": "/catalog/c.png"}, {"image_url": None}],
+        "outfits": [{"image_url": "u1/outfits/o.jpg"}],
+        "submissions": [{"entry_items": [{"image_path": "u2/w/p.jpg"}, {"image_path": None}, "junk"]}, {}],
+        "activity": [{"activity_image_url": "u1/worn/w.jpg"}],
+    }
+    assert collect_image_paths(raw) == {
+        "u1/avatar/a.jpg", "u1/wardrobe/i.jpg", "u1/outfits/o.jpg", "u2/w/p.jpg", "u1/worn/w.jpg",
+    }
+
+
+def test_week_start_is_monday():
+    assert week_start(date(2026, 11, 14)) == date(2026, 11, 9)  # a Saturday
+    assert week_start(date(2026, 11, 9)) == date(2026, 11, 9)
+    assert week_start(date(2026, 11, 15)) == date(2026, 11, 9)  # Sunday belongs to the week before
+
+
+def test_epoch_ms_handles_z_and_naive_times():
+    assert epoch_ms("2026-01-01T00:00:00Z") == epoch_ms("2026-01-01T00:00:00") == 1767225600000
+    assert epoch_ms(None) == 0
+
+
+# -- load_store ----------------------------------------------------------------
+
+
+async def test_load_store_end_to_end(settings):
+    with respx.mock(assert_all_called=True, assert_all_mocked=True) as mock:
+        def rows(table, data):
+            return mock.get(f"{URL}/rest/v1/{table}").mock(return_value=httpx.Response(200, json=data))
+
+        profiles = mock.get(f"{URL}/rest/v1/profiles").mock(
+            side_effect=lambda request: httpx.Response(
+                200,
+                json=[{"id": "u1", "username": "Ana", "aura_points": 12}]
+                if request.url.params["id"] == "eq.u1"
+                else [{"id": "u2", "username": "Bea"}],
+            )
+        )
+        rows("items", [{"id": "i1", "name": "Tee", "category": "top", "image_url": "u1/wardrobe/t.jpg"}])
+        rows("outfits", [])
+        rows("clashes", [{"id": "c1", "status": "voting", "theme": "denim", "title": "Denim"}])
+        rows("submissions", [{"id": "s1", "user_id": "u2", "clash_id": "c1"}])
+        votes = rows("aura_duel_votes", [])
+        rows("aura_vote_critiques", [])
+        activity = rows("aura_daily_activity", [])
+        mock.post(f"{URL}/rest/v1/rpc/aura_public_vote_totals").mock(
+            return_value=httpx.Response(200, json=[{"submission_id": "s1", "vote_count": 2}])
+        )
+        mock.post(f"{URL}/rest/v1/rpc/aura_taste_match").mock(
+            return_value=httpx.Response(200, json={"unlocked": True, "votes": 9, "match_percent": 80})
+        )
+        sign = mock.post(f"{URL}/storage/v1/object/sign/aura-media").mock(
+            return_value=httpx.Response(200, json=[{"path": "u1/wardrobe/t.jpg", "signedURL": "/object/sign/aura-media/t?token=1"}])
+        )
+        async with httpx.AsyncClient() as http:
+            store = await load_store(Supabase(settings, http), "tok", USER, NOW)
+
+    assert store["name"] == "Ana"
+    assert store["wardrobe"][0]["image_url"] == f"{URL}/storage/v1/object/sign/aura-media/t?token=1"
+    assert store["entries"][0]["name"] == "Bea" and store["entries"][0]["votes"] == 2
+    assert store["tasteMatch"]["match_percent"] == 80
+    assert sign.call_count == 1
+    # Votes are read as this voter; the activity window is this ISO week.
+    assert votes.calls.last.request.url.params["voter_id"] == "eq.u1"
+    assert "activity_on.gte.2026-11-09" in activity.calls.last.request.url.params["and"]
+    assert profiles.call_count == 2  # own profile, then the authors

@@ -3,3 +3,21 @@ dist/
 .env
 .env.*
 !.env.example
+
+server/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+
+# graphify: graph.json may be committed; the HTML view and cache are local only.
+graphify-out/graph.html
+graphify-out/cache/
+
+# Supabase CLI link state
+supabase/.temp/
+
+# FashionCLIP catalog: images and embeddings are built locally (see server/README)
+catalog/images/
+catalog/*.npy
+catalog/*.onnx
