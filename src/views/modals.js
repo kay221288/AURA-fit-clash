@@ -1,5 +1,6 @@
 import { S } from '../state.js';
 import { e, I, sparkle, plural } from '../lib/ui.js';
+import { challengeSheetBody } from './challenges.js';
 
 const sheet = (kind, labelId, body) => `<div class="modal-backdrop" data-action="close-modal"><section class="${kind}" data-stop role="dialog" aria-modal="true" aria-labelledby="${labelId}"><button class="modal-close" data-action="close-modal" aria-label="Close">${I('Close')}</button>${body}</section></div>`;
 
@@ -20,6 +21,16 @@ function renderModal() {
     const pct = S.store.tasteMatch.match_percent;
     const votes = S.store.tasteMatch.votes || 20;
     return sheet('summary-modal reward-modal', 'taste-title', `${pct == null ? `<div class="reward-ring is-locked" role="img" aria-label="Taste Match unlocked">${sparkle()}</div>` : ring(0, pct, `Taste Match ${pct}%`, '%')}<h2 id="taste-title">${plural(votes, 'vote')}. Taste Match unlocked.</h2><p>${pct == null ? 'Your score appears once the pairs you voted on have at least three crowd votes each.' : 'That’s how often your picks agree with the crowd on pairs with three or more votes.'}</p><button class="button primary" data-action="close-modal">Back to the battle ${I('Arrow', 16)}</button>`);
+  }
+  if (S.modal === 'challenge') {
+    const challenge = (S.store.challenges || []).find((row) => row.id === S.sheetId);
+    return sheet('detail-sheet', 'challenge-title', challenge ? challengeSheetBody(challenge) : '<div class="detail-body"><h2 id="challenge-title">That challenge has closed.</h2></div>');
+  }
+  if (S.modal === 'look') {
+    const look = (S.store.entries || []).find((entry) => entry.id === S.sheetId);
+    if (!look) return sheet('detail-sheet', 'look-title', '<div class="detail-body"><h2 id="look-title">That look is no longer on the runway.</h2></div>');
+    const pieces = (look.pieces || []).slice(0, 4);
+    return sheet('detail-sheet', 'look-title', `<div class="detail-photo grow-target"><div class="cover cover-collage collage-${Math.max(1, pieces.filter((piece) => piece.image_url).length)} cover-sheet">${pieces.filter((piece) => piece.image_url).map((piece) => `<img src="${e(piece.image_url)}" alt="${e(piece.name)}, ${e(piece.category || 'piece')}">`).join('') || `<span class="cover-poster"><strong>${e(look.outfit)}</strong></span>`}</div></div><div class="detail-body"><span class="detail-eyebrow">${e(look.theme)}</span><h2 id="look-title">${e(look.outfit)}</h2><dl class="detail-facts"><div><dt>Styled by</dt><dd>${e(look.name)}</dd></div><div><dt>Rating</dt><dd>${look.matches >= 5 ? `${look.elo} Elo` : `${plural(5 - look.matches, 'match', 'matches')} to rank`}</dd></div><div><dt>Pieces</dt><dd>${pieces.map((piece) => e(piece.name)).join(', ') || '—'}</dd></div></dl></div>`);
   }
   if (S.modal === 'piece') {
     const item = S.store.wardrobe.find((piece) => piece.id === S.sheetId);
