@@ -25,9 +25,11 @@ from .ai.gemini import Gemini
 from .config import Settings, get_settings
 from .jobs import job_loop
 from .routes import arena, player, system
+from .security import BodySizeLimit, RateLimit, RateLimiter, SecurityHeaders
 from .supabase import Supabase, SupabaseError
 
 log = logging.getLogger("aura")
+BODY_OVERHEAD = 1024 * 1024  # form fields and multipart framing around one image
 
 NO_CACHE = {"Cache-Control": "no-cache"}
 IMMUTABLE = {"Cache-Control": "public, max-age=31536000, immutable"}
@@ -46,14 +48,22 @@ def _validation_message(exc: RequestValidationError) -> str:
 
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(SupabaseError)
-    async def supabase_error(_: Request, exc: SupabaseError) -> JSONResponse:
-        # Database messages such as "This challenge is full." are written for
-        # players, so they are passed through as they are.
-        return JSONResponse(status_code=exc.status, content={"detail": exc.message, "code": exc.code})
+    async def supabase_error(request: Request, exc: SupabaseError) -> JSONResponse:
+        # Game messages such as "This challenge is full." pass through; raw
+        # database errors are logged here and replaced with a generic message.
+        public = exc.public_message
+        if public != exc.message:
+            log.warning("Supabase %s %s on %s: %s", exc.status, exc.code, request.url.path, exc.message)
+        return JSONResponse(status_code=exc.status, content={"detail": public, "code": exc.code})
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
         return JSONResponse(status_code=422, content={"detail": _validation_message(exc)})
+
+    @app.exception_handler(Exception)
+    async def unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+        log.exception("Unhandled error on %s %s", request.method, request.url.path)
+        return JSONResponse(status_code=500, content={"detail": "Something went wrong. Try again in a moment."})
 
 
 def install_site(app: FastAPI, static_dir: Path, catalog_dir: Path) -> None:
@@ -107,8 +117,14 @@ def create_app(settings: Settings | None = None, *, start_jobs: bool | None = No
                     await task
             await http.aclose()
 
-    app = FastAPI(title="AURA Fit & Clash API", version=__version__, lifespan=lifespan)
+    docs = {} if settings.api_docs else {"docs_url": None, "redoc_url": None, "openapi_url": None}
+    app = FastAPI(title="AURA Fit & Clash API", version=__version__, lifespan=lifespan, **docs)
     app.state.settings = settings
+    app.state.rate_limiter = RateLimiter()
+    # Added innermost first: CORS, then rate limits, the body cap and headers.
+    app.add_middleware(RateLimit, limiter=app.state.rate_limiter)
+    app.add_middleware(BodySizeLimit, max_bytes=settings.max_upload_bytes + BODY_OVERHEAD)
+    app.add_middleware(SecurityHeaders, supabase_url=settings.supabase_url)
     if settings.cors_origins:
         app.add_middleware(
             CORSMiddleware,

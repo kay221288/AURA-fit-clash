@@ -26,6 +26,38 @@ class SupabaseError(Exception):
         self.status = status
         self.code = code
 
+    @property
+    def public_message(self) -> str:
+        """The message to show players.
+
+        Game rules raise their own messages (``P0001``, plus the custom
+        ``28000`` and ``23505`` raises), so those pass through. Anything else,
+        such as a constraint name or a PostgREST parser error, is replaced so
+        schema details never reach the browser.
+        """
+        if self.code in _GAME_CODES and not self.message.startswith(_RAW_PREFIXES):
+            return self.message
+        if self.code == "" and self.status == 503:
+            return self.message  # raised by this client with a player-facing message
+        if self.code == "" and self.status == 401 and self.message == SIGN_IN_AGAIN:
+            return self.message
+        return _GENERIC.get(self.status, "That request could not be completed.")
+
+
+SIGN_IN_AGAIN = "Sign in again to continue."
+# Codes the SQL functions raise with messages written for players.
+_GAME_CODES = {"P0001", "28000", "23505"}
+# Postgres' own wording for those codes, which names tables and constraints.
+_RAW_PREFIXES = ("duplicate key value", "permission denied", "new row violates")
+_GENERIC = {
+    401: SIGN_IN_AGAIN,
+    403: "You are not allowed to do that.",
+    404: "That could not be found.",
+    409: "That already exists.",
+    413: "That upload is too large.",
+    415: "That file type is not supported.",
+    502: "AURA's database is busy. Try again in a moment.",
+}
 
 # Postgres error codes that mean "you are not signed in / not allowed".
 _AUTH_CODES = {"28000", "42501", "PGRST301", "PGRST302"}
@@ -59,9 +91,16 @@ def error_from_response(response: httpx.Response) -> SupabaseError:
 
 
 def _filter_value(value: Any) -> str:
-    """Encode a Python value as a PostgREST ``eq`` / ``in`` filter."""
+    """Encode a Python value as a PostgREST ``eq`` / ``in`` filter.
+
+    Values inside ``in.(...)`` are quoted, and quotes or backslashes in them
+    are refused, so a value can never close the list and add a filter.
+    """
     if isinstance(value, (list, tuple, set)):
-        inner = ",".join(f'"{item}"' for item in value)
+        items = [str(item) for item in value]
+        if any('"' in item or "\\" in item for item in items):
+            raise ValueError("Filter values may not contain quotes or backslashes.")
+        inner = ",".join(f'"{item}"' for item in items)
         return f"in.({inner})"
     if isinstance(value, bool):
         return f"is.{str(value).lower()}"
