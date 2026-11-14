@@ -12,7 +12,7 @@ function loadGsap() {
   gsapLoad ||= Promise.all([import('gsap'), import('gsap/Flip')]).then(([{ gsap }, { Flip }]) => {
     gsap.registerPlugin(Flip);
     return { gsap, Flip };
-  });
+  }).catch((error) => { gsapLoad = null; throw error; }); // a failed chunk load can be retried
   return gsapLoad;
 }
 (window.requestIdleCallback || ((work) => setTimeout(work, 1500)))(() => loadGsap().catch(() => {}));
@@ -109,7 +109,8 @@ function touchTilt(root) {
 
 async function flip(scope, selector, change) {
   if (reduced() || !gsapLoad) { change(); return; }
-  const { gsap, Flip } = await loadGsap();
+  let gsap, Flip;
+  try { ({ gsap, Flip } = await loadGsap()); } catch { change(); return; } // the change must land even without GSAP
   const state = Flip.getState(scope().querySelectorAll(selector));
   change();
   Flip.from(state, {

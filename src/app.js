@@ -2,7 +2,7 @@ import QRCode from 'qrcode';
 import { Idiomorph } from 'idiomorph';
 import { readLocation, urlFor } from './lib/router.js';
 import { enterDialog, leaveDialog, trapTab } from './lib/a11y.js';
-import { crownBeat, develop, flip, fly, pointerEffects, touchTilt } from './lib/motion.js';
+import { crownBeat, develop, flip, fly, pointerEffects, reduced, touchTilt } from './lib/motion.js';
 import { hasSupabaseConfig, supabase } from './lib/supabase.js';
 import { api, loadAuraState, subscribeToAura } from './lib/api.js';
 import { demoGrant, demoStore, isDemo } from './lib/demoStore.js';
@@ -67,7 +67,7 @@ function stabilizeImages(nextData, prevStore) {
 
 async function refresh(isBackground = false) {
   if (isDemo || !S.user || !supabase || refreshInFlight) return;
-  if (isBackground && (S.modal || document.activeElement?.matches('input, textarea, select'))) return;
+  if (isBackground && (S.modal || S.voteBusy || document.activeElement?.matches('input, textarea, select'))) return;
 
   refreshInFlight = true;
   try {
@@ -142,7 +142,7 @@ function subscribe() {
 async function boot() {
   applyLocation();
   const preview = isDemo ? demoStore() : null; // reads ?seed before the URL is tidied
-  history.replaceState(history.state, '', urlFor(S.view, S.modal, S.modal === 'enter-challenge' ? S.challengeId : ''));
+  history.replaceState(history.state, '', urlFor(S.view, S.modal, S.sheetId));
   if (isDemo) { S.user = { id: 'demo-user', created_at: '2025-01-05T00:00:00.000Z' }; S.store = preview; render(); return; }
   if (!hasSupabaseConfig) { renderAuth(); return; }
   const { data: { session } } = await supabase.auth.getSession();
@@ -151,7 +151,7 @@ async function boot() {
     const hadUser = Boolean(S.user);
     S.user = nextSession?.user || null;
     if (S.user && !hadUser) refresh().then(subscribe).catch(showError);
-    else if (!S.user && hadUser) { S.store = null; S.modal = ''; renderAuth(); }
+    else if (!S.user && hadUser) { S.store = null; S.modal = ''; S.opener = null; shownModal = ''; renderAuth(); }
   });
   if (S.user) { await refresh(); subscribe(); } else renderAuth();
 }
@@ -162,7 +162,6 @@ async function boot() {
 const URL_SHEETS = new Set(['add-item', 'new-challenge', 'enter-challenge', 'edit-profile', 'piece', 'look', 'challenge']);
 // Detail sheets grow out of the card that opened them (a shared-element View Transition).
 const growSource = (kind, id) => (kind && id ? root.querySelector(`#${kind}-${CSS.escape(id)} [data-grow]`) : null);
-const prefersMotion = () => !prefersReducedMotion();
 
 // Each page with chips starts on its "all" chip.
 const DEFAULT_FILTER = { Wardrobe: 'All pieces', Leaderboard: 'All themes' };
@@ -180,7 +179,7 @@ function applyLocation() {
 // Page changes cross-fade with a View Transition; the header and tab bar keep their own names, so they stay still.
 // kind "page" fades the content up; kind "grow" leaves the page still and morphs one named element.
 function transition(update, kind = 'page') {
-  if (!document.startViewTransition || !prefersMotion()) { update(); return Promise.resolve(); }
+  if (!document.startViewTransition || reduced()) { update(); return Promise.resolve(); }
   document.documentElement.dataset.vt = kind;
   const vt = document.startViewTransition(update);
   vt.finished.finally(() => {
@@ -192,7 +191,7 @@ function transition(update, kind = 'page') {
 
 // Name one element "grow" for the old snapshot, hand the name to the new one inside the update.
 function grow(from, update) {
-  if (!from || !document.startViewTransition || !prefersMotion()) { update(); return; }
+  if (!from || !document.startViewTransition || reduced()) { update(); return; }
   from.style.viewTransitionName = 'grow';
   transition(() => { from.style.viewTransitionName = ''; update(); }, 'grow');
 }
@@ -214,7 +213,7 @@ function openSheet(name, trigger, id = '') {
   S.opener = trigger;
   if (name === 'enter-challenge') S.challengeId = id;
   if (URL_SHEETS.has(name)) { history.pushState({ sheet: true }, '', urlFor(S.view, name, id)); S.sheetPushed = true; }
-  grow(trigger?.closest('[id]')?.querySelector('[data-grow]'), () => { S.modal = name; S.sheetId = id; render(); });
+  grow(growSource(name, id), () => { S.modal = name; S.sheetId = id; render(); });
 }
 
 // The detail sheet shrinks back into its card.
@@ -237,6 +236,8 @@ function closeSheet() {
 
 window.addEventListener('popstate', () => {
   if (!S.user || !S.store) return;
+  // Going back after a form succeeds must not reopen a parent sheet underneath it.
+  if (S.dismissing) { S.dismissing = false; S.modal = ''; S.sheetId = ''; history.replaceState(null, '', urlFor(S.view)); render(); return; }
   const [before, kind, id] = [S.view, S.modal, S.sheetId];
   applyLocation();
   S.mobileOpen = false;
@@ -357,7 +358,6 @@ function renderAuth() {
   placeTabInk();
 }
 
-// One underline slides between the two tabs.
 // One highlight slides to the chosen tab or chip, instead of each one switching on and off.
 function placeInk(group, active) {
   if (!group || !active) return;
@@ -384,7 +384,7 @@ function fieldError(input, message) {
 
 // A small sideways shake says "not yet" without moving anything else.
 function shake(node) {
-  if (!node || prefersReducedMotion()) return;
+  if (!node || reduced()) return;
   node.classList.remove('is-shaking'); void node.offsetWidth; node.classList.add('is-shaking');
   node.addEventListener('animationend', () => node.classList.remove('is-shaking'), { once: true });
 }
@@ -395,7 +395,8 @@ function authMessage(text, kind = 'error') {
   if (kind === 'error') shake(root.querySelector('.auth-card'));
 }
 
-window.addEventListener('resize', placeTabInk);
+let inkFrame = 0;
+window.addEventListener('resize', () => { cancelAnimationFrame(inkFrame); inkFrame = requestAnimationFrame(placeTabInk); });
 root.addEventListener('focusout', (event) => {
   const input = event.target; const rule = input.closest?.('#auth-form') && AUTH_RULES[input.name];
   if (rule && input.value) fieldError(input, rule(input.value));
@@ -495,7 +496,7 @@ async function actionClick(event, node) {
 // After a sheet's form succeeds: drop its URL entry without waiting for popstate.
 function dismissSheet() {
   S.modal = '';
-  if (S.sheetPushed && history.state?.sheet) history.back();
+  if (S.sheetPushed && history.state?.sheet) { S.dismissing = true; history.back(); }
   else if (location.search) history.replaceState(null, '', urlFor(S.view));
   S.sheetPushed = false;
 }
@@ -693,12 +694,11 @@ function toast(message) {
 }
 function showError(error) { toast(error?.message || 'Something went wrong.'); }
 
-const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Eased tween from `from` to `to`; calls paint(value) each frame. Reduced
 // motion jumps straight to the end value.
 function tween(from, to, duration, paint) {
-  if (prefersReducedMotion() || from === to) { paint(to); return; }
+  if (reduced() || from === to) { paint(to); return; }
   const start = performance.now();
   const step = (now) => {
     const progress = Math.max(0, Math.min(1, (now - start) / duration));

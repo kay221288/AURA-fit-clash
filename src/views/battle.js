@@ -48,7 +48,7 @@ function scene(mode, own) {
   const copy = {
     waiting: ['Your look is on the runway.', 'The duel opens the moment a challenger enters. You can’t vote on your own look.', `<button class="button primary" data-view="Explore">Explore challenges ${I('Arrow', 14)}</button>`],
     empty: ['The runway is empty.', 'Duels open here once two looks enter the same challenge. Start one, or join an open challenge.', `<button class="button primary" data-view="Explore">Find a challenge ${I('Arrow', 14)}</button><button class="button ghost" data-modal="new-challenge">${I('Plus', 14)} Create a duel</button>`],
-    done: ['Every duel judged.', `You made ${S.sessionPicks} ${S.sessionPicks === 1 ? 'pick' : 'picks'} this session. New duels arrive as players enter looks.`, `<button class="button primary" data-view="Vote History">See your picks ${I('Arrow', 14)}</button><button class="button ghost" data-view="Explore">Explore challenges</button>`],
+    done: ['Every duel judged.', `You made ${plural(S.sessionPicks, 'pick')} this session. New duels arrive as players enter looks.`, `<button class="button primary" data-view="Vote History">See your picks ${I('Arrow', 14)}</button><button class="button ghost" data-view="Explore">Explore challenges</button>`],
   }[mode];
   const left = mode === 'waiting' && own ? `<div class="duel-lane lane-left">${outfitBoard({ ...own, isOwn: true }, 'back')}</div>` : ghostFrame('Look 01', 'left');
   const right = ghostFrame(mode === 'waiting' ? 'Challenger wanted' : 'Look 02', 'right');
