@@ -1,5 +1,5 @@
 import { S } from '../state.js';
-import { e, I, sparkle, avatar } from '../lib/ui.js';
+import { e, I, sparkle, avatar, plural } from '../lib/ui.js';
 
 // The server ranks every votable pair (server/aura/matchmaking.py). Here we
 // only take the ones this session hasn't voted on or skipped yet.
@@ -36,12 +36,12 @@ function scoreboard(mode, queue) {
   const pips = Math.min(queue, 6);
   return `<div class="arena-board"><span class="arena-status is-${mode}"><i></i>${status}</span>
     <span class="arena-queue" aria-label="${queue} ${queue === 1 ? 'duel' : 'duels'} waiting">${pips ? `<span class="queue-pips">${Array.from({ length: pips }, (_, index) => `<i class="${index === 0 ? 'now' : ''}"></i>`).join('')}</span>` : ''}<b>${queue}</b> ${queue === 1 ? 'duel' : 'duels'} waiting</span>
-    <span class="arena-picks ${S.sessionPicks ? '' : 'is-zero'}" aria-label="${S.sessionPicks} picks this session">${sparkle()}<b>${S.sessionPicks}</b> ${S.sessionPicks === 1 ? 'pick' : 'picks'}</span></div>`;
+    <span class="arena-picks ${S.sessionPicks ? '' : 'is-zero'}" aria-label="${plural(S.sessionPicks, 'pick')} this session">${sparkle()}<b>${S.sessionPicks}</b> ${S.sessionPicks === 1 ? 'pick' : 'picks'}</span></div>`;
 }
 
 function liveStage(pair) {
   const lane = (entry, side, action, number, cls) => `<div class="duel-lane lane-${side}">${outfitBoard(entry, side === 'left' ? 'back' : 'front')}<button class="vote-pick ${cls}" data-action="${action}" aria-label="Pick look ${number}, ${e(entry.name)}">${side === 'left' ? `<kbd aria-hidden="true">${I('Arrow', 15, 'flip')}</kbd>` : ''}<span>Pick look ${number}</span>${side === 'right' ? `<kbd aria-hidden="true">${I('Arrow', 15)}</kbd>` : ''}</button></div>`;
-  return `<div class="duel-stage ${S.dealIn ? 'deal-in' : ''}" data-drag="none">${lane(pair.left, 'left', 'vote-left', '01', 'vote-no')}<div class="vs-burst" aria-hidden="true"><span>VS</span></div>${lane(pair.right, 'right', 'vote-right', '02', 'vote-yes')}</div><p class="arena-hint"><span>Drag a look toward its side</span><span class="hint-keys">or press <kbd>←</kbd> <kbd>→</kbd></span></p>`;
+  return `<div class="duel-stage ${S.dealIn ? 'deal-in' : ''}" id="duel-${e(pair.pairKey)}" data-drag="none">${lane(pair.left, 'left', 'vote-left', '01', 'vote-no')}<div class="vs-burst" aria-hidden="true"><span>VS</span></div>${lane(pair.right, 'right', 'vote-right', '02', 'vote-yes')}</div><p class="arena-hint"><span>Drag a look toward its side</span><span class="hint-keys">or press <kbd>←</kbd> <kbd>→</kbd></span></p>`;
 }
 
 function scene(mode, own) {

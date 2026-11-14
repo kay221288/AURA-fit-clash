@@ -162,3 +162,6 @@
 
 /* the home strip reads as a rail of photographs: names live on the wardrobe page */
 .wardrobe-row .wardrobe-tile small{display:none}
+/* Search: one field in the header on desktop; on phones the icon opens Explore and its own field. */
+.search-jump,.explore-search{display:none}
+@media(max-width:700px){.search-box{display:none}.search-jump{display:grid;place-items:center;width:44px;height:44px;border:0;background:none;color:#201715}.explore-search{display:flex;align-items:center;gap:8px;height:44px;margin:0 0 14px;padding:0 14px;border:1px solid #a99990;border-radius:24px;background:#f5e9e3}.explore-search input{flex:1;min-width:0;border:0;outline:0;background:none;font-size:14px}.explore-search input::placeholder{color:#5a4a44;opacity:1}}

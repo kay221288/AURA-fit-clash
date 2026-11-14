@@ -27,4 +27,8 @@ function avatar(path, name = '') {
 }
 
 
-export { iconPaths, e, I, sparkle, avatar };
+// plural(1, 'piece') -> "1 piece"; plural(3, 'day') -> "3 days".
+const plural = (count, word, many = `${word}s`) => `${count} ${Number(count) === 1 ? word : many}`;
+
+
+export { iconPaths, e, I, sparkle, avatar, plural };

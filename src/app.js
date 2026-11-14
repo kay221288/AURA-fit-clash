@@ -1,4 +1,7 @@
 import QRCode from 'qrcode';
+import { Idiomorph } from 'idiomorph';
+import { readLocation, urlFor } from './lib/router.js';
+import { enterDialog, leaveDialog, trapTab } from './lib/a11y.js';
 import { hasSupabaseConfig, supabase } from './lib/supabase.js';
 import { api, loadAuraState, subscribeToAura } from './lib/api.js';
 import { demoGrant, demoStore, isDemo } from './lib/demoStore.js';
@@ -135,46 +138,134 @@ function subscribe() {
 }
 
 async function boot() {
-  if (isDemo) { S.user = { id: 'demo-user', created_at: '2025-01-05T00:00:00.000Z' }; S.store = demoStore(); render(); return; }
+  applyLocation();
+  const preview = isDemo ? demoStore() : null; // reads ?seed before the URL is tidied
+  history.replaceState(history.state, '', urlFor(S.view, S.modal, S.modal === 'enter-challenge' ? S.challengeId : ''));
+  if (isDemo) { S.user = { id: 'demo-user', created_at: '2025-01-05T00:00:00.000Z' }; S.store = preview; render(); return; }
   if (!hasSupabaseConfig) { renderAuth(); return; }
   const { data: { session } } = await supabase.auth.getSession();
   S.user = session?.user || null;
   supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const hadUser = Boolean(S.user);
     S.user = nextSession?.user || null;
-    if (S.user) { S.view = 'Home'; refresh().then(subscribe).catch(showError); }
-    else { S.store = null; S.view = 'Home'; renderAuth(); }
+    if (S.user && !hadUser) refresh().then(subscribe).catch(showError);
+    else if (!S.user && hadUser) { S.store = null; S.modal = ''; renderAuth(); }
   });
   if (S.user) { await refresh(); subscribe(); } else renderAuth();
 }
 
+// -- routing ------------------------------------------------------------------
+
+// Sheets a person opens get a URL, so back closes them and refresh reopens them.
+const URL_SHEETS = new Set(['add-item', 'new-challenge', 'enter-challenge', 'edit-profile']);
+const prefersMotion = () => !prefersReducedMotion();
+
+function applyLocation() {
+  const where = readLocation();
+  S.view = where.view;
+  S.modal = URL_SHEETS.has(where.sheet) ? where.sheet : '';
+  if (S.modal === 'enter-challenge') S.challengeId = where.id;
+  S.sheetPushed = Boolean(history.state?.sheet);
+}
+
+// Page changes cross-fade with a View Transition; the header and tab bar keep their own names, so they stay still.
+function transition(update) {
+  if (!document.startViewTransition || !prefersMotion()) { update(); return Promise.resolve(); }
+  return document.startViewTransition(update).updateCallbackDone;
+}
+
+function go(view, { keepQuery = false } = {}) {
+  const next = view === 'Explore' ? 'Challenges' : view;
+  const changed = next !== S.view;
+  S.view = next;
+  if (next === 'Wardrobe') S.filter = 'All pieces';
+  if (next === 'Leaderboard') S.filter = 'All themes';
+  S.mobileOpen = false; S.modal = ''; S.sheetPushed = false;
+  if (!keepQuery) S.query = '';
+  const url = urlFor(next);
+  if (location.pathname + location.search !== url) history.pushState(null, '', url);
+  if (!changed) { render(); window.scrollTo({ top: 0, behavior: 'smooth' }); return Promise.resolve(); }
+  return transition(() => { window.scrollTo(0, 0); render(); });
+}
+
+function openSheet(name, trigger, id = '') {
+  S.opener = trigger;
+  if (name === 'enter-challenge') S.challengeId = id;
+  S.modal = name;
+  if (URL_SHEETS.has(name)) { history.pushState({ sheet: true }, '', urlFor(S.view, name, id)); S.sheetPushed = true; }
+  render();
+}
+
+// Closing a sheet that has a history entry goes back, so the back button and the close button agree.
+function closeSheet() {
+  if (!S.modal) return;
+  if (S.sheetPushed && history.state?.sheet) { history.back(); return; }
+  S.modal = '';
+  if (location.search) history.replaceState(null, '', urlFor(S.view));
+  render();
+}
+
+window.addEventListener('popstate', () => {
+  if (!S.user || !S.store) return;
+  const before = S.view;
+  applyLocation();
+  S.mobileOpen = false;
+  if (before === S.view) render();
+  else transition(() => { window.scrollTo(0, 0); render(); });
+});
+
+// -- rendering ----------------------------------------------------------------
+
+// Morph instead of replacing innerHTML: unchanged nodes (and their loaded images) stay put.
+// Nodes marked data-keep (QR code, toasts) keep the content scripts put in them.
+const MORPH = {
+  morphStyle: 'innerHTML',
+  ignoreActiveValue: true,
+  callbacks: { beforeNodeMorphed: (node) => !(node.nodeType === 1 && node.hasAttribute('data-keep') && node.childNodes.length) },
+};
+const paint = (html) => Idiomorph.morph(root, html, MORPH);
+const pageKey = () => (S.view || 'Home').toLowerCase().replace(/\s+/g, '-');
+let shownModal = '';
+const tweened = new WeakSet(); // a tween plays once per node, not on every morph
+
 function render() {
   if (!S.user || !S.store) { renderAuth(); return; }
   const firstPaint = !S.countersShown;
-  const viewChanged = S.lastView !== S.view;
-  S.lastView = S.view;
-  const animateView = viewChanged && !S.query;
-  root.innerHTML = `<div class="app-shell">
+  // A new id per page means the page's nodes are new, so its entrance plays once; re-renders morph in place.
+  paint(`<div class="app-shell">
     <a class="skip-link" href="#main-content">Skip to content</a>
     ${sidebar(firstPaint)}
     <main class="main-area" id="main-content"><header class="topbar">
-      <button class="mobile-menu" data-action="mobile-nav" aria-label="Open menu">${I('Menu', 22)}</button>
+      <button class="mobile-menu" data-action="mobile-nav" aria-label="Menu" aria-expanded="${S.mobileOpen}" aria-controls="side-menu">${I('Menu', 22)}</button>
       <span class="mobile-brand">AURA <i>Fit &amp; Clash</i></span><div class="topbar-spacer"></div>
-      <label class="search-box">${I('Search', 17)}<input id="theme-search" placeholder="Search outfits, styles…" aria-label="Search challenge themes" value="${e(S.query)}"><kbd>⌘ K</kbd></label>
+      <label class="search-box">${I('Search', 17)}<input id="theme-search" type="search" placeholder="Search challenges…" aria-label="Search challenges" value="${e(S.query)}"></label><button class="search-jump" data-action="search" aria-label="Search challenges">${I('Search', 19)}</button>
       <button class="spark-button" aria-label="Play a round" title="Play a round" data-view="Battle">${sparkle()}</button>
       <span class="avatar-wrap"><button class="avatar-button" data-action="profile" aria-label="Open profile, level ${S.store.level?.level || 1}">${avatar(S.store.avatarPath, S.store.name)}</button><span class="level-pip" aria-hidden="true">${S.store.level?.level || 1}</span></span>
-    </header><div class="content-wrap ${animateView ? 'view-enter' : ''}">${renderPage()}</div>${mobileTabs()}</main>
-    ${S.modal ? renderModal() : ''}<div id="toast-region" aria-live="polite"></div>
-  </div>`;
-  bind();
+    </header><div class="content-wrap view-enter" id="page-${pageKey()}">${renderPage()}</div>${mobileTabs()}</main>
+    ${S.modal ? renderModal() : ''}<div id="toast-region" aria-live="polite" data-keep></div>
+  </div>`);
+  afterRender();
+}
+
+function afterRender() {
+  const strip = root.querySelector('.week-strip');
+  if (strip) {
+    const canScroll = strip.scrollWidth > strip.clientWidth + 1;
+    root.querySelectorAll('[data-action="week-left"], [data-action="week-right"]').forEach((button) => { button.disabled = !canScroll; });
+  }
+  const closed = shownModal && !S.modal ? shownModal : '';
+  shownModal = S.modal;
+  if (S.modal) enterDialog(root.querySelector('[role="dialog"]'), S.opener);
+  else if (closed) leaveDialog(() => root.querySelector(`[data-modal="${closed}"]`) || root.querySelector('#main-content'));
   animateDashboard();
-  root.querySelectorAll('[data-tween]').forEach((el) => tween(Number(el.dataset.from || 0), Number(el.dataset.tween), 1200, (value) => { el.textContent = String(Math.round(value)); }));
+  root.querySelectorAll('[data-tween]').forEach((el) => !tweened.has(el) && tweened.add(el) && tween(Number(el.dataset.from || 0), Number(el.dataset.tween), 1200, (value) => { el.textContent = String(Math.round(value)); }));
   S.dealIn = false;
   if (S.view === 'Home') renderQr();
 }
 
 function sidebar(firstPaint = false) {
   const nav = VIEWS.map((label) => `<button class="nav-item ${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 23)}<span>${label}</span></button>`).join('');
-  return `<aside class="sidebar ${S.mobileOpen ? 'is-open' : ''} ${firstPaint ? 'is-first' : ''}"><button class="brand-mark" data-view="Home"><span>AURA:</span><em>Fit &amp; Clash</em></button><div class="streak-orbit ${S.store.streak ? 'is-hot' : ''}"><span class="orbit-spark">${I('Flame', 22)}</span><strong data-count="${S.store.streak || 0}">${S.store.streak || 0}</strong><small>Day streak</small></div><nav class="side-nav" aria-label="Main navigation">${nav}</nav>${auraMeter()}<div class="sidebar-bottom"><button data-action="sign-out">${I('Profile', 17)} Sign out</button></div></aside>`;
+  return `<aside id="side-menu" class="sidebar ${S.mobileOpen ? 'is-open' : ''} ${firstPaint ? 'is-first' : ''}"><button class="brand-mark" data-view="Home"><span>AURA:</span><em>Fit &amp; Clash</em></button><div class="streak-orbit ${S.store.streak ? 'is-hot' : ''}"><span class="orbit-spark">${I('Flame', 22)}</span><strong data-count="${S.store.streak || 0}">${S.store.streak || 0}</strong><small>Day streak</small></div><nav class="side-nav" aria-label="Main navigation">${nav}</nav>${auraMeter()}<div class="sidebar-bottom"><button data-action="sign-out">${I('Profile', 17)} Sign out</button></div></aside>`;
 }
 
 // Lifetime AURA as a level: the ring fills toward the next level.
@@ -203,17 +294,17 @@ function renderPage() {
 
 function renderAuth() {
   if (!hasSupabaseConfig && !isDemo) {
-    root.innerHTML = `<main class="auth-shell"><section class="auth-screen setup-screen"><div class="auth-card"><h2>Connect Supabase to start.</h2><p>Copy <code>.env.example</code> to <code>.env.local</code>, add your project URL and publishable key, then restart the dev server.</p><div class="auth-demo-note">Previewing the interface only? Run with <code>VITE_DEMO=1</code>.</div></div></section></main>`;
+    paint(`<main class="auth-shell"><section class="auth-screen setup-screen"><div class="auth-card"><h2>Connect Supabase to start.</h2><p>Copy <code>.env.example</code> to <code>.env.local</code>, add your project URL and publishable key, then restart the dev server.</p><div class="auth-demo-note">Previewing the interface only? Run with <code>VITE_DEMO=1</code>.</div></div></section></main>`);
     return;
   }
-  root.innerHTML = `<main class="auth-shell"><section class="auth-screen"><div class="auth-art"><div class="auth-portrait-placeholder" aria-hidden="true"><img class="auth-photo editorial" src="${heroPhoto}" alt="" width="1000" height="1400"><span>${sparkle()}</span></div><div class="auth-art-copy"><h1>Discover.<br><em>Style.</em> Battle.</h1><p>A DIGITAL WARDROBE<br>AND FASHION COMMUNITY</p></div></div><div class="auth-card"><h2>Your style starts here.</h2><p>Sign in to build your wardrobe, enter a challenge, and vote with the community.</p><div class="auth-tabs"><button class="active" data-auth-mode="signup">Create account</button><button data-auth-mode="login">Sign in</button></div><form id="auth-form" class="form-stack">${S.authMode !== 'login' ? `<label>Your name<input name="display_name" required autocomplete="name" placeholder="How should we call you?"></label>` : ''}<label>Email<input name="email" type="email" required autocomplete="email" placeholder="you@example.com"></label><label>Password<input name="password" type="password" required minlength="8" autocomplete="${S.authMode === 'login' ? 'current-password' : 'new-password'}" placeholder="At least 8 characters"></label><div class="auth-error" id="auth-error" hidden></div><button class="button primary auth-submit" type="submit">${S.authMode === 'login' ? 'Sign in to AURA' : 'Create my AURA account'} ${I('Arrow', 15)}</button></form><div class="auth-demo-note">Your wardrobe and vote history stay connected to your account on every device.</div></div></section></main>`;
-  root.querySelectorAll('[data-auth-mode]').forEach((button) => button.addEventListener('click', () => { S.authMode = button.dataset.authMode; renderAuth(); }));
-  root.querySelector('#auth-form')?.addEventListener('submit', authSubmit);
+  const login = S.authMode === 'login';
+  const tab = (mode, label) => `<button type="button" role="tab" id="tab-${mode}" aria-controls="auth-form" aria-selected="${S.authMode === mode}" tabindex="${S.authMode === mode ? 0 : -1}" class="${S.authMode === mode ? 'active' : ''}" data-auth-mode="${mode}">${label}</button>`;
+  paint(`<main class="auth-shell"><section class="auth-screen"><div class="auth-art"><div class="auth-portrait-placeholder" aria-hidden="true"><img class="auth-photo editorial" src="${heroPhoto}" alt="" width="1000" height="1400"><span>${sparkle()}</span></div><div class="auth-art-copy"><h1>Discover.<br><em>Style.</em> Battle.</h1><p>A DIGITAL WARDROBE<br>AND FASHION COMMUNITY</p></div></div><div class="auth-card"><h2>Your style starts here.</h2><p>Sign in to build your wardrobe, enter a challenge, and vote with the community.</p><div class="auth-tabs" role="tablist" aria-label="Account">${tab('signup', 'Create account')}${tab('login', 'Sign in')}</div><form id="auth-form" class="form-stack" role="tabpanel" aria-labelledby="tab-${S.authMode}">${!login ? `<label>Your name<input name="display_name" required autocomplete="name" placeholder="How should we call you?"></label>` : ''}<label>Email<input name="email" type="email" required autocomplete="email" placeholder="you@example.com"></label><label>Password<input name="password" type="password" required minlength="8" autocomplete="${login ? 'current-password' : 'new-password'}" placeholder="At least 8 characters"></label><div class="auth-error" id="auth-error" role="alert" hidden></div><button class="button primary auth-submit" type="submit">${login ? 'Sign in to AURA' : 'Create my AURA account'} ${I('Arrow', 15)}</button></form><div class="auth-demo-note">Your wardrobe and vote history stay connected to your account on every device.</div></div></section></main>`);
 }
 
 async function authSubmit(event) {
   event.preventDefault();
-  const form = new FormData(event.currentTarget); const button = event.currentTarget.querySelector('button[type=submit]');
+  const form = new FormData(event.target); const button = event.target.querySelector('button[type=submit]');
   button.disabled = true; button.textContent = 'One moment…';
   try {
     const email = String(form.get('email')); const password = String(form.get('password'));
@@ -227,56 +318,52 @@ async function authSubmit(event) {
   } catch (error) { const box = root.querySelector('#auth-error'); box.hidden = false; box.textContent = error.message || 'Could not sign in.'; button.disabled = false; button.innerHTML = `${S.authMode === 'login' ? 'Sign in to AURA' : 'Create my AURA account'} ${I('Arrow', 15)}`; }
 }
 
-function bind() {
-  root.querySelectorAll('[data-view]').forEach((node) => node.addEventListener('click', () => { S.view = node.dataset.view === 'Explore' ? 'Challenges' : node.dataset.view; if (S.view === 'Wardrobe') S.filter = 'All pieces'; if (S.view === 'Leaderboard') S.filter = 'All themes'; S.mobileOpen = false; S.query = ''; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }));
-  root.querySelectorAll('[data-modal]').forEach((node) => node.addEventListener('click', () => { S.modal = node.dataset.modal; render(); }));
-  root.querySelectorAll('[data-filter]').forEach((node) => node.addEventListener('click', () => { S.filter = node.dataset.filter; render(); }));
-  root.querySelectorAll('[data-action]').forEach((node) => node.addEventListener('click', actionClick));
-  root.querySelector('#theme-search')?.addEventListener('input', (event) => {
-    S.query = event.target.value;
-    if (S.searchTimer) clearTimeout(S.searchTimer);
-    S.searchTimer = setTimeout(() => {
-      S.view = 'Challenges';
-      render();
-      const input = root.querySelector('#theme-search');
-      if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
-    }, 220);
-  });
-  root.querySelector('#add-item-form')?.addEventListener('submit', addWardrobeItem);
-  root.querySelector('#new-challenge-form')?.addEventListener('submit', createChallenge);
-  root.querySelector('#enter-challenge-form')?.addEventListener('submit', enterChallenge);
-  root.querySelector('#profile-form')?.addEventListener('submit', updateProfile);
-  root.querySelector('#outfit-name')?.addEventListener('input', (event) => { S.builder = S.builder || { name: '', items: [] }; S.builder.name = event.target.value; });
-  root.querySelector('#critique-text')?.addEventListener('input', (event) => { if (S.activeCritique) S.activeCritique.body = event.target.value; });
-  const strip = root.querySelector('.week-strip');
-  if (strip) {
-    const canScroll = strip.scrollWidth > strip.clientWidth + 1;
-    root.querySelectorAll('[data-action="week-left"], [data-action="week-right"]').forEach((button) => { button.disabled = !canScroll; });
-  }
-  const hero = root.querySelector('.home-hero');
-  if (hero && window.matchMedia('(hover: hover) and (pointer: fine)').matches && !prefersReducedMotion()) {
-    hero.addEventListener('pointermove', (event) => {
-      const box = hero.getBoundingClientRect();
-      hero.style.setProperty('--px', ((event.clientX - box.left) / box.width - .5).toFixed(3));
-      hero.style.setProperty('--py', ((event.clientY - box.top) / box.height - .5).toFixed(3));
-    });
-    hero.addEventListener('pointerleave', () => { hero.style.setProperty('--px', 0); hero.style.setProperty('--py', 0); });
-  }
-  if (S.view === 'Battle') bindSwipe();
-}
+// Events are delegated from #root once, so morphing never needs to rebind.
+const SUBMITS = { 'auth-form': (event) => authSubmit(event), 'add-item-form': (event) => addWardrobeItem(event), 'new-challenge-form': (event) => createChallenge(event), 'enter-challenge-form': (event) => enterChallenge(event), 'profile-form': (event) => updateProfile(event) };
 
-async function actionClick(event) {
+root.addEventListener('click', (event) => {
+  const node = event.target.closest('[data-auth-mode], [data-view], [data-modal], [data-filter], [data-action]');
+  if (!node || !root.contains(node)) return;
+  if (node.dataset.authMode) { S.authMode = node.dataset.authMode; renderAuth(); }
+  else if (node.dataset.view) go(node.dataset.view);
+  else if (node.dataset.modal) openSheet(node.dataset.modal, node);
+  else if (node.dataset.filter) { S.filter = node.dataset.filter; render(); }
+  else actionClick(event, node);
+});
 
-  const node = event.currentTarget;
+root.addEventListener('submit', (event) => { const handler = SUBMITS[event.target.id]; if (handler) handler(event); });
+
+root.addEventListener('input', (event) => {
+  const { id, value } = event.target;
+  if (id === 'theme-search' || id === 'explore-search') {
+    S.query = value;
+    clearTimeout(S.searchTimer);
+    S.searchTimer = setTimeout(() => { if (S.view === 'Challenges') render(); else go('Challenges', { keepQuery: true }); }, 220);
+  }
+  else if (id === 'outfit-name') { S.builder = S.builder || { name: '', items: [] }; S.builder.name = value; }
+  else if (id === 'critique-text' && S.activeCritique) S.activeCritique.body = value;
+});
+
+// Auth tabs follow the ARIA tabs pattern: arrow keys move between them.
+root.addEventListener('keydown', (event) => {
+  const tab = event.target.closest?.('[role="tab"]');
+  if (!tab || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+  event.preventDefault();
+  S.authMode = S.authMode === 'login' ? 'signup' : 'login';
+  renderAuth();
+  root.querySelector(`#tab-${S.authMode}`)?.focus();
+});
+
+async function actionClick(event, node) {
   const action = node.dataset.action;
   const id = node.dataset.id;
   if (action === 'close-modal') {
     if (node.classList.contains('modal-backdrop') && event.target !== node) return;
-    S.modal = '';
-    render();
+    closeSheet();
   }
   else if (action === 'mobile-nav') { S.mobileOpen = !S.mobileOpen; render(); }
-  else if (action === 'profile') { S.view = 'Profile'; render(); }
+  else if (action === 'profile') go('Profile');
+  else if (action === 'search') go('Challenges', { keepQuery: true }).then(() => root.querySelector('#explore-search')?.focus());
   else if (action === 'sign-out') {
     if (isDemo) { toast('Sign out is disabled in design preview mode.'); return; }
     await supabase.auth.signOut();
@@ -285,12 +372,20 @@ async function actionClick(event) {
   else if (action === 'vote-right') castVote(1, node);
   else if (action === 'toggle-piece') { S.builder = S.builder || { name: '', items: [] }; S.builder.items = S.builder.items.includes(id) ? S.builder.items.filter((item) => item !== id) : [...S.builder.items, id]; render(); }
   else if (action === 'save-outfit') saveOutfit();
-  else if (action === 'enter-challenge') { S.challengeId = id; S.modal = 'enter-challenge'; render(); }
+  else if (action === 'enter-challenge') openSheet('enter-challenge', node, id);
   else if (action === 'critique-tag') { const tag = node.dataset.tag; if (S.activeCritique) { S.activeCritique.tags = S.activeCritique.tags.includes(tag) ? S.activeCritique.tags.filter((x) => x !== tag) : [...S.activeCritique.tags, tag]; render(); } }
   else if (action === 'critique-skip') { S.activeCritique = null; render(); }
   else if (action === 'save-critique') saveCritique();
   else if (action === 'remove-item') removeItem(id);
   else if (action === 'week-left' || action === 'week-right') { const strip = root.querySelector('.week-strip'); if (!strip) return; const step = strip.querySelector('.week-card')?.getBoundingClientRect().width || 90; strip.scrollBy({ left: action === 'week-left' ? -(step + 9) * 2 : (step + 9) * 2, behavior: 'smooth' }); }
+}
+
+// After a sheet's form succeeds: drop its URL entry without waiting for popstate.
+function dismissSheet() {
+  S.modal = '';
+  if (S.sheetPushed && history.state?.sheet) history.back();
+  else if (location.search) history.replaceState(null, '', urlFor(S.view));
+  S.sheetPushed = false;
 }
 
 const liveOnly = () => { if (!isDemo) return true; toast('Connect Supabase to save changes in design preview.'); return false; };
@@ -308,10 +403,10 @@ async function submitting(form, work) {
 
 async function addWardrobeItem(event) {
   event.preventDefault(); if (!liveOnly()) return;
-  const formNode = event.currentTarget;
+  const formNode = event.target;
   await submitting(formNode, async () => {
     const { tidy } = await api('/items', { method: 'POST', form: withoutEmptyFiles(new FormData(formNode)) });
-    S.modal = ''; await refresh(); toast(tidy?.message || 'Added to your wardrobe.');
+    dismissSheet(); await refresh(); toast(tidy?.message || 'Added to your wardrobe.');
   });
 }
 
@@ -326,16 +421,16 @@ async function saveOutfit() {
 
 async function createChallenge(event) {
   event.preventDefault(); if (!liveOnly()) return;
-  const formNode = event.currentTarget; const form = new FormData(formNode);
+  const formNode = event.target; const form = new FormData(formNode);
   await submitting(formNode, async () => {
     await api('/challenges', { method: 'POST', json: { title: String(form.get('title') || '').trim(), theme: String(form.get('theme') || '') } });
-    S.modal = ''; await refresh(); toast('Your 1v1 challenge is open.');
+    dismissSheet(); await refresh(); toast('Your 1v1 challenge is open.');
   });
 }
 
 async function enterChallenge(event) {
   event.preventDefault(); if (!liveOnly()) return;
-  const formNode = event.currentTarget; const form = withoutEmptyFiles(new FormData(formNode));
+  const formNode = event.target; const form = withoutEmptyFiles(new FormData(formNode));
   if (!form.get('outfit_id')) form.delete('outfit_id');
   if (!form.get('outfit_id') && !form.getAll('item_ids').length) { toast('Choose at least one piece from your wardrobe.'); return; }
   if (!form.get('worn_photo')) { toast('Add a photo of yourself wearing this look.'); return; }
@@ -343,17 +438,17 @@ async function enterChallenge(event) {
   if (form.get('outfit_id')) form.delete('item_ids');
   await submitting(formNode, async () => {
     const { verification } = await api('/entries', { method: 'POST', form });
-    S.modal = ''; await refresh();
+    dismissSheet(); await refresh();
     toast(verification?.status === 'pass' ? 'Fit verified. Your wardrobe look is in.' : 'Your wardrobe look is in.');
   });
 }
 
 async function updateProfile(event) {
   event.preventDefault(); if (!liveOnly()) return;
-  const formNode = event.currentTarget;
+  const formNode = event.target;
   await submitting(formNode, async () => {
     await api('/profile', { method: 'POST', form: withoutEmptyFiles(new FormData(formNode)) });
-    S.modal = ''; await refresh(); toast('Profile saved.');
+    dismissSheet(); await refresh(); toast('Profile saved.');
   });
 }
 
@@ -424,25 +519,26 @@ async function castVote(direction) {
 }
 
 // Drag toward the look you prefer: past 110px (or a quick flick) it counts as a vote.
-function bindSwipe() {
-  const stage = root.querySelector('.duel-stage'); if (!stage || stage.classList.contains('waiting')) return;
-  stage.addEventListener('pointerdown', (event) => {
-    if (S.voteBusy || !event.target.closest('.duel-card')) return; S.touch = { x: event.clientX, y: event.clientY, time: performance.now() }; stage.setPointerCapture(event.pointerId); stage.classList.add('is-dragging');
-  });
-  stage.addEventListener('pointermove', (event) => {
-    if (!S.touch) return; S.drag = event.clientX - S.touch.x;
-    stage.style.setProperty('--drag-x', `${S.drag}px`);
-    stage.style.setProperty('--drag-p', Math.min(1, Math.abs(S.drag) / 110).toFixed(3));
-    stage.dataset.drag = Math.abs(S.drag) < 6 ? 'none' : S.drag > 0 ? 'right' : 'left';
-  });
-  const finish = (event) => {
-    if (!S.touch) return; const dx = event.clientX - S.touch.x; const duration = performance.now() - S.touch.time; const flick = Math.abs(dx) > 55 && duration < 190;
-    S.touch = null; S.drag = 0; stage.classList.remove('is-dragging');
-    if (Math.abs(dx) > 110 || flick) { castVote(dx < 0 ? -1 : 1); return; }
-    stage.dataset.drag = 'none'; stage.style.removeProperty('--drag-x'); stage.style.removeProperty('--drag-p');
-  };
-  stage.addEventListener('pointerup', finish); stage.addEventListener('pointercancel', finish);
-}
+root.addEventListener('pointerdown', (event) => {
+  const stage = event.target.closest('.duel-stage');
+  if (!stage || stage.classList.contains('waiting') || S.voteBusy || !event.target.closest('.duel-card')) return;
+  S.touch = { x: event.clientX, y: event.clientY, time: performance.now(), stage };
+  stage.setPointerCapture(event.pointerId); stage.classList.add('is-dragging');
+});
+root.addEventListener('pointermove', (event) => {
+  if (!S.touch) return; const { stage } = S.touch; S.drag = event.clientX - S.touch.x;
+  stage.style.setProperty('--drag-x', `${S.drag}px`);
+  stage.style.setProperty('--drag-p', Math.min(1, Math.abs(S.drag) / 110).toFixed(3));
+  stage.dataset.drag = Math.abs(S.drag) < 6 ? 'none' : S.drag > 0 ? 'right' : 'left';
+});
+const finishSwipe = (event) => {
+  if (!S.touch) return; const { stage } = S.touch;
+  const dx = event.clientX - S.touch.x; const duration = performance.now() - S.touch.time; const flick = Math.abs(dx) > 55 && duration < 190;
+  S.touch = null; S.drag = 0; stage.classList.remove('is-dragging');
+  if (Math.abs(dx) > 110 || flick) { castVote(dx < 0 ? -1 : 1); return; }
+  stage.dataset.drag = 'none'; stage.style.removeProperty('--drag-x'); stage.style.removeProperty('--drag-p');
+};
+root.addEventListener('pointerup', finishSwipe); root.addEventListener('pointercancel', finishSwipe);
 
 window.addEventListener('keydown', (event) => {
   if (S.view !== 'Battle' || S.modal || event.altKey || event.ctrlKey || event.metaKey) return;
@@ -452,7 +548,7 @@ window.addEventListener('keydown', (event) => {
 });
 
 function renderQr() {
-  const box = root.querySelector('#aura-qr'); if (!box) return;
+  const box = root.querySelector('#aura-qr'); if (!box || box.dataset.done) return; box.dataset.done = '1';
   const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname);
   if (isLocal) { box.innerHTML = '<span class="qr-not-live">LINK<br>AFTER<br>DEPLOY</span>'; return; }
   QRCode.toDataURL(location.origin, { margin: 0, width: 96, color: { dark: '#171211', light: '#f8eee9' } }).then((src) => { if (box.isConnected) box.innerHTML = `<img alt="QR code to open AURA Fit &amp; Clash" src="${src}">`; }).catch(() => { });
@@ -461,11 +557,11 @@ function renderQr() {
 function rewardToast(message) {
   const region = root.querySelector('#toast-region'); if (!region) return;
   region.innerHTML = `<div class="toast reward-toast" role="status">${sparkle()}<span>${e(message)}</span><i class="toast-timer" aria-hidden="true"></i></div>`;
-  setTimeout(() => { if (region.isConnected) region.innerHTML = ''; }, 2600);
+  setTimeout(() => { if (region.isConnected) region.innerHTML = ''; }, 3000);
 }
 
 function toast(message) {
-  const region = root.querySelector('#toast-region'); if (!region) return; region.innerHTML = `<div class="toast" role="status">${I('Check', 17)}${e(message)}<i class="toast-timer" aria-hidden="true"></i></div>`; setTimeout(() => { if (region.isConnected) region.innerHTML = ''; }, 3200);
+  const region = root.querySelector('#toast-region'); if (!region) return; region.innerHTML = `<div class="toast" role="status">${I('Check', 17)}${e(message)}<i class="toast-timer" aria-hidden="true"></i></div>`; setTimeout(() => { if (region.isConnected) region.innerHTML = ''; }, 3000);
 }
 function showError(error) { toast(error?.message || 'Something went wrong.'); }
 
@@ -540,9 +636,10 @@ document.addEventListener('click', (event) => {
 });
 
 window.addEventListener('keydown', (event) => {
+  if (S.modal) trapTab(event, root.querySelector('[role="dialog"]'));
   if (event.key !== 'Escape') return;
-  if (S.modal) { S.modal = ''; render(); }
-  else if (S.mobileOpen) { S.mobileOpen = false; render(); }
+  if (S.modal) closeSheet();
+  else if (S.mobileOpen) { S.mobileOpen = false; render(); root.querySelector('[data-action="mobile-nav"]')?.focus(); }
 });
 
 boot().catch((error) => { root.innerHTML = `<div class="auth-loading"><span class="loading-mark">AURA</span><span>${e(error.message || 'Could not open AURA.')}</span></div>`; });

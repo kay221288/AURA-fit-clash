@@ -168,8 +168,10 @@ def test_settled_results_need_a_winner():
 @pytest.mark.parametrize(
     ("delta", "expected"),
     [
-        (timedelta(hours=5, minutes=30), "Ends in 5 hours"),
-        (timedelta(minutes=30), "Ends in 30 minutes"),
+        (timedelta(days=4, hours=17), "Ends in 4 days"),
+        (timedelta(hours=47), "Ends in 47 h"),
+        (timedelta(hours=5, minutes=30), "Ends in 5 h"),
+        (timedelta(minutes=30), "Ends in 30 min"),
         (timedelta(seconds=30), "Ending soon"),
         (timedelta(seconds=-5), "Ended"),
     ],

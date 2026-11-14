@@ -85,10 +85,15 @@ def time_left(ends_at: str | None, now: datetime) -> str:
     seconds = max(0, int((end - now).total_seconds()))
     if not seconds:
         return "Ended"
-    if seconds > 3600:
-        return f"Ends in {seconds // 3600} hours"
+    # Days past 48 hours, then hours, then minutes: "Ends in 4 days", "Ends in 6 h".
+    if seconds >= 172800:
+        days = seconds // 86400
+        return f"Ends in {days} days"
+    if seconds >= 3600:
+        return f"Ends in {seconds // 3600} h"
     if seconds > 60:
-        return f"Ends in {seconds // 60} minutes"
+        minutes = seconds // 60
+        return f"Ends in {minutes} min"
     return "Ending soon"
 
 
