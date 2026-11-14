@@ -469,7 +469,11 @@ async function actionClick(event, node) {
     if (node.classList.contains('modal-backdrop') && event.target !== node) return;
     closeSheet();
   }
-  else if (action === 'mobile-nav') { S.mobileOpen = !S.mobileOpen; render(); }
+  else if (action === 'mobile-nav') {
+    S.mobileOpen = !S.mobileOpen; render();
+    // the menu sits before the page in the DOM, so opening it moves focus in
+    if (S.mobileOpen) root.querySelector('.sidebar [aria-current="page"], .sidebar .nav-item')?.focus();
+  }
   else if (action === 'profile') go('Profile');
   else if (action === 'search') go('Challenges', { keepQuery: true }).then(() => root.querySelector('#explore-search')?.focus());
   else if (action === 'sign-out') {
