@@ -30,7 +30,14 @@ export function demoStore() {
     topPicks: [],
     lobby: {},
   };
-  return seeded() ? { ...base, ...sampleGame() } : base;
+  if (!seeded()) return base;
+  const game = { ...base, ...sampleGame() };
+  // ?seed=waiting: your own look is in a duel nobody has joined yet
+  if (new URLSearchParams(location.search).get('seed') === 'waiting') {
+    game.matchups = [];
+    game.entries = [{ ...game.entries[0], user_id: 'demo-user' }, ...game.entries.slice(1)];
+  }
+  return game;
 }
 
 function sampleGame() {
