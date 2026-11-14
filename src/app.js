@@ -2,6 +2,7 @@ import QRCode from 'qrcode';
 import { Idiomorph } from 'idiomorph';
 import { readLocation, urlFor } from './lib/router.js';
 import { enterDialog, leaveDialog, trapTab } from './lib/a11y.js';
+import { develop, flip, pointerEffects, touchTilt } from './lib/motion.js';
 import { hasSupabaseConfig, supabase } from './lib/supabase.js';
 import { api, loadAuraState, subscribeToAura } from './lib/api.js';
 import { demoGrant, demoStore, isDemo } from './lib/demoStore.js';
@@ -221,9 +222,13 @@ window.addEventListener('popstate', () => {
 const MORPH = {
   morphStyle: 'innerHTML',
   ignoreActiveValue: true,
-  callbacks: { beforeNodeMorphed: (node) => !(node.nodeType === 1 && node.hasAttribute('data-keep') && node.childNodes.length) },
+  callbacks: {
+    beforeNodeMorphed: (node) => !(node.nodeType === 1 && node.hasAttribute('data-keep') && node.childNodes.length),
+    // data-js-* attributes hold motion state set by scripts; templates never carry them.
+    beforeAttributeUpdated: (name, _node, kind) => !(kind === 'remove' && name.startsWith('data-js-')),
+  },
 };
-const paint = (html) => Idiomorph.morph(root, html, MORPH);
+const paint = (html) => { Idiomorph.morph(root, html, MORPH); develop(root); };
 const pageKey = () => (S.view || 'Home').toLowerCase().replace(/\s+/g, '-');
 let shownModal = '';
 const tweened = new WeakSet(); // a tween plays once per node, not on every morph
@@ -298,13 +303,58 @@ function renderAuth() {
     return;
   }
   const login = S.authMode === 'login';
+  const field = (name, label, type, complete, hint) => `<label class="auth-field">${label}<input name="${name}" type="${type}" required autocomplete="${complete}" placeholder="${hint}" aria-describedby="err-${name}"><small class="field-error" id="err-${name}"></small></label>`;
   const tab = (mode, label) => `<button type="button" role="tab" id="tab-${mode}" aria-controls="auth-form" aria-selected="${S.authMode === mode}" tabindex="${S.authMode === mode ? 0 : -1}" class="${S.authMode === mode ? 'active' : ''}" data-auth-mode="${mode}">${label}</button>`;
-  paint(`<main class="auth-shell"><section class="auth-screen"><div class="auth-art"><div class="auth-portrait-placeholder" aria-hidden="true"><img class="auth-photo editorial" src="${heroPhoto}" alt="" width="1000" height="1400"><span>${sparkle()}</span></div><div class="auth-art-copy"><h1>Discover.<br><em>Style.</em> Battle.</h1><p>A DIGITAL WARDROBE<br>AND FASHION COMMUNITY</p></div></div><div class="auth-card"><h2>Your style starts here.</h2><p>Sign in to build your wardrobe, enter a challenge, and vote with the community.</p><div class="auth-tabs" role="tablist" aria-label="Account">${tab('signup', 'Create account')}${tab('login', 'Sign in')}</div><form id="auth-form" class="form-stack" role="tabpanel" aria-labelledby="tab-${S.authMode}">${!login ? `<label>Your name<input name="display_name" required autocomplete="name" placeholder="How should we call you?"></label>` : ''}<label>Email<input name="email" type="email" required autocomplete="email" placeholder="you@example.com"></label><label>Password<input name="password" type="password" required minlength="8" autocomplete="${login ? 'current-password' : 'new-password'}" placeholder="At least 8 characters"></label><div class="auth-error" id="auth-error" role="alert" hidden></div><button class="button primary auth-submit" type="submit">${login ? 'Sign in to AURA' : 'Create my AURA account'} ${I('Arrow', 15)}</button></form><div class="auth-demo-note">Your wardrobe and vote history stay connected to your account on every device.</div></div></section></main>`);
+  paint(`<main class="auth-shell"><section class="auth-screen"><div class="auth-art"><div class="auth-portrait-placeholder" aria-hidden="true"><img class="auth-photo editorial" src="${heroPhoto}" alt="" width="1000" height="1400"><span>${sparkle()}</span></div><div class="auth-art-copy"><h1 aria-label="Discover. Style. Battle."><span class="word-mask" aria-hidden="true"><span class="word" style="--i:0">Discover.</span></span><br><span class="word-mask" aria-hidden="true"><em class="word is-slow" style="--i:1">Style.</em></span> <span class="word-mask" aria-hidden="true"><span class="word" style="--i:2">Battle.</span></span></h1><p>A DIGITAL WARDROBE<br>AND FASHION COMMUNITY</p></div></div><div class="auth-card"><h2>Your style starts here.</h2><p>Sign in to build your wardrobe, enter a challenge, and vote with the community.</p><div class="auth-tabs" role="tablist" aria-label="Account">${tab('signup', 'Create account')}${tab('login', 'Sign in')}<span class="tab-ink" aria-hidden="true"></span></div><form id="auth-form" class="form-stack" role="tabpanel" aria-labelledby="tab-${S.authMode}" novalidate>${!login ? field('display_name', 'Your name', 'text', 'name', 'How should we call you?') : ''}${field('email', 'Email', 'email', 'email', 'you@example.com')}${field('password', 'Password', 'password', login ? 'current-password' : 'new-password', 'At least 8 characters')}<div class="auth-error" id="auth-error" role="alert" hidden></div><button class="button primary auth-submit" type="submit">${login ? 'Sign in to AURA' : 'Create my AURA account'} ${I('Arrow', 15)}</button></form><div class="auth-demo-note">Your wardrobe and vote history stay connected to your account on every device.</div></div></section></main>`);
+  placeTabInk();
 }
+
+// One underline slides between the two tabs.
+function placeTabInk() {
+  const tabs = root.querySelector('.auth-tabs'); const active = tabs?.querySelector('[aria-selected="true"]');
+  if (!active) return;
+  tabs.style.setProperty('--ink-x', `${active.offsetLeft}px`);
+  tabs.style.setProperty('--ink-w', `${active.offsetWidth}px`);
+}
+
+const AUTH_RULES = {
+  display_name: (value) => (value.trim() ? '' : 'Tell us what to call you.'),
+  email: (value) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()) ? '' : 'Enter an email like you@example.com.'),
+  password: (value) => (value.length >= 8 ? '' : 'Use at least 8 characters.'),
+};
+
+function fieldError(input, message) {
+  input.setAttribute('aria-invalid', String(Boolean(message)));
+  const slot = root.querySelector(`#err-${input.name}`); if (slot) slot.textContent = message;
+}
+
+// A small sideways shake says "not yet" without moving anything else.
+function shake(node) {
+  if (!node || prefersReducedMotion()) return;
+  node.classList.remove('is-shaking'); void node.offsetWidth; node.classList.add('is-shaking');
+  node.addEventListener('animationend', () => node.classList.remove('is-shaking'), { once: true });
+}
+
+function authMessage(text, kind = 'error') {
+  const box = root.querySelector('#auth-error'); if (!box) return;
+  box.hidden = false; box.textContent = text; box.classList.toggle('is-note', kind === 'note');
+  if (kind === 'error') shake(root.querySelector('.auth-card'));
+}
+
+window.addEventListener('resize', placeTabInk);
+root.addEventListener('focusout', (event) => {
+  const input = event.target; const rule = input.closest?.('#auth-form') && AUTH_RULES[input.name];
+  if (rule && input.value) fieldError(input, rule(input.value));
+});
+root.addEventListener('input', (event) => { if (event.target.getAttribute?.('aria-invalid') === 'true') fieldError(event.target, AUTH_RULES[event.target.name]?.(event.target.value) || ''); });
 
 async function authSubmit(event) {
   event.preventDefault();
-  const form = new FormData(event.target); const button = event.target.querySelector('button[type=submit]');
+  const formNode = event.target;
+  const invalid = [...formNode.querySelectorAll('input[name]')].filter((input) => { const message = AUTH_RULES[input.name]?.(input.value) || ''; fieldError(input, message); return message; });
+  if (invalid.length) { invalid[0].focus(); shake(root.querySelector('.auth-card')); return; }
+  root.querySelector('#auth-error').hidden = true;
+  const form = new FormData(formNode); const button = formNode.querySelector('button[type=submit]');
   button.disabled = true; button.textContent = 'One moment…';
   try {
     const email = String(form.get('email')); const password = String(form.get('password'));
@@ -313,9 +363,9 @@ async function authSubmit(event) {
       : await supabase.auth.signUp({ email, password, options: { data: { display_name: String(form.get('display_name') || '').trim() } } });
     if (result.error) throw result.error;
     if (S.authMode === 'signup' && !result.data.session) {
-      const error = root.querySelector('#auth-error'); error.hidden = false; error.textContent = 'Check your email to verify your account, then sign in.'; button.disabled = false; button.innerHTML = 'Create my AURA account';
+      authMessage('Check your email to verify your account, then sign in.', 'note'); button.disabled = false; button.innerHTML = `Create my AURA account ${I('Arrow', 15)}`;
     }
-  } catch (error) { const box = root.querySelector('#auth-error'); box.hidden = false; box.textContent = error.message || 'Could not sign in.'; button.disabled = false; button.innerHTML = `${S.authMode === 'login' ? 'Sign in to AURA' : 'Create my AURA account'} ${I('Arrow', 15)}`; }
+  } catch (error) { authMessage(error.message || 'Could not sign in.'); button.disabled = false; button.innerHTML = `${S.authMode === 'login' ? 'Sign in to AURA' : 'Create my AURA account'} ${I('Arrow', 15)}`; }
 }
 
 // Events are delegated from #root once, so morphing never needs to rebind.
@@ -641,5 +691,8 @@ window.addEventListener('keydown', (event) => {
   if (S.modal) closeSheet();
   else if (S.mobileOpen) { S.mobileOpen = false; render(); root.querySelector('[data-action="mobile-nav"]')?.focus(); }
 });
+
+pointerEffects(root);
+touchTilt(root);
 
 boot().catch((error) => { root.innerHTML = `<div class="auth-loading"><span class="loading-mark">AURA</span><span>${e(error.message || 'Could not open AURA.')}</span></div>`; });
