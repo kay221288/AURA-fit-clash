@@ -35,6 +35,8 @@ class Verification:
     matched: tuple[str, ...] = ()
     unlisted: tuple[str, ...] = ()
     model: str = ""
+    # Each compared piece, in reference order: {"label", "seen"}. Built from indices, since labels can repeat.
+    pieces: tuple[dict[str, Any], ...] = ()
     checked_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
     @property
@@ -48,6 +50,7 @@ class Verification:
             "matched": list(self.matched),
             "unlisted": list(self.unlisted),
             "model": self.model,
+            "pieces": [dict(piece) for piece in self.pieces],
             "checked_at": self.checked_at,
         }
 
@@ -109,4 +112,6 @@ async def verify_entry(
         return Verification("skipped", "Fit verification is busy right now.", model=getattr(gemini, "last_model", "") or gemini.model)
     labels = [label for label, _ in references]
     matched = tuple(labels[number - 1] for number in verdict.matched if 0 < number <= len(labels))
-    return Verification(verdict.verdict, verdict.reason, matched, verdict.unlisted, getattr(gemini, "last_model", "") or gemini.model)
+    seen = set(verdict.matched)
+    pieces = tuple({"label": label, "seen": index in seen} for index, label in enumerate(labels, start=1))
+    return Verification(verdict.verdict, verdict.reason, matched, verdict.unlisted, getattr(gemini, "last_model", "") or gemini.model, pieces)

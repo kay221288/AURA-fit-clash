@@ -46,6 +46,7 @@ async def test_pass_maps_matched_numbers_to_labels(jpeg):
     assert result.matched == ("blue jeans (bottom)", "white tee (top)")  # 7 is out of range
     assert result.model == "fake"
     assert fake.seen[0] == REFS
+    assert result.to_json()["pieces"] == [{"label": "white tee (top)", "seen": True}, {"label": "blue jeans (bottom)", "seen": True}]
 
 
 async def test_fail_is_rejected_and_unsure_is_not(jpeg):
@@ -68,6 +69,12 @@ def test_rejection_message_without_unlisted():
 def test_piece_label():
     assert piece_label({"color": "white", "name": "Tee", "category": "top"}) == "white Tee (top)"
     assert piece_label({}) == "piece (item)"
+
+
+async def test_pieces_follow_indices_when_labels_repeat(jpeg):
+    refs = [("black tee (top)", b"a"), ("black tee (top)", b"b")]
+    result = await verify_entry(FakeGemini(FitVerdict("fail", "Second tee not worn.", (1,))), refs, jpeg)
+    assert [piece["seen"] for piece in result.pieces] == [True, False]
 
 
 def test_to_json_lists():
