@@ -22,7 +22,7 @@ import { challengesPage, countdown } from './views/challenges.js';
 import { battlePage, getMatchup } from './views/battle.js';
 import { leaderboardPage, historyPage } from './views/ranked.js';
 import { profilePage } from './views/profile.js';
-import { renderModal } from './views/modals.js';
+import { fitReport, renderModal } from './views/modals.js';
 
 const root = document.querySelector('#root');
 const isActiveView = (label) => S.view === label || (label === 'Explore' && S.view === 'Challenges');
@@ -444,6 +444,15 @@ root.addEventListener('click', (event) => {
   else actionClick(event, node);
 });
 
+// Step 2 shows the chosen mirror shot right away.
+root.addEventListener('change', (event) => {
+  if (event.target.name !== 'worn_photo') return;
+  const shot = event.target.closest('.fit-drop')?.querySelector('.fit-shot'); const file = event.target.files?.[0];
+  if (!shot) return;
+  shot.querySelector('img') && URL.revokeObjectURL(shot.querySelector('img').src);
+  shot.innerHTML = file ? `<img src="${URL.createObjectURL(file)}" alt="">` : '';
+  resetFitReport(false);
+});
 root.addEventListener('submit', (event) => { const handler = SUBMITS[event.target.id]; if (handler) handler(event); });
 
 root.addEventListener('input', (event) => {
@@ -490,6 +499,15 @@ async function actionClick(event, node) {
   else if (action === 'toggle-piece') togglePiece(id);
   else if (action === 'save-outfit') saveOutfit();
   else if (action === 'enter-challenge') openSheet('enter-challenge', node, id);
+  else if (action === 'fit-retake') resetFitReport(true);
+  else if (action === 'fit-retry') { resetFitReport(false); root.querySelector('#enter-challenge-form')?.requestSubmit(); }
+  else if (action === 'fit-done') closeSheet();
+  else if (action === 'fit-battle') {
+    // Leaving the sheet goes back one history entry; navigate only once that has landed.
+    const leaving = S.sheetPushed && history.state?.sheet;
+    if (leaving) window.addEventListener('popstate', () => go('Battle'), { once: true });
+    dismissSheet(); if (!leaving) go('Battle');
+  }
   else if (action === 'critique-tag') { const tag = node.dataset.tag; if (S.activeCritique) { S.activeCritique.tags = S.activeCritique.tags.includes(tag) ? S.activeCritique.tags.filter((x) => x !== tag) : [...S.activeCritique.tags, tag]; render(); } }
   else if (action === 'critique-skip') { S.activeCritique = null; render(); }
   else if (action === 'save-critique') saveCritique();
@@ -558,19 +576,46 @@ async function createChallenge(event) {
   });
 }
 
+// The Fit Authenticator: one request that verifies and only then saves, staged as scan → verdict.
 async function enterChallenge(event) {
-  event.preventDefault(); if (!liveOnly()) return;
+  event.preventDefault();
   const formNode = event.target; const form = withoutEmptyFiles(new FormData(formNode));
   if (!form.get('outfit_id')) form.delete('outfit_id');
   if (!form.get('outfit_id') && !form.getAll('item_ids').length) { toast('Choose at least one piece from your wardrobe.'); return; }
   if (!form.get('worn_photo')) { toast('Add a photo of yourself wearing this look.'); return; }
   form.set('challenge_id', S.challengeId);
-  if (form.get('outfit_id')) form.delete('item_ids');
-  await submitting(formNode, async () => {
-    const { verification } = await api('/entries', { method: 'POST', form });
-    dismissSheet(); await refresh();
-    toast(verification?.status === 'pass' ? 'Fit verified. Your wardrobe look is in.' : 'Your wardrobe look is in.');
-  });
+  const outfit = S.store.outfits.find((row) => row.id === form.get('outfit_id'));
+  if (outfit) form.delete('item_ids');
+  const ids = outfit ? outfit.pieces || [] : form.getAll('item_ids');
+  const labels = ids.map((id) => S.store.wardrobe.find((item) => item.id === id)?.name).filter(Boolean);
+  const report = root.querySelector('#fit-report'); const button = formNode.querySelector('[type=submit]');
+  if (!report) return;
+  if (report.dataset.photo) URL.revokeObjectURL(report.dataset.photo);
+  const photo = URL.createObjectURL(form.get('worn_photo')); report.dataset.photo = photo;
+  const show = (stage, extra = {}) => { report.dataset.stage = stage; report.innerHTML = fitReport(stage, { photo, labels, ...extra }); };
+  button.disabled = true; show('scanning'); report.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
+  try {
+    if (isDemo) {
+      await new Promise((done) => setTimeout(done, 1800));
+      show('entered', { demo: true, v: { status: 'pass', unlisted: [], pieces: labels.map((label) => ({ label, seen: true })) } });
+    } else {
+      const { verification } = await api('/entries', { method: 'POST', form });
+      show('entered', { v: verification });
+      refresh().catch(showError); // the report survives the re-render (data-keep)
+    }
+    report.querySelector('[data-action="fit-battle"]')?.focus();
+  } catch (error) {
+    if (error.status === 422 && error.data?.verification) show('rejected', { v: error.data.verification, message: error.message });
+    else if (error.status === 503) show('busy');
+    else { delete report.dataset.stage; report.innerHTML = ''; toast(error.message || 'That could not be saved.'); }
+    report.querySelector('[data-action]')?.focus();
+  } finally { if (button.isConnected) button.disabled = false; }
+}
+
+function resetFitReport(focusPhoto) {
+  const report = root.querySelector('#fit-report'); if (!report) return;
+  delete report.dataset.stage; report.innerHTML = '';
+  if (focusPhoto) root.querySelector('#enter-challenge-form [name="worn_photo"]')?.focus();
 }
 
 async function updateProfile(event) {
