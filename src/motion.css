@@ -383,3 +383,4 @@ img[data-js-dev="in"] { filter: none; transform: none; opacity: 1; }
 .confirm-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
 @media (max-width: 700px) { .confirm-actions .button { flex: 1; } }
 @media (prefers-reduced-motion: reduce) { @keyframes meter-fill { from { opacity: 0; } } .meter-track::after { display: none; } }
+.sidebar, .topbar, .mobile-tabbar { contain: layout style; }

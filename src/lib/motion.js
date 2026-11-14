@@ -186,7 +186,8 @@ function crownBeat(stage, side, winner, loser) {
   loadGsap().then(({ gsap }) => {
     const dir = side === 'left' ? -1 : 1;
     const sparks = layer.querySelectorAll('.crown-spark');
-    tl = gsap.timeline({ onComplete: () => { cleanup(); finish(); } });
+    // finish in a fresh task, so the next pair's render never lands inside GSAP's frame
+    tl = gsap.timeline({ onComplete: () => { cleanup(); setTimeout(finish); } });
     if (other) tl.to(other, { x: -dir * Math.max(window.innerWidth * 0.6, 320), rotation: -dir * 16, opacity: 0, duration: 0.5, ease: 'power2.in', transition: 'none' }, 0);
     tl.fromTo(bar.querySelector('.result-fill'), { scaleX: 0 }, { scaleX: odds / 100, duration: 0.8, ease: 'power3.out' }, 0.15);
     tl.fromTo(layer.querySelector('.crown'), { y: -80, scale: 1.4, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.45, ease: 'back.out(2.2)' }, 0.12);

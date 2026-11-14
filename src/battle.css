@@ -346,3 +346,5 @@
 .taste-track { stroke: #e8d6cc; }
 .taste-fill { stroke: var(--crimson); stroke-linecap: round; stroke-dasharray: 100 100; transition: stroke-dashoffset 800ms var(--ease-out); }
 .taste-card.bump .taste-ring { animation: pulse-once 600ms var(--ease-out) 300ms; }
+/* keep a new pair's style and layout work inside the arena */
+.arena, .battle-extras > *, .feedback-card, .duel-card { contain: layout style; }
