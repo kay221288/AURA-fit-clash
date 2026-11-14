@@ -149,8 +149,8 @@ def test_challenge_prize_labels_and_counts():
         "submissions": [{"id": "s1", "clash_id": "t"}, {"id": "s2", "clash_id": "t"}],
     }
     by_id = {c["id"]: c for c in shape(raw)["challenges"]}
-    assert by_id["d"]["prize"] == "1v1 duel" and by_id["d"]["entries"] == "0 / 24" and by_id["d"]["time"] == "Ongoing"
-    assert by_id["t"]["prize"] == "250 Aura" and by_id["t"]["entries"] == "2 / 10"
+    assert by_id["d"]["prize"] == "+40 AURA" and by_id["d"]["entries"] == "0 / 24" and by_id["d"]["time"] == "Ongoing"
+    assert by_id["t"]["prize"] == "+40 AURA" and by_id["t"]["entries"] == "2 / 10"
     assert by_id["t"]["live"] is True and by_id["t"]["title"] == "denim"
     assert by_id["p"]["prize"] == "A trophy"
 
@@ -186,9 +186,24 @@ def test_time_left_without_end_is_ongoing():
 # -- profile -------------------------------------------------------------------
 
 
-def test_aura_meter_is_capped_at_100_but_points_are_not():
+def test_aura_is_lifetime_xp_with_a_level_ring():
     store = shape({"profile": {"aura_points": 340, "daily_streak": 4}})
-    assert (store["aura"], store["auraPoints"], store["streak"]) == (100, 340, 4)
+    # 30 + 80 + 130 = 240 for levels 1-3, so level 4 with 100 of 180
+    assert store["level"] == {"level": 4, "into": 100, "cost": 180, "rank": "Trendsetter"}
+    assert (store["aura"], store["auraPoints"], store["streak"]) == (56, 340, 4)
+
+
+def test_today_progress_counts_daily_caps():
+    rewards = [
+        {"kind": "streak", "amount": 10, "ref": "streak:d", "created_at": "2026-01-01T08:00:00Z"},
+        *({"kind": "vote", "amount": 2, "ref": f"vote:{i}", "created_at": f"2026-01-01T09:0{i}:00Z"} for i in range(3)),
+        {"kind": "entry", "amount": 10, "ref": "entry:e", "created_at": "2026-01-01T10:00:00Z"},
+    ]
+    store = shape({"profile": {"aura_points": 26}, "rewards": rewards})
+    today = store["today"]
+    assert (today["earned"], today["votes"], today["entries"], today["streakPaid"]) == (26, 3, 1, True)
+    assert today["voteCap"] == 15 and today["entryCap"] == 3
+    assert store["recentRewards"][0] == {"kind": "entry", "amount": 10, "ref": "entry:e"}
 
 
 def test_name_fallback_order():
@@ -259,6 +274,7 @@ async def test_load_store_end_to_end(settings):
         votes = rows("aura_duel_votes", [])
         rows("aura_vote_critiques", [])
         activity = rows("aura_daily_activity", [])
+        rows("aura_rewards", [])
         mock.post(f"{URL}/rest/v1/rpc/aura_public_vote_totals").mock(
             return_value=httpx.Response(200, json=[{"submission_id": "s1", "vote_count": 2}])
         )

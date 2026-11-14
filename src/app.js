@@ -1,7 +1,7 @@
 import QRCode from 'qrcode';
 import { hasSupabaseConfig, supabase } from './lib/supabase.js';
 import { api, loadAuraState, subscribeToAura } from './lib/api.js';
-import { demoStore, isDemo } from './lib/demoStore.js';
+import { demoGrant, demoStore, isDemo } from './lib/demoStore.js';
 import './styles.css';
 import './motion.css';
 import './media.css';
@@ -78,11 +78,11 @@ async function refresh(isBackground = false) {
 
     const prevSnapshot = S.store ? JSON.stringify(S.store) : '';
     const prevAura = S.store?.auraPoints;
+    const prevLevel = S.store?.level?.level;
+    const prevRefs = new Set((S.store?.recentRewards || []).map((reward) => reward.ref));
     S.store = nextStore;
-    if (prevAura != null && data.auraPoints > prevAura) {
-      S.reward = { from: S.auraShown ?? 0, to: S.store.aura || 0, gain: data.auraPoints - prevAura };
-      S.modal = 'reward';
-    }
+    let rewardNote = '';
+    if (prevAura != null && data.auraPoints > prevAura) rewardNote = celebrate(data.auraPoints - prevAura, prevLevel, prevRefs);
 
     if (
       S.store.tasteMatch?.unlocked &&
@@ -97,9 +97,29 @@ async function refresh(isBackground = false) {
     if (!isBackground || JSON.stringify(S.store) !== prevSnapshot) {
       render();
     }
+    if (rewardNote) rewardToast(rewardNote);
   } finally {
     refreshInFlight = false;
   }
+}
+
+const REWARD_LABELS = { vote: 'Vote', critique: 'Critique', entry: 'Look entered', streak: 'Daily streak', taste: 'Taste Match unlocked', win: 'Challenge won', legacy: 'AURA' };
+
+// Small gains get a toast; a level-up or a win gets the full reward sheet.
+// Returns the toast text, shown after the next render.
+function celebrate(gain, prevLevel, prevRefs) {
+  const fresh = (S.store.recentRewards || []).filter((reward) => !prevRefs.has(reward.ref));
+  const won = fresh.some((reward) => reward.kind === 'win');
+  const level = S.store.level || { level: 1 };
+  const levelUp = prevLevel != null && level.level > prevLevel;
+  if (won || levelUp) {
+    const sources = [...new Set(fresh.map((reward) => REWARD_LABELS[reward.kind] || 'AURA'))];
+    S.reward = { from: levelUp ? 0 : S.auraShown ?? 0, to: S.store.aura || 0, gain, won, levelUp, level, sources };
+    S.modal = 'reward';
+    return '';
+  }
+  const kinds = [...new Set(fresh.map((reward) => REWARD_LABELS[reward.kind] || 'AURA'))];
+  return `+${gain} AURA${kinds.length ? ` · ${kinds.join(' · ')}` : ''}`;
 }
 
 function subscribe() {
@@ -141,7 +161,7 @@ function render() {
       <span class="mobile-brand">AURA <i>Fit &amp; Clash</i></span><div class="topbar-spacer"></div>
       <label class="search-box">${I('Search', 17)}<input id="theme-search" placeholder="Search outfits, styles…" aria-label="Search challenge themes" value="${e(S.query)}"><kbd>⌘ K</kbd></label>
       <button class="spark-button" aria-label="Play a round" title="Play a round" data-view="Battle">${sparkle()}</button>
-      <button class="avatar-button" data-action="profile" aria-label="Open profile">${avatar(S.store.avatarPath, S.store.name)}</button>
+      <span class="avatar-wrap"><button class="avatar-button" data-action="profile" aria-label="Open profile, level ${S.store.level?.level || 1}">${avatar(S.store.avatarPath, S.store.name)}</button><span class="level-pip" aria-hidden="true">${S.store.level?.level || 1}</span></span>
     </header><div class="content-wrap ${animateView ? 'view-enter' : ''}">${renderPage()}</div>${mobileTabs()}</main>
     ${S.modal ? renderModal() : ''}<div id="toast-region" aria-live="polite"></div>
   </div>`;
@@ -154,7 +174,13 @@ function render() {
 
 function sidebar(firstPaint = false) {
   const nav = VIEWS.map((label) => `<button class="nav-item ${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 23)}<span>${label}</span></button>`).join('');
-  return `<aside class="sidebar ${S.mobileOpen ? 'is-open' : ''} ${firstPaint ? 'is-first' : ''}"><button class="brand-mark" data-view="Home"><span>AURA:</span><em>Fit &amp; Clash</em></button><div class="streak-orbit ${S.store.streak ? 'is-hot' : ''}"><span class="orbit-spark">${I('Flame', 22)}</span><strong data-count="${S.store.streak || 0}">${S.store.streak || 0}</strong><small>Day streak</small></div><nav class="side-nav" aria-label="Main navigation">${nav}</nav><div class="aura-meter-side"><span class="meter-label">AURA</span><div class="meter-ring" role="img" aria-label="AURA meter ${S.store.aura || 0} of 100" data-aura="${S.store.aura || 0}" style="--aura-pct:${S.auraShown ?? 0}"><span data-count="${S.store.aura || 0}">${S.countersShown ? S.store.aura || 0 : 0}</span></div><small>/ 100</small><p>Win a challenge, +25</p></div><div class="sidebar-bottom"><button data-action="sign-out">${I('Profile', 17)} Sign out</button></div></aside>`;
+  return `<aside class="sidebar ${S.mobileOpen ? 'is-open' : ''} ${firstPaint ? 'is-first' : ''}"><button class="brand-mark" data-view="Home"><span>AURA:</span><em>Fit &amp; Clash</em></button><div class="streak-orbit ${S.store.streak ? 'is-hot' : ''}"><span class="orbit-spark">${I('Flame', 22)}</span><strong data-count="${S.store.streak || 0}">${S.store.streak || 0}</strong><small>Day streak</small></div><nav class="side-nav" aria-label="Main navigation">${nav}</nav>${auraMeter()}<div class="sidebar-bottom"><button data-action="sign-out">${I('Profile', 17)} Sign out</button></div></aside>`;
+}
+
+// Lifetime AURA as a level: the ring fills toward the next level.
+function auraMeter() {
+  const level = S.store.level || { level: 1, into: 0, cost: 30, rank: 'Style Seeker' };
+  return `<div class="aura-meter-side"><span class="meter-label">AURA · Level</span><div class="meter-ring" role="img" aria-label="Level ${level.level}, ${level.into} of ${level.cost} AURA to the next level" data-aura="${S.store.aura || 0}" data-level="${level.level}" style="--aura-pct:${S.auraShown ?? 0}"><span data-count="${level.level}">${S.countersShown ? level.level : 0}</span></div><small>${level.into} / ${level.cost}</small><p>${e(level.rank)}</p></div>`;
 }
 
 function mobileTabs() {
@@ -372,11 +398,17 @@ async function castVote(direction) {
       tasteMatch: { ...S.store.tasteMatch, votes, unlocked: votes >= 20 },
       voteHistory: [{ id: voteId, winnerId: winner.id, winner: winner.name, loser: (direction < 0 ? pair.right : pair.left).name, winnerPieces: winner.pieces, date: Date.now(), visibleUntil: Date.now() + 604800000, feedback: null }, ...S.store.voteHistory],
     };
-    if (votes === 20) S.modal = 'taste';
+    const prevAura = S.store.auraPoints; const prevLevel = S.store.level?.level;
+    const prevRefs = new Set((S.store.recentRewards || []).map((reward) => reward.ref));
+    S.store = demoGrant(S.store, 'vote', 2, voteId);
+    if (votes === 20) S.store = demoGrant(S.store, 'taste', 25, 'taste');
+    const note = S.store.auraPoints > prevAura ? celebrate(S.store.auraPoints - prevAura, prevLevel, prevRefs) : '';
+    if (votes === 20 && S.modal !== 'reward') S.modal = 'taste';
     S.activeCritique = { voteId, tags: [], body: '' };
     await stamp;
     S.voteBusy = false; S.sessionPicks += 1; S.dealIn = true;
     render();
+    if (note) rewardToast(note);
     return;
   }
   let vote;
@@ -426,6 +458,12 @@ function renderQr() {
   QRCode.toDataURL(location.origin, { margin: 0, width: 96, color: { dark: '#171211', light: '#f8eee9' } }).then((src) => { if (box.isConnected) box.innerHTML = `<img alt="QR code to open AURA Fit &amp; Clash" src="${src}">`; }).catch(() => { });
 }
 
+function rewardToast(message) {
+  const region = root.querySelector('#toast-region'); if (!region) return;
+  region.innerHTML = `<div class="toast reward-toast" role="status">${sparkle()}<span>${e(message)}</span><i class="toast-timer" aria-hidden="true"></i></div>`;
+  setTimeout(() => { if (region.isConnected) region.innerHTML = ''; }, 2600);
+}
+
 function toast(message) {
   const region = root.querySelector('#toast-region'); if (!region) return; region.innerHTML = `<div class="toast" role="status">${I('Check', 17)}${e(message)}<i class="toast-timer" aria-hidden="true"></i></div>`; setTimeout(() => { if (region.isConnected) region.innerHTML = ''; }, 3200);
 }
@@ -450,9 +488,11 @@ function tween(from, to, duration, paint) {
 function animateDashboard() {
   const ring = root.querySelector('.meter-ring');
   const aura = Number(ring?.dataset.aura || 0);
-  if (ring && S.auraShown !== aura) {
-    const from = S.auraShown ?? 0;
-    S.auraShown = aura;
+  const level = Number(ring?.dataset.level || 1);
+  if (ring && (S.auraShown !== aura || S.levelShown !== level)) {
+    // after a level-up the ring empties and refills from zero
+    const from = S.levelShown != null && level > S.levelShown ? 0 : S.auraShown ?? 0;
+    S.auraShown = aura; S.levelShown = level;
     if (from !== aura && S.countersShown) ring.classList.add('is-rising');
     tween(from, aura, 1100, (value) => ring.style.setProperty('--aura-pct', value.toFixed(1)));
   }
