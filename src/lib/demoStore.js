@@ -23,6 +23,7 @@ export function demoStore() {
       { label: 'Unlock Taste Match', amount: '+25', note: 'after 20 votes, once' },
       { label: 'Win a challenge', amount: '+40–80', note: 'more looks, bigger prize; needs 2+ votes' },
     ],
+    ranks: [{ level: 1, name: 'Style Seeker' }, { level: 3, name: 'Trendsetter' }, { level: 6, name: 'Tastemaker' }, { level: 10, name: 'Style Icon' }, { level: 15, name: 'Fashion Legend' }],
     streak: 0,
     lastActivity: null,
     avatarPath: '',
