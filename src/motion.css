@@ -27,22 +27,8 @@ body::after {
 .sidebar::-webkit-scrollbar-thumb { background: #4a3433; border-radius: 3px; }
 
 /* ---- type craft ---- */
-.hero-copy h1,
-.battle-heading h1,
-.page-header h1,
-.section-heading h2 {
-  font-optical-sizing: auto;
-  font-kerning: normal;
-  font-feature-settings: "liga" 1, "dlig" 1;
-  text-wrap: balance;
-}
-.meter-ring span,
-.streak-orbit strong,
-.round-counter,
-.history-summary strong,
-.profile-stats strong,
-.elo-tag,
-.item-count { font-variant-numeric: tabular-nums; }
+
+
 
 /* ---- skip link ---- */
 .skip-link {
@@ -158,36 +144,16 @@ body::after {
 .form-modal, .summary-modal { animation: sheet-up .42s var(--ease-snap) both; }
 
 /* voting: stamp + sparks */
-.vote-actions button { transform-origin: 50% 55%; }
-.vote-actions .is-firing { animation: vote-press .5s var(--ease-out); }
-.spark-layer { position: fixed; inset: 0; z-index: 85; pointer-events: none; }
-.spark-particle {
-  position: absolute;
-  left: var(--x);
-  top: var(--y);
-  font-size: var(--size);
-  line-height: 1;
-  color: var(--tone);
-  text-shadow: 0 0 10px #e8708f88;
-  animation: spark-fly .8s var(--ease-out) forwards;
-  will-change: transform, opacity;
-}
+
+
+
+
 
 @keyframes ink-sweep { to { transform: translateX(120%) rotate(4deg); } }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 14px); } to { opacity: 1; transform: translate(-50%, 0); } }
 @keyframes toast-timer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 @keyframes backdrop-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes sheet-up { from { opacity: 0; transform: translateY(26px) scale(.985); } to { opacity: 1; transform: none; } }
-@keyframes vote-press {
-  0% { transform: scale(1); }
-  35% { transform: scale(.9); }
-  70% { transform: scale(1.05); }
-  100% { transform: scale(1); }
-}
-@keyframes spark-fly {
-  from { opacity: 1; transform: translate(0, 0) scale(.6) rotate(0deg); }
-  to { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(var(--scale)) rotate(var(--rot)); }
-}
 
 /* ================= motion, only when the reader allows it ================= */
 @media (prefers-reduced-motion: no-preference) {
@@ -239,27 +205,26 @@ body::after {
   .content-wrap.view-enter .wardrobe-row > :nth-child(9) { animation-delay: .84s; }
 
   /* the battle being dealt, once, when it opens */
-  .content-wrap.view-enter .battle-heading h1 { animation: title-set 1s var(--ease-out) .05s backwards; }
-  .content-wrap.view-enter .battle-heading p { animation: rise .7s var(--ease-out) .34s backwards; }
-  .content-wrap.view-enter .battle-heading .title-star { animation: star-pop .8s var(--ease-snap) .45s backwards; }
-  .content-wrap.view-enter .round-callout { animation: rise .65s var(--ease-out) .3s backwards; }
-  .content-wrap.view-enter .battle-side-rail > * { animation: rise .7s var(--ease-out) backwards; }
-  .content-wrap.view-enter .battle-side-rail > :nth-child(1) { animation-delay: .38s; }
-  .content-wrap.view-enter .battle-side-rail > :nth-child(2) { animation-delay: .46s; }
-  .content-wrap.view-enter .battle-side-rail > :nth-child(3) { animation-delay: .54s; }
-  .content-wrap.view-enter .duel-stage .duel-card { animation: card-fade .75s var(--ease-out) .18s backwards; }
-  .content-wrap.view-enter .duel-stage .duel-card-front { animation-delay: .26s; }
-  .content-wrap.view-enter .duel-stage .vs-burst { animation: vs-strike .8s var(--ease-snap) .3s backwards; }
-  .content-wrap.view-enter .duel-stage .ghost-card { animation: develop 1.1s var(--ease-paper) .1s backwards; }
-  .content-wrap.view-enter .vote-actions { animation: rise .8s var(--ease-out) .62s backwards; }
-  .content-wrap.view-enter .swipe-instruction,
-  .content-wrap.view-enter .swipe-subtitle { animation: rise .8s var(--ease-out) .7s backwards; }
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
 
   /* page turning between screens */
   .content-wrap.view-enter { animation: page-turn .34s var(--ease-out) both; }
 
   /* a critique arriving after a vote, and modal contents in reading order */
-  .feedback-card { animation: sheet-up .4s var(--ease-snap) both; }
+  
   .form-modal > *, .summary-modal > * { animation: rise .5s var(--ease-out) backwards; }
   .form-modal > :nth-child(2) { animation-delay: .03s; }
   .form-modal > :nth-child(3) { animation-delay: .06s; }
@@ -278,9 +243,9 @@ body::after {
   .content-wrap.view-enter .wardrobe-grid > :nth-child(8) { animation-delay: .40s; }
 
   /* the meter fills on first paint only */
-  .sidebar.is-first .meter-wave i { animation: wave-rise .7s var(--ease-out) backwards; transform-origin: center; }
-  .sidebar.is-first .meter-wave i:nth-child(2n) { animation-delay: .05s; }
-  .sidebar.is-first .meter-wave i:nth-child(3n) { animation-delay: .1s; }
+  
+  
+  
 }
 
 @keyframes mast-in {
@@ -319,19 +284,6 @@ body::after {
 @keyframes page-turn {
   from { opacity: 0; transform: translateY(9px); }
   to { opacity: 1; transform: none; }
-}
-@keyframes card-fade {
-  from { opacity: 0; filter: blur(4px); }
-  to { opacity: 1; filter: none; }
-}
-@keyframes vs-strike {
-  0% { opacity: 0; transform: translate(-50%, -50%) rotate(-40deg) scale(.3); }
-  65% { opacity: 1; transform: translate(-50%, -50%) rotate(-6deg) scale(1.06); }
-  100% { opacity: 1; transform: translate(-50%, -50%) rotate(-12deg) scale(1); }
-}
-@keyframes wave-rise {
-  from { transform: scaleY(.15); opacity: .4; }
-  to { transform: scaleY(1); opacity: 1; }
 }
 
 /* pointer depth on the cover — collapsed the moment the pointer leaves */

@@ -5,6 +5,7 @@ import { demoStore, isDemo } from './lib/demoStore.js';
 import './styles.css';
 import './motion.css';
 import './media.css';
+import './arena.css';
 import { heroPhoto } from './lib/media.js';
 import { S, VIEWS } from './state.js';
 import { e, I, sparkle, avatar } from './lib/ui.js';
@@ -78,7 +79,8 @@ async function refresh(isBackground = false) {
     const prevAura = S.store?.auraPoints;
     S.store = nextStore;
     if (prevAura != null && data.auraPoints > prevAura) {
-      toast(`Challenge won. +${data.auraPoints - prevAura} AURA.`);
+      S.reward = { from: S.auraShown ?? 0, to: S.store.aura || 0, gain: data.auraPoints - prevAura };
+      S.modal = 'reward';
     }
 
     if (
@@ -137,19 +139,21 @@ function render() {
       <button class="mobile-menu" data-action="mobile-nav" aria-label="Open menu">${I('Menu', 22)}</button>
       <span class="mobile-brand">AURA <i>Fit &amp; Clash</i></span><div class="topbar-spacer"></div>
       <label class="search-box">${I('Search', 17)}<input id="theme-search" placeholder="Search outfits, styles…" aria-label="Search challenge themes" value="${e(S.query)}"><kbd>⌘ K</kbd></label>
-      <button class="spark-button" aria-label="Daily inspiration" data-action="decorative-spark">${sparkle()}</button>
+      <button class="spark-button" aria-label="Play a round" title="Play a round" data-view="Battle">${sparkle()}</button>
       <button class="avatar-button" data-action="profile" aria-label="Open profile">${avatar(S.store.avatarPath, S.store.name)}</button>
     </header><div class="content-wrap ${animateView ? 'view-enter' : ''}">${renderPage()}</div>${mobileTabs()}</main>
     ${S.modal ? renderModal() : ''}<div id="toast-region" aria-live="polite"></div>
   </div>`;
   bind();
   animateDashboard();
+  root.querySelectorAll('[data-tween]').forEach((el) => tween(Number(el.dataset.from || 0), Number(el.dataset.tween), 1200, (value) => { el.textContent = String(Math.round(value)); }));
+  S.dealIn = false;
   if (S.view === 'Home') renderQr();
 }
 
 function sidebar(firstPaint = false) {
   const nav = VIEWS.map((label) => `<button class="nav-item ${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 23)}<span>${label}</span></button>`).join('');
-  return `<aside class="sidebar ${S.mobileOpen ? 'is-open' : ''} ${firstPaint ? 'is-first' : ''}"><button class="brand-mark" data-view="Home"><span>AURA:</span><em>Fit &amp; Clash</em></button><div class="streak-orbit"><span class="orbit-spark">✦</span><strong data-count="${S.store.streak || 0}">${S.store.streak || 0}</strong><small>Day Streak</small></div><nav class="side-nav" aria-label="Main navigation">${nav}</nav><div class="aura-meter-side"><span class="meter-label">AURA</span><div class="meter-ring" data-aura="${S.store.aura || 0}" style="--aura-pct:${S.countersShown ? S.store.aura || 0 : 0}"><span data-count="${S.store.aura || 0}">${S.countersShown ? S.store.aura || 0 : 0}</span></div><small>/ 100</small><div class="meter-wave" aria-hidden="true">${'<i></i>'.repeat(11)}</div><p>STYLE IS AN ATTITUDE.</p></div><div class="sidebar-bottom"><button data-action="sign-out">${I('Profile', 17)} Sign out</button></div></aside>`;
+  return `<aside class="sidebar ${S.mobileOpen ? 'is-open' : ''} ${firstPaint ? 'is-first' : ''}"><button class="brand-mark" data-view="Home"><span>AURA:</span><em>Fit &amp; Clash</em></button><div class="streak-orbit ${S.store.streak ? 'is-hot' : ''}"><span class="orbit-spark">${I('Flame', 22)}</span><strong data-count="${S.store.streak || 0}">${S.store.streak || 0}</strong><small>Day streak</small></div><nav class="side-nav" aria-label="Main navigation">${nav}</nav><div class="aura-meter-side"><span class="meter-label">AURA</span><div class="meter-ring" role="img" aria-label="AURA meter ${S.store.aura || 0} of 100" data-aura="${S.store.aura || 0}" style="--aura-pct:${S.auraShown ?? 0}"><span data-count="${S.store.aura || 0}">${S.countersShown ? S.store.aura || 0 : 0}</span></div><small>/ 100</small><p>Win a challenge, +25</p></div><div class="sidebar-bottom"><button data-action="sign-out">${I('Profile', 17)} Sign out</button></div></aside>`;
 }
 
 function mobileTabs() {
@@ -172,10 +176,10 @@ function renderPage() {
 
 function renderAuth() {
   if (!hasSupabaseConfig && !isDemo) {
-    root.innerHTML = `<main class="auth-shell"><section class="auth-screen setup-screen"><div class="auth-card"><span class="eyebrow">WELCOME TO AURA</span><h2>Connect Supabase to start.</h2><p>Copy <code>.env.example</code> to <code>.env.local</code>, add your project URL and publishable key, then restart the dev server.</p><div class="auth-demo-note">Previewing the interface only? Run with <code>VITE_DEMO=1</code>.</div></div></section></main>`;
+    root.innerHTML = `<main class="auth-shell"><section class="auth-screen setup-screen"><div class="auth-card"><h2>Connect Supabase to start.</h2><p>Copy <code>.env.example</code> to <code>.env.local</code>, add your project URL and publishable key, then restart the dev server.</p><div class="auth-demo-note">Previewing the interface only? Run with <code>VITE_DEMO=1</code>.</div></div></section></main>`;
     return;
   }
-  root.innerHTML = `<main class="auth-shell"><section class="auth-screen"><div class="auth-art"><div class="auth-portrait-placeholder" aria-hidden="true"><img class="auth-photo editorial" src="${heroPhoto}" alt="" width="1000" height="1400"><span>✦</span></div><div class="auth-art-copy"><span class="eyebrow">YOUR STYLE, YOUR STORY</span><h1>Discover.<br><em>Style.</em> Battle.</h1><p>A DIGITAL WARDROBE<br>AND FASHION COMMUNITY</p></div></div><div class="auth-card"><span class="eyebrow">WELCOME TO AURA</span><h2>Your style starts here.</h2><p>Sign in to build your wardrobe, enter a challenge, and vote with the community.</p><div class="auth-tabs"><button class="active" data-auth-mode="signup">Create account</button><button data-auth-mode="login">Sign in</button></div><form id="auth-form" class="form-stack">${S.authMode !== 'login' ? `<label>Your name<input name="display_name" required autocomplete="name" placeholder="How should we call you?"></label>` : ''}<label>Email<input name="email" type="email" required autocomplete="email" placeholder="you@example.com"></label><label>Password<input name="password" type="password" required minlength="8" autocomplete="${S.authMode === 'login' ? 'current-password' : 'new-password'}" placeholder="At least 8 characters"></label><div class="auth-error" id="auth-error" hidden></div><button class="button primary auth-submit" type="submit">${S.authMode === 'login' ? 'Sign in to AURA' : 'Create my AURA account'} ${I('Arrow', 15)}</button></form><div class="auth-demo-note">Your wardrobe and vote history stay connected to your account on every device.</div></div></section></main>`;
+  root.innerHTML = `<main class="auth-shell"><section class="auth-screen"><div class="auth-art"><div class="auth-portrait-placeholder" aria-hidden="true"><img class="auth-photo editorial" src="${heroPhoto}" alt="" width="1000" height="1400"><span>${sparkle()}</span></div><div class="auth-art-copy"><h1>Discover.<br><em>Style.</em> Battle.</h1><p>A DIGITAL WARDROBE<br>AND FASHION COMMUNITY</p></div></div><div class="auth-card"><h2>Your style starts here.</h2><p>Sign in to build your wardrobe, enter a challenge, and vote with the community.</p><div class="auth-tabs"><button class="active" data-auth-mode="signup">Create account</button><button data-auth-mode="login">Sign in</button></div><form id="auth-form" class="form-stack">${S.authMode !== 'login' ? `<label>Your name<input name="display_name" required autocomplete="name" placeholder="How should we call you?"></label>` : ''}<label>Email<input name="email" type="email" required autocomplete="email" placeholder="you@example.com"></label><label>Password<input name="password" type="password" required minlength="8" autocomplete="${S.authMode === 'login' ? 'current-password' : 'new-password'}" placeholder="At least 8 characters"></label><div class="auth-error" id="auth-error" hidden></div><button class="button primary auth-submit" type="submit">${S.authMode === 'login' ? 'Sign in to AURA' : 'Create my AURA account'} ${I('Arrow', 15)}</button></form><div class="auth-demo-note">Your wardrobe and vote history stay connected to your account on every device.</div></div></section></main>`;
   root.querySelectorAll('[data-auth-mode]').forEach((button) => button.addEventListener('click', () => { S.authMode = button.dataset.authMode; renderAuth(); }));
   root.querySelector('#auth-form')?.addEventListener('submit', authSubmit);
 }
@@ -250,7 +254,6 @@ async function actionClick(event) {
     if (isDemo) { toast('Sign out is disabled in design preview mode.'); return; }
     await supabase.auth.signOut();
   }
-  else if (action === 'decorative-spark') { }
   else if (action === 'vote-left') castVote(-1, node);
   else if (action === 'vote-right') castVote(1, node);
   else if (action === 'toggle-piece') { S.builder = S.builder || { name: '', items: [] }; S.builder.items = S.builder.items.includes(id) ? S.builder.items.filter((item) => item !== id) : [...S.builder.items, id]; render(); }
@@ -342,48 +345,68 @@ async function removeItem(id) {
   await refresh(); toast('Wardrobe piece removed.');
 }
 
-async function castVote(direction, anchor) {
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+
+// The vote lands in three beats: the chosen card is stamped and lifts while the
+// other falls back (CSS on [data-result]), sparks fly off the winner, then the
+// next pair is dealt in. The request runs during the stamp, so it adds no wait.
+async function castVote(direction) {
   if (S.voteBusy) return; const pair = getMatchup(); if (!pair) { toast('No open matchups yet. Join a challenge in Explore.'); return; }
-  const pressed = anchor || root.querySelector(direction < 0 ? '.vote-no' : '.vote-yes');
-  const pressRect = pressed?.getBoundingClientRect();
   S.voteBusy = true;
+  const side = direction < 0 ? 'left' : 'right';
   const winner = direction < 0 ? pair.left : pair.right;
+  const stage = root.querySelector('.duel-stage');
+  const chosen = stage?.querySelector(direction < 0 ? '.duel-card-back' : '.duel-card-front');
+  root.querySelector(direction < 0 ? '.vote-no' : '.vote-yes')?.classList.add('is-firing');
+  if (stage) { stage.dataset.result = side; stage.dataset.drag = side; }
+  const stamp = wait(prefersReducedMotion() ? 120 : 460);
+  sparkBurst(chosen?.getBoundingClientRect());
+
   if (isDemo) {
     const voteId = `demo-vote-${Date.now()}`;
+    const votes = (S.store.tasteMatch?.votes || 0) + 1;
     S.store = {
       ...S.store,
       votes: [...S.store.votes, pair.pairKey],
+      tasteMatch: { ...S.store.tasteMatch, votes, unlocked: votes >= 20 },
       voteHistory: [{ id: voteId, winnerId: winner.id, winner: winner.name, loser: (direction < 0 ? pair.right : pair.left).name, winnerPieces: winner.pieces, date: Date.now(), visibleUntil: Date.now() + 604800000, feedback: null }, ...S.store.voteHistory],
     };
+    if (votes === 20) S.modal = 'taste';
     S.activeCritique = { voteId, tags: [], body: '' };
-    S.voteBusy = false;
-    await new Promise((done) => setTimeout(done, 170));
+    await stamp;
+    S.voteBusy = false; S.sessionPicks += 1; S.dealIn = true;
     render();
-    sparkBurst(pressRect);
-    toast(`Voted for ${winner.name}.`);
     return;
   }
   let vote;
-  try { ({ vote } = await api('/votes', { method: 'POST', json: { left: pair.left.id, right: pair.right.id, winner: winner.id } })); }
-  catch (error) { toast(error.message); return; }
-  finally { S.voteBusy = false; }
+  try { [{ vote }] = await Promise.all([api('/votes', { method: 'POST', json: { left: pair.left.id, right: pair.right.id, winner: winner.id } }), stamp]); }
+  catch (error) {
+    S.voteBusy = false;
+    if (stage?.isConnected) { delete stage.dataset.result; stage.dataset.drag = 'none'; stage.style.removeProperty('--drag-x'); }
+    toast(error.message); return;
+  }
+  S.voteBusy = false; S.sessionPicks += 1; S.dealIn = true;
   S.activeCritique = { voteId: vote.id, tags: [], body: '' };
-  sparkBurst(pressRect);
   await refresh();
 }
 
+// Drag toward the look you prefer: past 110px (or a quick flick) it counts as a vote.
 function bindSwipe() {
   const stage = root.querySelector('.duel-stage'); if (!stage || stage.classList.contains('waiting')) return;
   stage.addEventListener('pointerdown', (event) => {
-    if (!event.target.closest('.duel-card')) return; S.touch = { x: event.clientX, y: event.clientY, time: performance.now() }; stage.setPointerCapture(event.pointerId);
+    if (S.voteBusy || !event.target.closest('.duel-card')) return; S.touch = { x: event.clientX, y: event.clientY, time: performance.now() }; stage.setPointerCapture(event.pointerId); stage.classList.add('is-dragging');
   });
   stage.addEventListener('pointermove', (event) => {
-    if (!S.touch) return; S.drag = event.clientX - S.touch.x; stage.style.setProperty('--drag-x', `${S.drag}px`); stage.dataset.drag = S.drag > 0 ? 'right' : 'left';
+    if (!S.touch) return; S.drag = event.clientX - S.touch.x;
+    stage.style.setProperty('--drag-x', `${S.drag}px`);
+    stage.style.setProperty('--drag-p', Math.min(1, Math.abs(S.drag) / 110).toFixed(3));
+    stage.dataset.drag = Math.abs(S.drag) < 6 ? 'none' : S.drag > 0 ? 'right' : 'left';
   });
   const finish = (event) => {
     if (!S.touch) return; const dx = event.clientX - S.touch.x; const duration = performance.now() - S.touch.time; const flick = Math.abs(dx) > 55 && duration < 190;
-    if (Math.abs(dx) > 120 || flick) { stage.classList.add('swipe-out'); castVote(dx < 0 ? -1 : 1); } else { stage.classList.remove('swipe-out'); stage.dataset.drag = 'none'; }
-    S.touch = null; S.drag = 0; setTimeout(() => { if (stage.isConnected) { stage.style.removeProperty('--drag-x'); stage.dataset.drag = 'none'; stage.classList.remove('swipe-out'); } }, 150);
+    S.touch = null; S.drag = 0; stage.classList.remove('is-dragging');
+    if (Math.abs(dx) > 110 || flick) { castVote(dx < 0 ? -1 : 1); return; }
+    stage.dataset.drag = 'none'; stage.style.removeProperty('--drag-x'); stage.style.removeProperty('--drag-p');
   };
   stage.addEventListener('pointerup', finish); stage.addEventListener('pointercancel', finish);
 }
@@ -409,46 +432,50 @@ function showError(error) { toast(error?.message || 'Something went wrong.'); }
 
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// first paint: the meter fills and the totals count up once
-function animateDashboard() {
-  const ring = root.querySelector('.meter-ring');
-  const numbers = [...root.querySelectorAll('[data-count]')];
-  if (!ring && !numbers.length) return;
-  if (S.countersShown) return;
-  S.countersShown = true;
-  const aura = Number(ring?.dataset.aura || 0);
-  if (prefersReducedMotion()) {
-    ring?.style.setProperty('--aura-pct', String(aura));
-    numbers.forEach((el) => { el.textContent = String(Number(el.dataset.count || 0)); });
-    return;
-  }
-  const duration = 1000;
+// Eased tween from `from` to `to`; calls paint(value) each frame. Reduced
+// motion jumps straight to the end value.
+function tween(from, to, duration, paint) {
+  if (prefersReducedMotion() || from === to) { paint(to); return; }
   const start = performance.now();
-  if (ring) ring.style.setProperty('--aura-pct', '0');
-  numbers.forEach((el) => { el.textContent = '0'; });
   const step = (now) => {
     const progress = Math.max(0, Math.min(1, (now - start) / duration));
-    const eased = 1 - Math.pow(1 - progress, 3);
-    if (ring) ring.style.setProperty('--aura-pct', (aura * eased).toFixed(1));
-    numbers.forEach((el) => { el.textContent = String(Math.round(Number(el.dataset.count || 0) * eased)); });
+    paint(from + (to - from) * (1 - Math.pow(1 - progress, 4)));
     if (progress < 1) requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
 }
 
-// the vote lands as an ink stamp: a ring of sparks out of the pressed button
+// The sidebar AURA ring fills whenever the value changes; totals count up on first paint.
+function animateDashboard() {
+  const ring = root.querySelector('.meter-ring');
+  const aura = Number(ring?.dataset.aura || 0);
+  if (ring && S.auraShown !== aura) {
+    const from = S.auraShown ?? 0;
+    S.auraShown = aura;
+    if (from !== aura && S.countersShown) ring.classList.add('is-rising');
+    tween(from, aura, 1100, (value) => ring.style.setProperty('--aura-pct', value.toFixed(1)));
+  }
+  if (S.countersShown) return;
+  S.countersShown = true;
+  root.querySelectorAll('[data-count]').forEach((el) => {
+    const target = Number(el.dataset.count || 0);
+    tween(0, target, 1000, (value) => { el.textContent = String(Math.round(value)); });
+  });
+}
+
+// sparks and foil flecks thrown off the chosen card
 function sparkBurst(rect) {
   if (!rect || prefersReducedMotion()) return;
   const layer = document.createElement('div');
   layer.className = 'spark-layer';
   layer.setAttribute('aria-hidden', 'true');
-  const tones = ['#fbe3e3', '#f5b9c3', '#c33a5a', '#fff4ee'];
-  for (let index = 0; index < 12; index += 1) {
-    const angle = (Math.PI * 2 * index) / 12 + Math.random() * .3;
-    const distance = 54 + Math.random() * 52;
+  const tones = ['#f3dcb0', '#c9a46a', '#c33a5a', '#fff4ee'];
+  for (let index = 0; index < 14; index += 1) {
+    const angle = (Math.PI * 2 * index) / 14 + Math.random() * .3;
+    const distance = Math.max(rect.width, 120) * (.45 + Math.random() * .35);
     const spark = document.createElement('span');
-    spark.className = 'spark-particle';
-    spark.textContent = index % 3 === 0 ? '✦' : '·';
+    spark.className = `spark-particle ${index % 3 === 0 ? 'is-star' : ''}`;
+    if (index % 3 === 0) spark.innerHTML = sparkle();
     spark.style.setProperty('--x', `${rect.left + rect.width / 2}px`);
     spark.style.setProperty('--y', `${rect.top + rect.height / 2}px`);
     spark.style.setProperty('--dx', `${Math.cos(angle) * distance}px`);
