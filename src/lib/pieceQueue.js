@@ -35,9 +35,14 @@ export async function withRetry(work, onWait = () => {}) {
 
 export function resetQueue(list) {
   batch += 1;
-  for (const piece of pieces.values()) piece.urls.forEach((url) => URL.revokeObjectURL(url));
-  pieces.clear();
+  for (const [id, piece] of pieces) if (!piece.committed) releasePiece(id); // pieces saving in the background stay
   if (list) list.innerHTML = '';
+}
+
+// A piece is done with (saved or given up on): free its preview images.
+export function releasePiece(id) {
+  pieces.get(id)?.urls.forEach((url) => URL.revokeObjectURL(url));
+  pieces.delete(id);
 }
 
 const categoryOptions = (chosen) => CATEGORIES.map((c) => `<option value="${c}" ${c === chosen ? 'selected' : ''}>${c[0].toUpperCase() + c.slice(1)}</option>`).join('');
@@ -164,13 +169,14 @@ export async function queuedForms(list) {
       if (piece.detected) form.set('detected', '1'); // the piece finder already saw clothing here, so the save skips Tidy Check
       const real = piece.cut || piece.crop;
       const realName = piece.cut ? (piece.cut.type === 'image/webp' ? 'piece.webp' : 'piece.png') : piece.crop.name || 'piece.jpg';
-      if (piece.ai && !useOriginal) { form.set('image', piece.ai, 'piece-ai.jpg'); form.set('photo', real, realName); }
+      if (piece.ai && !useOriginal) { form.set('image', piece.ai, 'piece-ai.webp'); form.set('photo', real, realName); }
       else if (piece.cut && !useOriginal) form.set('image', piece.cut, realName);
       else if (piece.ai) form.set('image', real, realName); // "original" of an AI row is the real cut-out
       else form.set('image', piece.crop, piece.crop.name || 'piece.jpg');
       return form;
     });
-    forms.push({ row, ready });
+    piece.committed = true; // keeps finishing its cut-out after the sheet closes
+    forms.push({ id: row.dataset.piece, fields, ready });
   }
   return forms;
 }

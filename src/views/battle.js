@@ -24,7 +24,7 @@ const TASTE_GOAL = 20;
 
 function outfitBoard(entry, side) {
   const pieces = (entry.pieces || []).slice(0, 4);
-  const place = pieces.length ? pieces.map((piece) => `<span class="board-piece">${piece.image_url ? `<img src="${e(piece.image_url)}" alt="" draggable="false">` : ''}<small>${e(piece.name)}</small></span>`).join('') : '<span class="board-neutral"><small>Look details</small></span>';
+  const place = pieces.length ? pieces.map((piece) => `<span class="board-piece">${piece.image_url ? `<img src="${e(piece.image_url)}" alt="" draggable="false" decoding="async">` : ''}<small>${e(piece.name)}</small></span>`).join('') : '<span class="board-neutral"><small>Look details</small></span>';
   return `<article class="duel-card duel-card-${side}" data-side="${side}" aria-label="${e(entry.name)}: ${e(entry.outfit)}"><div class="duel-image"><span class="look-number">${side === 'back' ? 'Look 01' : 'Look 02'}</span><span class="tag-chip">${e(entry.theme)}</span><div class="fit-board ${pieces.length ? `fit-${Math.min(4, pieces.length)}` : 'fit-neutral'}">${place}</div></div><div class="duel-card-foot"><span class="voter-avatar">${e((entry.name || '?')[0].toUpperCase())}</span><div><strong>${e(entry.name)}${entry.isOwn ? ' <em class="own-tag">you</em>' : ''}</strong><small>${e(entry.outfit)}</small></div><span class="elo-tag" title="${entry.matches >= S.store.rankedMatches ? 'Elo rating' : `Ranked after ${S.store.rankedMatches} matches`}">${entry.matches >= S.store.rankedMatches ? entry.elo : 'New'}</span></div><span class="vote-stamp" aria-hidden="true">${sparkle()}Chosen</span></article>`;
 }
 

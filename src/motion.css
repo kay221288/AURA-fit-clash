@@ -554,3 +554,12 @@ button.queue-thumb:disabled { opacity: 1; cursor: default; }
 .link-button { background: none; border: 0; padding: 6px 2px; min-height: 44px; font: inherit; font-weight: 600; color: var(--crimson); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .link-button:focus-visible { outline: 2px solid var(--crimson); outline-offset: 2px; border-radius: 4px; }
 .queue-thumb.is-ai:not(.is-original)::after { content: "AI"; position: absolute; left: 4px; top: 4px; padding: 1px 5px; border-radius: 6px; font: 600 10px/1.4 system-ui, sans-serif; background: var(--crimson); color: #fff; }
+
+/* Pieces saving in the background */
+.wardrobe-card.is-saving .wardrobe-visual { position: relative; overflow: hidden; }
+.saving-shimmer { position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.55) 50%, transparent 70%) var(--tile); background-size: 220% 100%; animation: saving-sweep 1.4s linear infinite; }
+@keyframes saving-sweep { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+@media (prefers-reduced-motion: reduce) { .saving-shimmer { animation: none; } }
+.saving-error { color: #b3261e; }
+.saving-actions { display: flex; gap: 8px; padding: 0 12px 12px; }
+.saving-actions .button { flex: 1; min-height: 44px; }

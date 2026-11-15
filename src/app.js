@@ -13,8 +13,8 @@ import './profile.css';
 import './media.css';
 import './arena.css';
 import './battle.css';
-import { heroPhoto } from './lib/media.js';
-import { CATEGORIES, MAX_PHOTOS, fillQueue, queuedForms, resetQueue, withRetry } from './lib/pieceQueue.js';
+import { heroPhoto, heroPhotoAvif } from './lib/media.js';
+import { CATEGORIES, MAX_PHOTOS, fillQueue, queuedForms, releasePiece, resetQueue, withRetry } from './lib/pieceQueue.js';
 import { AI_PROVIDERS, aiKey, clearAiKey, saveAiKey } from './lib/aiKey.js';
 import { S, VIEWS } from './state.js';
 import { e, I, sparkle, avatar } from './lib/ui.js';
@@ -92,6 +92,7 @@ async function refresh(isBackground = false) {
     const prevLevel = S.store?.level?.level;
     const prevRefs = new Set((S.store?.recentRewards || []).map((reward) => reward.ref));
     S.store = nextStore;
+    if (S.saving?.length) { const ids = new Set(nextStore.wardrobe.map((item) => item.id)); S.saving = S.saving.filter((job) => !(job.status === 'done' && ids.has(job.itemId))); }
     let rewardNote = '';
     if (prevAura != null && data.auraPoints > prevAura) rewardNote = celebrate(data.auraPoints - prevAura, prevLevel, prevRefs);
 
@@ -222,6 +223,7 @@ function go(view, { keepQuery = false } = {}) {
 function openSheet(name, trigger, id = '') {
   S.opener = trigger;
   if (name === 'enter-challenge') S.challengeId = id;
+  if (name === 'add-item') S.addQueue = false;
   if (URL_SHEETS.has(name)) { history.pushState({ sheet: true }, '', urlFor(S.view, name, id)); S.sheetPushed = true; }
   grow(growSource(name, id), () => { S.modal = name; S.sheetId = id; render(); });
 }
@@ -393,7 +395,7 @@ function renderAuth() {
   const login = S.authMode === 'login';
   const field = (name, label, type, complete, hint) => `<label class="auth-field">${label}<input name="${name}" type="${type}" required autocomplete="${complete}" placeholder="${hint}" aria-describedby="err-${name}"><small class="field-error" id="err-${name}"></small></label>`;
   const tab = (mode, label) => `<button type="button" role="tab" id="tab-${mode}" aria-controls="auth-panel" aria-selected="${S.authMode === mode}" tabindex="${S.authMode === mode ? 0 : -1}" class="${S.authMode === mode ? 'active' : ''}" data-auth-mode="${mode}">${label}</button>`;
-  paint(`<main class="auth-shell"><section class="auth-screen"><div class="auth-art"><div class="auth-portrait-placeholder" aria-hidden="true"><img class="auth-photo editorial" src="${heroPhoto}" alt="" width="1000" height="1400"><span>${sparkle()}</span></div><div class="auth-art-copy"><h1 aria-label="Discover. Style. Battle."><span class="word-mask" aria-hidden="true"><span class="word" style="--i:0">Discover.</span></span><br><span class="word-mask" aria-hidden="true"><em class="word is-slow" style="--i:1">Style.</em></span> <span class="word-mask" aria-hidden="true"><span class="word" style="--i:2">Battle.</span></span></h1><p>A DIGITAL WARDROBE<br>AND FASHION COMMUNITY</p></div></div><div class="auth-card"><h2>Your style starts here.</h2><p>Sign in to build your wardrobe, enter a challenge, and vote with the community.</p><div class="auth-tabs" role="tablist" aria-label="Account">${tab('signup', 'Create account')}${tab('login', 'Sign in')}<span class="tab-ink" aria-hidden="true"></span></div><div id="auth-panel" role="tabpanel" aria-labelledby="tab-${S.authMode}"><form id="auth-form" class="form-stack" novalidate>${!login ? field('display_name', 'Your name', 'text', 'name', 'How should we call you?') : ''}${field('email', 'Email', 'email', 'email', 'you@example.com')}${field('password', 'Password', 'password', login ? 'current-password' : 'new-password', 'At least 8 characters')}<div class="auth-error" id="auth-error" role="alert" hidden></div><button class="button primary auth-submit" type="submit">${login ? 'Sign in to AURA' : 'Create my AURA account'} ${I('Arrow', 15)}</button></form></div><div class="auth-demo-note">Your wardrobe and vote history stay connected to your account on every device.</div></div></section></main>`);
+  paint(`<main class="auth-shell"><section class="auth-screen"><div class="auth-art"><div class="auth-portrait-placeholder" aria-hidden="true"><picture><source srcset="${heroPhotoAvif}" type="image/avif"><img class="auth-photo editorial" src="${heroPhoto}" alt="" width="1000" height="1400" fetchpriority="high" decoding="async"></picture><span>${sparkle()}</span></div><div class="auth-art-copy"><h1 aria-label="Discover. Style. Battle."><span class="word-mask" aria-hidden="true"><span class="word" style="--i:0">Discover.</span></span><br><span class="word-mask" aria-hidden="true"><em class="word is-slow" style="--i:1">Style.</em></span> <span class="word-mask" aria-hidden="true"><span class="word" style="--i:2">Battle.</span></span></h1><p>A DIGITAL WARDROBE<br>AND FASHION COMMUNITY</p></div></div><div class="auth-card"><h2>Your style starts here.</h2><p>Sign in to build your wardrobe, enter a challenge, and vote with the community.</p><div class="auth-tabs" role="tablist" aria-label="Account">${tab('signup', 'Create account')}${tab('login', 'Sign in')}<span class="tab-ink" aria-hidden="true"></span></div><div id="auth-panel" role="tabpanel" aria-labelledby="tab-${S.authMode}"><form id="auth-form" class="form-stack" novalidate>${!login ? field('display_name', 'Your name', 'text', 'name', 'How should we call you?') : ''}${field('email', 'Email', 'email', 'email', 'you@example.com')}${field('password', 'Password', 'password', login ? 'current-password' : 'new-password', 'At least 8 characters')}<div class="auth-error" id="auth-error" role="alert" hidden></div><button class="button primary auth-submit" type="submit">${login ? 'Sign in to AURA' : 'Create my AURA account'} ${I('Arrow', 15)}</button></form></div><div class="auth-demo-note">Your wardrobe and vote history stay connected to your account on every device.</div></div></section></main>`);
   placeTabInk();
 }
 
@@ -516,8 +518,9 @@ const cloudCutout = async (file) => {
 root.addEventListener('change', (event) => {
   if (event.target.name !== 'image' || !event.target.closest('#add-item-form')) return;
   const form = event.target.closest('form'); const files = [...(event.target.files || [])];
-  form.classList.toggle('has-queue', files.length > 0);
-  form.querySelectorAll('.manual-fields input, .manual-fields select').forEach((field) => { field.disabled = files.length > 0; });
+  S.addQueue = files.length > 0; // rendered by the sheet, so a refresh can't bring back the hidden required fields
+  form.classList.toggle('has-queue', S.addQueue);
+  form.querySelectorAll('.manual-fields input, .manual-fields select').forEach((field) => { field.disabled = S.addQueue; });
   if (files.length > MAX_PHOTOS) toast(`Adding the first ${MAX_PHOTOS} photos. Add the rest in another go.`);
   fillQueue(files, form.querySelector('.piece-queue'), { detect: detectPieces, remote: cloudCutout, aiTidy: !isDemo && aiKey() ? aiTidy : null, fallbackCategory: CATEGORIES.includes(S.sheetId) ? S.sheetId : 'top' });
 });
@@ -581,6 +584,8 @@ async function actionClick(event, node) {
   else if (action === 'critique-skip') { S.activeCritique = null; render(); }
   else if (action === 'save-critique') saveCritique();
   else if (action === 'remove-item') removeItem(id);
+  else if (action === 'retry-save') retrySave(id);
+  else if (action === 'dismiss-save') dismissSave(id);
   else if (action === 'ai-tidy-clear') { clearAiKey(); dismissSheet(); toast('AI tidy photos are off. Your key is removed from this device.'); }
   else if (action === 'week-left' || action === 'week-right') { const strip = root.querySelector('.week-strip'); if (!strip) return; const step = strip.querySelector('.week-card')?.getBoundingClientRect().width || 90; strip.scrollBy({ left: action === 'week-left' ? -(step + 9) * 2 : (step + 9) * 2, behavior: 'smooth' }); }
 }
@@ -630,36 +635,50 @@ async function addWardrobeItem(event) {
     }
     const forms = await queuedForms(list);
     if (!forms.length) throw new Error('Tick at least one piece to save.');
-    // Three uploads at a time, each starting as soon as its cut-out is ready; one failure doesn't stop the rest.
-    const button = formNode.querySelector('[type=submit]'); const label = button?.textContent;
-    let saved = 0; let failed = 0; let lastTidy = null; let next = 0;
-    const progress = () => { if (button) button.textContent = `Saving… ${saved + failed} of ${forms.length} done`; };
-    const pause = (seconds) => toast(`Saved ${saved} so far. Pausing ${seconds} s to stay under the upload limit…`);
-    const worker = async () => {
-      while (next < forms.length) {
-        const { row, ready } = forms[next++];
-        const status = row.querySelector('.queue-status'); row.classList.remove('is-failed');
-        try {
-          const form = await ready;
-          if (status) status.textContent = 'Saving…';
-          lastTidy = (await withRetry(() => api('/items', { method: 'POST', form }), pause)).tidy;
-          saved += 1; row.remove();
-        } catch (error) {
-          failed += 1; row.classList.add('is-failed');
-          if (status) status.textContent = `Not saved: ${error.message || 'try again'}`;
-        }
-        progress();
-      }
-    };
-    progress();
-    try { await Promise.all([worker(), worker(), worker()]); } finally { if (button?.isConnected) button.textContent = label; }
-    if (failed) {
-      if (saved) refresh().catch(showError);
-      throw new Error(saved ? `Saved ${saved}. ${failed} didn't save; they're still listed, so tap Save to try again.` : `Nothing saved: ${root.querySelector('.queue-row.is-failed .queue-status')?.textContent.replace('Not saved: ', '') || 'try again.'}`);
-    }
-    resetQueue(); dismissSheet(); await refresh();
-    toast(saved === 1 ? lastTidy?.message || 'Added to your wardrobe.' : `Added ${saved} pieces to your wardrobe.`);
+    // Saving runs in the background: the sheet closes now and each piece shows as a "Saving…" card.
+    const jobs = forms.map(({ id, fields, ready }) => ({ key: `save-${saveSeq += 1}`, pieceId: id, name: fields.name || 'New piece', category: fields.category, status: 'saving', ready }));
+    S.saving = [...(S.saving || []), ...jobs];
+    resetQueue(); S.addQueue = false;
+    if (S.view === 'Wardrobe') { dismissSheet(); render(); } else go('Wardrobe'); // the cards are where the player can see them
+    toast(jobs.length === 1 ? 'Saving in the background…' : `Saving ${jobs.length} pieces in the background…`);
+    runSaves(jobs);
   });
+}
+
+// Three uploads at a time, each as soon as its cut-out is ready; a failure leaves a Retry card.
+let saveSeq = 0;
+function runSaves(jobs) {
+  let next = 0;
+  const pause = (seconds) => toast(`Pausing ${seconds} s to stay under the upload limit…`);
+  const worker = async () => {
+    while (next < jobs.length) {
+      const job = jobs[next++];
+      job.status = 'saving'; job.error = '';
+      try {
+        const form = await job.ready;
+        const { item } = await withRetry(() => api('/items', { method: 'POST', form }), pause);
+        job.status = 'done'; job.itemId = item?.id;
+        job.preview = URL.createObjectURL(form.get('image')); // the photo shows on the card at once
+        releasePiece(job.pieceId);
+      } catch (error) { job.status = 'failed'; job.error = error.message || 'It could not be saved.'; }
+      render();
+    }
+  };
+  Promise.all([worker(), worker(), worker()]).then(() => {
+    const failed = jobs.filter((job) => job.status === 'failed').length;
+    if (failed) toast(`${failed} ${failed === 1 ? 'piece' : 'pieces'} didn't save. Tap Retry on the card.`);
+    refresh().catch(showError); // swaps the finished cards for the real ones
+  });
+}
+
+function retrySave(key) {
+  const job = (S.saving || []).find((row) => row.key === key);
+  if (job?.status === 'failed') { job.status = 'saving'; render(); runSaves([job]); }
+}
+
+function dismissSave(key) {
+  const job = (S.saving || []).find((row) => row.key === key); if (!job) return;
+  releasePiece(job.pieceId); S.saving = S.saving.filter((row) => row !== job); render();
 }
 
 async function saveOutfit() {

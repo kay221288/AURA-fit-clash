@@ -31,6 +31,9 @@ TASTE_UNLOCK_VOTES = 20
 TASTE_MIN_PAIR_VOTES = 3
 HISTORY_DAYS = 7
 MIN_ENTRIES_TO_WIN = 2
+# Voting starts as soon as a challenge has this many looks; it keeps taking entries until it closes.
+VOTING_MIN_ENTRIES = 2
+VOTABLE_STATUSES = ("open", "voting")
 # A challenge needs this many votes in it before anyone can win it, so two
 # friends cannot trade free wins in an empty duel.
 MIN_VOTES_TO_WIN = 2  # raise to 3 once each duel has more possible voters

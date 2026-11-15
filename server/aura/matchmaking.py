@@ -3,8 +3,8 @@
 The browser used to work these out itself. Moving them here keeps the rules in
 one tested place:
 
-* **Matchmaking** pairs two looks from the same challenge while it is in
-  voting. It never shows a player their own look or a pair they have already
+* **Matchmaking** pairs two looks from the same challenge once it has two
+  looks (it may still be taking entries). It never shows a player their own look or a pair they have already
   voted on. Pairs whose looks have had the fewest matches come first, then
   pairs with the closest Elo ratings, so new looks get seen and close duels
   are favoured.
@@ -21,6 +21,7 @@ from datetime import datetime
 from itertools import combinations
 from typing import Any
 
+from . import rules
 from .state import DEFAULT_ELO, LEADERBOARD_MIN_MATCHES, epoch_ms
 
 MAX_MATCHUPS = 200
@@ -33,7 +34,7 @@ def pair_key(left_id: str, right_id: str) -> str:
 
 
 def _votable(entry: Mapping[str, Any], user_id: str, now_ms: int) -> bool:
-    if entry.get("user_id") == user_id or entry.get("challenge_status") != "voting":
+    if entry.get("user_id") == user_id or entry.get("challenge_status") not in rules.VOTABLE_STATUSES:
         return False
     ends = entry.get("challenge_ends_at")
     return not ends or epoch_ms(ends) > now_ms

@@ -144,7 +144,7 @@ def test_add_item_photo_with_gemini_off_uploads_then_calls_rpc(no_gemini_client,
     )
     assert response.status_code == 200 and response.json()["tidy"]["status"] == "skipped"
     (path,) = uploaded_paths(upload)
-    assert path.startswith(f"{USER_ID}/wardrobe/") and path.endswith(".jpg")
+    assert path.startswith(f"{USER_ID}/wardrobe/") and path.endswith(".webp")
     assert body_of(add_item_rpc)["p_image_url"] == path
     # Uploaded as the player, not with the service key.
     assert upload.calls.last.request.headers["authorization"] == "Bearer player-jwt"
@@ -705,7 +705,7 @@ def test_tidy_image_uses_the_players_key_and_returns_a_checked_image(client, sup
         "/api/items/tidy-image", headers={**AUTH, "X-AI-Provider": "gemini", "X-AI-Key": "player-key-123"},
         files={"image": photo(jpeg)},
     )
-    assert response.status_code == 200 and response.headers["content-type"] == "image/jpeg"
+    assert response.status_code == 200 and response.headers["content-type"] == "image/webp"
     assert route.calls.last.request.headers["x-goog-api-key"] == "player-key-123"
     assert "player-key-123" not in str(route.calls.last.request.url)
 
