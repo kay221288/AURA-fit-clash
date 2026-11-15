@@ -230,3 +230,18 @@ def test_pieces_from_json_drops_malformed_and_tiny_and_caps_the_count():
     pieces = pieces_from_json(rows)
     assert [p.name for p in pieces] == [f"Tee {i}" for i in range(8)]
     assert pieces_from_json({"not": "a list"}) == []
+
+
+@respx.mock
+async def test_quick_reads_try_the_lite_model_first_and_fall_back_to_main():
+    """Finding pieces and Tidy Check go lite-first; a busy lite model still reaches the main one."""
+    ok = httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "[]"}]}}]})
+    lite = respx.post(f"{API_ROOT}/models/gemini-flash-lite-latest:generateContent").mock(return_value=ok)
+    main = respx.post(f"{API_ROOT}/models/gemini-flash-latest:generateContent").mock(return_value=ok)
+    async with httpx.AsyncClient() as http:
+        gemini = Gemini("key", http=http)
+        assert await gemini.detect_pieces(b"photo") == []
+        assert lite.call_count == 1 and main.call_count == 0 and gemini.last_model == "gemini-flash-lite-latest"
+        lite.mock(return_value=httpx.Response(429))
+        assert await gemini.detect_pieces(b"photo") == []
+    assert main.call_count == 1 and gemini.last_model == "gemini-flash-latest"
