@@ -39,7 +39,8 @@ PROFILE_COLUMNS = (
 # Players may not read each other's worn photo path or verification result,
 # so submissions are always selected with an explicit column list.
 SUBMISSION_COLUMNS = (
-    "id,clash_id,outfit_id,user_id,elo_rating,win_streak,outfit_name,entry_items,match_count,created_at"
+    "id,clash_id,outfit_id,user_id,elo_rating,win_streak,outfit_name,entry_items,match_count,created_at,"
+    "display_photo_path"
 )
 REWARD_COLUMNS = "kind,amount,ref,created_at"
 VOTE_COLUMNS = "id,pair_key,winner_submission_id,loser_submission_id,history_visible_until,created_at"
@@ -147,6 +148,8 @@ def collect_image_paths(raw: Mapping[str, Any]) -> set[str]:
         if is_storage_path(outfit.get("image_url")):
             paths.add(outfit["image_url"])
     for entry in raw.get("submissions", []):
+        if is_storage_path(entry.get("display_photo_path")):
+            paths.add(entry["display_photo_path"])
         for piece in entry.get("entry_items") or []:
             if isinstance(piece, dict) and is_storage_path(piece.get("image_path")):
                 paths.add(piece["image_path"])
@@ -242,7 +245,7 @@ def shape_store(
                 "name": usernames.get(entry.get("user_id")) or "AURA member",
                 "outfit": entry.get("outfit_name") or (outfit or {}).get("name") or "Community look",
                 "theme": challenge.get("theme") or "Community",
-                "image": "",
+                "image": _image(entry.get("display_photo_path"), signed),  # the mirror photo voters judge
                 "pieces": pieces,
                 "elo": entry.get("elo_rating") or DEFAULT_ELO,
                 "matches": entry.get("match_count") or 0,
@@ -303,14 +306,21 @@ def shape_store(
             }
         )
 
-    settled_results = [
-        {
-            "challenge": challenge.get("title") or challenge.get("theme"),
-            "winner": (entry_by_id.get(challenge.get("winner_submission_id")) or {}).get("name") or "AURA member",
-        }
-        for challenge in clashes
-        if challenge.get("status") == "settled" and challenge.get("winner_submission_id")
-    ]
+    settled_results = []
+    for challenge in clashes:
+        if challenge.get("status") != "settled" or not challenge.get("winner_submission_id"):
+            continue
+        winner = entry_by_id.get(challenge["winner_submission_id"]) or {}
+        settled_results.append(
+            {
+                "challenge": challenge.get("title") or challenge.get("theme"),
+                "winner": winner.get("name") or "AURA member",
+                # The winning outfit is revealed once the battle is over.
+                "winnerImage": winner.get("image") or "",
+                "winnerOutfit": winner.get("outfit") or "",
+                "winnerPieces": winner.get("pieces") or [],
+            }
+        )
 
     profile = raw.get("profile") or {}
     metadata = user.get("user_metadata") or {}
@@ -331,6 +341,7 @@ def shape_store(
         "earn": earn_table(),
         "ranks": [{"level": floor, "name": name} for floor, name in rules.RANKS],
         "rankedMatches": LEADERBOARD_MIN_MATCHES,
+        "duelMinLevel": rules.DUEL_MIN_LEVEL,
         "recentRewards": [
             {"kind": row.get("kind"), "amount": row.get("amount") or 0, "ref": row.get("ref")}
             for row in sorted(today_rewards, key=lambda row: row.get("created_at") or "", reverse=True)[:8]

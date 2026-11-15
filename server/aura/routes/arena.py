@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from .. import rules
 from ..ai.gemini import Gemini
 from ..config import Settings
 from ..deps import Player, current_player, get_db, get_gemini, get_settings, service_db
@@ -36,11 +37,12 @@ CRITIQUE_TAGS = ("color", "fit", "theme")
 class DuelIn(BaseModel):
     title: str = Field(..., max_length=80)
     theme: str = Field(..., max_length=40)
+    max_players: int = Field(rules.DUEL_MIN_PLAYERS, ge=rules.DUEL_MIN_PLAYERS, le=rules.DUEL_MAX_PLAYERS)
 
 
 @router.post("/challenges")
 async def create_duel(body: DuelIn, player: Player = Depends(current_player), db: Supabase = Depends(get_db)) -> dict:
-    """Open a 1v1 duel. It locks and moves to voting once a second look joins."""
+    """Open a duel for 2 to 10 players (level 2 and up). It moves to voting once it is full."""
     title = clean_text(body.title, 80)
     theme = clean_text(body.theme, 40).lower()
     if not title:
@@ -49,7 +51,7 @@ async def create_duel(body: DuelIn, player: Player = Depends(current_player), db
         theme = "everyday"
     ends_at = datetime.now(timezone.utc) + timedelta(days=DUEL_DAYS)
     challenge = await db.rpc(
-        "aura_create_challenge", player.token, {"p_title": title, "p_theme": theme, "p_ends_at": ends_at.isoformat()}
+        "aura_create_challenge", player.token, {"p_title": title, "p_theme": theme, "p_ends_at": ends_at.isoformat(), "p_max_entries": body.max_players}
     )
     return {"challenge": challenge}
 

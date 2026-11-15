@@ -1,5 +1,6 @@
 import { S } from '../state.js';
 import { e, I, avatar, sparkle, plural } from '../lib/ui.js';
+import { settledCard } from './challenges.js';
 
 const TABS = ['Vote history', 'My looks'];
 const ago = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
@@ -81,7 +82,7 @@ function looksPanel(mine) {
       <div class="duel-info"><span class="duel-when">${e(entry.theme)} · ${STATUS[entry.challenge_status] || 'Entered'}</span><h3>${e(entry.outfit)}</h3><p>${plural(entry.matches, 'match', 'matches')} · ${plural(entry.votes || 0, 'vote')}</p></div>
       <div class="duel-tags"><span class="duel-chip is-win">${entry.elo} ELO</span><span class="duel-chip">${ranked ? `#${place} on the board` : `${Math.max(0, S.store.rankedMatches - entry.matches)} to rank`}</span></div></article>`;
   }).join('')}</div>` : `<div class="empty-state profile-empty">${sparkle()}<strong>No looks on the runway yet.</strong><span>Enter a challenge to get your first rating.</span><button class="button primary" data-view="Explore">Explore challenges ${I('Arrow', 15)}</button></div>`;
-  const settled = results.length ? `<div class="subsection-head profile-subhead"><h2>Settled results</h2></div><div class="settled-list">${results.map((row) => `<article class="settled-card"><div class="settled-icon">${I('Trophy', 22)}</div><div><strong>${e(row.challenge)}</strong><small>Winner: ${e(row.winner)}</small></div></article>`).join('')}</div>` : '';
+  const settled = results.length ? `<div class="subsection-head profile-subhead"><h2>Settled results</h2></div><div class="settled-list">${results.map((row) => settledCard(row, 22)).join('')}</div>` : '';
   return looks + settled;
 }
 

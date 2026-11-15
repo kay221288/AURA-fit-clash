@@ -365,8 +365,26 @@ def test_duel_theme_falls_back_to_everyday(client, supabase):
     assert client.post("/api/challenges", headers=AUTH, json={"title": "  Me   vs You ", "theme": "bogus"}).status_code == 200
     args = body_of(rpc)
     assert args["p_title"] == "Me vs You" and args["p_theme"] == "everyday" and args["p_ends_at"]
+    assert args["p_max_entries"] == 2  # a 1v1 unless the creator lets more in
     client.post("/api/challenges", headers=AUTH, json={"title": "Go", "theme": "Night Out"})
     assert body_of(rpc)["p_theme"] == "night out"
+
+
+@pytest.mark.parametrize("players, status", [(1, 422), (2, 200), (10, 200), (11, 422)])
+def test_duel_takes_2_to_10_players(client, supabase, players, status):
+    rpc = supabase.post(f"{REST}/rpc/aura_create_challenge").mock(return_value=httpx.Response(200, json={"id": "c1"}))
+    response = client.post("/api/challenges", headers=AUTH, json={"title": "Go", "theme": "everyday", "max_players": players})
+    assert response.status_code == status
+    if status == 200:
+        assert body_of(rpc)["p_max_entries"] == players
+
+
+def test_duel_below_level_2_shows_the_database_message(client, supabase):
+    supabase.post(f"{REST}/rpc/aura_create_challenge").mock(
+        return_value=httpx.Response(400, json={"code": "P0001", "message": "Reach level 2 to create a duel."})
+    )
+    response = client.post("/api/challenges", headers=AUTH, json={"title": "Go", "theme": "everyday"})
+    assert response.status_code == 400 and "level 2" in response.text
 
 
 def test_duel_needs_a_title(client):

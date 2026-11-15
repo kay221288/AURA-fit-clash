@@ -132,3 +132,11 @@
   .arena-hero:hover .arena-look-a { transform: rotate(-7deg); }
   .arena-hero:hover .arena-look-b { transform: rotate(6deg) translateY(10px); }
 }
+
+/* Settled battle: the winner's photo in the icon slot and the outfit they wore. */
+.settled-icon { overflow: hidden; flex: none; }
+.settled-icon > img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; display: block; }
+.winner-pieces { list-style: none; margin: 10px 0 0; padding: 0; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.winner-pieces li { flex: none; width: 64px; display: flex; flex-direction: column; gap: 4px; }
+.winner-pieces img { width: 64px; height: 64px; border-radius: 8px; object-fit: contain; background: #efe0d9; display: block; }
+.winner-pieces small { margin: 0 !important; font-size: 11px !important; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

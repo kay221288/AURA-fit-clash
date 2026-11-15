@@ -348,3 +348,6 @@
 .taste-card.bump .taste-ring { animation: pulse-once 600ms var(--ease-out) 300ms; }
 /* keep a new pair's style and layout work inside the arena */
 .arena, .battle-extras > *, .feedback-card, .duel-card { contain: layout style; }
+
+/* The mirror photo voters judge (the pieces stay hidden until the battle is settled). */
+.duel-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; display: block; pointer-events: none; user-select: none; }

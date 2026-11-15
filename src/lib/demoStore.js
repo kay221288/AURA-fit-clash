@@ -107,6 +107,6 @@ function sampleGame() {
       { id: 'c1', title: 'Denim after dark', theme: 'Night out', type: 'duel', status: 'open', prize: '+40 AURA', entries: '1 of 2', time: 'Open' },
     ],
     lobby: { c0: { canEnter: true, label: 'Enter a look' }, c1: { canEnter: true, label: 'Take the duel' } },
-    settledResults: [{ challenge: 'One Statement Piece', winner: 'Mira' }],
+    settledResults: [{ challenge: 'One Statement Piece', winner: entries[0].name, winnerImage: entries[0].image, winnerOutfit: entries[0].outfit, winnerPieces: entries[0].pieces }],
   };
 }
