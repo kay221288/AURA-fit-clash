@@ -28,6 +28,7 @@ from .ai.gemini import Gemini, GeminiUnavailable
 from .images import for_ai
 
 log = logging.getLogger("aura.tidy")
+TIDY_TIMEOUT_S = 25.0
 
 # Statuses, from best to worst for the player.
 CLEAN = "clean"  # photo kept as uploaded
@@ -97,8 +98,9 @@ async def run_tidy_check(
     if gemini is None or not gemini.enabled:
         return TidyResult(SKIPPED, "Saved. Tidy Check is off on this server.")
     try:
-        verdict = await gemini.tidy_check(for_ai(photo))
-    except GeminiUnavailable as exc:
+        # the player is waiting on Save; an overloaded Gemini must not hold the upload
+        verdict = await asyncio.wait_for(gemini.tidy_check(for_ai(photo)), TIDY_TIMEOUT_S)
+    except (GeminiUnavailable, asyncio.TimeoutError) as exc:
         log.warning("Tidy Check skipped: %s", exc)
         return TidyResult(SKIPPED, "Saved. Tidy Check is busy right now, so this photo was not checked.")
 

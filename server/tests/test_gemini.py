@@ -18,6 +18,7 @@ from aura.ai.gemini import (
     Part,
     fit_from_json,
     parse_reply,
+    pieces_from_json,
     themes_from_json,
     tidy_from_json,
 )
@@ -205,3 +206,27 @@ async def test_busy_main_model_falls_back_to_lite_model():
         assert await gemini.generate([], {}) == {"ok": True}
     assert main.call_count == 1 and lite.call_count == 1
     assert gemini.last_model == "gemini-flash-lite-latest"
+
+
+# -- pieces_from_json -------------------------------------------------------
+
+
+def test_pieces_from_json_converts_and_clamps_boxes():
+    pieces = pieces_from_json([
+        {"name": "Red scarf", "category": "accessory", "color": "Red", "box_2d": [-20, 100, 400, 1200]},
+        {"name": "Odd", "category": "hat", "color": "", "box_2d": [500, 600, 100, 200]},  # swapped corners, unknown category
+    ])
+    assert pieces[0].box == (0.1, 0.0, 1.0, 0.4) and pieces[0].category == "accessory"
+    assert pieces[1].box == (0.2, 0.1, 0.6, 0.5) and pieces[1].category is None
+
+
+def test_pieces_from_json_drops_malformed_and_tiny_and_caps_the_count():
+    rows = [
+        {"name": "No box", "category": "top", "color": "Blue"},
+        {"name": "Sliver", "category": "top", "color": "Blue", "box_2d": [0, 0, 10, 900]},
+        {"name": "Text box", "category": "top", "color": "Blue", "box_2d": ["a", 0, 1, 2]},
+        "junk",
+    ] + [{"name": f"Tee {i}", "category": "top", "color": "Blue", "box_2d": [0, 0, 500, 500]} for i in range(12)]
+    pieces = pieces_from_json(rows)
+    assert [p.name for p in pieces] == [f"Tee {i}" for i in range(8)]
+    assert pieces_from_json({"not": "a list"}) == []

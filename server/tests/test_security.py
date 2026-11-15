@@ -87,6 +87,8 @@ def test_bucket_for_routes():
     assert bucket_for("GET", "/api/state") == "read" and bucket_for("GET", "/api/health") is None
     assert bucket_for("POST", "/api/votes") == "vote"
     assert bucket_for("POST", "/api/entries") == "upload"
+    assert bucket_for("POST", "/api/items/detect") == "detect"
+    assert bucket_for("POST", "/api/items") == "upload"
     assert bucket_for("DELETE", "/api/items/x") == "write"
     assert bucket_for("POST", "/assets/x.js") is None
 

@@ -498,23 +498,33 @@ input::placeholder, textarea::placeholder { color: #6b5a53; opacity: 1; }
   .fit-verdict, .fit-row { animation: none; }
 }
 
-/* ============================ Add piece: on-device cut-out ============================ */
-.cutout:empty { display: none; }
-.cutout { display: grid; gap: 10px; animation: rise-in var(--dur-move) var(--ease-out) both; }
-.cutout-stage { position: relative; height: 220px; display: grid; place-items: center; padding: 14px; border-radius: 14px; overflow: hidden;
-  /* light checkerboard: reads as "transparent" without hiding pale garments */
-  background: repeating-conic-gradient(#f3e8e9 0 25%, #fffafa 0 50%) 0 0 / 18px 18px; }
-.cutout-stage img { max-width: 100%; max-height: 100%; object-fit: contain; filter: drop-shadow(0 8px 14px #2b151a29); }
-.cutout.is-original .cutout-stage img, .cutout-stage.is-working img, .cutout-stage.is-plain img { filter: none; border-radius: 8px; }
-.cutout-stage.is-working img { opacity: .55; }
+/* ============================ Add piece: review list ============================ */
+.file-field small { font-weight: 400; color: #6a5850; }
+.has-queue .manual-fields { display: none; }
+.manual-fields { display: flex; flex-direction: column; gap: 15px; }
+.piece-queue:empty { display: none; }
+.piece-queue { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; max-height: min(52vh, 520px); overflow-y: auto; overscroll-behavior: contain; }
+.queue-row { display: grid; grid-template-columns: 96px 1fr; gap: 12px; padding: 10px; border: 1px solid #e3cfc7; border-radius: 12px; background: #fcf5f1; animation: rise-in var(--dur-move) var(--ease-out) both; }
+.queue-row.is-finding { align-items: center; }
+.queue-row.is-skipped { opacity: .55; }
+.queue-thumb { position: relative; width: 96px; height: 96px; padding: 6px; border: 0; border-radius: 10px; overflow: hidden; display: grid; place-items: center;
+  /* light checkerboard reads as "transparent" without hiding pale garments */
+  background: repeating-conic-gradient(#f3e8e9 0 25%, #fffafa 0 50%) 0 0 / 14px 14px; }
+.queue-thumb img { max-width: 100%; max-height: 100%; object-fit: contain; filter: drop-shadow(0 6px 10px #2b151a29); }
+.queue-thumb.is-working img { opacity: .55; filter: none; }
+.queue-thumb.is-original img { filter: none; border-radius: 6px; }
+button.queue-thumb:not(:disabled) { cursor: pointer; }
+button.queue-thumb:disabled { opacity: 1; cursor: default; }
+.queue-thumb:focus-visible { outline: 2px solid var(--crimson); outline-offset: 2px; }
+.queue-fields { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.queue-fields .form-row { gap: 8px; }
+.form-stack .queue-keep { flex-direction: row; align-items: center; gap: 8px; min-height: 24px; }
+.form-stack .queue-keep input { width: 18px; height: 18px; accent-color: var(--crimson); }
+.queue-status { font-size: 12px; line-height: 1.4; color: #5f4d46; }
 .cutout-shimmer { position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, #ffffffb3 50%, transparent 65%) 0 0 / 250% 100%; animation: cutout-sweep 1.3s linear infinite; pointer-events: none; }
+.queue-thumb:not(.is-working) .cutout-shimmer { display: none; }
 @keyframes cutout-sweep { from { background-position: 150% 0; } to { background-position: -100% 0; } }
-.cutout-toggle { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 99px; background: #f4e4e7; }
-.cutout-toggle label { position: relative; cursor: pointer; }
-.cutout-toggle input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
-.cutout-toggle span { display: block; min-height: 40px; padding: 10px 8px; border-radius: 99px; text-align: center; font-size: 13px; font-weight: 600; color: #5f4d46; transition: background var(--dur-fast), color var(--dur-fast); }
-.cutout-toggle input:checked + span { color: #fff; background: var(--crimson); }
-.cutout-toggle input:focus-visible + span { outline: 2px solid var(--crimson); outline-offset: 2px; }
-.cutout-status { margin: 0; font-size: 12px; line-height: 1.5; color: #5f4d46; }
-@media (max-width: 700px) { .cutout-stage { height: 180px; } }
-@media (prefers-reduced-motion: reduce) { .cutout-shimmer { animation: none; background: #ffffff59; } .cutout { animation: none; } }
+@media (max-width: 700px) { .piece-queue { max-height: none; overflow: visible; } .queue-row { grid-template-columns: 76px 1fr; } .queue-thumb { width: 76px; height: 76px; } }
+@media (prefers-reduced-motion: reduce) { .cutout-shimmer { animation: none; background: #ffffff59; } .queue-row { animation: none; } }
+/* cut-outs are transparent PNGs framed on a square: show the whole piece instead of cropping it */
+.item-photo[src*=".png"], .wardrobe-photo[src*=".png"], .picker-visual > img[src*=".png"], .selected-piece > img[src*=".png"] { object-fit: contain; }

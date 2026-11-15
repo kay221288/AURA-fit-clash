@@ -24,6 +24,7 @@ from .images import ImageError, for_ai
 from .supabase import Supabase, SupabaseError, is_storage_path
 
 log = logging.getLogger("aura.verify")
+VERIFY_TIMEOUT_S = 30.0
 
 MAX_REFERENCE_PIECES = 6
 
@@ -106,8 +107,9 @@ async def verify_entry(
     if not references:
         return Verification("skipped", "The selected pieces have no photos to compare against.", model=getattr(gemini, "last_model", "") or gemini.model)
     try:
-        verdict = await gemini.verify_fit(references, for_ai(worn_photo))
-    except GeminiUnavailable as exc:
+        # the Fit Authenticator scan is on screen; an overloaded Gemini must not hold the entry
+        verdict = await asyncio.wait_for(gemini.verify_fit(references, for_ai(worn_photo)), VERIFY_TIMEOUT_S)
+    except (GeminiUnavailable, asyncio.TimeoutError) as exc:
         log.warning("Fit verification skipped: %s", exc)
         return Verification("skipped", "Fit verification is busy right now.", model=getattr(gemini, "last_model", "") or gemini.model)
     labels = [label for label, _ in references]

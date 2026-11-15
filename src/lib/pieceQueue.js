@@ -1,0 +1,142 @@
+// Add piece review list: every photo picked becomes one row per garment found in it
+// (a single piece, or each piece of an outfit selfie). Each row is cut out on the device,
+// prefilled from /api/items/detect, and saved only when the player taps Save.
+import { e } from './ui.js';
+
+export const MAX_PHOTOS = 10;
+export const CATEGORIES = ['top', 'bottom', 'dress', 'shoes', 'outerwear', 'accessory'];
+const FIRST_RUN = 'Removing background… the first time, the cut-out tool downloads once (about 60 MB).';
+
+const pieces = new Map(); // row id -> { crop, cut, pending, urls }
+let batch = 0;
+let nextId = 0;
+let cutChain = Promise.resolve(); // one cut-out at a time; the model runs one inference anyway
+const cutter = () => import('./cutout.js');
+const MAX_WAIT_S = 60;
+
+// Busy server (429): wait as long as it asks, then try again, up to 3 times. Other errors go straight up.
+export async function withRetry(work, onWait = () => {}) {
+  for (let attempt = 0; ; attempt += 1) {
+    try { return await work(); }
+    catch (error) {
+      if (error.status !== 429 || attempt === 3) throw error;
+      const seconds = Math.min(MAX_WAIT_S, Math.max(1, error.retryAfter || 10));
+      onWait(seconds);
+      await new Promise((done) => setTimeout(done, seconds * 1000));
+    }
+  }
+}
+
+export function resetQueue(list) {
+  batch += 1;
+  for (const piece of pieces.values()) piece.urls.forEach((url) => URL.revokeObjectURL(url));
+  pieces.clear();
+  if (list) list.innerHTML = '';
+}
+
+const categoryOptions = (chosen) => CATEGORIES.map((c) => `<option value="${c}" ${c === chosen ? 'selected' : ''}>${c[0].toUpperCase() + c.slice(1)}</option>`).join('');
+
+function rowHtml(id, url, guess, fallbackCategory) {
+  const category = CATEGORIES.includes(guess.category) ? guess.category : fallbackCategory;
+  return `<li class="queue-row" data-piece="${id}">
+    <button type="button" class="queue-thumb is-working" aria-pressed="false" aria-label="Show the original photo" disabled><img src="${url}" alt=""><span class="cutout-shimmer" aria-hidden="true"></span></button>
+    <div class="queue-fields">
+      <label class="queue-keep"><input type="checkbox" checked> Save this piece</label>
+      <input name="piece_name" required maxlength="80" placeholder="Piece name" aria-label="Piece name" value="${e(guess.name || '')}">
+      <div class="form-row"><select name="piece_category" aria-label="Category">${categoryOptions(category)}</select><input name="piece_color" maxlength="50" placeholder="Color" aria-label="Color" value="${e(guess.color || '')}"></div>
+      <small class="queue-status" role="status">${FIRST_RUN}</small>
+    </div>
+  </li>`;
+}
+
+function cutRow(id, row) {
+  const piece = pieces.get(id);
+  const status = row.querySelector('.queue-status'); const thumb = row.querySelector('.queue-thumb');
+  piece.pending = cutChain = cutChain.then(async () => {
+    if (!pieces.has(id)) return;
+    try {
+      const { removeBackground } = await cutter();
+      piece.cut = await removeBackground(piece.crop);
+      const url = URL.createObjectURL(piece.cut); piece.urls.push(url);
+      thumb.querySelector('img').src = url; thumb.dataset.cut = url;
+      thumb.disabled = false;
+      status.textContent = 'Background removed. Tap the photo to compare with the original.';
+    } catch {
+      status.textContent = "Couldn't remove the background, so the original photo will be saved.";
+    } finally { thumb.classList.remove('is-working'); }
+  });
+}
+
+async function addPhoto(file, list, detect, fallbackCategory, mine) {
+  const holder = document.createElement('li');
+  holder.className = 'queue-row is-finding';
+  const preview = URL.createObjectURL(file);
+  holder.innerHTML = `<span class="queue-thumb is-working"><img src="${preview}" alt=""><span class="cutout-shimmer" aria-hidden="true"></span></span><small class="queue-status" role="status">Finding the pieces in this photo…</small>`;
+  list.append(holder);
+  let guesses = [];
+  const status = holder.querySelector('.queue-status');
+  try { guesses = await withRetry(() => detect(file), (s) => { status.textContent = `Busy, trying again in ${s} s…`; }); } catch { guesses = []; }
+  if (mine !== batch) { URL.revokeObjectURL(preview); return; }
+  if (!guesses.length) guesses = [{ name: '', category: null, color: '', box: null }];
+  const { cropPhoto } = await cutter().catch(() => ({}));
+  let usedPreview = false;
+  for (const guess of guesses) {
+    const crop = guess.box && cropPhoto ? await cropPhoto(file, guess.box).catch(() => file) : file;
+    if (mine !== batch) break;
+    const id = `p${nextId += 1}`;
+    const url = crop === file ? preview : URL.createObjectURL(crop);
+    if (url === preview) usedPreview = true;
+    pieces.set(id, { crop, cut: null, pending: null, urls: [url] });
+    holder.insertAdjacentHTML('beforebegin', rowHtml(id, url, guess, fallbackCategory));
+    const row = holder.previousElementSibling; row.querySelector('.queue-thumb').dataset.original = url;
+    cutRow(id, row);
+  }
+  holder.remove();
+  if (!usedPreview) URL.revokeObjectURL(preview); // otherwise a row owns it
+}
+
+export async function fillQueue(files, list, { detect, fallbackCategory = 'top' }) {
+  resetQueue(list);
+  const mine = batch;
+  if (!list.dataset.bound) { // the list node is data-keep, so these survive re-renders
+    list.dataset.bound = '1';
+    list.addEventListener('click', (event) => {
+      const thumb = event.target.closest('button.queue-thumb');
+      if (!thumb || !thumb.dataset.cut) return;
+      const original = thumb.getAttribute('aria-pressed') !== 'true';
+      thumb.setAttribute('aria-pressed', String(original));
+      thumb.setAttribute('aria-label', original ? 'Show the clean cut-out' : 'Show the original photo');
+      thumb.classList.toggle('is-original', original);
+      thumb.querySelector('img').src = original ? thumb.dataset.original : thumb.dataset.cut;
+    });
+    list.addEventListener('change', (event) => {
+      if (event.target.type !== 'checkbox') return;
+      const row = event.target.closest('.queue-row');
+      row.classList.toggle('is-skipped', !event.target.checked);
+      row.querySelectorAll('[name^="piece_"]').forEach((field) => { field.disabled = !event.target.checked; });
+    });
+  }
+  for (const file of files.slice(0, MAX_PHOTOS)) {
+    if (mine !== batch) return;
+    await addPhoto(file, list, detect, fallbackCategory, mine);
+  }
+}
+
+// One FormData per ticked row, after its cut-out has finished (or failed).
+export async function queuedForms(list) {
+  const forms = [];
+  for (const row of list.querySelectorAll('.queue-row[data-piece]')) {
+    const piece = pieces.get(row.dataset.piece);
+    if (!piece || !row.querySelector('.queue-keep input').checked) continue;
+    await piece.pending;
+    const useOriginal = row.querySelector('.queue-thumb').getAttribute('aria-pressed') === 'true';
+    const form = new FormData();
+    form.set('name', row.querySelector('[name=piece_name]').value.trim());
+    form.set('category', row.querySelector('[name=piece_category]').value);
+    form.set('color', row.querySelector('[name=piece_color]').value.trim());
+    if (piece.cut && !useOriginal) form.set('image', piece.cut, 'piece.png');
+    else form.set('image', piece.crop, piece.crop.name || 'piece.jpg');
+    forms.push({ row, form });
+  }
+  return forms;
+}

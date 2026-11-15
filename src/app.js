@@ -14,6 +14,7 @@ import './media.css';
 import './arena.css';
 import './battle.css';
 import { heroPhoto } from './lib/media.js';
+import { CATEGORIES, MAX_PHOTOS, fillQueue, queuedForms, resetQueue, withRetry } from './lib/pieceQueue.js';
 import { S, VIEWS } from './state.js';
 import { e, I, sparkle, avatar } from './lib/ui.js';
 import { homePage } from './views/home.js';
@@ -455,36 +456,19 @@ root.addEventListener('change', (event) => {
   resetFitReport(false);
 });
 
-// Add piece: the background comes off on the device as soon as a photo is picked.
-// The result is tied to the File it came from, so a stale cut-out never rides along with another photo.
-let cutout = { file: null, blob: null, pending: null, urls: [] };
-const CUTOUT_FIRST_RUN = 'Removing background… The first time, the cut-out tool downloads once (about 60 MB).';
+// Add piece: each photo becomes one review row per garment (see lib/pieceQueue.js).
+const detectPieces = async (file) => {
+  if (isDemo) return [];
+  const form = new FormData(); form.set('image', file);
+  return (await api('/items/detect', { method: 'POST', form })).pieces || [];
+};
 root.addEventListener('change', (event) => {
-  if (event.target.name === 'cutout_choice') {
-    const panel = event.target.closest('.cutout'); const img = panel?.querySelector('.cutout-stage img');
-    if (img) img.src = event.target.value === 'cut' ? panel.dataset.cut : panel.dataset.original;
-    panel?.classList.toggle('is-original', event.target.value !== 'cut');
-    return;
-  }
   if (event.target.name !== 'image' || !event.target.closest('#add-item-form')) return;
-  const panel = event.target.closest('form').querySelector('.cutout'); const file = event.target.files?.[0];
-  cutout.urls.forEach((url) => URL.revokeObjectURL(url));
-  cutout = { file: file || null, blob: null, pending: null, urls: [] };
-  if (!panel) return;
-  if (!file) { panel.innerHTML = ''; return; }
-  const original = URL.createObjectURL(file); cutout.urls.push(original);
-  panel.dataset.original = original; panel.classList.remove('is-original');
-  panel.innerHTML = `<div class="cutout-stage is-working"><img src="${original}" alt="Your photo"><span class="cutout-shimmer" aria-hidden="true"></span></div><p class="cutout-status" role="status">${CUTOUT_FIRST_RUN}</p>`;
-  const mine = cutout;
-  mine.pending = import('./lib/cutout.js').then(({ removeBackground }) => removeBackground(file)).then((blob) => {
-    if (cutout !== mine) return;
-    mine.blob = blob;
-    const cut = URL.createObjectURL(blob); mine.urls.push(cut); panel.dataset.cut = cut;
-    panel.innerHTML = `<div class="cutout-stage"><img src="${cut}" alt="Your piece, background removed"></div><div class="cutout-toggle" role="radiogroup" aria-label="Photo to save"><label><input type="radio" name="cutout_choice" value="cut" checked><span>Clean cut-out</span></label><label><input type="radio" name="cutout_choice" value="original"><span>Original</span></label></div><p class="cutout-status" role="status">Done on your device. Your photo isn't sent anywhere until you save.</p>`;
-  }).catch(() => {
-    if (cutout !== mine) return;
-    panel.innerHTML = `<div class="cutout-stage is-plain"><img src="${original}" alt="Your photo"></div><p class="cutout-status" role="status">Couldn't remove the background this time, so your original photo will be saved.</p>`;
-  });
+  const form = event.target.closest('form'); const files = [...(event.target.files || [])];
+  form.classList.toggle('has-queue', files.length > 0);
+  form.querySelectorAll('.manual-fields input, .manual-fields select').forEach((field) => { field.disabled = files.length > 0; });
+  if (files.length > MAX_PHOTOS) toast(`Adding the first ${MAX_PHOTOS} photos. Add the rest in another go.`);
+  fillQueue(files, form.querySelector('.piece-queue'), { detect: detectPieces, fallbackCategory: CATEGORIES.includes(S.sheetId) ? S.sheetId : 'top' });
 });
 root.addEventListener('submit', (event) => { const handler = SUBMITS[event.target.id]; if (handler) handler(event); });
 
@@ -584,16 +568,24 @@ async function submitting(form, work) {
 
 async function addWardrobeItem(event) {
   event.preventDefault(); if (!liveOnly()) return;
-  const formNode = event.target;
+  const formNode = event.target; const list = formNode.querySelector('.piece-queue');
   await submitting(formNode, async () => {
-    const form = withoutEmptyFiles(new FormData(formNode));
-    const choice = form.get('cutout_choice'); form.delete('cutout_choice');
-    if (cutout.file && formNode.querySelector('[name=image]')?.files?.[0] === cutout.file) {
-      await cutout.pending; // already bounded by the cut-out timeout
-      if (cutout.blob && choice !== 'original') form.set('image', cutout.blob, 'piece.png');
+    if (!list?.querySelector('.queue-row[data-piece]')) { // no photo: the manual fields
+      const { tidy } = await api('/items', { method: 'POST', form: withoutEmptyFiles(new FormData(formNode)) });
+      dismissSheet(); await refresh(); toast(tidy?.message || 'Added to your wardrobe.');
+      return;
     }
-    const { tidy } = await api('/items', { method: 'POST', form });
-    dismissSheet(); await refresh(); toast(tidy?.message || 'Added to your wardrobe.');
+    const forms = await queuedForms(list);
+    if (!forms.length) throw new Error('Tick at least one piece to save.');
+    let saved = 0; let lastTidy = null;
+    for (const { row, form } of forms) {
+      const pause = (seconds) => toast(`Saved ${saved} so far. Pausing ${seconds} s to stay under the upload limit…`);
+      try { lastTidy = (await withRetry(() => api('/items', { method: 'POST', form }), pause)).tidy; }
+      catch (error) { if (saved) refresh().catch(showError); throw new Error(saved ? `Saved ${saved}, then: ${error.message}` : error.message); }
+      saved += 1; row.remove();
+    }
+    resetQueue(); dismissSheet(); await refresh();
+    toast(saved === 1 ? lastTidy?.message || 'Added to your wardrobe.' : `Added ${saved} pieces to your wardrobe.`);
   });
 }
 
