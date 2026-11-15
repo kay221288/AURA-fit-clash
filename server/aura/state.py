@@ -410,10 +410,3 @@ async def load_store(db: Supabase, token: str, user: Mapping[str, Any], now: dat
     raw = await fetch_raw(db, token, user["id"], now.date())
     signed = await db.sign_many(collect_image_paths(raw), token)
     return shape_store(raw, user, signed, now)
-
-
-def iter_piece_paths(entries: Iterable[Mapping[str, Any]]) -> Iterable[str]:
-    for entry in entries:
-        for piece in entry.get("entry_items") or []:
-            if isinstance(piece, dict) and piece.get("image_path"):
-                yield piece["image_path"]

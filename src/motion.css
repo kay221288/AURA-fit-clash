@@ -74,13 +74,13 @@ body::after {
 
 /* ---- press feedback: every button sinks to .97 ---- */
 .button, .nav-item, .mobile-tabbar button, .filter-pills button, .wardrobe-tile, .add-tile,
-.week-card, .battle-promo, .challenge-card, .wardrobe-card, .picker-item, .vote-actions button {
+.week-card, .battle-promo, .challenge-card, .wardrobe-card{
   transition: transform var(--dur-fast) var(--ease-out);
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
 }
 .button:active, .nav-item:active, .mobile-tabbar button:active, .filter-pills button:active,
-.add-tile:active, .vote-actions button:active { transform: scale(.97); }
+.add-tile:active{ transform: scale(.97); }
 
 /* the primary gradient brightens under a light layer (opacity, not a repaint of the gradient) */
 .button { position: relative; isolation: isolate; }

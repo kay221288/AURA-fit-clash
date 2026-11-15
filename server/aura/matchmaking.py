@@ -95,10 +95,6 @@ def leaderboard_themes(entries: Sequence[Mapping[str, Any]]) -> list[str]:
     return seen
 
 
-def is_ranked(entry: Mapping[str, Any]) -> bool:
-    return (entry.get("matches") or 0) >= LEADERBOARD_MIN_MATCHES
-
-
 def lobby_state(
     challenges: Sequence[Mapping[str, Any]], entries: Sequence[Mapping[str, Any]], user_id: str, now: datetime
 ) -> dict[str, dict[str, Any]]:
