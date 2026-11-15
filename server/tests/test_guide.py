@@ -1,0 +1,137 @@
+"""The starter quests, the next move and the crowd split (aura/guide.py)."""
+
+from __future__ import annotations
+
+import pytest
+
+from aura import guide, rules
+
+
+def quests(paid=(), voted=False, piece=False, look=False):
+    return guide.starter_quests(paid, has_voted=voted, has_piece=piece, has_look=look)
+
+
+def store(**over):
+    base = {
+        "starter": quests(),
+        "matchups": [],
+        "wardrobe": [],
+        "challenges": [],
+        "lobby": {},
+        "today": {"votes": 0, "voteCap": 15, "entries": 0, "entryCap": 3},
+        "level": {"level": 1},
+        "streak": 0,
+    }
+    return {**base, **over}
+
+
+OPEN = {"challenges": [{"id": "c1", "title": "Denim after dark", "prize": "+40 AURA"}], "lobby": {"c1": {"canEnter": True}}}
+ALL_DONE = quests(paid=["starter:vote", "starter:piece", "starter:look"])
+
+
+# -- starter quests ------------------------------------------------------------
+
+
+def test_starter_quests_are_in_loop_order_with_the_rule_amounts():
+    rows = quests()
+    assert [row["key"] for row in rows] == ["vote", "piece", "look"]
+    assert [row["reward"] for row in rows] == [rules.STARTER_REWARDS[key] for key in ("vote", "piece", "look")]
+    assert not any(row["done"] for row in rows)
+
+
+def test_a_quest_is_done_when_paid_or_already_done_before_the_bonus_existed():
+    assert [row["done"] for row in quests(paid=["starter:piece"])] == [False, True, False]
+    assert [row["done"] for row in quests(voted=True, look=True)] == [True, False, True]
+
+
+def test_starter_total_reaches_level_two_with_the_first_two_steps_and_day_one_streak():
+    first_session = rules.STARTER_REWARDS["vote"] + rules.VOTE_REWARD + rules.streak_reward(1) + rules.STARTER_REWARDS["piece"]
+    assert rules.level_for(first_session)["level"] >= rules.DUEL_MIN_LEVEL
+
+
+# -- next move -----------------------------------------------------------------
+
+
+def test_new_player_judges_first_when_a_duel_is_open():
+    move = guide.next_move(store(matchups=[{"pairKey": "a:b"}]))
+    assert (move["key"], move["view"], move["reward"]) == ("first-vote", "Battle", "+10 AURA")
+
+
+def test_new_player_with_no_duel_adds_a_piece():
+    move = guide.next_move(store())
+    assert (move["key"], move["modal"], move["reward"]) == ("first-piece", "add-item", "+15 AURA")
+
+
+def test_first_look_needs_a_piece_and_an_open_challenge():
+    done_two = quests(paid=["starter:vote", "starter:piece"])
+    move = guide.next_move(store(starter=done_two, wardrobe=[{"id": "i1"}], **OPEN))
+    assert (move["key"], move["enter"], move["reward"]) == ("first-look", "c1", "+25 AURA")
+    assert "Denim after dark" in move["body"]
+    # nothing to enter: fall through to what is possible instead of a dead button
+    assert guide.next_move(store(starter=done_two, wardrobe=[{"id": "i1"}]))["key"] == "return"
+
+
+def test_after_the_starters_paid_votes_come_first():
+    move = guide.next_move(store(starter=ALL_DONE, matchups=[{}, {}], wardrobe=[{}], **OPEN))
+    assert move["key"] == "judge" and "2 duels are" in move["body"] and "15 of your votes" in move["body"]
+    one = guide.next_move(store(starter=ALL_DONE, matchups=[{}]))
+    assert "1 duel is" in one["body"]
+
+
+def test_then_entering_then_free_judging():
+    capped = {"votes": 15, "voteCap": 15, "entries": 0, "entryCap": 3}
+    enter = guide.next_move(store(starter=ALL_DONE, matchups=[{}], wardrobe=[{}], today=capped, **OPEN))
+    assert (enter["key"], enter["enter"]) == ("enter", "c1") and "+40 AURA" in enter["body"]
+    spent = {"votes": 15, "voteCap": 15, "entries": 3, "entryCap": 3}
+    free = guide.next_move(store(starter=ALL_DONE, matchups=[{}], wardrobe=[{}], today=spent, **OPEN))
+    assert free["key"] == "judge-free" and free["reward"] == ""
+
+
+def test_quiet_game_offers_a_duel_only_from_the_duel_level():
+    quiet = store(starter=ALL_DONE, wardrobe=[{}])
+    assert guide.next_move(quiet)["key"] == "return"
+    create = guide.next_move({**quiet, "level": {"level": rules.DUEL_MIN_LEVEL}})
+    assert (create["key"], create["modal"]) == ("create", "new-challenge")
+
+
+def test_return_move_names_tomorrows_streak_bonus():
+    move = guide.next_move(store(starter=ALL_DONE, wardrobe=[{}], streak=2))
+    assert "day 3" in move["body"] and f"+{rules.streak_reward(3)} AURA" in move["body"]
+
+
+def test_every_move_has_exactly_one_target():
+    stores = [
+        store(matchups=[{}]), store(), store(starter=ALL_DONE, matchups=[{}]),
+        store(starter=ALL_DONE, wardrobe=[{}], **OPEN), store(starter=ALL_DONE, wardrobe=[{}]),
+        store(starter=ALL_DONE), store(starter=ALL_DONE, wardrobe=[{}], level={"level": 5}),
+    ]
+    for case in stores:
+        move = guide.next_move(case)
+        assert sum(key in move for key in ("view", "modal", "enter")) == 1, move
+        assert move["title"] and move["body"] and move["cta"]
+
+
+def test_attach_adds_next_move():
+    assert guide.attach(store())["nextMove"]["key"] == "first-piece"
+
+
+# -- crowd split -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "raw, percent, verdict",
+    [
+        ({"picked": 1, "total": 1}, 100, "first"),
+        ({"picked": 7, "total": 10}, 70, "with"),
+        ({"picked": 2, "total": 4}, 50, "split"),
+        ({"picked": 1, "total": 3}, 33, "against"),
+    ],
+)
+def test_crowd_split_verdicts(raw, percent, verdict):
+    split = guide.crowd_split(raw)
+    assert (split["percent"], split["verdict"]) == (percent, verdict)
+
+
+@pytest.mark.parametrize("raw", [None, [], {}, {"picked": 0, "total": 3}, {"picked": 4, "total": 3}, {"picked": "x", "total": 2}])
+def test_crowd_split_rejects_malformed_replies(raw):
+    assert guide.crowd_split(raw) is None

@@ -3,11 +3,12 @@ import { e, I, sparkle, plural } from '../lib/ui.js';
 import { challengeSheetBody } from './challenges.js';
 import { CATEGORIES, MAX_PHOTOS } from '../lib/pieceQueue.js';
 import { AI_PROVIDERS, aiKey } from '../lib/aiKey.js';
+import { confetti, howToBody } from './guide.js';
 
 // Creating a duel needs this level (server/aura/rules.py); the database refuses it below that anyway.
 const duelLocked = () => (S.store.level?.level || 1) < (S.store.duelMinLevel || 2);
 
-const sheet = (kind, labelId, body) => `<div class="modal-backdrop" data-action="close-modal"><section class="${kind}" data-stop role="dialog" aria-modal="true" aria-labelledby="${labelId}"><button class="modal-close" data-action="close-modal" aria-label="Close">${I('Close')}</button>${body}</section></div>`;
+const sheet = (kind, labelId, body, behind = '') => `<div class="modal-backdrop" data-action="close-modal">${behind}<section class="${kind}" data-stop role="dialog" aria-modal="true" aria-labelledby="${labelId}"><button class="modal-close" data-action="close-modal" aria-label="Close">${I('Close')}</button>${body}</section></div>`;
 
 // a foil ring that fills from `from` to `to` (0–100) when the sheet opens
 // `shown` is the number in the middle when it differs from the fill (a level).
@@ -20,8 +21,9 @@ function renderModal() {
     const line = won
       ? `The community crowned your look.${levelUp ? ` You reached level ${level.level}: ${level.rank}.` : ''}`
       : `You’re a ${level.rank} now. ${level.cost - level.into} AURA to level ${level.level + 1}.`;
-    return sheet('summary-modal reward-modal', 'reward-title', `${ring(from, to, `Level ${level.level}, ${level.into} of ${level.cost} AURA`, 'Level', level.level, levelUp ? level.level - 1 : level.level)}<h2 id="reward-title">${e(title)}</h2><p class="reward-gain">${sparkle()} +${e(gain)} AURA</p>${sources.length ? `<p class="reward-sources">${sources.map((source) => e(source)).join(' · ')}</p>` : ''}<p>${e(line)}</p><button class="button primary" data-action="close-modal">Keep playing ${I('Arrow', 16)}</button>`);
+    return sheet('summary-modal reward-modal', 'reward-title', `${ring(from, to, `Level ${level.level}, ${level.into} of ${level.cost} AURA`, 'Level', level.level, levelUp ? level.level - 1 : level.level)}<h2 id="reward-title">${e(title)}</h2><p class="reward-gain">${sparkle()} +${e(gain)} AURA</p>${sources.length ? `<p class="reward-sources">${sources.map((source) => e(source)).join(' · ')}</p>` : ''}<p>${e(line)}</p><button class="button primary" data-action="close-modal">Keep playing ${I('Arrow', 16)}</button>`, confetti());
   }
+  if (S.modal === 'how-to') return sheet('form-modal howto-modal', 'howto-title', howToBody());
   if (S.modal === 'taste') {
     const pct = S.store.tasteMatch.match_percent;
     const votes = S.store.tasteMatch.votes || 20;

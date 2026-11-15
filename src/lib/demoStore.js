@@ -43,7 +43,7 @@ export function demoStore() {
     topPicks: [],
     lobby: {},
   };
-  if (!seeded()) return base;
+  if (!seeded()) return withGuide(base);
   const game = { ...base, ...sampleGame() };
   // ?seed=waiting: your own look is in a duel nobody has joined yet
   if (new URLSearchParams(location.search).get('seed') === 'waiting') {
@@ -51,7 +51,7 @@ export function demoStore() {
     game.entries = [{ ...game.entries[0], user_id: 'demo-user' }, ...game.entries.slice(1)];
   }
   const level = demoLevel(game.auraPoints);
-  return { ...game, level, aura: level.pct, today: { ...base.today, earned: 15, streakPaid: true, streakReward: 15 } };
+  return withGuide({ ...game, level, aura: level.pct, today: { ...base.today, earned: 15, streakPaid: true, streakReward: 15 } });
 }
 
 // Preview-only copy of the level curve in server/aura/rules.py (50n - 20, max 400).
@@ -66,11 +66,43 @@ export function demoLevel(total) {
 // Pay a preview reward the way the database would, daily cap included.
 export function demoGrant(store, kind, amount, ref) {
   const today = { ...store.today };
+  if ((store.recentRewards || []).some((reward) => reward.ref === ref)) return store; // paid once, like the ledger
   if (kind === 'vote') { if (today.votes >= today.voteCap) return store; today.votes += 1; }
+  if (kind === 'critique') today.critiques += 1;
   today.earned += amount;
   const auraPoints = (store.auraPoints || 0) + amount;
   const level = demoLevel(auraPoints);
-  return { ...store, auraPoints, level, aura: level.pct, today, recentRewards: [{ kind, amount, ref }, ...(store.recentRewards || [])].slice(0, 8) };
+  return withGuide({ ...store, auraPoints, level, aura: level.pct, today, recentRewards: [{ kind, amount, ref }, ...(store.recentRewards || [])].slice(0, 8) });
+}
+
+// Preview-only copy of server/aura/guide.py: the starter quests and the first few next moves.
+function withGuide(store) {
+  const paid = new Set((store.recentRewards || []).map((reward) => reward.ref));
+  const mine = (store.entries || []).some((entry) => entry.user_id === store.userId);
+  const quest = (key, label, note, reward, already) => ({ key, label, note, reward, done: paid.has(`starter:${key}`) || already });
+  const starter = [
+    quest('vote', 'Judge your first duel', "Two looks, one pick. Choose the one you'd wear.", 10, (store.votes || []).length > 0),
+    quest('piece', 'Add your first piece', 'Photograph something you own. It joins your wardrobe.', 15, (store.wardrobe || []).length > 0),
+    quest('look', 'Enter your first look', 'Wear your pieces, add a mirror photo and join a challenge.', 25, mine),
+  ];
+  const todo = Object.fromEntries(starter.filter((row) => !row.done).map((row) => [row.key, row]));
+  const duels = (store.matchups || []).filter((pair) => !(store.votes || []).includes(pair.pairKey)).length;
+  const open = (store.challenges || []).find((row) => store.lobby?.[row.id]?.canEnter);
+  const step = (row, cta, target) => ({ key: `first-${row.key}`, title: row.label, body: row.note, cta, reward: `+${row.reward} AURA`, ...target });
+  const nextMove = todo.vote && duels ? step(todo.vote, 'Judge a duel', { view: 'Battle' })
+    : todo.piece ? step(todo.piece, 'Add a piece', { modal: 'add-item' })
+      : todo.look && open ? step(todo.look, 'Enter a look', { enter: open.id })
+        : duels ? { key: 'judge', title: 'Judge duels', body: `${duels} waiting for a judge. ${store.today.voteCap - store.today.votes} of your votes still pay today.`, cta: 'Judge now', reward: '+2 AURA each', view: 'Battle' }
+          : { key: 'return', title: "That's today done", body: 'Come back tomorrow for your streak bonus.', cta: 'See your wardrobe', reward: '', view: 'Wardrobe' };
+  return { ...store, starter, nextMove };
+}
+
+// A sample crowd for the preview, leaning the way the ratings do.
+export function demoSplit(odds, seed) {
+  const total = 4 + (seed % 5);
+  const picked = Math.max(1, Math.min(total, Math.round((total * odds) / 100)));
+  const verdict = picked * 2 > total ? 'with' : picked * 2 === total ? 'split' : 'against';
+  return { picked, total, percent: Math.round((100 * picked) / total), verdict };
 }
 
 function sampleGame() {

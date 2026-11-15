@@ -55,6 +55,10 @@ ENTRY_DAILY_CAP = 3
 STREAK_STEP = 5  # first activity of the day pays STREAK_STEP x streak day ...
 STREAK_MAX_DAYS = 7  # ... growing until a week, then holding at 35
 TASTE_UNLOCK_REWARD = 25
+# Paid once each, for a player's first vote, first wardrobe piece and first look
+# entered (ledger kind ``starter``, refs ``starter:vote|piece|look``). With the
+# day-one streak bonus, the first two steps alone reach level 2.
+STARTER_REWARDS = {"vote": 10, "piece": 15, "look": 25}
 WIN_BASE = 30
 WIN_PER_ENTRY = 5  # bigger fields pay more: a 1v1 is 40, ten or more looks is 80
 WIN_ENTRY_CAP = 10

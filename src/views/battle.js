@@ -33,7 +33,7 @@ const ghostFrame = (label, side) => `<div class="ghost-frame ghost-${side}" aria
 
 function liveStage(pair) {
   const lane = (entry, side, action, number, cls) => `<div class="duel-lane lane-${side}">${outfitBoard(entry, side === 'left' ? 'back' : 'front')}<button class="vote-pick ${cls}" data-action="${action}" aria-label="Pick look ${number}, ${e(entry.name)}">${side === 'left' ? `<kbd aria-hidden="true">${I('Arrow', 15, 'flip')}</kbd>` : ''}<span>Pick look ${number}</span>${side === 'right' ? `<kbd aria-hidden="true">${I('Arrow', 15)}</kbd>` : ''}</button></div>`;
-  return `<div class="duel-stage ${S.dealIn ? 'deal-in' : ''}" id="duel-${e(pair.pairKey)}" data-drag="none">${lane(pair.left, 'left', 'vote-left', '01', 'vote-no')}<div class="vs-burst" aria-hidden="true"><i class="vs-glow"></i><span>VS</span></div>${lane(pair.right, 'right', 'vote-right', '02', 'vote-yes')}</div><p class="arena-hint"><span>Drag a look toward its side</span><span class="hint-keys">or press <kbd>←</kbd> <kbd>→</kbd></span></p>`;
+  return `<div class="duel-stage ${S.dealIn ? 'deal-in' : ''}" id="duel-${e(pair.pairKey)}" data-drag="none">${lane(pair.left, 'left', 'vote-left', '01', 'vote-no')}<div class="vs-burst" aria-hidden="true"><i class="vs-glow"></i><span>VS</span></div>${lane(pair.right, 'right', 'vote-right', '02', 'vote-yes')}</div>${S.lastPick ? '' : '<p class="arena-hint"><span>Drag a look toward its side</span><span class="hint-keys">or press <kbd>←</kbd> <kbd>→</kbd></span></p>'}`;
 }
 
 function scene(mode, own) {
@@ -47,16 +47,31 @@ function scene(mode, own) {
   return `<div class="arena-scene is-${mode}">${ghostFrame('Look 01', 'left')}${words}${ghostFrame('Look 02', 'right')}</div>`;
 }
 
+const VERDICT = { first: 'You judged it first', with: 'With the crowd', split: 'Dead even', against: 'Against the crowd' };
+const TAGS = ['Color', 'Fit', 'Theme'];
+
+// What your last pick did: the real crowd split, your run of picks that agree with the crowd,
+// and three one-tap tags for why. It sits where the hint was, so the next duel is never covered.
+function pickRow() {
+  const last = S.lastPick; if (!last) return '';
+  const split = last.split;
+  const result = !split ? '<span class="pick-split is-first"><strong>Your pick is in</strong></span>'
+    : split.verdict === 'first' ? `<span class="pick-split is-first"><strong>${VERDICT.first}</strong></span>`
+      : `<span class="pick-split is-${split.verdict}"><strong><b data-tween="${split.percent}" data-from="0">${split.percent}</b>%<span class="pick-words"> made your pick</span></strong><small>${VERDICT[split.verdict]}</small><i aria-hidden="true" style="--fill:${(split.percent / 100).toFixed(2)}"></i></span>`;
+  const combo = S.combo >= 2 ? `<span class="combo-badge ${[3, 5, 10].includes(S.combo) ? 'is-milestone' : ''}" aria-label="${S.combo} picks in a row with the crowd"><b>×${S.combo}</b><small>in sync</small></span>` : '';
+  const tags = last.tag ? `<span class="pick-tags is-sent">${I('Check', 14)} Noted: ${e(last.tag)}</span>`
+    : last.canTag ? `<span class="pick-tags"><span>Why ${e(last.name)}’s look?</span>${TAGS.map((tag) => `<button data-action="critique-tag" data-tag="${tag.toLowerCase()}">${tag}</button>`).join('')}<small>+${S.store.today?.critiqueReward || 1}</small></span>` : '';
+  return `<div class="pick-row" id="pick-${e(last.voteId)}" role="status">${result}${combo}${tags}</div>`;
+}
+
 function battlePage() {
   const pair = getMatchup();
   const own = pair ? null : (S.store.entries || []).find((entry) => entry.user_id === S.store.userId) || null;
   const mode = pair ? 'live' : S.sessionPicks ? 'done' : own ? 'waiting' : 'empty';
-  const crit = S.activeCritique;
 
   return `<div class="page battle-page">
     <h1 class="sr-only">Fit Clash Battle</h1>
-    <section class="arena is-${mode}" aria-label="Duel">${pair ? liveStage(pair) : scene(mode, own)}</section>
-    ${crit ? `<div class="feedback-card"><div><strong>Why this look?</strong><small>A quick note for the look you picked. Optional.</small></div><div class="critique-tags">${['Color', 'Fit', 'Theme'].map((tag) => `<button data-action="critique-tag" data-tag="${tag.toLowerCase()}" aria-pressed="${crit.tags.includes(tag.toLowerCase())}" class="${crit.tags.includes(tag.toLowerCase()) ? 'selected' : ''}">${tag}</button>`).join('')}<button class="skip-feedback" data-action="critique-skip">Skip</button></div><textarea id="critique-text" rows="2" maxlength="300" placeholder="What made this look work?" aria-label="Critique note">${e(crit.body || '')}</textarea><button class="button primary" data-action="save-critique">Send critique ${I('Arrow', 14)}</button></div>` : ''}
+    <section class="arena is-${mode}" aria-label="Duel">${pair ? liveStage(pair) : scene(mode, own)}${pickRow()}</section>
   </div>`;
 }
 

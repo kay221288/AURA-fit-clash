@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from .. import rules
+from .. import guide, rules
 from ..ai.gemini import Gemini
 from ..config import Settings
 from ..deps import Player, current_player, get_db, get_gemini, get_settings, service_db
@@ -190,17 +190,19 @@ class VoteIn(BaseModel):
 
 @router.post("/votes")
 async def cast_vote(body: VoteIn, player: Player = Depends(current_player), db: Supabase = Depends(get_db)) -> dict:
-    """Record a vote. Elo updates happen in the same database transaction."""
-    vote = await db.rpc(
-        "aura_cast_vote",
-        player.token,
-        {
-            "p_left": parse_uuid(body.left, "look"),
-            "p_right": parse_uuid(body.right, "look"),
-            "p_winner": parse_uuid(body.winner, "look"),
-        },
-    )
-    return {"vote": vote}
+    """Record a vote. Elo updates happen in the same database transaction.
+
+    The reply also carries the crowd split for that pair (how many voters made
+    the same pick), which the database only reveals after the vote. The split is
+    decoration: if it cannot be read, the vote still stands and ``split`` is None.
+    """
+    pair = {"p_left": parse_uuid(body.left, "look"), "p_right": parse_uuid(body.right, "look")}
+    vote = await db.rpc("aura_cast_vote", player.token, {**pair, "p_winner": parse_uuid(body.winner, "look")})
+    try:
+        split = guide.crowd_split(await db.rpc("aura_pair_split", player.token, pair))
+    except SupabaseError:
+        split = None
+    return {"vote": vote, "split": split}
 
 
 class CritiqueIn(BaseModel):

@@ -306,6 +306,8 @@ async def test_load_store_end_to_end(settings):
             store = await load_store(Supabase(settings, http), "tok", USER, NOW)
 
     assert store["name"] == "Ana"
+    # one piece in the wardrobe, no votes, no looks of their own
+    assert [(quest["key"], quest["done"]) for quest in store["starter"]] == [("vote", False), ("piece", True), ("look", False)]
     assert store["wardrobe"][0]["image_url"] == f"{URL}/storage/v1/object/sign/aura-media/t?token=1"
     assert store["entries"][0]["name"] == "Bea" and store["entries"][0]["votes"] == 2
     assert store["tasteMatch"]["match_percent"] == 80
@@ -314,3 +316,10 @@ async def test_load_store_end_to_end(settings):
     assert votes.calls.last.request.url.params["voter_id"] == "eq.u1"
     assert "activity_on.gte.2026-11-09" in activity.calls.last.request.url.params["and"]
     assert profiles.call_count == 2  # own profile, then the authors
+
+
+def test_starter_quests_come_from_the_ledger_and_the_earn_table_lists_them():
+    store = shape({"starter": [{"ref": "starter:vote"}, {"ref": "starter:look"}]})
+    assert [quest["done"] for quest in store["starter"]] == [True, False, True]
+    row = next(row for row in store["earn"] if row["label"] == "Finish the starter quests")
+    assert row["amount"] == "+50"
