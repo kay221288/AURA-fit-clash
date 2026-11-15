@@ -33,17 +33,21 @@ async def _send_json(send: Send, status: int, detail: str, headers: list[tuple[b
 
 
 def content_security_policy(supabase_url: str) -> str:
-    """A CSP for the single-page app: our own scripts, Google Fonts, Supabase."""
+    """A CSP for the single-page app: our own scripts, Google Fonts, Supabase.
+
+    WebAssembly ('wasm-unsafe-eval') and the Hugging Face hosts are for the
+    in-browser background remover (src/lib/cutout.js), which downloads its model.
+    """
     supabase = supabase_url.rstrip("/")
     host = urlparse(supabase).netloc
     realtime = f" wss://{host}" if host else ""
     return "; ".join([
         "default-src 'self'",
-        "script-src 'self'",
+        "script-src 'self' 'wasm-unsafe-eval'",
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
         "font-src 'self' https://fonts.gstatic.com",
         f"img-src 'self' data: blob: {supabase}".rstrip(),
-        f"connect-src 'self' {supabase}{realtime}".rstrip(),
+        f"connect-src 'self' {supabase}{realtime} https://huggingface.co https://*.hf.co",
         "object-src 'none'",
         "base-uri 'self'",
         "form-action 'self'",

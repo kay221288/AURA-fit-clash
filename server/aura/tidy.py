@@ -5,8 +5,10 @@ The flow for every wardrobe upload with a photo:
 1. Gemini looks at the photo. Is it clothing? Is it messy? Which category?
 2. If it is clean, the player's own photo is kept.
 3. If it is messy and the FashionCLIP catalog is installed, the closest clean
-   catalog image in the same category replaces it, as long as the match is
-   close enough (``AURA_TIDY_THRESHOLD``, cosine similarity).
+   catalog image in the same category is returned as a suggestion, as long as
+   the match is close enough (``AURA_TIDY_THRESHOLD``, cosine similarity).
+   The player's own photo is always kept: the Fit Authenticator compares the
+   mirror shot with it, so a lookalike must never replace it silently.
 4. If it is messy but no catalog match is good enough, the photo is kept and
    the player is told why it was flagged.
 
@@ -29,7 +31,7 @@ log = logging.getLogger("aura.tidy")
 
 # Statuses, from best to worst for the player.
 CLEAN = "clean"  # photo kept as uploaded
-SWAPPED = "swapped"  # replaced with a clean catalog image
+SUGGESTED = "suggested"  # messy, kept, a clean catalog lookalike offered
 FLAGGED = "flagged"  # messy, kept, player told why
 SKIPPED = "skipped"  # no AI available, photo kept unchecked
 REJECTED = "rejected"  # not clothing at all; nothing saved
@@ -48,7 +50,7 @@ class TidyResult:
 
     @property
     def keeps_upload(self) -> bool:
-        return self.status in (CLEAN, FLAGGED, SKIPPED)
+        return self.status != REJECTED
 
     def to_json(self) -> dict:
         data = asdict(self)
@@ -116,8 +118,8 @@ async def run_tidy_check(
     match = await find_catalog_match(photo, category, catalog_dir, threshold)
     if match is not None:
         return TidyResult(
-            SWAPPED,
-            f"Your photo was a little messy, so we swapped in a clean match: {match.name}." + note,
+            SUGGESTED,
+            f"Saved. Your photo was a little messy; a clean match is in the catalog: {match.name}." + note,
             verdict.category,
             verdict.description,
             catalog_url=match.url,

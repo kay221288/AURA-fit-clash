@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from aura.ai.gemini import API_ROOT
 from aura.main import create_app
-from aura.tidy import SWAPPED, TidyResult
+from aura.tidy import SUGGESTED, TidyResult
 
 from conftest import AUTH, SUPABASE, USER_ID
 
@@ -161,17 +161,19 @@ def test_add_item_rejects_non_clothing_without_uploading(client, supabase, add_i
     assert upload.call_count == 0 and add_item_rpc.call_count == 0
 
 
-def test_add_item_swapped_photo_uses_catalog_url_and_skips_upload(client, add_item_rpc, upload, jpeg, monkeypatch):
+def test_add_item_catalog_suggestion_keeps_the_players_photo(client, add_item_rpc, upload, jpeg, monkeypatch):
     async def fake_tidy(*args, **kwargs):
-        return TidyResult(SWAPPED, "swapped", catalog_url="/catalog/clean-tee.png", catalog_name="Clean Tee")
+        return TidyResult(SUGGESTED, "suggested", catalog_url="/catalog/clean-tee.png", catalog_name="Clean Tee")
 
     monkeypatch.setattr("aura.routes.player.run_tidy_check", fake_tidy)
     response = client.post(
         "/api/items", headers=AUTH, data={"name": "Tee", "category": "top"}, files={"image": photo(jpeg)}
     )
-    assert response.status_code == 200 and response.json()["tidy"]["status"] == "swapped"
-    assert upload.call_count == 0
-    assert body_of(add_item_rpc)["p_image_url"] == "/catalog/clean-tee.png"
+    tidy = response.json()["tidy"]
+    assert response.status_code == 200 and tidy["status"] == "suggested"
+    assert tidy["catalog_url"] == "/catalog/clean-tee.png"
+    assert upload.call_count == 1
+    assert not body_of(add_item_rpc)["p_image_url"].startswith("/catalog/")
 
 
 def test_add_item_rpc_failure_removes_uploaded_object(no_gemini_client, supabase, upload, storage_remove, jpeg):

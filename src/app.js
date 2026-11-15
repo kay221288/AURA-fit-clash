@@ -454,6 +454,38 @@ root.addEventListener('change', (event) => {
   shot.innerHTML = file ? `<img src="${URL.createObjectURL(file)}" alt="">` : '';
   resetFitReport(false);
 });
+
+// Add piece: the background comes off on the device as soon as a photo is picked.
+// The result is tied to the File it came from, so a stale cut-out never rides along with another photo.
+let cutout = { file: null, blob: null, pending: null, urls: [] };
+const CUTOUT_FIRST_RUN = 'Removing background… The first time, the cut-out tool downloads once (about 60 MB).';
+root.addEventListener('change', (event) => {
+  if (event.target.name === 'cutout_choice') {
+    const panel = event.target.closest('.cutout'); const img = panel?.querySelector('.cutout-stage img');
+    if (img) img.src = event.target.value === 'cut' ? panel.dataset.cut : panel.dataset.original;
+    panel?.classList.toggle('is-original', event.target.value !== 'cut');
+    return;
+  }
+  if (event.target.name !== 'image' || !event.target.closest('#add-item-form')) return;
+  const panel = event.target.closest('form').querySelector('.cutout'); const file = event.target.files?.[0];
+  cutout.urls.forEach((url) => URL.revokeObjectURL(url));
+  cutout = { file: file || null, blob: null, pending: null, urls: [] };
+  if (!panel) return;
+  if (!file) { panel.innerHTML = ''; return; }
+  const original = URL.createObjectURL(file); cutout.urls.push(original);
+  panel.dataset.original = original; panel.classList.remove('is-original');
+  panel.innerHTML = `<div class="cutout-stage is-working"><img src="${original}" alt="Your photo"><span class="cutout-shimmer" aria-hidden="true"></span></div><p class="cutout-status" role="status">${CUTOUT_FIRST_RUN}</p>`;
+  const mine = cutout;
+  mine.pending = import('./lib/cutout.js').then(({ removeBackground }) => removeBackground(file)).then((blob) => {
+    if (cutout !== mine) return;
+    mine.blob = blob;
+    const cut = URL.createObjectURL(blob); mine.urls.push(cut); panel.dataset.cut = cut;
+    panel.innerHTML = `<div class="cutout-stage"><img src="${cut}" alt="Your piece, background removed"></div><div class="cutout-toggle" role="radiogroup" aria-label="Photo to save"><label><input type="radio" name="cutout_choice" value="cut" checked><span>Clean cut-out</span></label><label><input type="radio" name="cutout_choice" value="original"><span>Original</span></label></div><p class="cutout-status" role="status">Done on your device. Your photo isn't sent anywhere until you save.</p>`;
+  }).catch(() => {
+    if (cutout !== mine) return;
+    panel.innerHTML = `<div class="cutout-stage is-plain"><img src="${original}" alt="Your photo"></div><p class="cutout-status" role="status">Couldn't remove the background this time, so your original photo will be saved.</p>`;
+  });
+});
 root.addEventListener('submit', (event) => { const handler = SUBMITS[event.target.id]; if (handler) handler(event); });
 
 root.addEventListener('input', (event) => {
@@ -554,7 +586,13 @@ async function addWardrobeItem(event) {
   event.preventDefault(); if (!liveOnly()) return;
   const formNode = event.target;
   await submitting(formNode, async () => {
-    const { tidy } = await api('/items', { method: 'POST', form: withoutEmptyFiles(new FormData(formNode)) });
+    const form = withoutEmptyFiles(new FormData(formNode));
+    const choice = form.get('cutout_choice'); form.delete('cutout_choice');
+    if (cutout.file && formNode.querySelector('[name=image]')?.files?.[0] === cutout.file) {
+      await cutout.pending; // already bounded by the cut-out timeout
+      if (cutout.blob && choice !== 'original') form.set('image', cutout.blob, 'piece.png');
+    }
+    const { tidy } = await api('/items', { method: 'POST', form });
     dismissSheet(); await refresh(); toast(tidy?.message || 'Added to your wardrobe.');
   });
 }
