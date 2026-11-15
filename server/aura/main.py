@@ -87,7 +87,10 @@ def install_site(app: FastAPI, static_dir: Path, catalog_dir: Path) -> None:
             if root in candidate.parents and candidate.is_file():
                 headers = IMMUTABLE if path.startswith("assets/") else NO_CACHE
                 return FileResponse(candidate, headers=headers)
-        # The app has a single page, so every other path gets index.html.
+        # A missing file (robots.txt, /.well-known/...) is a real 404, not the app page in disguise.
+        if path.startswith(".well-known/") or "." in path.rsplit("/", 1)[-1]:
+            raise HTTPException(404, "Not found.")
+        # The app has a single page, so every other route gets index.html.
         return FileResponse(index, headers=NO_CACHE)
 
 

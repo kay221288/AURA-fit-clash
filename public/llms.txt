@@ -1,0 +1,15 @@
+# AURA — Fit & Clash
+
+> AURA is a digital wardrobe and fashion game. Players photograph the clothes they own, build outfits only from those pieces, enter themed style challenges, and vote between two looks at a time. Wins move an Elo-style rating and a weekly leaderboard.
+
+Everything past the sign-in screen needs an account. The JSON API under /api/ is for the AURA web app only and is not a public API.
+
+## Pages
+
+- [Sign in or create an account](/): the start page
+- [Home](/home): today's challenges and local weather
+- [Wardrobe](/wardrobe): the player's own clothing pieces
+- [Outfit Builder](/builder): build a look from owned pieces
+- [Battle](/battle): vote between two looks
+- [Explore](/explore): open themed challenges
+- [Leaderboard](/leaderboard): the weekly rankings

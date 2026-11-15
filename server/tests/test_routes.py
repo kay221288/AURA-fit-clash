@@ -645,6 +645,12 @@ def test_index_is_served_without_cache(built, client):
         assert response.headers["cache-control"] == "no-cache"
 
 
+@pytest.mark.parametrize("path", ["/llms-full.txt", "/.well-known/ard.json", "/favicon.ico"])
+def test_missing_files_are_404_not_the_app_page(built, client, path):
+    """Crawlers and Lighthouse read a 200 HTML page here as a broken robots/llms/ARD file."""
+    assert client.get(path).status_code == 404
+
+
 def test_hashed_assets_are_immutable(built, client):
     response = client.get("/assets/x.js")
     assert response.text == "console.log(1)"
