@@ -23,6 +23,7 @@ export async function api(path, { method = 'GET', json, form } = {}) {
     const error = new Error(typeof data.detail === 'string' ? data.detail : 'Something went wrong.');
     error.status = response.status;
     error.data = data;
+    error.retryAfter = Number(response.headers.get('Retry-After')) || 0;
     throw error;
   }
   return data;

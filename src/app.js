@@ -14,7 +14,7 @@ import './media.css';
 import './arena.css';
 import './battle.css';
 import { heroPhoto } from './lib/media.js';
-import { CATEGORIES, MAX_PHOTOS, fillQueue, queuedForms, resetQueue } from './lib/pieceQueue.js';
+import { CATEGORIES, MAX_PHOTOS, fillQueue, queuedForms, resetQueue, withRetry } from './lib/pieceQueue.js';
 import { S, VIEWS } from './state.js';
 import { e, I, sparkle, avatar } from './lib/ui.js';
 import { homePage } from './views/home.js';
@@ -579,7 +579,8 @@ async function addWardrobeItem(event) {
     if (!forms.length) throw new Error('Tick at least one piece to save.');
     let saved = 0; let lastTidy = null;
     for (const { row, form } of forms) {
-      try { lastTidy = (await api('/items', { method: 'POST', form })).tidy; }
+      const pause = (seconds) => toast(`Saved ${saved} so far. Pausing ${seconds} s to stay under the upload limit…`);
+      try { lastTidy = (await withRetry(() => api('/items', { method: 'POST', form }), pause)).tidy; }
       catch (error) { if (saved) refresh().catch(showError); throw new Error(saved ? `Saved ${saved}, then: ${error.message}` : error.message); }
       saved += 1; row.remove();
     }

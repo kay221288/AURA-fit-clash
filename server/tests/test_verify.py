@@ -111,3 +111,16 @@ async def test_load_reference_images_caps_pieces(jpeg):
 
     items = [{"name": str(i), "category": "top", "image_url": f"u/{i}.jpg"} for i in range(10)]
     assert len(await load_reference_images(FakeDb(), "tok", items, lambda url: None)) == 6
+
+
+async def test_skipped_when_gemini_never_answers(jpeg, monkeypatch):
+    import asyncio
+
+    import aura.verify as verify_module
+
+    class Hung(FakeGemini):
+        async def verify_fit(self, references, worn):
+            await asyncio.Event().wait()
+
+    monkeypatch.setattr(verify_module, "VERIFY_TIMEOUT_S", 0.05)
+    assert (await verify_entry(Hung(), REFS, jpeg)).status == "skipped"

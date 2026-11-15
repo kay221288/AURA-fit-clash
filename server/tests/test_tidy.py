@@ -109,3 +109,15 @@ def test_keeps_upload(status, keeps):
 def test_to_json_lists_reasons():
     data = TidyResult(FLAGGED, "m", reasons=("a",)).to_json()
     assert data["reasons"] == ["a"] and data["status"] == FLAGGED
+
+
+async def test_skipped_when_gemini_never_answers(jpeg, monkeypatch):
+    import asyncio
+
+    class Hung(FakeGemini):
+        async def tidy_check(self, photo: bytes):
+            await asyncio.Event().wait()
+
+    monkeypatch.setattr(tidy, "TIDY_TIMEOUT_S", 0.05)
+    result = await check(Hung(), jpeg)
+    assert result.status == SKIPPED and result.keeps_upload

@@ -168,6 +168,18 @@ def test_detect_items_without_gemini_is_skipped(no_gemini_client, jpeg):
     assert response.status_code == 200 and response.json() == {"status": "skipped", "pieces": []}
 
 
+def test_detect_items_gives_up_on_a_slow_gemini(client, jpeg, monkeypatch):
+    import asyncio
+
+    async def slow(self, photo):
+        await asyncio.Event().wait()  # never answers (asyncio.sleep is made instant in conftest)
+
+    monkeypatch.setattr("aura.ai.gemini.Gemini.detect_pieces", slow)
+    monkeypatch.setattr("aura.routes.player.DETECT_TIMEOUT_S", 0.05)
+    response = client.post("/api/items/detect", headers=AUTH, files={"image": photo(jpeg)})
+    assert response.status_code == 200 and response.json() == {"status": "skipped", "pieces": []}
+
+
 def test_detect_items_needs_a_photo_and_a_player(client):
     assert client.post("/api/items/detect").status_code in (401, 422)
     assert client.post("/api/items/detect", headers=AUTH, files={"image": ("a.jpg", b"", "image/jpeg")}).status_code == 422

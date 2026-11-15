@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import datetime, timezone
 
@@ -19,6 +20,7 @@ from ..tidy import REJECTED, run_tidy_check
 from .common import clean_text, discard_image, parse_uuid, parse_uuid_list, prepare, read_upload, store_image
 
 router = APIRouter(prefix="/api", tags=["player"])
+DETECT_TIMEOUT_S = 25.0
 
 
 @router.get("/state")
@@ -47,8 +49,9 @@ async def detect_items(
     if gemini is None or not gemini.enabled:
         return {"status": "skipped", "pieces": []}
     try:
-        pieces = await gemini.detect_pieces(for_ai(prepared.data))
-    except GeminiUnavailable:
+        # The player is waiting on the Add piece sheet: past this, blank fields beat a spinner.
+        pieces = await asyncio.wait_for(gemini.detect_pieces(for_ai(prepared.data)), DETECT_TIMEOUT_S)
+    except (GeminiUnavailable, asyncio.TimeoutError):
         return {"status": "skipped", "pieces": []}
     return {"status": "ok", "pieces": [piece.to_json() for piece in pieces]}
 

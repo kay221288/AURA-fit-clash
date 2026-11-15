@@ -12,6 +12,20 @@ let batch = 0;
 let nextId = 0;
 let cutChain = Promise.resolve(); // one cut-out at a time; the model runs one inference anyway
 const cutter = () => import('./cutout.js');
+const MAX_WAIT_S = 60;
+
+// Busy server (429): wait as long as it asks, then try again, up to 3 times. Other errors go straight up.
+export async function withRetry(work, onWait = () => {}) {
+  for (let attempt = 0; ; attempt += 1) {
+    try { return await work(); }
+    catch (error) {
+      if (error.status !== 429 || attempt === 3) throw error;
+      const seconds = Math.min(MAX_WAIT_S, Math.max(1, error.retryAfter || 10));
+      onWait(seconds);
+      await new Promise((done) => setTimeout(done, seconds * 1000));
+    }
+  }
+}
 
 export function resetQueue(list) {
   batch += 1;
@@ -60,7 +74,8 @@ async function addPhoto(file, list, detect, fallbackCategory, mine) {
   holder.innerHTML = `<span class="queue-thumb is-working"><img src="${preview}" alt=""><span class="cutout-shimmer" aria-hidden="true"></span></span><small class="queue-status" role="status">Finding the pieces in this photo…</small>`;
   list.append(holder);
   let guesses = [];
-  try { guesses = await detect(file); } catch { guesses = []; }
+  const status = holder.querySelector('.queue-status');
+  try { guesses = await withRetry(() => detect(file), (s) => { status.textContent = `Busy, trying again in ${s} s…`; }); } catch { guesses = []; }
   if (mine !== batch) { URL.revokeObjectURL(preview); return; }
   if (!guesses.length) guesses = [{ name: '', category: null, color: '', box: null }];
   const { cropPhoto } = await cutter().catch(() => ({}));

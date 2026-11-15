@@ -191,7 +191,9 @@ class RateRule:
 # Which write endpoints share a budget. Uploads reach Gemini, so they are the
 # tightest; votes are quick swipes, so they get the most room.
 DEFAULT_RULES: dict[str, RateRule] = {
-    "upload": RateRule(12),
+    "upload": RateRule(20),
+    # POST /api/items/detect: one Gemini call per photo, nothing stored (Add piece takes up to 10 photos).
+    "detect": RateRule(20),
     "vote": RateRule(90),
     "write": RateRule(40),
     # GET /api/state: the client reloads after each vote and on live updates, so leave room.
@@ -201,7 +203,7 @@ DEFAULT_RULES: dict[str, RateRule] = {
     "authfail": RateRule(30),
 }
 MAX_KEYS = 20_000
-UPLOAD_PATHS = {"/api/items", "/api/items/detect", "/api/entries", "/api/profile"}
+UPLOAD_PATHS = {"/api/items", "/api/entries", "/api/profile"}
 VOTE_PATHS = {"/api/votes", "/api/critiques"}
 
 
@@ -212,6 +214,8 @@ def bucket_for(method: str, path: str) -> str | None:
         return None
     if not path.startswith(("/api/", "/internal/")):
         return None
+    if method == "POST" and path == "/api/items/detect":
+        return "detect"
     if method == "POST" and path in UPLOAD_PATHS:
         return "upload"
     if path in VOTE_PATHS:
