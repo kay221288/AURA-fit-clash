@@ -89,9 +89,10 @@ def _forwarded_https(scope: Scope) -> bool:
 class BodySizeLimit:
     """Refuses request bodies over ``max_bytes``, declared or streamed."""
 
-    def __init__(self, app: ASGIApp, max_bytes: int) -> None:
+    def __init__(self, app: ASGIApp, max_bytes: int, message: str = "That upload is too large.") -> None:
         self.app = app
         self.max_bytes = max_bytes
+        self.message = message  # the same words read_upload uses, wherever the size check fires
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -103,7 +104,7 @@ class BodySizeLimit:
                 except ValueError:
                     return await _send_json(send, 400, "Bad request.")
                 if declared > self.max_bytes:
-                    return await _send_json(send, 413, "That upload is too large.")
+                    return await _send_json(send, 413, self.message)
         received = 0
         too_large = False
 
@@ -125,7 +126,7 @@ class BodySizeLimit:
             if too_large:
                 if not started:
                     started = True
-                    await _send_json(send, 413, "That upload is too large.")
+                    await _send_json(send, 413, self.message)
                 return
             if message["type"] == "http.response.start":
                 started = True
@@ -137,7 +138,7 @@ class BodySizeLimit:
             if not too_large:
                 raise
             if not started:
-                await _send_json(send, 413, "That upload is too large.")
+                await _send_json(send, 413, self.message)
 
 
 class _BodyTooLarge(Exception):

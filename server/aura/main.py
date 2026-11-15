@@ -124,7 +124,11 @@ def create_app(settings: Settings | None = None, *, start_jobs: bool | None = No
     # Each add_middleware wraps the app, so the last one added runs first:
     # CORS (when set), then security headers, the body cap and rate limits.
     app.add_middleware(RateLimit, limiter=app.state.rate_limiter)
-    app.add_middleware(BodySizeLimit, max_bytes=settings.max_upload_bytes + BODY_OVERHEAD)
+    app.add_middleware(
+        BodySizeLimit,
+        max_bytes=settings.max_upload_bytes + BODY_OVERHEAD,
+        message=f"Images must be smaller than {settings.max_upload_bytes // (1024 * 1024)} MB.",
+    )
     app.add_middleware(SecurityHeaders, supabase_url=settings.supabase_url)
     if settings.cors_origins:
         app.add_middleware(
