@@ -157,9 +157,12 @@ DEFAULT_RULES: dict[str, RateRule] = {
     "upload": RateRule(12),
     "vote": RateRule(90),
     "write": RateRule(40),
-    "read": RateRule(60),  # GET /api/state: many queries plus a signing call each time
+    # GET /api/state: the client reloads after each vote and on live updates, so leave room.
+    "read": RateRule(240),
+    # Tokens Supabase rejected, per client address: stops a flood of made-up tokens,
+    # each of which would otherwise get its own fresh budget above.
+    "authfail": RateRule(30),
 }
-IP_FACTOR = 3  # one address may carry several players (home wifi, campus NAT)
 MAX_KEYS = 20_000
 UPLOAD_PATHS = {"/api/items", "/api/entries", "/api/profile"}
 VOTE_PATHS = {"/api/votes", "/api/critiques"}
@@ -183,21 +186,34 @@ def bucket_for(method: str, path: str) -> str | None:
 class RateLimiter:
     """An in-memory sliding window per caller and bucket.
 
-    Each request counts against its bearer token (hashed) and its client
-    address, so rotating made-up tokens cannot dodge the limit. One process
-    serves the app, so memory is enough; at most ``MAX_KEYS`` callers are kept.
+    Requests count against their bearer token (hashed), or the client address
+    without one. Made-up tokens are caught by the per-address ``authfail``
+    bucket in ``deps.current_player``. One process serves the app; at most
+    ``MAX_KEYS`` callers are kept, least recently seen dropped first.
     """
 
     rules: dict[str, RateRule] = field(default_factory=lambda: dict(DEFAULT_RULES))
     clock: Callable[[], float] = time.monotonic
     hits: dict[tuple[str, str], deque[float]] = field(default_factory=dict)
 
-    def check(self, key: str, bucket: str, factor: int = 1) -> float:
+    def waiting(self, key: str, bucket: str) -> float:
+        """Seconds until ``key`` may use ``bucket`` again, without recording a hit."""
+        rule = self.rules[bucket]
+        window = self.hits.get((key, bucket))
+        now = self.clock()
+        if not window:
+            return 0.0
+        live = [hit for hit in window if hit > now - rule.window]
+        return max(0.0, live[0] + rule.window - now) if len(live) >= rule.limit else 0.0
+
+    def check(self, key: str, bucket: str) -> float:
         """Record a hit. Returns 0 when allowed, else seconds until a slot frees."""
         rule = self.rules[bucket]
-        limit = rule.limit * factor
+        limit = rule.limit
         now = self.clock()
-        window = self.hits.setdefault((key, bucket), deque())
+        # Re-inserting keeps the dict in least-recently-seen order for _prune.
+        window = self.hits.pop((key, bucket), None) or deque()
+        self.hits[(key, bucket)] = window
         while window and window[0] <= now - rule.window:
             window.popleft()
         if len(window) >= limit:
@@ -208,18 +224,19 @@ class RateLimiter:
         return 0.0
 
     def _prune(self, now: float) -> None:
-        """Drop idle callers, then the oldest ones, down to 3/4 of the cap so this runs rarely."""
+        """Drop idle callers, then the least recently seen, down to 3/4 of the cap so this runs rarely."""
         longest = max(rule.window for rule in self.rules.values())
         for key in [k for k, hits in self.hits.items() if not hits or hits[-1] <= now - longest]:
             del self.hits[key]
         excess = len(self.hits) - MAX_KEYS * 3 // 4
-        for key in list(self.hits)[:max(0, excess)]:  # dicts keep insertion order: oldest first
+        for key in list(self.hits)[:max(0, excess)]:  # check() re-inserts on use, so first = least recent
             del self.hits[key]
 
 
 def client_ip(scope: Scope) -> str:
-    """The address the platform proxy saw. It appends to X-Forwarded-For, so the
-    right-most entry is the one a client cannot forge (uvicorn's '*' trust takes the left-most)."""
+    """The address the platform proxy saw. Render appends to X-Forwarded-For, so the
+    right-most entry is the one a client cannot forge (uvicorn's '*' trust takes the left-most).
+    shortcut: assumes one proxy hop (Render); behind a second proxy, read the hop it appends."""
     for name, value in scope.get("headers", []):
         if name == b"x-forwarded-for":
             hops = [hop.strip() for hop in value.decode("latin-1").split(",") if hop.strip()]
@@ -245,10 +262,7 @@ class RateLimit:
         if scope["type"] == "http":
             bucket = bucket_for(scope["method"], scope["path"])
             if bucket:
-                key, ip = caller_key(scope), f"ip:{client_ip(scope)}"
-                wait = self.limiter.check(key, bucket)
-                if not wait and key != ip:
-                    wait = self.limiter.check(ip, bucket, IP_FACTOR)
+                wait = self.limiter.check(caller_key(scope), bucket)
                 if wait:
                     retry = str(max(1, math.ceil(wait))).encode()
                     return await _send_json(
