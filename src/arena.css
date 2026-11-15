@@ -11,7 +11,7 @@ input, textarea { caret-color: var(--crimson); }
 a { text-underline-offset: 3px; }
 :focus-visible { outline: 2px solid var(--crimson); outline-offset: 3px; }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px solid var(--crimson); outline-offset: 3px; }
-.sidebar :focus-visible, .mobile-tabbar :focus-visible, .taste-card :focus-visible { outline-color: var(--gold-light); }
+.sidebar :focus-visible, .mobile-tabbar :focus-visible { outline-color: var(--gold-light); }
 body { font-size: 14px; }
 
 /* ---------- sparkle glyphs now drawn, sized by their container's type ---------- */

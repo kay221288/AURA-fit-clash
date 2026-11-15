@@ -1,16 +1,17 @@
 /* Battle — the runway at night
-   The duel happens on a dark, spotlit stage that owns the first screen: a
-   scoreboard of real numbers, two looks under their own lights, and a pick
-   button beneath each. The light page around it holds the slower things. */
+   The duel is the whole page: a dark, spotlit stage with two looks under
+   their own lights and a pick button beneath each. Nothing else competes. */
 
-.battle-page { position: relative; max-width: 1280px; padding: 76px 0 48px; } /* clears the floating 72px topbar */
+.battle-page { position: relative; max-width: 1280px; padding: 76px 0 16px; } /* clears the floating 72px topbar */
 
 /* ---------- the stage ---------- */
 .arena {
   /* The duel owns the screen: the cards take every pixel left after the topbar, the board and the pick buttons. */
-  --card-h: clamp(380px, calc(100svh - 312px), 760px);
+  --card-h: clamp(380px, calc(100svh - 316px), 780px);
   position: relative; isolation: isolate; overflow: hidden;
-  margin-top: 0; padding: 12px clamp(16px, 3vw, 36px) 22px; border-radius: 28px; color: #f6e9e3;
+  /* fill the screen under the topbar and center the duel in it */
+  min-height: calc(100svh - 132px); display: grid; /* topbar 76 + page 16 + content-wrap 40 */ align-content: center;
+  margin-top: 0; padding: clamp(24px, 3vw, 40px) clamp(20px, 4vw, 48px); border-radius: 28px; color: #f6e9e3;
   background:
     radial-gradient(70% 60% at 50% 115%, rgba(122, 18, 46, .55), transparent 70%),
     radial-gradient(40% 50% at 50% -10%, rgba(236, 211, 162, .08), transparent 70%),
@@ -21,29 +22,11 @@
   content: ""; position: absolute; z-index: -1; inset: 8px; border-radius: 22px; border: 1px solid rgba(236, 211, 162, .14); pointer-events: none;
 }
 
-.arena-board {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap;
-  padding: 2px 4px 10px; margin-bottom: 18px; border-bottom: 1px solid rgba(236, 211, 162, .14);
-  font-size: 12px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: #d9c6be;
-}
-.arena-title { margin: 0 auto 0 0; font: 600 22px/1 var(--font-display); letter-spacing: -.01em; text-transform: none; color: #fbf1ec; }
-.arena-title em { font-style: italic; font-weight: 500; color: #f0a9b8; }
-.arena-board > span { display: inline-flex; align-items: center; gap: 9px; min-height: 28px; }
-.arena-board b { font: 600 17px var(--font-display); letter-spacing: 0; color: #fff6ef; font-variant-numeric: tabular-nums; }
-.arena-status i { width: 8px; height: 8px; border-radius: 50%; background: #7d6a64; }
-.arena-status.is-live { color: #f4c6cf; }
-.arena-status.is-live i { background: #e2486d; }
-.arena-status.is-waiting i, .arena-status.is-done i { background: var(--gold-light); }
-.queue-pips { display: inline-flex; gap: 6px; margin-right: 2px; }
-.queue-pips i { width: 8px; height: 8px; border: 1px solid var(--gold); transform: rotate(45deg); }
-.queue-pips i.now { background: var(--gold-light); border-color: var(--gold-light); }
-.arena-picks { color: var(--gold-light); }
-.arena-picks .sparkle { width: 13px; height: 13px; }
 
 /* ---------- the duel ---------- */
 .duel-stage {
   --drag-x: 0px; --drag-p: 0;
-  position: relative; display: grid; grid-template-columns: auto auto; justify-content: center; column-gap: clamp(40px, 5vw, 80px);
+  position: relative; display: grid; grid-template-columns: auto auto; justify-content: center; column-gap: clamp(56px, 6vw, 96px);
   touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab;
 }
 .duel-stage:active { cursor: grabbing; }
@@ -64,12 +47,6 @@
 .is-dragging .duel-card { transition: none; }
 
 .duel-image { position: absolute; inset: 0 0 68px; overflow: hidden; background: radial-gradient(circle at 50% 30%, #3a2a28, #1a1312 75%); }
-.look-number, .tag-chip {
-  position: absolute; z-index: 4; top: 15px; padding: 5px 10px; border-radius: 999px; white-space: nowrap;
-  font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; background: rgba(18, 12, 12, .76);
-}
-.look-number { left: 15px; color: var(--gold-light); }
-.tag-chip { right: 15px; max-width: 46%; overflow: hidden; text-overflow: ellipsis; color: #f6e8e1; letter-spacing: .05em; text-transform: none; }
 
 .fit-board { position: absolute; z-index: 1; inset: 50px 15px 12px; display: grid; gap: 6px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
 .fit-board.fit-1, .fit-board.fit-neutral { grid-template-columns: 1fr; grid-template-rows: 1fr; }
@@ -87,11 +64,8 @@
 
 .duel-card-foot { position: absolute; left: 0; right: 0; bottom: 0; height: 68px; padding: 0 18px; display: flex; align-items: center; gap: 11px; background: #150f0f; color: #f5e7e1; }
 .voter-avatar { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--gold-line); color: var(--gold-light); font: 16px var(--font-display); }
-.duel-card-foot div { min-width: 0; flex: 1; }
-.duel-card-foot strong, .duel-card-foot small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.duel-card-foot strong { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .duel-card-foot strong { font: 600 17px var(--font-display); }
-.duel-card-foot small { margin-top: 2px; font-size: 12px; color: #cdb8af; }
-.elo-tag { flex: none; padding: 3px 9px; border: 1px solid var(--gold-line); border-radius: 999px; font-size: 12px; color: var(--gold-light); font-variant-numeric: tabular-nums; }
 .own-tag { font-style: italic; font-weight: 400; font-size: 12px; color: var(--gold-light); margin-left: 4px; }
 
 .vs-burst {
@@ -160,8 +134,10 @@
 }
 .ghost-frame .sparkle { width: 24px; height: 24px; }
 .ghost-frame span { font-size: 12px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; text-align: center; padding: 0 12px; }
-.arena-scene.is-waiting .duel-lane { width: min(100%, calc(var(--card-h) * .615)); }
-.arena-scene.is-waiting .duel-card { height: auto; width: 100%; }
+.arena-scene.is-waiting { grid-template-columns: auto minmax(260px, 400px); justify-content: center; column-gap: clamp(32px, 5vw, 72px); }
+.arena-scene.is-waiting .scene-copy { text-align: left; }
+.arena-scene.is-waiting .scene-copy p { margin-left: 0; }
+.arena-scene.is-waiting .scene-actions { justify-content: flex-start; }
 .arena-scene .duel-lane::before { opacity: .8; }
 .scene-copy { text-align: center; }
 .scene-copy h2 { margin: 0 0 10px; font: 600 clamp(28px, 2.6vw, 36px)/1.1 var(--font-display); letter-spacing: -.02em; color: #fbf1ec; text-wrap: balance; }
@@ -175,7 +151,11 @@
 .feedback-card {
   width: min(760px, 100%); margin: 18px auto 0; padding: 18px 20px; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 14px;
   background: var(--bone); border: 1px solid var(--hair); border-radius: 16px; box-shadow: var(--shadow-1);
+  /* the arena fills the screen, so the optional note rides up over its bottom edge instead of sitting below the fold */
+  position: sticky; z-index: 6; bottom: 16px; box-shadow: 0 18px 40px -12px rgba(30, 10, 14, .55);
 }
+/* sticky needs a non-scrolling ancestor: clip paints like the shell's overflow:hidden without becoming a scroll container */
+.main-area:has(.battle-page) { overflow: clip; }
 .feedback-card strong, .feedback-card small { display: block; }
 .feedback-card strong { font: 600 19px var(--font-display); }
 .feedback-card small { margin-top: 3px; font-size: 13px; color: var(--muted); }
@@ -187,39 +167,6 @@
 .feedback-card textarea { grid-column: 1 / -1; width: 100%; min-height: 64px; resize: vertical; padding: 11px 12px; border: 1px solid #cdb6ad; border-radius: 10px; background: #fdf7f3; font-size: 14px; }
 .feedback-card .button { grid-column: 1 / -1; justify-self: end; }
 
-/* ---------- the slower things, on paper ---------- */
-.battle-extras { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, .85fr); gap: 14px; margin-top: 32px; align-items: stretch; }
-.taste-card, .top-picks-card, .votes-card { border: 1px solid var(--hair); border-radius: 16px; background: var(--bone); color: var(--ink); box-shadow: none; }
-.taste-card { padding: 20px; }
-.taste-head { display: flex; align-items: center; gap: 10px; }
-.taste-head .icon { color: var(--gold); }
-.taste-head strong { font: 600 20px var(--font-display); }
-.taste-head span { margin-left: auto; font: 600 22px var(--font-display); color: var(--crimson); font-variant-numeric: tabular-nums; }
-.taste-head span small { font: 500 12px var(--font-ui); color: var(--muted); }
-.taste-card p { margin: 12px 0 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
-.taste-card p strong { color: var(--crimson); }
-
-.top-picks-card { width: 100%; padding: 18px; text-align: left; transition: transform .25s var(--ease-expo), box-shadow .25s; }
-.top-picks-head { display: flex; align-items: center; gap: 8px; font: 600 19px var(--font-display); }
-.top-picks-head .sparkle { width: 15px; height: 15px; color: var(--gold); }
-.top-picks-head .icon { margin-left: auto; color: var(--crimson); }
-.top-pick-images { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
-.top-pick-mini { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.mini-fit { aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; background: var(--tile); display: grid; }
-.mini-fit img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; }
-.mini-fit .avatar-initials { border-radius: 0; font-size: 22px; }
-.top-pick-mini small { font-size: 12px; color: #4d3c37; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
-.top-pick-empty { grid-column: 1 / -1; padding: 18px 0 6px; font: italic 15px var(--font-display); color: var(--muted); }
-
-.votes-card { width: 100%; padding: 20px; display: flex; align-items: center; gap: 16px; text-align: left; transition: transform .25s var(--ease-expo), box-shadow .25s; }
-.votes-count { font: 600 48px/1 var(--font-display); color: var(--crimson); font-variant-numeric: tabular-nums; }
-.votes-card strong, .votes-card small { display: block; }
-.votes-card strong { font: 600 19px var(--font-display); }
-.votes-card small { margin-top: 4px; font-size: 13px; line-height: 1.4; color: var(--muted); }
-.votes-card > .icon { margin-left: auto; flex: none; color: var(--crimson); }
-@media (hover: hover) {
-  .top-picks-card:hover, .votes-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); }
-}
 
 /* ---------- motion ---------- */
 @keyframes deal-card { from { opacity: 0; transform: translateY(40px) rotate(var(--deal-r, -6deg)) scale(.92); } }
@@ -236,7 +183,6 @@
 @keyframes stage-in { from { opacity: 0; transform: translateY(18px) scale(.985); } }
 
 @media (prefers-reduced-motion: no-preference) {
-  .arena-status.is-live i { animation: live-ping 1.6s ease-out 5; }
   .vote-pick.is-firing { animation: press .4s var(--ease-expo); }
   /* each new pair: the looks walk in from opposite sides, then the VS stamps down */
   .duel-stage .lane-left .duel-card { animation: from-left 600ms var(--ease-out) 80ms backwards; }
@@ -249,11 +195,8 @@
   .content-wrap.view-enter .arena { animation: stage-in .7s var(--ease-expo) .05s backwards; }
   .content-wrap.view-enter .duel-lane::before, .content-wrap.view-enter .ghost-frame { animation: lights-up 1.2s ease-out .35s backwards; }
   /* waiting: the empty challenger frame breathes softly */
-  .arena-scene.is-waiting .ghost-right { animation: lights-up 1.2s ease-out .35s backwards, breathe 3.2s ease-in-out 1.6s infinite; }
+  .arena-scene.is-empty .ghost-right { animation: lights-up 1.2s ease-out .35s backwards, breathe 3.2s ease-in-out 1.6s infinite; }
   .content-wrap.view-enter .vote-pick, .content-wrap.view-enter .scene-copy { animation: rise .6s var(--ease-expo) .6s backwards; }
-  .content-wrap.view-enter .battle-extras > * { animation: rise .6s var(--ease-expo) .3s backwards; }
-  .content-wrap.view-enter .battle-extras > :nth-child(2) { animation-delay: .38s; }
-  .content-wrap.view-enter .battle-extras > :nth-child(3) { animation-delay: .46s; }
 }
 
 /* ---------- responsive ---------- */
@@ -262,39 +205,30 @@
   .arena-scene > :first-child { order: 1; justify-self: end; }
   .arena-scene > :last-child { order: 2; justify-self: start; }
   .scene-copy { order: 3; grid-column: 1 / -1; padding: 14px 8px 0; }
-  .ghost-frame, .arena-scene.is-waiting .duel-lane { width: min(100%, calc(var(--card-h) * .5)); }
-  .battle-extras { grid-template-columns: 1fr 1fr; }
-  .votes-card { grid-column: 1 / -1; }
+  .ghost-frame { width: min(100%, calc(var(--card-h) * .5)); }
+  .arena-scene.is-waiting .scene-copy { order: 2; grid-column: auto; padding: 0; }
 }
 @media (max-width: 920px) {
   .battle-page { padding-top: 12px; } /* the topbar is back in the flow */
-  .arena { --card-h: clamp(320px, calc(100svh - 280px), 620px); }
+  .arena { --card-h: clamp(320px, calc(100svh - 280px), 620px); min-height: calc(100svh - 170px); }
 }
 @media (max-width: 700px) {
   .battle-page { padding: 12px 0 24px; }
-  .arena-title { flex-basis: 100%; font-size: 20px; }
-  .arena { margin: 0 -15px;  padding: 12px 10px 18px; border-radius: 0; }
+  .arena { min-height: 0; margin: 0 -15px; padding: 16px 12px 20px; border-radius: 0; }
   .arena::before { display: none; }
-  .arena-board { margin-bottom: 14px; padding: 2px 4px 12px; gap: 8px; font-size: 10.5px; letter-spacing: .1em; }
-  .arena-board b { font-size: 15px; }
-  .queue-pips { display: none; }
   .duel-stage { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 10px; }
   .duel-lane { gap: 10px; }
   .duel-lane::before { top: -40px; }
-  .duel-card { height: auto; width: 100%; aspect-ratio: 3 / 4.5; border-radius: 14px; }
+  .duel-card { height: clamp(300px, calc(100svh - 316px), 560px); width: 100%; aspect-ratio: auto; border-radius: 14px; } /* fill the phone between topbar and tab bar */
+  .arena-scene.is-waiting .duel-card { height: auto; aspect-ratio: 3 / 4; }
   .duel-card::before { inset: 4px; border-radius: 11px; }
   .duel-image { bottom: 54px; }
-  .look-number, .tag-chip { top: 9px; padding: 4px 7px; font-size: 10px; }
-  .look-number { left: 9px; }
-  .tag-chip { right: 9px; max-width: 44%; }
   .fit-board { inset: 36px 7px 7px; gap: 4px; }
   .board-piece small { font-size: 11px; padding: 16px 6px 5px; }
   .board-piece:not(:has(img)) small { font-size: 13px; }
   .duel-card-foot { height: 54px; padding: 0 10px; gap: 7px; }
   .voter-avatar { display: none; }
   .duel-card-foot strong { font-size: 15px; }
-  .duel-card-foot small { font-size: 11px; }
-  .elo-tag { padding: 2px 6px; font-size: 11px; }
   .vs-burst { top: calc((100% - 58px) / 2); width: 44px; height: 44px; font-size: 16px; box-shadow: 0 0 0 4px #150f0f; }
   .vs-burst::before, .vs-burst::after { display: none; }
   .vote-stamp { font-size: 16px; padding: 7px 12px 7px 10px; }
@@ -304,26 +238,15 @@
   .arena-scene { gap: 10px; }
   .arena-scene > :first-child, .arena-scene > :last-child { justify-self: stretch; }
   .ghost-frame { width: 100%; aspect-ratio: 4 / 3.4; }
-  .arena-scene.is-waiting .duel-lane { width: 100%; }
-  .arena-scene.is-waiting .ghost-frame { aspect-ratio: 3 / 4.5; }
-  .arena-picks.is-zero { display: none; }
+  .arena-scene.is-waiting { grid-template-columns: 1fr; row-gap: 20px; }
+  .arena-scene.is-waiting .duel-lane { width: min(100%, 320px); justify-self: center; }
+  .arena-scene.is-waiting .scene-copy { text-align: center; }
+  .arena-scene.is-waiting .scene-copy p { margin-inline: auto; }
+  .arena-scene.is-waiting .scene-actions { justify-content: center; }
   .scene-copy h2 { font-size: 26px; }
   .scene-copy p { font-size: 14px; margin-bottom: 18px; }
-  .feedback-card { grid-template-columns: 1fr; padding: 16px; }
-  .battle-extras { grid-template-columns: 1fr; gap: 12px; }
-  .votes-card { grid-column: auto; }
+  .feedback-card { grid-template-columns: 1fr; padding: 16px; bottom: 80px; } /* above the tab bar */
 }
-
-/* ---------- today's AURA, inside the Taste Match card ---------- */
-.daily-strip { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--gold-line); }
-.daily-head { display: flex; align-items: baseline; gap: 8px; }
-.daily-head .sparkle { width: 13px; height: 13px; color: var(--gold); align-self: center; }
-.daily-head strong { font: 600 22px var(--font-display); color: var(--crimson); font-variant-numeric: tabular-nums; }
-.daily-head span { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-.daily-track { height: 4px; margin-top: 10px; border-radius: 99px; background: #e8d6cc; overflow: hidden; }
-.daily-track span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--gold), var(--gold-light)); transition: width .9s var(--ease-expo); }
-.daily-strip p { margin: 9px 0 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
-.daily-strip p strong { color: var(--gold-ink); }
 
 .vs-glow { position: absolute; inset: -6px; border-radius: 50%; box-shadow: 0 0 26px 6px #e8708f; opacity: 0; pointer-events: none; }
 
@@ -337,15 +260,8 @@
 .result-bar { position: absolute; z-index: 7; left: 50%; top: calc((100% - 66px) / 2); width: min(300px, 72%); transform: translate(-50%, -50%); padding: 8px 12px 10px; border-radius: 12px; background: #120d0de6; color: #f8ece6; box-shadow: 0 10px 30px #0006; animation: fade-in var(--dur-fast) var(--ease-out) both; }
 .result-bar b { display: block; margin-top: 7px; font-size: 12px; font-weight: 600; letter-spacing: .04em; }
 .result-fill { display: block; height: 4px; border-radius: 99px; background: linear-gradient(90deg, #e8708f, #e9c46a); transform-origin: left; transform: scaleX(var(--odds, 0)); }
-/* Taste Match ring: the stroke offset glides when a vote lands (the node is kept by the morph) */
-.taste-ring { position: relative; width: 40px; height: 40px; display: grid; place-items: center; flex: none; color: var(--crimson); }
-.taste-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
-.taste-track, .taste-fill { fill: none; stroke-width: 3.5; }
-.taste-track { stroke: #e8d6cc; }
-.taste-fill { stroke: var(--crimson); stroke-linecap: round; stroke-dasharray: 100 100; transition: stroke-dashoffset 800ms var(--ease-out); }
-.taste-card.bump .taste-ring { animation: pulse-once 600ms var(--ease-out) 300ms; }
 /* keep a new pair's style and layout work inside the arena */
-.arena, .battle-extras > *, .feedback-card, .duel-card { contain: layout style; }
+.arena, .feedback-card, .duel-card { contain: layout style; }
 
 /* The mirror photo voters judge (the pieces stay hidden until the battle is settled). */
 .duel-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; display: block; pointer-events: none; user-select: none; }
