@@ -518,3 +518,5 @@ input::placeholder, textarea::placeholder { color: #6b5a53; opacity: 1; }
 .cutout-status { margin: 0; font-size: 12px; line-height: 1.5; color: #5f4d46; }
 @media (max-width: 700px) { .cutout-stage { height: 180px; } }
 @media (prefers-reduced-motion: reduce) { .cutout-shimmer { animation: none; background: #ffffff59; } .cutout { animation: none; } }
+/* cut-outs are transparent PNGs framed on a square: show the whole piece instead of cropping it */
+.item-photo[src*=".png"], .wardrobe-photo[src*=".png"], .picker-visual > img[src*=".png"], .selected-piece > img[src*=".png"] { object-fit: contain; }

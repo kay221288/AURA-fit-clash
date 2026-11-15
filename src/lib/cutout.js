@@ -10,7 +10,8 @@ const MODEL = 'onnx-community/ormbg-ONNX';
 const LONG_EDGE = 1600;
 const TIMEOUT_MS = 45000;
 const MIN_COVER = 0.02; // a mask covering less than 2% of the photo means the model found no garment
-const PAD = 0.04; // padding around the trimmed garment, as a share of its longer side
+const SQUARE = 1200; // every cut-out is saved as the same square, like a shop's product shot
+const FILL = 0.86; // the garment's longer side fills 86% of the square
 
 env.allowLocalModels = false; // otherwise it asks our own server for /models/... first
 env.useWasmCache = false; // a blob: URL import would need script-src blob:
@@ -45,9 +46,6 @@ function garmentBox(alpha, width, height) {
     }
   }
   if (kept < width * height * MIN_COVER) return null;
-  const pad = Math.round(Math.max(right - left, bottom - top) * PAD);
-  left = Math.max(0, left - pad); top = Math.max(0, top - pad);
-  right = Math.min(width - 1, right + pad); bottom = Math.min(height - 1, bottom + pad);
   return { left, top, width: right - left + 1, height: bottom - top + 1 };
 }
 
@@ -58,10 +56,14 @@ async function cutOut(file) {
   const pixels = full.getContext('2d').getImageData(0, 0, full.width, full.height).data;
   const box = garmentBox(pixels, full.width, full.height);
   if (!box) throw new Error('No garment found in this photo.');
+  // Studio framing: every piece sits centered on the same square, filling the same share of it.
   const out = document.createElement('canvas');
-  out.width = box.width;
-  out.height = box.height;
-  out.getContext('2d').drawImage(full, box.left, box.top, box.width, box.height, 0, 0, box.width, box.height);
+  out.width = out.height = SQUARE;
+  const scale = (SQUARE * FILL) / Math.max(box.width, box.height);
+  const w = Math.round(box.width * scale), h = Math.round(box.height * scale);
+  const ctx = out.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(full, box.left, box.top, box.width, box.height, (SQUARE - w) / 2, (SQUARE - h) / 2, w, h);
   return new Promise((done, fail) => out.toBlob((blob) => (blob ? done(blob) : fail(new Error('PNG encode failed'))), 'image/png'));
 }
 
