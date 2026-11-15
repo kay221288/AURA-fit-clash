@@ -164,7 +164,18 @@ def test_settled_results_need_a_winner():
         {"id": "c2", "status": "settled", "title": "No winner"},
         {"id": "c3", "status": "voting", "title": "Live", "winner_submission_id": "abcdef"},
     ]
-    assert shape(raw)["settledResults"] == [{"challenge": "Done", "winner": "Bea"}]
+    assert shape(raw)["settledResults"] == [
+        {"challenge": "Done", "winner": "Bea", "winnerImage": "", "winnerOutfit": "Custom",
+         "winnerPieces": [{"name": "Tee", "image_path": "u2/wardrobe/t.jpg", "image_url": ""}]}
+    ]
+
+
+def test_entry_image_is_the_signed_display_photo():
+    raw = entry_raw()
+    raw["submissions"][0]["display_photo_path"] = "u2/worn/w.webp"
+    assert "u2/worn/w.webp" in collect_image_paths(raw)
+    entries = {e["id"]: e for e in shape(raw, signed={"u2/worn/w.webp": "https://s/w"})["entries"]}
+    assert entries["abcdef"]["image"] == "https://s/w" and entries["xyz"]["image"] == ""
 
 
 @pytest.mark.parametrize(

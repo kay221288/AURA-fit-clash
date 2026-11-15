@@ -694,8 +694,8 @@ async function createChallenge(event) {
   event.preventDefault(); if (!liveOnly()) return;
   const formNode = event.target; const form = new FormData(formNode);
   await submitting(formNode, async () => {
-    await api('/challenges', { method: 'POST', json: { title: String(form.get('title') || '').trim(), theme: String(form.get('theme') || '') } });
-    dismissSheet(); await refresh(); toast('Your 1v1 challenge is open.');
+    await api('/challenges', { method: 'POST', json: { title: String(form.get('title') || '').trim(), theme: String(form.get('theme') || ''), max_players: Number(form.get('max_players') || 2) } });
+    dismissSheet(); await refresh(); toast('Your duel is open.');
   });
 }
 

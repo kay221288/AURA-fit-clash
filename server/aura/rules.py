@@ -34,6 +34,10 @@ MIN_ENTRIES_TO_WIN = 2
 # Voting starts as soon as a challenge has this many looks; it keeps taking entries until it closes.
 VOTING_MIN_ENTRIES = 2
 VOTABLE_STATUSES = ("open", "voting")
+# Creating a duel: the player's level, and how many players the creator may let in.
+DUEL_MIN_LEVEL = 2
+DUEL_MIN_PLAYERS = 2
+DUEL_MAX_PLAYERS = 10
 # A challenge needs this many votes in it before anyone can win it, so two
 # friends cannot trade free wins in an empty duel.
 MIN_VOTES_TO_WIN = 2  # raise to 3 once each duel has more possible voters

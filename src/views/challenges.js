@@ -100,10 +100,16 @@ function challengeSheetBody(challenge) {
   return `<div class="detail-photo grow-target">${challengeCover(challenge, 'sheet')}</div><div class="detail-body"><span class="detail-eyebrow">${e(challenge.theme)} · ${KIND[challenge.type] || 'COMMUNITY CHALLENGE'}</span><h2 id="challenge-title">${e(challenge.title)}</h2><dl class="detail-facts"><div><dt>Prize</dt><dd>${e(challenge.prize)}</dd></div><div><dt>Entries</dt><dd>${e(challenge.entries)}</dd></div><div><dt>Time</dt><dd>${e(challenge.time)}</dd></div></dl>${looks.length ? `<p class="detail-note">${plural(looks.length, 'look')} on the runway: ${looks.slice(0, 4).map((entry) => e(entry.name)).join(', ')}${looks.length > 4 ? '…' : ''}</p>` : '<p class="detail-note">No looks yet. Be the first on the runway.</p>'}<button class="button primary" data-action="enter-challenge" data-id="${e(challenge.id)}" ${lobby.canEnter ? '' : 'disabled'}>${lobby.label} ${I('Arrow', 15)}</button></div>`;
 }
 
+// A settled battle: the winner's photo and, now that it's over, the pieces they wore.
+function settledCard(row, iconSize = 21) {
+  const pieces = (row.winnerPieces || []).map((piece) => `<li>${piece.image_url ? `<img src="${e(piece.image_url)}" alt="" loading="lazy" decoding="async">` : ''}<small>${e(piece.name)}</small></li>`).join('');
+  return `<article class="settled-card"><div class="settled-icon">${row.winnerImage ? `<img src="${e(row.winnerImage)}" alt="" loading="lazy" decoding="async">` : I('Trophy', iconSize)}</div><div><strong>${e(row.challenge)}</strong><small>Winner: ${e(row.winner)}${row.winnerOutfit ? ` · ${e(row.winnerOutfit)}` : ''}</small>${pieces ? `<ul class="winner-pieces" aria-label="Winning outfit">${pieces}</ul>` : ''}</div></article>`;
+}
+
 function settledSection() {
   const results = S.store.settledResults || [];
-  return results.length ? `<div class="subsection-head lobby-title"><h2>Recently settled</h2></div><div class="challenge-list">${results.slice(0, 3).map((row) => `<article class="settled-card"><div class="settled-icon">${I('Trophy', 21)}</div><div><strong>${e(row.challenge)}</strong><small>Winner: ${e(row.winner)}</small></div></article>`).join('')}</div>` : '';
+  return results.length ? `<div class="subsection-head lobby-title"><h2>Recently settled</h2></div><div class="challenge-list">${results.slice(0, 3).map((row) => settledCard(row)).join('')}</div>` : '';
 }
 
 
-export { challengeSheetBody, challengesPage, countdown, settledSection };
+export { challengeSheetBody, challengesPage, countdown, settledCard, settledSection };
