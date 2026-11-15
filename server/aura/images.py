@@ -82,18 +82,19 @@ def _fit(image: Image.Image, max_side: int) -> Image.Image:
 def prepare_upload(data: bytes, max_bytes: int) -> PreparedImage:
     """Check an upload and return a clean copy to store.
 
-    PNGs with transparency stay PNG (cut-out clothing photos look best that
-    way). Everything else becomes a JPEG.
+    Transparent PNGs and WebPs (cut-out clothing) become transparent WebP:
+    about a tenth of a PNG's size and much faster to encode on a small server.
+    Everything else becomes a JPEG.
     """
     image = open_image(data, max_bytes)
     source_format = image.format
     image = ImageOps.exif_transpose(image)
-    keep_alpha = source_format == "PNG" and image.mode in ("RGBA", "LA", "P")
+    keep_alpha = source_format in ("PNG", "WEBP") and image.mode in ("RGBA", "LA", "P")
     image = _fit(image, STORE_MAX_SIDE)
     buffer = io.BytesIO()
     if keep_alpha:
-        image.convert("RGBA").save(buffer, format="PNG", optimize=True)
-        content_type = "image/png"
+        image.convert("RGBA").save(buffer, format="WEBP", quality=85, method=2)
+        content_type = "image/webp"
     else:
         _flatten(image).save(buffer, format="JPEG", quality=88, optimize=True)
         content_type = "image/jpeg"

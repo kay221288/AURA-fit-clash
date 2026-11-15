@@ -5,14 +5,13 @@ import { env, pipeline, RawImage } from '@huggingface/transformers';
 // The plain single-file WASM build (~14 MB) served from our origin, not the CDN default.
 import ortWasm from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import ortMjs from 'onnxruntime-web/ort-wasm-simd-threaded.mjs?url';
+import { LONG_EDGE, toBlob } from './photo.js';
 
 const MODEL = 'onnx-community/ormbg-ONNX';
-const LONG_EDGE = 1600;
 const TIMEOUT_MS = 45000;
 const MIN_COVER = 0.02; // a mask covering less than 2% of the photo means the model found no garment
-const SQUARE = 1200; // every cut-out is saved as the same square, like a shop's product shot
+const SQUARE = 800; // every cut-out is saved as the same square, like a shop's product shot
 const FILL = 0.86; // the garment's longer side fills 86% of the square
-const CROP_MARGIN = 0.06; // room around a detected box, so a loose edge isn't clipped
 
 env.allowLocalModels = false; // otherwise it asks our own server for /models/... first
 env.useWasmCache = false; // a blob: URL import would need script-src blob:
@@ -33,22 +32,6 @@ async function downscaled(file) {
   return canvas;
 }
 
-const toBlob = (canvas, type, quality) => new Promise((done, fail) => canvas.toBlob((blob) => (blob ? done(blob) : fail(new Error('Image encode failed'))), type, quality));
-
-// One garment's region of a photo, as a JPEG. `box` is [left, top, right, bottom] in fractions (from /api/items/detect).
-export async function cropPhoto(file, [left, top, right, bottom]) {
-  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
-  const margin = CROP_MARGIN * Math.max(right - left, bottom - top);
-  const x = Math.max(0, left - margin) * bitmap.width, y = Math.max(0, top - margin) * bitmap.height;
-  const w = Math.min(1, right + margin) * bitmap.width - x, h = Math.min(1, bottom + margin) * bitmap.height - y;
-  const scale = Math.min(1, LONG_EDGE / Math.max(w, h));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(w * scale));
-  canvas.height = Math.max(1, Math.round(h * scale));
-  canvas.getContext('2d').drawImage(bitmap, x, y, w, h, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
-  return toBlob(canvas, 'image/jpeg', 0.92);
-}
 
 // Bounding box of the pixels the mask kept, or null when too little was kept.
 function garmentBox(alpha, width, height) {
@@ -79,7 +62,8 @@ async function framed(full) {
   const ctx = out.getContext('2d');
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(full, box.left, box.top, box.width, box.height, (SQUARE - w) / 2, (SQUARE - h) / 2, w, h);
-  return toBlob(out, 'image/png');
+  const webp = await toBlob(out, 'image/webp', 0.85); // a tenth of a PNG's size; Safari can't encode WebP and hands back PNG
+  return webp.type === 'image/webp' ? webp : toBlob(out, 'image/png');
 }
 
 async function cutOut(file) {
@@ -101,10 +85,21 @@ async function cutOutRemote(file, remote) {
 // Resolves to a transparent PNG Blob of just the garment; rejects on any failure or timeout.
 // `remote(file) -> Promise<Blob>` tries a cloud remover first; any failure falls back to the on-device model.
 export function removeBackground(file, { remote } = {}) {
+  return remote ? timed(cutOutRemote(file, remote)).catch(() => onDevice(file)) : onDevice(file);
+}
+
+const timed = (work) => {
   let timer;
   const timeout = new Promise((_, fail) => { timer = setTimeout(() => fail(new Error('Background removal timed out.')), TIMEOUT_MS); });
-  const work = remote ? cutOutRemote(file, remote).catch(() => cutOut(file)) : cutOut(file);
   return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
+};
+
+// The on-device model runs one photo at a time (cloud cut-outs run in parallel); each clock starts on its turn.
+let deviceChain = Promise.resolve();
+function onDevice(file) {
+  const run = deviceChain.then(() => timed(cutOut(file)));
+  deviceChain = run.catch(() => {});
+  return run;
 }
 
 export { garmentBox };

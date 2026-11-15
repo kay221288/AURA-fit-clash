@@ -24,9 +24,17 @@ def test_jpeg_stays_jpeg(jpeg):
     assert reopen(prepared.data).format == "JPEG"
 
 
-def test_alpha_png_stays_png_with_transparency(make_png_alpha):
+def test_alpha_png_becomes_transparent_webp(make_png_alpha):
     prepared = prepare_upload(make_png_alpha(), LIMIT)
-    assert prepared.content_type == "image/png" and prepared.extension == "png"
+    assert prepared.content_type == "image/webp" and prepared.extension == "webp"
+    assert reopen(prepared.data).convert("RGBA").getpixel((0, 0))[3] == 0
+
+
+def test_alpha_webp_keeps_transparency():
+    buffer = io.BytesIO()
+    Image.new("RGBA", (20, 20), (1, 2, 3, 0)).save(buffer, format="WEBP")
+    prepared = prepare_upload(buffer.getvalue(), LIMIT)
+    assert prepared.content_type == "image/webp"
     assert reopen(prepared.data).convert("RGBA").getpixel((0, 0))[3] == 0
 
 

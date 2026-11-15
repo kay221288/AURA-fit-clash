@@ -43,7 +43,7 @@ body { font-size: 14px; }
 
 /* ---------- sidebar: lacquered ink, one foil accent ---------- */
 .side-nav { gap: 4px; }
-.nav-item { min-height: 52px; border-radius: 12px; font-size: 14px; gap: 14px; color: #cdbdb6; transition: background .2s, color .2s, border-color .2s; }
+.nav-item { position: relative; min-height: 52px; border-radius: 12px; font-size: 14px; gap: 14px; color: #cdbdb6; transition: background .2s, color .2s, border-color .2s; }
 .nav-item::after { display: none; }
 .nav-item:hover { color: #fff; background: rgba(255, 255, 255, .05); border-color: transparent; box-shadow: none; }
 .nav-item.active {

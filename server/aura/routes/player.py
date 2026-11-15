@@ -52,7 +52,7 @@ async def detect_items(
         return {"status": "skipped", "pieces": []}
     try:
         # The player is waiting on the Add piece sheet: past this, blank fields beat a spinner.
-        pieces = await asyncio.wait_for(gemini.detect_pieces(for_ai(prepared.data)), DETECT_TIMEOUT_S)
+        pieces = await asyncio.wait_for(gemini.detect_pieces(await asyncio.to_thread(for_ai, prepared.data)), DETECT_TIMEOUT_S)
     except (GeminiUnavailable, asyncio.TimeoutError):
         return {"status": "skipped", "pieces": []}
     return {"status": "ok", "pieces": [piece.to_json() for piece in pieces]}
@@ -73,7 +73,7 @@ async def cutout_item(
     if removebg is None:
         raise HTTPException(503, "Cloud cut-out is off on this server.")
     try:
-        png = await removebg.remove(for_ai(prepared.data, max_side=1024))
+        png = await removebg.remove(await asyncio.to_thread(for_ai, prepared.data, max_side=1024))
     except CutoutUnavailable as exc:
         raise HTTPException(503, str(exc)) from exc
     return Response(png, media_type="image/png", headers={"Cache-Control": "no-store"})
@@ -99,12 +99,19 @@ async def add_item(
     category: str = Form(...),
     color: str | None = Form(None),
     image: UploadFile | None = File(None),
+    detected: bool = Form(False),
     player: Player = Depends(current_player),
     db: Supabase = Depends(get_db),
     settings: Settings = Depends(get_settings),
     gemini: Gemini | None = Depends(get_gemini),
 ) -> dict:
-    """Add a wardrobe piece. Photos go through Tidy Check first."""
+    """Add a wardrobe piece. Photos go through Tidy Check first.
+
+    ``detected`` pieces were cropped from a photo the piece finder already read as
+    clothing, so they skip it: one Gemini call per piece is most of the save time.
+    shortcut: the flag is the client's word; Tidy Check is a quality gate, not security
+    (it already passes whenever Gemini is down), and entries have their own verifier.
+    """
     name = clean_text(name, 80)
     category = clean_text(category, 20).lower()
     color = clean_text(color, 50) or None
@@ -119,8 +126,9 @@ async def add_item(
     data = await read_upload(image, settings)
     if data is not None:
         prepared = await prepare(data, settings)
-        tidy = await run_tidy_check(prepared.data, category, gemini, settings.catalog_dir, settings.tidy_match_threshold)
-        if tidy.status == REJECTED:
+        if not detected:
+            tidy = await run_tidy_check(prepared.data, category, gemini, settings.catalog_dir, settings.tidy_match_threshold)
+        if tidy and tidy.status == REJECTED:
             raise HTTPException(422, tidy.message)
         uploaded = await store_image(db, prepared, player.id, "wardrobe", player.token)
         image_url = uploaded

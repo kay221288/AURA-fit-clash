@@ -68,6 +68,9 @@ function stabilizeImages(nextData, prevStore) {
   };
 }
 
+// Pieces being removed stay hidden even if a refresh lands before the delete does.
+const removing = new Set();
+const withoutRemoving = (store) => (removing.size ? { ...store, wardrobe: store.wardrobe.filter((item) => !removing.has(item.id)) } : store);
 async function refresh(isBackground = false) {
   if (isDemo || !S.user || !supabase || refreshInFlight) return;
   if (isBackground && (S.modal || S.voteBusy || document.activeElement?.matches('input, textarea, select'))) return;
@@ -77,7 +80,7 @@ async function refresh(isBackground = false) {
     // Settlement runs on a schedule in the database (pg_cron), not here.
     const rawData = await loadAuraState();
     const sameUser = S.store?.userId === rawData.userId;
-    const data = stabilizeImages(rawData, S.store);
+    const data = withoutRemoving(stabilizeImages(rawData, S.store));
     const nextStore = {
       ...data,
       skippedPairs: sameUser ? S.store.skippedPairs || [] : [],
@@ -388,8 +391,8 @@ function renderAuth() {
   }
   const login = S.authMode === 'login';
   const field = (name, label, type, complete, hint) => `<label class="auth-field">${label}<input name="${name}" type="${type}" required autocomplete="${complete}" placeholder="${hint}" aria-describedby="err-${name}"><small class="field-error" id="err-${name}"></small></label>`;
-  const tab = (mode, label) => `<button type="button" role="tab" id="tab-${mode}" aria-controls="auth-form" aria-selected="${S.authMode === mode}" tabindex="${S.authMode === mode ? 0 : -1}" class="${S.authMode === mode ? 'active' : ''}" data-auth-mode="${mode}">${label}</button>`;
-  paint(`<main class="auth-shell"><section class="auth-screen"><div class="auth-art"><div class="auth-portrait-placeholder" aria-hidden="true"><img class="auth-photo editorial" src="${heroPhoto}" alt="" width="1000" height="1400"><span>${sparkle()}</span></div><div class="auth-art-copy"><h1 aria-label="Discover. Style. Battle."><span class="word-mask" aria-hidden="true"><span class="word" style="--i:0">Discover.</span></span><br><span class="word-mask" aria-hidden="true"><em class="word is-slow" style="--i:1">Style.</em></span> <span class="word-mask" aria-hidden="true"><span class="word" style="--i:2">Battle.</span></span></h1><p>A DIGITAL WARDROBE<br>AND FASHION COMMUNITY</p></div></div><div class="auth-card"><h2>Your style starts here.</h2><p>Sign in to build your wardrobe, enter a challenge, and vote with the community.</p><div class="auth-tabs" role="tablist" aria-label="Account">${tab('signup', 'Create account')}${tab('login', 'Sign in')}<span class="tab-ink" aria-hidden="true"></span></div><form id="auth-form" class="form-stack" role="tabpanel" aria-labelledby="tab-${S.authMode}" novalidate>${!login ? field('display_name', 'Your name', 'text', 'name', 'How should we call you?') : ''}${field('email', 'Email', 'email', 'email', 'you@example.com')}${field('password', 'Password', 'password', login ? 'current-password' : 'new-password', 'At least 8 characters')}<div class="auth-error" id="auth-error" role="alert" hidden></div><button class="button primary auth-submit" type="submit">${login ? 'Sign in to AURA' : 'Create my AURA account'} ${I('Arrow', 15)}</button></form><div class="auth-demo-note">Your wardrobe and vote history stay connected to your account on every device.</div></div></section></main>`);
+  const tab = (mode, label) => `<button type="button" role="tab" id="tab-${mode}" aria-controls="auth-panel" aria-selected="${S.authMode === mode}" tabindex="${S.authMode === mode ? 0 : -1}" class="${S.authMode === mode ? 'active' : ''}" data-auth-mode="${mode}">${label}</button>`;
+  paint(`<main class="auth-shell"><section class="auth-screen"><div class="auth-art"><div class="auth-portrait-placeholder" aria-hidden="true"><img class="auth-photo editorial" src="${heroPhoto}" alt="" width="1000" height="1400"><span>${sparkle()}</span></div><div class="auth-art-copy"><h1 aria-label="Discover. Style. Battle."><span class="word-mask" aria-hidden="true"><span class="word" style="--i:0">Discover.</span></span><br><span class="word-mask" aria-hidden="true"><em class="word is-slow" style="--i:1">Style.</em></span> <span class="word-mask" aria-hidden="true"><span class="word" style="--i:2">Battle.</span></span></h1><p>A DIGITAL WARDROBE<br>AND FASHION COMMUNITY</p></div></div><div class="auth-card"><h2>Your style starts here.</h2><p>Sign in to build your wardrobe, enter a challenge, and vote with the community.</p><div class="auth-tabs" role="tablist" aria-label="Account">${tab('signup', 'Create account')}${tab('login', 'Sign in')}<span class="tab-ink" aria-hidden="true"></span></div><div id="auth-panel" role="tabpanel" aria-labelledby="tab-${S.authMode}"><form id="auth-form" class="form-stack" novalidate>${!login ? field('display_name', 'Your name', 'text', 'name', 'How should we call you?') : ''}${field('email', 'Email', 'email', 'email', 'you@example.com')}${field('password', 'Password', 'password', login ? 'current-password' : 'new-password', 'At least 8 characters')}<div class="auth-error" id="auth-error" role="alert" hidden></div><button class="button primary auth-submit" type="submit">${login ? 'Sign in to AURA' : 'Create my AURA account'} ${I('Arrow', 15)}</button></form></div><div class="auth-demo-note">Your wardrobe and vote history stay connected to your account on every device.</div></div></section></main>`);
   placeTabInk();
 }
 
@@ -488,7 +491,7 @@ root.addEventListener('change', (event) => {
 // Add piece: each photo becomes one review row per garment (see lib/pieceQueue.js).
 const detectPieces = async (file) => {
   if (isDemo) return [];
-  const form = new FormData(); form.set('image', file);
+  const form = new FormData(); form.set('image', file, file.name || 'photo.jpg');
   return (await api('/items/detect', { method: 'POST', form })).pieces || [];
 };
 // remove.bg via the server first (free monthly allowance); a 503 means it's off or used up,
@@ -616,12 +619,32 @@ async function addWardrobeItem(event) {
     }
     const forms = await queuedForms(list);
     if (!forms.length) throw new Error('Tick at least one piece to save.');
-    let saved = 0; let lastTidy = null;
-    for (const { row, form } of forms) {
-      const pause = (seconds) => toast(`Saved ${saved} so far. Pausing ${seconds} s to stay under the upload limit…`);
-      try { lastTidy = (await withRetry(() => api('/items', { method: 'POST', form }), pause)).tidy; }
-      catch (error) { if (saved) refresh().catch(showError); throw new Error(saved ? `Saved ${saved}, then: ${error.message}` : error.message); }
-      saved += 1; row.remove();
+    // Three uploads at a time, each starting as soon as its cut-out is ready; one failure doesn't stop the rest.
+    const button = formNode.querySelector('[type=submit]'); const label = button?.textContent;
+    let saved = 0; let failed = 0; let lastTidy = null; let next = 0;
+    const progress = () => { if (button) button.textContent = `Saving… ${saved + failed} of ${forms.length} done`; };
+    const pause = (seconds) => toast(`Saved ${saved} so far. Pausing ${seconds} s to stay under the upload limit…`);
+    const worker = async () => {
+      while (next < forms.length) {
+        const { row, ready } = forms[next++];
+        const status = row.querySelector('.queue-status'); row.classList.remove('is-failed');
+        try {
+          const form = await ready;
+          if (status) status.textContent = 'Saving…';
+          lastTidy = (await withRetry(() => api('/items', { method: 'POST', form }), pause)).tidy;
+          saved += 1; row.remove();
+        } catch (error) {
+          failed += 1; row.classList.add('is-failed');
+          if (status) status.textContent = `Not saved: ${error.message || 'try again'}`;
+        }
+        progress();
+      }
+    };
+    progress();
+    try { await Promise.all([worker(), worker(), worker()]); } finally { if (button?.isConnected) button.textContent = label; }
+    if (failed) {
+      if (saved) refresh().catch(showError);
+      throw new Error(saved ? `Saved ${saved}. ${failed} didn't save; they're still listed, so tap Save to try again.` : `Nothing saved: ${root.querySelector('.queue-row.is-failed .queue-status')?.textContent.replace('Not saved: ', '') || 'try again.'}`);
     }
     resetQueue(); dismissSheet(); await refresh();
     toast(saved === 1 ? lastTidy?.message || 'Added to your wardrobe.' : `Added ${saved} pieces to your wardrobe.`);
@@ -708,11 +731,15 @@ async function saveCritique() {
   S.activeCritique = null; await refresh(); toast('Critique saved.');
 }
 
+// Optimistic: the card goes at once and the request runs behind it; a failure puts it back.
 async function removeItem(id) {
-  if (isDemo) { S.store = { ...S.store, wardrobe: S.store.wardrobe.filter((item) => item.id !== id) }; render(); toast('Wardrobe piece removed.'); return; }
+  const item = S.store.wardrobe.find((row) => row.id === id); if (!item || removing.has(id)) return;
+  removing.add(id); S.store = withoutRemoving(S.store); render(); toast(`Removed ${item.name}.`);
+  if (isDemo) { removing.delete(id); return; }
   try { await api(`/items/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
-  catch (error) { toast(error.message); return; }
-  await refresh(); toast('Wardrobe piece removed.');
+  catch (error) { if (error.status !== 404) { toast(`${item.name} could not be removed: ${error.message}`); removing.delete(id); S.store = { ...S.store, wardrobe: [...S.store.wardrobe, item] }; render(); refresh().catch(showError); return; } }
+  removing.delete(id);
+  if (!removing.size) refresh(true).catch(showError); // looks counts and outfits catch up quietly
 }
 
 

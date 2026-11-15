@@ -2,15 +2,21 @@
 // (a single piece, or each piece of an outfit selfie). Each row is cut out on the device,
 // prefilled from /api/items/detect, and saved only when the player taps Save.
 import { e } from './ui.js';
+import { cropPhoto } from './photo.js';
 
 export const MAX_PHOTOS = 10;
 export const CATEGORIES = ['top', 'bottom', 'dress', 'shoes', 'outerwear', 'accessory'];
 const FIRST_RUN = 'Removing background… the first time, the cut-out tool downloads once (about 60 MB).';
 
-const pieces = new Map(); // row id -> { crop, cut, pending, urls }
+const pieces = new Map(); // row id -> { crop, cut, pending, urls, detected }
 let batch = 0;
 let nextId = 0;
-let cutChain = Promise.resolve(); // one cut-out at a time; the model runs one inference anyway
+let filling = Promise.resolve(); // the photos still being split into rows
+// At most 3 cut-outs in flight; cutout.js still runs the on-device model one photo at a time.
+const CUT_SLOTS = 3;
+let cutting = 0; const waiting = [];
+const takeSlot = () => (cutting < CUT_SLOTS ? (cutting += 1, Promise.resolve()) : new Promise((go) => waiting.push(go)));
+const freeSlot = () => { const next = waiting.shift(); if (next) next(); else cutting -= 1; }; // hand the slot straight over
 const cutter = () => import('./cutout.js');
 const MAX_WAIT_S = 60;
 
@@ -52,7 +58,7 @@ function rowHtml(id, url, guess, fallbackCategory) {
 function cutRow(id, row, remote) {
   const piece = pieces.get(id);
   const status = row.querySelector('.queue-status'); const thumb = row.querySelector('.queue-thumb');
-  piece.pending = cutChain = cutChain.then(async () => {
+  piece.pending = takeSlot().then(async () => {
     if (!pieces.has(id)) return;
     try {
       const { removeBackground } = await cutter();
@@ -64,7 +70,7 @@ function cutRow(id, row, remote) {
     } catch {
       status.textContent = "Couldn't remove the background, so the original photo will be saved.";
     } finally { thumb.classList.remove('is-working'); }
-  });
+  }).finally(freeSlot);
 }
 
 async function addPhoto(file, list, { detect, remote, fallbackCategory }, mine) {
@@ -75,18 +81,18 @@ async function addPhoto(file, list, { detect, remote, fallbackCategory }, mine) 
   list.append(holder);
   let guesses = [];
   const status = holder.querySelector('.queue-status');
-  try { guesses = await withRetry(() => detect(file), (s) => { status.textContent = `Busy, trying again in ${s} s…`; }); } catch { guesses = []; }
+  const small = await cropPhoto(file, [0, 0, 1, 1]).catch(() => file); // ~1024 px: a fraction of a phone photo's upload
+  try { guesses = await withRetry(() => detect(small), (s) => { status.textContent = `Busy, trying again in ${s} s…`; }); } catch { guesses = []; }
   if (mine !== batch) { URL.revokeObjectURL(preview); return; }
   if (!guesses.length) guesses = [{ name: '', category: null, color: '', box: null }];
-  const { cropPhoto } = await cutter().catch(() => ({}));
   let usedPreview = false;
   for (const guess of guesses) {
-    const crop = guess.box && cropPhoto ? await cropPhoto(file, guess.box).catch(() => file) : file;
+    const crop = guess.box ? await cropPhoto(file, guess.box).catch(() => small) : small;
     if (mine !== batch) break;
     const id = `p${nextId += 1}`;
     const url = crop === file ? preview : URL.createObjectURL(crop);
     if (url === preview) usedPreview = true;
-    pieces.set(id, { crop, cut: null, pending: null, urls: [url] });
+    pieces.set(id, { crop, cut: null, pending: null, urls: [url], detected: Boolean(guess.box) });
     holder.insertAdjacentHTML('beforebegin', rowHtml(id, url, guess, fallbackCategory));
     const row = holder.previousElementSibling; row.querySelector('.queue-thumb').dataset.original = url;
     cutRow(id, row, remote);
@@ -95,7 +101,12 @@ async function addPhoto(file, list, { detect, remote, fallbackCategory }, mine) 
   if (!usedPreview) URL.revokeObjectURL(preview); // otherwise a row owns it
 }
 
-export async function fillQueue(files, list, { detect, remote, fallbackCategory = 'top' }) {
+export function fillQueue(files, list, options) {
+  filling = fill(files, list, options);
+  return filling;
+}
+
+async function fill(files, list, { detect, remote, fallbackCategory = 'top' }) {
   resetQueue(list);
   const mine = batch;
   if (!list.dataset.bound) { // the list node is data-keep, so these survive re-renders
@@ -122,21 +133,24 @@ export async function fillQueue(files, list, { detect, remote, fallbackCategory 
   }
 }
 
-// One FormData per ticked row, after its cut-out has finished (or failed).
+// One FormData per ticked row, ready as soon as that row's cut-out finishes (or fails).
 export async function queuedForms(list) {
+  await filling.catch(() => {}); // rows for the last pieces in a photo (often shoes and accessories) arrive last
   const forms = [];
   for (const row of list.querySelectorAll('.queue-row[data-piece]')) {
     const piece = pieces.get(row.dataset.piece);
     if (!piece || !row.querySelector('.queue-keep input').checked) continue;
-    await piece.pending;
+    const fields = { name: row.querySelector('[name=piece_name]').value.trim(), category: row.querySelector('[name=piece_category]').value, color: row.querySelector('[name=piece_color]').value.trim() };
     const useOriginal = row.querySelector('.queue-thumb').getAttribute('aria-pressed') === 'true';
-    const form = new FormData();
-    form.set('name', row.querySelector('[name=piece_name]').value.trim());
-    form.set('category', row.querySelector('[name=piece_category]').value);
-    form.set('color', row.querySelector('[name=piece_color]').value.trim());
-    if (piece.cut && !useOriginal) form.set('image', piece.cut, 'piece.png');
-    else form.set('image', piece.crop, piece.crop.name || 'piece.jpg');
-    forms.push({ row, form });
+    const ready = piece.pending.then(() => {
+      const form = new FormData();
+      Object.entries(fields).forEach(([key, value]) => form.set(key, value));
+      if (piece.detected) form.set('detected', '1'); // the piece finder already saw clothing here, so the save skips Tidy Check
+      if (piece.cut && !useOriginal) form.set('image', piece.cut, piece.cut.type === 'image/webp' ? 'piece.webp' : 'piece.png');
+      else form.set('image', piece.crop, piece.crop.name || 'piece.jpg');
+      return form;
+    });
+    forms.push({ row, ready });
   }
   return forms;
 }

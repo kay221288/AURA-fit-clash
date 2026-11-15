@@ -235,6 +235,16 @@ def test_add_item_rejects_non_clothing_without_uploading(client, supabase, add_i
     assert upload.call_count == 0 and add_item_rpc.call_count == 0
 
 
+def test_add_item_detected_piece_skips_tidy_check(client, supabase, add_item_rpc, upload, jpeg):
+    """The piece finder already read the photo as clothing, so no second Gemini call."""
+    gemini = supabase.post(url__regex=GEMINI_ANY).mock(return_value=gemini_reply({"is_clothing": False}))
+    response = client.post(
+        "/api/items", headers=AUTH, data={"name": "Tee", "category": "top", "detected": "1"}, files={"image": photo(jpeg)}
+    )
+    assert response.status_code == 200 and response.json()["tidy"] is None
+    assert gemini.call_count == 0 and upload.call_count == 1 and add_item_rpc.call_count == 1
+
+
 def test_add_item_catalog_suggestion_keeps_the_players_photo(client, add_item_rpc, upload, jpeg, monkeypatch):
     async def fake_tidy(*args, **kwargs):
         return TidyResult(SUGGESTED, "suggested", catalog_url="/catalog/clean-tee.png", catalog_name="Clean Tee")
@@ -643,6 +653,12 @@ def test_index_is_served_without_cache(built, client):
         response = client.get(path)
         assert response.status_code == 200 and "AURA" in response.text
         assert response.headers["cache-control"] == "no-cache"
+
+
+@pytest.mark.parametrize("path", ["/llms-full.txt", "/.well-known/ard.json", "/favicon.ico"])
+def test_missing_files_are_404_not_the_app_page(built, client, path):
+    """Crawlers and Lighthouse read a 200 HTML page here as a broken robots/llms/ARD file."""
+    assert client.get(path).status_code == 404
 
 
 def test_hashed_assets_are_immutable(built, client):
