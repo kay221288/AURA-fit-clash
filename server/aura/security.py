@@ -201,7 +201,7 @@ DEFAULT_RULES: dict[str, RateRule] = {
     "authfail": RateRule(30),
 }
 MAX_KEYS = 20_000
-UPLOAD_PATHS = {"/api/items", "/api/entries", "/api/profile"}
+UPLOAD_PATHS = {"/api/items", "/api/items/detect", "/api/entries", "/api/profile"}
 VOTE_PATHS = {"/api/votes", "/api/critiques"}
 
 

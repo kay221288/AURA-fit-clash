@@ -1,4 +1,4 @@
-"""Google Gemini vision calls for Tidy Check, fit verification and themes.
+"""Google Gemini vision calls for Tidy Check, piece detection, fit verification and themes.
 
 Uses the public REST API (``generateContent``) with structured JSON output, so
 replies are parsed against a schema rather than scraped from free text. The key
@@ -66,6 +66,22 @@ class ThemeIdea:
     theme: str
 
 
+@dataclass(frozen=True)
+class PieceGuess:
+    """One garment Gemini found in a wardrobe photo, for the player to confirm.
+
+    ``box`` is (left, top, right, bottom) as fractions of the photo's width and height.
+    """
+
+    name: str
+    category: str | None
+    color: str
+    box: tuple[float, float, float, float]
+
+    def to_json(self) -> dict[str, Any]:
+        return {"name": self.name, "category": self.category, "color": self.color, "box": list(self.box)}
+
+
 @dataclass
 class Part:
     """One prompt piece: text, or an image as JPEG bytes."""
@@ -105,6 +121,20 @@ FIT_SCHEMA = {
     "required": ["verdict", "reason", "matched_pieces", "unlisted_items"],
 }
 
+PIECES_SCHEMA = {
+    "type": "ARRAY",
+    "items": {
+        "type": "OBJECT",
+        "properties": {
+            "name": {"type": "STRING"},
+            "category": {"type": "STRING", "enum": list(CATEGORIES)},
+            "color": {"type": "STRING"},
+            "box_2d": {"type": "ARRAY", "items": {"type": "INTEGER"}},
+        },
+        "required": ["name", "category", "color", "box_2d"],
+    },
+}
+
 THEMES_SCHEMA = {
     "type": "ARRAY",
     "items": {
@@ -123,6 +153,17 @@ Look at the photo and answer in JSON.
 - category: one of top, bottom, dress, shoes, outerwear, accessory, or unknown.
 - description: a short catalog-style description, such as "white cotton crew-neck t-shirt".
 - reasons: short reasons when messy is true; otherwise an empty list."""
+
+PIECES_PROMPT = """You catalog clothes for a digital wardrobe app. The photo shows either one
+piece (laid flat, hung up or on a bed) or a person wearing an outfit.
+List every separate clothing item, pair of shoes and fashion accessory that is clearly
+visible, at most 8, largest first. Skip items that are mostly hidden or cut off, and
+never list the person, furniture or hangers.
+- name: a short catalog-style name without brands, such as "Burgundy wool blazer".
+- category: top, bottom, dress, shoes, outerwear or accessory.
+- color: the main color in one or two words, such as "Navy" or "Cream".
+- box_2d: [ymin, xmin, ymax, xmax] of the whole item, scaled 0 to 1000.
+Return an empty list if there is no clothing in the photo."""
 
 FIT_PROMPT = """You verify entries in a fashion challenge. The player says they are wearing
 ONLY pieces from their own wardrobe, shown below as numbered reference photos.
@@ -226,6 +267,10 @@ class Gemini:
         data = await self.generate([Part(text=TIDY_PROMPT), Part(image=photo)], TIDY_SCHEMA)
         return tidy_from_json(data)
 
+    async def detect_pieces(self, photo: bytes) -> list[PieceGuess]:
+        data = await self.generate([Part(text=PIECES_PROMPT), Part(image=photo)], PIECES_SCHEMA)
+        return pieces_from_json(data)
+
     async def verify_fit(self, pieces: Sequence[tuple[str, bytes]], worn_photo: bytes) -> FitVerdict:
         """``pieces`` is ``[(label, jpeg bytes), ...]`` in reference order."""
         parts: list[Part] = [Part(text=FIT_PROMPT)]
@@ -307,6 +352,36 @@ def fit_from_json(data: Any, piece_count: int) -> FitVerdict:
     if verdict == "pass" and not matched:
         verdict = "unsure"
     return FitVerdict(verdict, _text(data.get("reason")) or "No reason given.", tuple(matched), unlisted)
+
+
+MAX_PIECES = 8
+MIN_BOX = 0.04  # boxes thinner than 4% of the photo are noise, not a garment
+
+
+def pieces_from_json(data: Any) -> list[PieceGuess]:
+    """Keep well-formed guesses, with boxes clamped into the photo and sane sizes."""
+    pieces: list[PieceGuess] = []
+    for row in data if isinstance(data, list) else []:
+        if not isinstance(row, dict):
+            continue
+        raw = row.get("box_2d")
+        if not isinstance(raw, list) or len(raw) != 4 or not all(isinstance(v, (int, float)) for v in raw):
+            continue
+        top, left, bottom, right = (min(1.0, max(0.0, float(v) / 1000)) for v in raw)
+        left, right = sorted((left, right))
+        top, bottom = sorted((top, bottom))
+        if right - left < MIN_BOX or bottom - top < MIN_BOX:
+            continue
+        category = _text(row.get("category"), 20).lower()
+        pieces.append(PieceGuess(
+            name=_text(row.get("name"), 80),
+            category=category if category in CATEGORIES else None,
+            color=_text(row.get("color"), 50),
+            box=(round(left, 4), round(top, 4), round(right, 4), round(bottom, 4)),
+        ))
+        if len(pieces) == MAX_PIECES:
+            break
+    return pieces
 
 
 def themes_from_json(data: Any, count: int) -> list[ThemeIdea]:

@@ -8,9 +8,10 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
-from ..ai.gemini import CATEGORIES, Gemini
+from ..ai.gemini import CATEGORIES, Gemini, GeminiUnavailable
 from ..config import Settings
 from ..deps import Player, current_player, get_db, get_gemini, get_settings
+from ..images import for_ai
 from ..matchmaking import add_rankings
 from ..state import load_store
 from ..supabase import Supabase, SupabaseError, is_storage_path
@@ -26,6 +27,30 @@ async def get_state(player: Player = Depends(current_player), db: Supabase = Dep
     now = datetime.now(timezone.utc)
     store = await load_store(db, player.token, player.user, now)
     return add_rankings(store, now)
+
+
+@router.post("/items/detect")
+async def detect_items(
+    image: UploadFile = File(...),
+    player: Player = Depends(current_player),
+    settings: Settings = Depends(get_settings),
+    gemini: Gemini | None = Depends(get_gemini),
+) -> dict:
+    """Find each garment in a photo (one piece, or an outfit selfie) to prefill Add piece.
+
+    Nothing is stored. Without Gemini the list is empty and the player fills the form in.
+    """
+    data = await read_upload(image, settings)
+    if data is None:
+        raise HTTPException(422, "Choose a photo first.")
+    prepared = await prepare(data, settings)
+    if gemini is None or not gemini.enabled:
+        return {"status": "skipped", "pieces": []}
+    try:
+        pieces = await gemini.detect_pieces(for_ai(prepared.data))
+    except GeminiUnavailable:
+        return {"status": "skipped", "pieces": []}
+    return {"status": "ok", "pieces": [piece.to_json() for piece in pieces]}
 
 
 @router.post("/items")

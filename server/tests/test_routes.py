@@ -150,6 +150,29 @@ def test_add_item_photo_with_gemini_off_uploads_then_calls_rpc(no_gemini_client,
     assert upload.calls.last.request.headers["authorization"] == "Bearer player-jwt"
 
 
+def test_detect_items_lists_each_piece_and_stores_nothing(client, supabase, upload, jpeg):
+    supabase.post(url__regex=GEMINI_ANY).mock(return_value=gemini_reply([
+        {"name": "Navy blazer", "category": "outerwear", "color": "Navy", "box_2d": [100, 200, 600, 800]},
+        {"name": "White sneakers", "category": "shoes", "color": "White", "box_2d": [850, 300, 990, 700]},
+    ]))
+    response = client.post("/api/items/detect", headers=AUTH, files={"image": photo(jpeg)})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ok" and [p["name"] for p in body["pieces"]] == ["Navy blazer", "White sneakers"]
+    assert body["pieces"][0]["box"] == [0.2, 0.1, 0.8, 0.6]
+    assert upload.call_count == 0
+
+
+def test_detect_items_without_gemini_is_skipped(no_gemini_client, jpeg):
+    response = no_gemini_client.post("/api/items/detect", headers=AUTH, files={"image": photo(jpeg)})
+    assert response.status_code == 200 and response.json() == {"status": "skipped", "pieces": []}
+
+
+def test_detect_items_needs_a_photo_and_a_player(client):
+    assert client.post("/api/items/detect").status_code in (401, 422)
+    assert client.post("/api/items/detect", headers=AUTH, files={"image": ("a.jpg", b"", "image/jpeg")}).status_code == 422
+
+
 def test_add_item_rejects_non_clothing_without_uploading(client, supabase, add_item_rpc, upload, jpeg):
     supabase.post(url__regex=GEMINI_ANY).mock(
         return_value=gemini_reply({"is_clothing": False, "messy": False, "category": "unknown", "description": "a cat"})
