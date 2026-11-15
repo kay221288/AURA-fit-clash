@@ -15,6 +15,7 @@ import './arena.css';
 import './battle.css';
 import { heroPhoto } from './lib/media.js';
 import { CATEGORIES, MAX_PHOTOS, fillQueue, queuedForms, resetQueue, withRetry } from './lib/pieceQueue.js';
+import { AI_PROVIDERS, aiKey, clearAiKey, saveAiKey } from './lib/aiKey.js';
 import { S, VIEWS } from './state.js';
 import { e, I, sparkle, avatar } from './lib/ui.js';
 import { homePage } from './views/home.js';
@@ -462,7 +463,7 @@ async function authSubmit(event) {
 }
 
 // Events are delegated from #root once, so morphing never needs to rebind.
-const SUBMITS = { 'auth-form': (event) => authSubmit(event), 'add-item-form': (event) => addWardrobeItem(event), 'new-challenge-form': (event) => createChallenge(event), 'enter-challenge-form': (event) => enterChallenge(event), 'profile-form': (event) => updateProfile(event) };
+const SUBMITS = { 'auth-form': (event) => authSubmit(event), 'add-item-form': (event) => addWardrobeItem(event), 'new-challenge-form': (event) => createChallenge(event), 'enter-challenge-form': (event) => enterChallenge(event), 'profile-form': (event) => updateProfile(event), 'ai-tidy-form': (event) => saveAiTidy(event) };
 
 root.addEventListener('click', (event) => {
   const node = event.target.closest('[data-auth-mode], [data-view], [data-modal], [data-filter], [data-action]');
@@ -479,6 +480,15 @@ root.addEventListener('click', (event) => {
 });
 
 // Step 2 shows the chosen mirror shot right away.
+// AI tidy photos with the player's own key. A rejected key or empty quota turns it off for this session.
+let aiTidyOff = false;
+const aiTidy = async (file) => {
+  const saved = aiKey();
+  if (!saved || aiTidyOff) throw new Error('AI tidy photos are off');
+  const form = new FormData(); form.set('image', file, file.type === 'image/webp' ? 'piece.webp' : file.type === 'image/png' ? 'piece.png' : 'piece.jpg');
+  try { return await apiBlob('/items/tidy-image', form, { 'X-AI-Provider': saved.provider, 'X-AI-Key': saved.key }); }
+  catch (error) { if (error.status === 400 || error.status === 429) { aiTidyOff = true; toast(error.message); } throw error; }
+};
 root.addEventListener('change', (event) => {
   if (event.target.name !== 'worn_photo') return;
   const shot = event.target.closest('.fit-drop')?.querySelector('.fit-shot'); const file = event.target.files?.[0];
@@ -509,7 +519,7 @@ root.addEventListener('change', (event) => {
   form.classList.toggle('has-queue', files.length > 0);
   form.querySelectorAll('.manual-fields input, .manual-fields select').forEach((field) => { field.disabled = files.length > 0; });
   if (files.length > MAX_PHOTOS) toast(`Adding the first ${MAX_PHOTOS} photos. Add the rest in another go.`);
-  fillQueue(files, form.querySelector('.piece-queue'), { detect: detectPieces, remote: cloudCutout, fallbackCategory: CATEGORIES.includes(S.sheetId) ? S.sheetId : 'top' });
+  fillQueue(files, form.querySelector('.piece-queue'), { detect: detectPieces, remote: cloudCutout, aiTidy: !isDemo && aiKey() ? aiTidy : null, fallbackCategory: CATEGORIES.includes(S.sheetId) ? S.sheetId : 'top' });
 });
 root.addEventListener('submit', (event) => { const handler = SUBMITS[event.target.id]; if (handler) handler(event); });
 
@@ -571,6 +581,7 @@ async function actionClick(event, node) {
   else if (action === 'critique-skip') { S.activeCritique = null; render(); }
   else if (action === 'save-critique') saveCritique();
   else if (action === 'remove-item') removeItem(id);
+  else if (action === 'ai-tidy-clear') { clearAiKey(); dismissSheet(); toast('AI tidy photos are off. Your key is removed from this device.'); }
   else if (action === 'week-left' || action === 'week-right') { const strip = root.querySelector('.week-strip'); if (!strip) return; const step = strip.querySelector('.week-card')?.getBoundingClientRect().width || 90; strip.scrollBy({ left: action === 'week-left' ? -(step + 9) * 2 : (step + 9) * 2, behavior: 'smooth' }); }
 }
 
@@ -712,6 +723,14 @@ function resetFitReport(focusPhoto) {
   const report = root.querySelector('#fit-report'); if (!report) return;
   delete report.dataset.stage; report.innerHTML = '';
   if (focusPhoto) root.querySelector('#enter-challenge-form [name="worn_photo"]')?.focus();
+}
+
+function saveAiTidy(event) {
+  event.preventDefault();
+  const form = new FormData(event.target); const provider = String(form.get('provider')); const key = String(form.get('key') || '').trim();
+  if (!AI_PROVIDERS[provider] || !key) { toast('Paste your API key first.'); return; }
+  if (!saveAiKey(provider, key)) { toast("This browser won't keep the key (private mode?)."); return; }
+  aiTidyOff = false; dismissSheet(); toast(`AI tidy photos are on with ${AI_PROVIDERS[provider]}. New pieces get one.`);
 }
 
 async function updateProfile(event) {

@@ -78,7 +78,7 @@ async def load_reference_images(
     """
 
     async def one(item: Mapping[str, Any]) -> tuple[str, bytes] | None:
-        path = item.get("image_url")
+        path = item.get("photo_url") or item.get("image_url")  # the real photo, not an AI tidy version
         if not path:
             return None
         try:

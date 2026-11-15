@@ -8,7 +8,7 @@ export const MAX_PHOTOS = 10;
 export const CATEGORIES = ['top', 'bottom', 'dress', 'shoes', 'outerwear', 'accessory'];
 const FIRST_RUN = 'Removing background… the first time, the cut-out tool downloads once (about 60 MB).';
 
-const pieces = new Map(); // row id -> { crop, cut, pending, urls, detected }
+const pieces = new Map(); // row id -> { crop, cut, ai, pending, urls, detected }
 let batch = 0;
 let nextId = 0;
 let filling = Promise.resolve(); // the photos still being split into rows
@@ -55,7 +55,7 @@ function rowHtml(id, url, guess, fallbackCategory) {
   </li>`;
 }
 
-function cutRow(id, row, remote) {
+function cutRow(id, row, remote, aiTidy) {
   const piece = pieces.get(id);
   const status = row.querySelector('.queue-status'); const thumb = row.querySelector('.queue-thumb');
   piece.pending = takeSlot().then(async () => {
@@ -69,11 +69,27 @@ function cutRow(id, row, remote) {
       status.textContent = 'Background removed. Tap the photo to compare with the original.';
     } catch {
       status.textContent = "Couldn't remove the background, so the original photo will be saved.";
-    } finally { thumb.classList.remove('is-working'); }
-  }).finally(freeSlot);
+    } finally { if (!aiTidy) thumb.classList.remove('is-working'); }
+  }).finally(freeSlot).then(() => aiTidy && pieces.has(id) && tidyRow(piece, status, thumb, aiTidy));
 }
 
-async function addPhoto(file, list, { detect, remote, fallbackCategory }, mine) {
+// AI tidy photo (the player's own key): shown by default; the real cut-out is one tap away and is always saved too.
+async function tidyRow(piece, status, thumb, aiTidy) {
+  const before = status.textContent;
+  status.textContent = 'Making the AI product photo… this can take up to a minute.';
+  try {
+    piece.ai = await aiTidy(piece.cut || piece.crop);
+    const url = URL.createObjectURL(piece.ai); piece.urls.push(url);
+    thumb.dataset.original = thumb.dataset.cut || thumb.dataset.original; // "original" is now the real cut-out
+    thumb.dataset.cut = url; thumb.querySelector('img').src = url;
+    thumb.disabled = false; thumb.classList.add('is-ai');
+    status.textContent = 'AI product photo made. Tap it to compare with your real photo, which is kept either way.';
+  } catch (error) {
+    status.textContent = `${before} (No AI photo: ${error.message || 'it failed'}.)`;
+  } finally { thumb.classList.remove('is-working'); }
+}
+
+async function addPhoto(file, list, { detect, remote, aiTidy, fallbackCategory }, mine) {
   const holder = document.createElement('li');
   holder.className = 'queue-row is-finding';
   const preview = URL.createObjectURL(file);
@@ -95,7 +111,7 @@ async function addPhoto(file, list, { detect, remote, fallbackCategory }, mine) 
     pieces.set(id, { crop, cut: null, pending: null, urls: [url], detected: Boolean(guess.box) });
     holder.insertAdjacentHTML('beforebegin', rowHtml(id, url, guess, fallbackCategory));
     const row = holder.previousElementSibling; row.querySelector('.queue-thumb').dataset.original = url;
-    cutRow(id, row, remote);
+    cutRow(id, row, remote, aiTidy);
   }
   holder.remove();
   if (!usedPreview) URL.revokeObjectURL(preview); // otherwise a row owns it
@@ -106,7 +122,7 @@ export function fillQueue(files, list, options) {
   return filling;
 }
 
-async function fill(files, list, { detect, remote, fallbackCategory = 'top' }) {
+async function fill(files, list, { detect, remote, aiTidy = null, fallbackCategory = 'top' }) {
   resetQueue(list);
   const mine = batch;
   if (!list.dataset.bound) { // the list node is data-keep, so these survive re-renders
@@ -129,7 +145,7 @@ async function fill(files, list, { detect, remote, fallbackCategory = 'top' }) {
   }
   for (const file of files.slice(0, MAX_PHOTOS)) {
     if (mine !== batch) return;
-    await addPhoto(file, list, { detect, remote, fallbackCategory }, mine);
+    await addPhoto(file, list, { detect, remote, aiTidy, fallbackCategory }, mine);
   }
 }
 
@@ -146,7 +162,11 @@ export async function queuedForms(list) {
       const form = new FormData();
       Object.entries(fields).forEach(([key, value]) => form.set(key, value));
       if (piece.detected) form.set('detected', '1'); // the piece finder already saw clothing here, so the save skips Tidy Check
-      if (piece.cut && !useOriginal) form.set('image', piece.cut, piece.cut.type === 'image/webp' ? 'piece.webp' : 'piece.png');
+      const real = piece.cut || piece.crop;
+      const realName = piece.cut ? (piece.cut.type === 'image/webp' ? 'piece.webp' : 'piece.png') : piece.crop.name || 'piece.jpg';
+      if (piece.ai && !useOriginal) { form.set('image', piece.ai, 'piece-ai.jpg'); form.set('photo', real, realName); }
+      else if (piece.cut && !useOriginal) form.set('image', piece.cut, realName);
+      else if (piece.ai) form.set('image', real, realName); // "original" of an AI row is the real cut-out
       else form.set('image', piece.crop, piece.crop.name || 'piece.jpg');
       return form;
     });

@@ -29,10 +29,13 @@ export async function api(path, { method = 'GET', json, form } = {}) {
   return data;
 }
 
-// POST a form and get an image back (cloud cut-out). Any non-2xx is an error with its status.
-export async function apiBlob(path, form) {
-  const response = await fetch(`/api${path}`, { method: 'POST', headers: { Authorization: `Bearer ${await accessToken()}` }, body: form });
-  if (!response.ok) throw Object.assign(new Error(`HTTP ${response.status}`), { status: response.status });
+// POST a form and get an image back (cut-outs, AI tidy photos). Any non-2xx is an error with its status.
+export async function apiBlob(path, form, headers = {}) {
+  const response = await fetch(`/api${path}`, { method: 'POST', headers: { Authorization: `Bearer ${await accessToken()}`, ...headers }, body: form });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw Object.assign(new Error(typeof data.detail === 'string' ? data.detail : `HTTP ${response.status}`), { status: response.status });
+  }
   return response.blob();
 }
 

@@ -44,6 +44,13 @@ def get_removebg(request: Request) -> RemoveBg | None:
     return getattr(request.app.state, "removebg", None)
 
 
+def get_http(request: Request):
+    http = getattr(request.app.state, "http", None)
+    if http is None:
+        raise HTTPException(503, "The server isn't ready yet.")
+    return http
+
+
 def get_weather(request: Request) -> WeatherService:
     service = getattr(request.app.state, "weather", None)
     if service is None:

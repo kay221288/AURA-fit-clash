@@ -95,7 +95,7 @@ async def _entry_items(db: Supabase, player: Player, outfit_id: str | None, item
     if not item_ids:
         raise HTTPException(422, "Choose at least one piece from your wardrobe.")
     items = await db.select(
-        "items", player.token, "id,name,category,color,image_url", {"id": item_ids, "user_id": player.id}
+        "items", player.token, "id,name,category,color,image_url,photo_url", {"id": item_ids, "user_id": player.id}
     )
     if len(items) != len(item_ids):
         raise HTTPException(422, "Only clothes from your own wardrobe can be entered.")

@@ -690,3 +690,71 @@ def test_catalog_images_are_served(built, client):
 
 def test_catalog_not_mounted_without_images(client):
     assert client.get("/catalog/tee.png").status_code == 404
+
+
+# -- AI tidy photos (the player's own key) ---------------------------------------------
+
+
+def test_tidy_image_uses_the_players_key_and_returns_a_checked_image(client, supabase, jpeg):
+    import base64
+
+    route = supabase.post(url__regex=GEMINI_ANY).mock(return_value=httpx.Response(200, json={
+        "candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(jpeg).decode()}}]}}]
+    }))
+    response = client.post(
+        "/api/items/tidy-image", headers={**AUTH, "X-AI-Provider": "gemini", "X-AI-Key": "player-key-123"},
+        files={"image": photo(jpeg)},
+    )
+    assert response.status_code == 200 and response.headers["content-type"] == "image/jpeg"
+    assert route.calls.last.request.headers["x-goog-api-key"] == "player-key-123"
+    assert "player-key-123" not in str(route.calls.last.request.url)
+
+
+@pytest.mark.parametrize("status, ours", [(401, 400), (403, 400), (429, 429), (500, 503)])
+def test_tidy_image_provider_errors_never_echo_the_key(client, supabase, jpeg, status, ours):
+    supabase.post(url__regex=GEMINI_ANY).mock(return_value=httpx.Response(status, text="secret player-key-123"))
+    response = client.post(
+        "/api/items/tidy-image", headers={**AUTH, "X-AI-Provider": "gemini", "X-AI-Key": "player-key-123"},
+        files={"image": photo(jpeg)},
+    )
+    assert response.status_code == ours and "player-key-123" not in response.text
+
+
+def test_tidy_image_openai_and_missing_key(client, supabase, jpeg):
+    import base64
+
+    route = supabase.post("https://api.openai.com/v1/images/edits").mock(
+        return_value=httpx.Response(200, json={"data": [{"b64_json": base64.b64encode(jpeg).decode()}]})
+    )
+    ok = client.post("/api/items/tidy-image", headers={**AUTH, "X-AI-Provider": "openai", "X-AI-Key": "sk-x"},
+                     files={"image": photo(jpeg)})
+    assert ok.status_code == 200 and route.calls.last.request.headers["authorization"] == "Bearer sk-x"
+    missing = client.post("/api/items/tidy-image", headers={**AUTH, "X-AI-Provider": "gemini"}, files={"image": photo(jpeg)})
+    assert missing.status_code == 400
+
+
+def test_add_item_with_ai_image_keeps_the_real_photo(no_gemini_client, add_item_rpc, upload, jpeg):
+    response = no_gemini_client.post(
+        "/api/items", headers=AUTH, data={"name": "Tee", "category": "top"},
+        files={"image": photo(jpeg, "ai.jpg"), "photo": photo(jpeg, "real.jpg")},
+    )
+    assert response.status_code == 200 and upload.call_count == 2
+    shown, real = uploaded_paths(upload)
+    args = body_of(add_item_rpc)
+    assert args["p_image_url"] == shown and args["p_photo_url"] == real
+
+
+def test_add_item_without_ai_image_sends_four_arguments(no_gemini_client, add_item_rpc, upload, jpeg):
+    """Plain saves keep working against the older four-argument function during a rollout."""
+    no_gemini_client.post("/api/items", headers=AUTH, data={"name": "Tee", "category": "top"}, files={"image": photo(jpeg)})
+    assert "p_photo_url" not in body_of(add_item_rpc)
+
+
+def test_delete_item_always_removes_the_real_photo(client, supabase, storage_remove):
+    shown, real = f"{USER_ID}/wardrobe/ai.jpg", f"{USER_ID}/wardrobe/real.jpg"
+    supabase.delete(f"{REST}/items").mock(
+        return_value=httpx.Response(200, json=[{"id": ITEM_ID, "image_url": shown, "photo_url": real}])
+    )
+    supabase.get(f"{REST}/submissions").mock(return_value=httpx.Response(200, json=[{"id": "s1"}]))  # AI image in an entry
+    client.delete(f"/api/items/{ITEM_ID}", headers=AUTH)
+    assert [json.loads(call.request.content) for call in storage_remove.calls] == [{"prefixes": [real]}]
