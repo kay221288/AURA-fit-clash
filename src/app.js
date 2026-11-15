@@ -594,13 +594,16 @@ async function enterChallenge(event) {
   if (report.dataset.photo) URL.revokeObjectURL(report.dataset.photo);
   const photo = URL.createObjectURL(form.get('worn_photo')); report.dataset.photo = photo;
   const show = (stage, extra = {}) => { report.dataset.stage = stage; report.innerHTML = fitReport(stage, { photo, labels, ...extra }); };
+  let entered = false;
   button.disabled = true; show('scanning'); report.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
   try {
     if (isDemo) {
       await new Promise((done) => setTimeout(done, 1800));
+      entered = true;
       show('entered', { demo: true, v: { status: 'pass', unlisted: [], pieces: labels.map((label) => ({ label, seen: true })) } });
     } else {
       const { verification } = await api('/entries', { method: 'POST', form });
+      entered = true;
       show('entered', { v: verification });
       refresh().catch(showError); // the report survives the re-render (data-keep)
     }
@@ -610,7 +613,7 @@ async function enterChallenge(event) {
     else if (error.status === 503) show('busy');
     else { delete report.dataset.stage; report.innerHTML = ''; toast(error.message || 'That could not be saved.'); }
     report.querySelector('[data-action]')?.focus();
-  } finally { if (button.isConnected) button.disabled = false; }
+  } finally { if (!entered && button.isConnected) button.disabled = false; } // an entered look can't be sent twice
 }
 
 function resetFitReport(focusPhoto) {
@@ -668,7 +671,7 @@ async function castVote(direction) {
       ...S.store,
       votes: [...S.store.votes, pair.pairKey],
       tasteMatch: { ...S.store.tasteMatch, votes, unlocked: votes >= 20 },
-      voteHistory: [{ id: voteId, winnerId: winner.id, winner: winner.name, loser: (direction < 0 ? pair.right : pair.left).name, winnerPieces: winner.pieces, loserPieces: loser.pieces, date: Date.now(), visibleUntil: Date.now() + 604800000, feedback: null }, ...S.store.voteHistory],
+      voteHistory: [{ id: voteId, winnerId: winner.id, winner: winner.name, loser: loser.name, winnerPieces: winner.pieces, loserPieces: loser.pieces, date: Date.now(), visibleUntil: Date.now() + 604800000, feedback: null }, ...S.store.voteHistory],
     };
     const prevAura = S.store.auraPoints; const prevLevel = S.store.level?.level;
     const prevRefs = new Set((S.store.recentRewards || []).map((reward) => reward.ref));

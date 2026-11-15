@@ -117,8 +117,8 @@ def earn_table() -> list[dict[str, str]]:
 
 def today_progress(rewards: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
     """How much of each daily AURA cap the player has used today."""
+    rewards = list(rewards)  # read twice below, so a one-shot iterable must be listed first
     counts = Counter(row.get("kind") for row in rewards)
-    rewards = list(rewards)
     return {
         "earned": sum(row.get("amount") or 0 for row in rewards),
         "votes": counts["vote"], "voteCap": rules.VOTE_DAILY_CAP, "voteReward": rules.VOTE_REWARD,
@@ -328,6 +328,7 @@ def shape_store(
         "today": today_progress(today_rewards),
         "earn": earn_table(),
         "ranks": [{"level": floor, "name": name} for floor, name in rules.RANKS],
+        "rankedMatches": LEADERBOARD_MIN_MATCHES,
         "recentRewards": [
             {"kind": row.get("kind"), "amount": row.get("amount") or 0, "ref": row.get("ref")}
             for row in sorted(today_rewards, key=lambda row: row.get("created_at") or "", reverse=True)[:8]

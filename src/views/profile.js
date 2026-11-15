@@ -2,7 +2,6 @@ import { S } from '../state.js';
 import { e, I, avatar, sparkle, plural } from '../lib/ui.js';
 
 const TABS = ['Vote history', 'My looks'];
-const RANKED_MATCHES = 5; // mirrors LEADERBOARD_MIN_MATCHES in state.py
 const ago = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
 function when(ms) {
   const days = Math.round((ms - Date.now()) / 86400000);
@@ -44,8 +43,8 @@ function profilePage() {
 function eloCard(mine) {
   const best = [...mine].sort((a, b) => b.elo - a.elo)[0];
   const place = best ? (S.store.leaderboard || []).indexOf(best.id) + 1 : 0;
-  const ranked = best && best.matches >= RANKED_MATCHES && place > 0;
-  return `<article class="stat-card is-dark"><span class="stat-label">Best look rating</span>${best ? `<strong class="stat-big"><span data-countup="${best.elo}">${best.elo}</span><small> ELO</small></strong><div class="stat-foot"><span>${e(best.outfit)}</span><span class="stat-chip">${ranked ? `#${place} on the board` : `${Math.max(0, RANKED_MATCHES - best.matches)} matches to rank`}</span></div>` : `<strong class="stat-big">—</strong><div class="stat-foot"><span>Enter a look to get rated.</span><button class="stat-chip" data-view="Explore">Explore</button></div>`}</article>`;
+  const ranked = best && best.matches >= S.store.rankedMatches && place > 0;
+  return `<article class="stat-card is-dark"><span class="stat-label">Best look rating</span>${best ? `<strong class="stat-big"><span data-countup="${best.elo}">${best.elo}</span><small> ELO</small></strong><div class="stat-foot"><span>${e(best.outfit)}</span><span class="stat-chip">${ranked ? `#${place} on the board` : `${Math.max(0, S.store.rankedMatches - best.matches)} matches to rank`}</span></div>` : `<strong class="stat-big">—</strong><div class="stat-foot"><span>Enter a look to get rated.</span><button class="stat-chip" data-view="Explore">Explore</button></div>`}</article>`;
 }
 
 function meterCard(level) {
@@ -76,11 +75,11 @@ function looksPanel(mine) {
   const STATUS = { open: 'Taking entries', voting: 'In voting', settled: 'Settled' };
   const looks = mine.length ? `<div class="duel-feed">${mine.map((entry, index) => {
     const place = (S.store.leaderboard || []).indexOf(entry.id) + 1;
-    const ranked = entry.matches >= RANKED_MATCHES && place > 0; const photo = firstPhoto(entry.pieces);
+    const ranked = entry.matches >= S.store.rankedMatches && place > 0; const photo = firstPhoto(entry.pieces);
     return `<article class="duel-row look-row deal" id="look-${e(entry.id)}" style="--i:${Math.min(index, 8)}"><button class="card-hit" data-modal="look" data-id="${e(entry.id)}" data-cursor="VIEW" aria-label="View ${e(entry.outfit)}"></button>
       <figure class="duel-side is-pick" data-grow>${photo ? `<img src="${e(photo)}" alt="" loading="lazy">` : initial(entry.outfit)}<figcaption>${e(entry.number)}</figcaption></figure>
       <div class="duel-info"><span class="duel-when">${e(entry.theme)} · ${STATUS[entry.challenge_status] || 'Entered'}</span><h3>${e(entry.outfit)}</h3><p>${plural(entry.matches, 'match', 'matches')} · ${plural(entry.votes || 0, 'vote')}</p></div>
-      <div class="duel-tags"><span class="duel-chip is-win">${entry.elo} ELO</span><span class="duel-chip">${ranked ? `#${place} on the board` : `${RANKED_MATCHES - entry.matches} to rank`}</span></div></article>`;
+      <div class="duel-tags"><span class="duel-chip is-win">${entry.elo} ELO</span><span class="duel-chip">${ranked ? `#${place} on the board` : `${Math.max(0, S.store.rankedMatches - entry.matches)} to rank`}</span></div></article>`;
   }).join('')}</div>` : `<div class="empty-state profile-empty">${sparkle()}<strong>No looks on the runway yet.</strong><span>Enter a challenge to get your first rating.</span><button class="button primary" data-view="Explore">Explore challenges ${I('Arrow', 15)}</button></div>`;
   const settled = results.length ? `<div class="subsection-head profile-subhead"><h2>Settled results</h2></div><div class="settled-list">${results.map((row) => `<article class="settled-card"><div class="settled-icon">${I('Trophy', 22)}</div><div><strong>${e(row.challenge)}</strong><small>Winner: ${e(row.winner)}</small></div></article>`).join('')}</div>` : '';
   return looks + settled;
