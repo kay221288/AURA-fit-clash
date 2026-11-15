@@ -1,11 +1,89 @@
 import { S } from '../state.js';
-import { e, I, avatar, sparkle } from '../lib/ui.js';
+import { e, I, avatar, sparkle, plural } from '../lib/ui.js';
+
+const TABS = ['Vote history', 'My looks'];
+const RANKED_MATCHES = 5; // mirrors LEADERBOARD_MIN_MATCHES in state.py
+const ago = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+function when(ms) {
+  const days = Math.round((ms - Date.now()) / 86400000);
+  if (days !== 0) return ago.format(days, 'day');
+  const hours = Math.round((ms - Date.now()) / 3600000);
+  return hours ? ago.format(hours, 'hour') : 'just now';
+}
+const firstPhoto = (pieces) => (pieces || []).find((piece) => piece.image_url)?.image_url || '';
+const initial = (name) => `<span class="duel-initial" aria-hidden="true">${e((name || 'A').trim().slice(0, 1).toUpperCase())}</span>`;
 
 function profilePage() {
-  const results = S.store.settledResults || [];
   const level = S.store.level || { level: 1, into: 0, cost: 30, rank: 'Style Seeker' };
   const earn = S.store.earn || [];
-  return `<div class="page profile-page"><div class="page-header"><div><h1>Profile</h1><p>A little progress, a lot of personal style.</p></div></div><div class="profile-card"><div class="profile-cover"><span>${sparkle()} AURA member since ${new Date(S.user.created_at).getFullYear()}</span></div><div class="profile-main"><div class="profile-avatar">${avatar(S.store.avatarPath, S.store.name)}</div><div class="profile-names"><h2>${e(S.store.name || 'AURA member')}</h2><span>Style is an attitude.</span></div><button class="button outline small" data-modal="edit-profile">Edit profile</button></div><div class="profile-stats"><div><span class="stat-label">AURA level</span><strong><span data-countup="${level.level}">${level.level}</span><small> · ${e(level.rank)}</small></strong><div class="meter-track" role="progressbar" aria-label="AURA toward level ${level.level + 1}" aria-valuemin="0" aria-valuemax="${level.cost}" aria-valuenow="${level.into}"><i style="--fill:${Math.min(1, level.into / Math.max(1, level.cost)).toFixed(3)}"></i></div><p>${level.into} / ${level.cost} AURA to level ${level.level + 1} · ${S.store.auraPoints || 0} lifetime</p></div><div><span class="stat-label">Daily streak</span><strong><span data-countup="${S.store.streak || 0}">${S.store.streak || 0}</span><small> ${S.store.streak === 1 ? 'day' : 'days'}</small></strong><p>Vote, enter or add a piece each day. Each streak day pays more AURA, up to a week.</p></div><div><span class="stat-label">Votes cast</span><strong data-countup="${S.store.voteHistory.length}">${S.store.voteHistory.length}</strong><p>Your eye for style is growing.</p></div></div></div>${earn.length ? `<div class="subsection-head profile-subhead"><h2>How to earn AURA</h2></div><ul class="earn-list">${earn.map((row) => `<li><strong>${e(row.amount)}</strong><span>${e(row.label)}<small>${e(row.note)}</small></span></li>`).join('')}</ul>` : ''}<div class="subsection-head profile-subhead"><h2>Settled results</h2><button class="text-link" data-view="Vote History">VOTE HISTORY ${I('Arrow', 14)}</button></div><div class="settled-list">${results.length ? results.map((row) => `<article class="settled-card"><div class="settled-icon">${I('Trophy', 22)}</div><div><strong>${e(row.challenge)}</strong><small>Winner: ${e(row.winner)}</small></div></article>`).join('') : `<div class="settled-card"><div class="settled-icon">${I('Trophy', 22)}</div><div><strong>No settled results yet</strong><small>Your challenge wins and AURA rewards will show up here.</small></div></div>`}</div><button class="text-link profile-history-link" data-view="Vote History">OPEN 7-DAY VOTE HISTORY ${I('Arrow', 14)}</button><div class="profile-signout"><button class="button outline" data-modal="sign-out">${I('Profile', 16)} Sign out</button></div></div>`;
+  const votes = S.store.voteHistory || [];
+  const mine = (S.store.entries || []).filter((entry) => entry.user_id === S.store.userId);
+  const taste = S.store.tasteMatch || { unlocked: false, votes: 0, match_percent: null };
+  const tab = TABS.includes(S.filter) ? S.filter : TABS[0];
+  const tasteChip = taste.unlocked && taste.match_percent != null ? `<b>${taste.match_percent}%</b> Taste Match` : `<b>${Math.min(taste.votes || 0, 20)}/20</b> votes to Taste Match`;
+  return `<div class="page profile-page">
+  <section class="profile-hero rise" style="--i:0">
+    <div class="profile-id">
+      <div class="profile-ring">${avatar(S.store.avatarPath, S.store.name)}<span class="profile-level">LV ${level.level}</span></div>
+      <div class="profile-who">
+        <div class="profile-name-row"><h1>${e(S.store.name || 'AURA member')}</h1><span class="profile-rank">${I('Trophy', 14)} ${e(level.rank)} · Level ${level.level}</span></div>
+        <p class="profile-quote">“Style is an attitude. Judge the outfit, not the person.”</p>
+        <div class="profile-chips"><span>${I('Check', 14)} <b data-countup="${votes.length}">${votes.length}</b> ${votes.length === 1 ? 'vote' : 'votes'} this week</span><span>${I('Wardrobe', 14)} <b data-countup="${mine.length}">${mine.length}</b> ${mine.length === 1 ? 'look' : 'looks'} entered</span><span>${sparkle()} ${tasteChip}</span><span class="profile-since">Member since ${new Date(S.user.created_at).getFullYear()}</span></div>
+      </div>
+      <button class="button profile-edit" data-modal="edit-profile">Edit profile</button>
+    </div>
+    <div class="profile-cards">${eloCard(mine)}${meterCard(level)}${streakCard()}</div>
+  </section>
+  <div class="filter-pills profile-tabs" role="group" aria-label="Profile sections">${TABS.map((name) => `<button class="${tab === name ? 'chosen' : ''}" data-filter="${name}" aria-pressed="${tab === name}">${name === TABS[0] ? I('Arrow', 15) : I('Trophy', 15)} ${name === TABS[0] ? '7-day vote history' : 'My looks &amp; results'}</button>`).join('')}<span class="chip-ink" aria-hidden="true"></span></div>
+  ${tab === TABS[0] ? historyPanel(votes) : looksPanel(mine)}
+  ${earn.length ? `<div class="subsection-head profile-subhead"><h2>How to earn AURA</h2></div><ul class="earn-list">${earn.map((row) => `<li><strong>${e(row.amount)}</strong><span>${e(row.label)}<small>${e(row.note)}</small></span></li>`).join('')}</ul>` : ''}
+  <div class="profile-signout"><button class="button outline" data-modal="sign-out">${I('Profile', 16)} Sign out</button></div></div>`;
+}
+
+// Your strongest entry: its rating, and where it sits on the board.
+function eloCard(mine) {
+  const best = [...mine].sort((a, b) => b.elo - a.elo)[0];
+  const place = best ? (S.store.leaderboard || []).indexOf(best.id) + 1 : 0;
+  const ranked = best && best.matches >= RANKED_MATCHES && place > 0;
+  return `<article class="stat-card is-dark"><span class="stat-label">Best look rating</span>${best ? `<strong class="stat-big"><span data-countup="${best.elo}">${best.elo}</span><small> ELO</small></strong><div class="stat-foot"><span>${e(best.outfit)}</span><span class="stat-chip">${ranked ? `#${place} on the board` : `${Math.max(0, RANKED_MATCHES - best.matches)} matches to rank`}</span></div>` : `<strong class="stat-big">—</strong><div class="stat-foot"><span>Enter a look to get rated.</span><button class="stat-chip" data-view="Explore">Explore</button></div>`}</article>`;
+}
+
+function meterCard(level) {
+  const fill = Math.min(1, level.into / Math.max(1, level.cost));
+  return `<article class="stat-card"><div class="stat-top"><span class="stat-label">AURA meter</span><span class="stat-tier">${e(level.rank)}</span></div><strong class="stat-big"><span data-countup="${level.into}">${level.into}</span><small> / ${level.cost} AURA</small></strong><div class="meter-track" role="progressbar" aria-label="AURA toward level ${level.level + 1}" aria-valuemin="0" aria-valuemax="${level.cost}" aria-valuenow="${level.into}"><i style="--fill:${fill.toFixed(3)}"></i></div><div class="stat-foot"><span>Level ${level.level} · ${S.store.auraPoints || 0} lifetime</span><span>${Math.max(0, level.cost - level.into)} to level ${level.level + 1}</span></div></article>`;
+}
+
+// Seven dots for the week-long streak bonus; the last lit one is today's.
+function streakCard() {
+  const streak = S.store.streak || 0; const lit = Math.min(streak, 7); const today = S.store.today || {};
+  return `<article class="stat-card"><div class="stat-top"><span class="stat-label">Daily streak</span><span class="stat-tier is-soft">${I('Flame', 13)} Day <span data-countup="${streak}">${streak}</span></span></div><ol class="streak-dots" aria-label="${plural(streak, 'day')} in a row">${Array.from({ length: 7 }, (_, index) => `<li class="${index < lit ? 'is-lit' : ''} ${index === lit - 1 ? 'is-today' : ''}" style="--i:${index}">${index < lit ? I('Check', 12) : ''}</li>`).join('')}</ol><div class="stat-foot"><span>${today.streakPaid ? 'Paid today' : 'Show up today'}</span><span class="stat-chip">${today.streakPaid ? `+${today.streakReward || 0} AURA` : 'Vote, enter or add a piece'}</span></div></article>`;
+}
+
+function historyPanel(votes) {
+  if (!votes.length) return `<div class="empty-state profile-empty">${sparkle()}<strong>Your next favorite is one vote away.</strong><span>Every duel you judge shows up here for seven days.</span><button class="button primary" data-view="Battle">Judge duels ${I('Arrow', 15)}</button></div>`;
+  return `<div class="duel-feed">${votes.slice(0, 12).map((vote, index) => {
+    const photo = firstPhoto(vote.winnerPieces) || vote.winnerImage; const other = firstPhoto(vote.loserPieces);
+    return `<article class="duel-row deal" style="--i:${Math.min(index, 8)}">
+      <div class="duel-pair"><figure class="duel-side is-pick">${photo ? `<img src="${e(photo)}" alt="" loading="lazy">` : initial(vote.winner)}<figcaption>${e(vote.winner)}</figcaption><span class="duel-voted">You picked</span></figure><span class="duel-vs" aria-hidden="true">VS</span><figure class="duel-side">${other ? `<img src="${e(other)}" alt="" loading="lazy">` : initial(vote.loser)}<figcaption>${e(vote.loser)}</figcaption></figure></div>
+      <div class="duel-info"><span class="duel-when">${when(vote.date)}</span><h3>${e(vote.winner)} over ${e(vote.loser)}</h3><p>You crowned ${e(vote.winner)}'s look in this duel.</p></div>
+      <div class="duel-tags">${vote.feedback ? `<span class="duel-chip is-good">${I('Check', 13)} ${e(vote.feedback)}</span>` : '<span class="duel-chip">No critique</span>'}<span class="duel-chip is-win">${I('Trophy', 13)} Your pick</span></div>
+    </article>`;
+  }).join('')}</div><p class="duel-window">${I('Arrow', 14)} Rolling 7-day window. Older votes drop off to keep the feed fresh.${votes.length > 12 ? ` <button class="text-link" data-view="Vote History">SEE ALL ${votes.length} ${I('Arrow', 13)}</button>` : ''}</p>`;
+}
+
+function looksPanel(mine) {
+  const results = S.store.settledResults || [];
+  const STATUS = { open: 'Taking entries', voting: 'In voting', settled: 'Settled' };
+  const looks = mine.length ? `<div class="duel-feed">${mine.map((entry, index) => {
+    const place = (S.store.leaderboard || []).indexOf(entry.id) + 1;
+    const ranked = entry.matches >= RANKED_MATCHES && place > 0; const photo = firstPhoto(entry.pieces);
+    return `<article class="duel-row look-row deal" id="look-${e(entry.id)}" style="--i:${Math.min(index, 8)}"><button class="card-hit" data-modal="look" data-id="${e(entry.id)}" data-cursor="VIEW" aria-label="View ${e(entry.outfit)}"></button>
+      <figure class="duel-side is-pick" data-grow>${photo ? `<img src="${e(photo)}" alt="" loading="lazy">` : initial(entry.outfit)}<figcaption>${e(entry.number)}</figcaption></figure>
+      <div class="duel-info"><span class="duel-when">${e(entry.theme)} · ${STATUS[entry.challenge_status] || 'Entered'}</span><h3>${e(entry.outfit)}</h3><p>${plural(entry.matches, 'match', 'matches')} · ${plural(entry.votes || 0, 'vote')}</p></div>
+      <div class="duel-tags"><span class="duel-chip is-win">${entry.elo} ELO</span><span class="duel-chip">${ranked ? `#${place} on the board` : `${RANKED_MATCHES - entry.matches} to rank`}</span></div></article>`;
+  }).join('')}</div>` : `<div class="empty-state profile-empty">${sparkle()}<strong>No looks on the runway yet.</strong><span>Enter a challenge to get your first rating.</span><button class="button primary" data-view="Explore">Explore challenges ${I('Arrow', 15)}</button></div>`;
+  const settled = results.length ? `<div class="subsection-head profile-subhead"><h2>Settled results</h2></div><div class="settled-list">${results.map((row) => `<article class="settled-card"><div class="settled-icon">${I('Trophy', 22)}</div><div><strong>${e(row.challenge)}</strong><small>Winner: ${e(row.winner)}</small></div></article>`).join('')}</div>` : '';
+  return looks + settled;
 }
 
 

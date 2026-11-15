@@ -120,6 +120,8 @@ def test_history_hides_expired_votes_and_sorts_newest_first():
     assert store["votes"] == ["a:b", "c:d", "e:f"]
     assert store["voteHistory"][0]["winner"] == "AURA member"
     assert store["voteHistory"][1]["winner"] == "Bea" and store["voteHistory"][1]["loser"] == "AURA member"
+    # Both sides carry their pieces, so the profile feed can show the look you passed on.
+    assert store["voteHistory"][1]["loserPieces"] == store["voteHistory"][0]["winnerPieces"]
 
 
 def test_critique_feedback_uses_first_tag():
