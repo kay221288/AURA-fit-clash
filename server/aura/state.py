@@ -269,6 +269,7 @@ def shape_store(
                 "winnerImage": winner.get("image") or "",
                 "winnerPieces": winner.get("pieces") or [],
                 "loser": loser.get("name") or "AURA member",
+                "loserPieces": loser.get("pieces") or [],
                 "date": epoch_ms(vote.get("created_at")),
                 "visibleUntil": epoch_ms(vote.get("history_visible_until")),
                 "feedback": tags[0] if tags else None,

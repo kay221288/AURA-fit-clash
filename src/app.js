@@ -9,6 +9,7 @@ import { demoGrant, demoStore, isDemo } from './lib/demoStore.js';
 import './styles.css';
 import './motion.css';
 import './explore.css';
+import './profile.css';
 import './media.css';
 import './arena.css';
 import './battle.css';
@@ -168,7 +169,7 @@ const URL_SHEETS = new Set(['add-item', 'new-challenge', 'enter-challenge', 'edi
 const growSource = (kind, id) => (kind && id ? root.querySelector(`#${kind}-${CSS.escape(id)} [data-grow]`) : null);
 
 // Each page with chips starts on its "all" chip.
-const DEFAULT_FILTER = { Wardrobe: 'All pieces', Leaderboard: 'All themes', Challenges: 'All themes' };
+const DEFAULT_FILTER = { Wardrobe: 'All pieces', Leaderboard: 'All themes', Challenges: 'All themes', Profile: 'Vote history' };
 
 function applyLocation() {
   const where = readLocation();
@@ -667,7 +668,7 @@ async function castVote(direction) {
       ...S.store,
       votes: [...S.store.votes, pair.pairKey],
       tasteMatch: { ...S.store.tasteMatch, votes, unlocked: votes >= 20 },
-      voteHistory: [{ id: voteId, winnerId: winner.id, winner: winner.name, loser: (direction < 0 ? pair.right : pair.left).name, winnerPieces: winner.pieces, date: Date.now(), visibleUntil: Date.now() + 604800000, feedback: null }, ...S.store.voteHistory],
+      voteHistory: [{ id: voteId, winnerId: winner.id, winner: winner.name, loser: (direction < 0 ? pair.right : pair.left).name, winnerPieces: winner.pieces, loserPieces: loser.pieces, date: Date.now(), visibleUntil: Date.now() + 604800000, feedback: null }, ...S.store.voteHistory],
     };
     const prevAura = S.store.auraPoints; const prevLevel = S.store.level?.level;
     const prevRefs = new Set((S.store.recentRewards || []).map((reward) => reward.ref));
