@@ -144,7 +144,7 @@ async function fly(ghost, fromRect, to, { hideTarget = false } = {}) {
   });
 }
 
-// -- the battle showpiece: loser flies off, crown drops, particles, result bar -----------
+// -- the battle showpiece: loser flies off, crown drops, particles -----------------------
 
 const CROWN = '<svg viewBox="0 0 48 36" aria-hidden="true"><path d="M4 30 2 8l12 10L24 2l10 16L46 8l-2 22H4Z"/><rect x="4" y="31" width="40" height="4" rx="1.5"/></svg>';
 const PARTICLES = 8;
@@ -153,10 +153,9 @@ const PARTICLES = 8;
 const forecast = (mine = 1000, theirs = 1000) => Math.round(100 / (1 + 10 ** ((theirs - mine) / 400)));
 
 // Returns { done, skip, undo }. `done` resolves after ~1.1s, or at once when skipped.
-function crownBeat(stage, side, winner, loser) {
+function crownBeat(stage, side) {
   const chosen = stage?.querySelector(side === 'left' ? '.duel-card-back' : '.duel-card-front');
   const other = stage?.querySelector(side === 'left' ? '.duel-card-front' : '.duel-card-back');
-  const odds = forecast(winner?.elo, loser?.elo);
   if (!stage || !chosen) return { done: Promise.resolve(), skip() {}, undo() {} };
 
   const rect = chosen.getBoundingClientRect();
@@ -167,12 +166,6 @@ function crownBeat(stage, side, winner, loser) {
   layer.style.setProperty('--cy', `${rect.top + 18}px`);
   layer.innerHTML = `<span class="crown">${CROWN}</span>${'<i class="crown-spark"></i>'.repeat(PARTICLES)}`;
   document.body.appendChild(layer);
-  const bar = document.createElement('div');
-  bar.className = 'result-bar';
-  bar.setAttribute('role', 'status');
-  bar.innerHTML = `<span class="result-fill" style="--odds:${odds / 100}"></span><b>Crowd forecast ${odds}% for your pick</b>`;
-  stage.appendChild(bar);
-
   let finish;
   const done = new Promise((resolve) => { finish = resolve; });
   let tl = null;
@@ -180,7 +173,7 @@ function crownBeat(stage, side, winner, loser) {
   // skipped before GSAP arrives: never build the timeline over the next pair
   let skipped = false;
   const skip = () => { skipped = true; if (tl) tl.progress(1); else { cleanup(); finish(); } };
-  const undo = () => { skipped = true; tl?.kill(); cleanup(); bar.remove(); if (other) other.style.cssText = ''; };
+  const undo = () => { skipped = true; tl?.kill(); cleanup(); if (other) other.style.cssText = ''; };
 
   if (reduced()) {
     layer.classList.add('is-still');
@@ -194,7 +187,6 @@ function crownBeat(stage, side, winner, loser) {
     // finish in a fresh task, so the next pair's render never lands inside GSAP's frame
     tl = gsap.timeline({ onComplete: () => { cleanup(); setTimeout(finish); } });
     if (other) tl.to(other, { x: -dir * Math.max(window.innerWidth * 0.6, 320), rotation: -dir * 16, opacity: 0, duration: 0.5, ease: 'power2.in', transition: 'none' }, 0);
-    tl.fromTo(bar.querySelector('.result-fill'), { scaleX: 0 }, { scaleX: odds / 100, duration: 0.8, ease: 'power3.out' }, 0.15);
     tl.fromTo(layer.querySelector('.crown'), { y: -80, scale: 1.4, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.45, ease: 'back.out(2.2)' }, 0.12);
     tl.fromTo(sparks, { x: 0, y: 0, scale: 0.4, opacity: 1 }, {
       x: (index) => Math.cos((index / PARTICLES) * Math.PI * 2) * (54 + (index % 3) * 14),
@@ -206,4 +198,31 @@ function crownBeat(stage, side, winner, loser) {
   return { done, skip, undo };
 }
 
-export { crownBeat, develop, flip, fly, forecast, loadGsap, pointerEffects, reduced, touchTilt };
+// -- earned AURA flies home: sparks leave the crowned look and land on the level ring ----
+
+async function flyAura(from, to) {
+  if (reduced() || !from || !to) return;
+  let gsap;
+  try { ({ gsap } = await loadGsap()); } catch { return; }
+  const end = to.getBoundingClientRect();
+  const layer = document.createElement('div');
+  layer.className = 'aura-fly';
+  layer.setAttribute('aria-hidden', 'true');
+  layer.innerHTML = '<i></i>'.repeat(5);
+  document.body.appendChild(layer);
+  const [sx, sy] = [from.left + from.width / 2, from.top + from.height * 0.4];
+  const [ex, ey] = [end.left + end.width / 2, end.top + end.height / 2];
+  const sparks = [...layer.children];
+  gsap.set(sparks, { x: sx, y: sy, scale: 0 });
+  const tl = gsap.timeline({ onComplete: () => {
+    layer.remove();
+    if (to.isConnected) gsap.fromTo(to, { scale: 1.16 }, { scale: 1, duration: 0.5, ease: 'back.out(3)', clearProps: 'transform' });
+  } });
+  sparks.forEach((spark, index) => {
+    // fan out first, then converge, so the five read as a burst and not a line
+    tl.to(spark, { x: sx + (ex - sx) * 0.3 + (index - 2) * 44, y: sy + (ey - sy) * 0.3 - 54, scale: 1, duration: 0.32, ease: 'power2.out' }, index * 0.05)
+      .to(spark, { x: ex, y: ey, scale: 0.3, duration: 0.5, ease: 'power2.in' }, index * 0.05 + 0.32);
+  });
+}
+
+export { crownBeat, develop, flip, fly, flyAura, forecast, loadGsap, pointerEffects, reduced, touchTilt };

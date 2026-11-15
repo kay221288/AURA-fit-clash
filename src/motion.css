@@ -6,6 +6,7 @@
      deal     = choosing. Lists and pieces are dealt in like cards, with a small stagger.
      stamp    = competing. The VS badge and the "Chosen" stamp land with an overshoot.
      crown    = winning. One crown drop and a few particles. Nothing else celebrates.
+     guide, verdict, reward: see src/game.css (the next move, the crowd split and combo, AURA in flight).
 
    Rules:
      - At most one showpiece per page; everything else is feedback to an action.

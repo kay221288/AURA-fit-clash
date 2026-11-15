@@ -578,10 +578,23 @@ def test_unknown_challenge_is_404(client, entry_env, jpeg):
 
 def test_vote_calls_rpc_as_the_player(client, supabase):
     rpc = supabase.post(f"{REST}/rpc/aura_cast_vote").mock(return_value=httpx.Response(200, json={"id": "v1"}))
+    split = supabase.post(f"{REST}/rpc/aura_pair_split").mock(return_value=httpx.Response(200, json={"picked": 3, "total": 4}))
     response = client.post("/api/votes", headers=AUTH, json={"left": ITEM_ID, "right": ITEM2_ID, "winner": ITEM2_ID})
-    assert response.json() == {"vote": {"id": "v1"}}
+    assert response.json() == {"vote": {"id": "v1"}, "split": {"picked": 3, "total": 4, "percent": 75, "verdict": "with"}}
     assert body_of(rpc) == {"p_left": ITEM_ID, "p_right": ITEM2_ID, "p_winner": ITEM2_ID}
     assert rpc.calls.last.request.headers["authorization"] == "Bearer player-jwt"
+    # the split is read as the player too, and only after the vote
+    assert body_of(split) == {"p_left": ITEM_ID, "p_right": ITEM2_ID}
+    assert split.calls.last.request.headers["authorization"] == "Bearer player-jwt"
+
+
+@pytest.mark.parametrize("reply", [httpx.Response(404, json={"message": "no such function"}), httpx.ConnectError("down")])
+def test_vote_stands_when_the_split_cannot_be_read(client, supabase, reply):
+    supabase.post(f"{REST}/rpc/aura_cast_vote").mock(return_value=httpx.Response(200, json={"id": "v1"}))
+    supabase.post(f"{REST}/rpc/aura_pair_split").mock(side_effect=[reply])
+    response = client.post("/api/votes", headers=AUTH, json={"left": ITEM_ID, "right": ITEM2_ID, "winner": ITEM2_ID})
+    assert response.status_code == 200
+    assert response.json() == {"vote": {"id": "v1"}, "split": None}
 
 
 def test_vote_with_invalid_id_is_422(client):

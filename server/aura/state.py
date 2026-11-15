@@ -17,7 +17,7 @@ from collections.abc import Iterable, Mapping
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from . import rules
+from . import guide, rules
 from .supabase import Supabase, is_storage_path
 
 DEFAULT_ELO = 1000
@@ -111,6 +111,8 @@ def earn_table() -> list[dict[str, str]]:
         {"label": "Show up daily", "amount": f"+{rules.streak_reward(1)}–{rules.streak_reward(rules.STREAK_MAX_DAYS)}",
          "note": "grows each streak day for a week"},
         {"label": "Unlock Taste Match", "amount": f"+{rules.TASTE_UNLOCK_REWARD}", "note": f"after {rules.TASTE_UNLOCK_VOTES} votes, once"},
+        {"label": "Finish the starter quests", "amount": f"+{sum(rules.STARTER_REWARDS.values())}",
+         "note": "first vote, first piece and first look, once each"},
         {"label": "Win a challenge", "amount": f"+{rules.win_reward(rules.MIN_ENTRIES_TO_WIN)}–{rules.win_reward(rules.WIN_ENTRY_CAP)}",
          "note": f"more looks, bigger prize; needs {rules.MIN_VOTES_TO_WIN}+ votes"},
     ]
@@ -339,6 +341,12 @@ def shape_store(
         "level": level,
         "today": today_progress(today_rewards),
         "earn": earn_table(),
+        "starter": guide.starter_quests(
+            (row.get("ref") for row in raw.get("starter", [])),
+            has_voted=bool(own_votes),
+            has_piece=bool(wardrobe),
+            has_look=any(entry.get("user_id") == user["id"] for entry in entries),
+        ),
         "ranks": [{"level": floor, "name": name} for floor, name in rules.RANKS],
         "rankedMatches": LEADERBOARD_MIN_MATCHES,
         "duelMinLevel": rules.DUEL_MIN_LEVEL,
@@ -382,6 +390,7 @@ async def fetch_raw(db: Supabase, token: str, user_id: str, today: date) -> dict
         taste,
         activity,
         rewards,
+        starter,
     ) = await asyncio.gather(
         db.select("profiles", token, PROFILE_COLUMNS, {"id": user_id}),
         db.select("items", token, filters={"user_id": user_id}, order="created_at.desc"),
@@ -400,6 +409,7 @@ async def fetch_raw(db: Supabase, token: str, user_id: str, today: date) -> dict
             extra={"and": f"(activity_on.gte.{monday},activity_on.lte.{today.isoformat()})"},
         ),
         db.select("aura_rewards", token, REWARD_COLUMNS, {"user_id": user_id, "reward_day": today.isoformat()}),
+        db.select("aura_rewards", token, "ref", {"user_id": user_id, "kind": "starter"}),
     )
     author_ids = sorted({row.get("user_id") for row in submissions if row.get("user_id")})
     authors = await db.select("profiles", token, "id,username", {"id": author_ids}) if author_ids else []
@@ -415,6 +425,7 @@ async def fetch_raw(db: Supabase, token: str, user_id: str, today: date) -> dict
         "taste": taste,
         "activity": activity,
         "rewards": rewards,
+        "starter": starter,
         "usernames": {row["id"]: row.get("username") for row in authors},
     }
 

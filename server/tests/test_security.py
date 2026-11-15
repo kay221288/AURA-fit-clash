@@ -146,6 +146,7 @@ def test_limiter_memory_is_capped(monkeypatch):
 
 def test_votes_over_the_limit_get_429(client, supabase):
     supabase.post(f"{REST}/rpc/aura_cast_vote").mock(return_value=httpx.Response(200, json={"id": "v"}))
+    supabase.post(f"{REST}/rpc/aura_pair_split").mock(return_value=httpx.Response(200, json={"picked": 1, "total": 1}))
     client.app.state.rate_limiter.rules["vote"] = RateRule(3)
     codes = [client.post("/api/votes", headers=AUTH, json=VOTE).status_code for _ in range(4)]
     assert codes == [200, 200, 200, 429]

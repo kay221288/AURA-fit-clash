@@ -29,7 +29,9 @@ export const S = {
   touch: null,
   drag: 0,
   builder: null,
-  activeCritique: null,
+  lastPick: null,      // { voteId, name, split, canTag, tag }: what the last vote did, shown under the duel
+  combo: 0,            // picks in a row that agree with the crowd
+  tagTimer: null,
   weather: { status: 'idle', data: null }, // idle | loading | ready | denied | error
 
   // one-off animation bookkeeping
@@ -37,6 +39,7 @@ export const S = {
   countersShown: false,
   auraShown: null,     // ring fill (percent of the level) the sidebar last displayed
   levelShown: null,    // level the sidebar ring last displayed
+  howToAsked: false,   // the first-visit How to play check has run
   sessionPicks: 0,     // votes cast since the page opened
   dealIn: false,       // the next render deals a fresh pair onto the stage
   reward: null,        // { from, to } for the AURA win moment

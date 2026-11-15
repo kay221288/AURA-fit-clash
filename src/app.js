@@ -2,10 +2,10 @@ import QRCode from 'qrcode';
 import { Idiomorph } from 'idiomorph';
 import { readLocation, urlFor } from './lib/router.js';
 import { enterDialog, leaveDialog, trapTab } from './lib/a11y.js';
-import { crownBeat, develop, flip, fly, pointerEffects, reduced, touchTilt } from './lib/motion.js';
+import { crownBeat, develop, flip, fly, flyAura, forecast, pointerEffects, reduced, touchTilt } from './lib/motion.js';
 import { hasSupabaseConfig, supabase } from './lib/supabase.js';
 import { api, apiBlob, loadAuraState, subscribeToAura } from './lib/api.js';
-import { demoGrant, demoStore, isDemo } from './lib/demoStore.js';
+import { demoGrant, demoSplit, demoStore, isDemo } from './lib/demoStore.js';
 import './styles.css';
 import './motion.css';
 import './explore.css';
@@ -13,6 +13,7 @@ import './profile.css';
 import './media.css';
 import './arena.css';
 import './battle.css';
+import './game.css';
 import { heroPhoto, heroPhotoAvif } from './lib/media.js';
 import { CATEGORIES, MAX_PHOTOS, fillQueue, queuedForms, releasePiece, resetQueue, withRetry } from './lib/pieceQueue.js';
 import { AI_PROVIDERS, aiKey, clearAiKey, saveAiKey } from './lib/aiKey.js';
@@ -116,7 +117,7 @@ async function refresh(isBackground = false) {
   }
 }
 
-const REWARD_LABELS = { vote: 'Vote', critique: 'Critique', entry: 'Look entered', streak: 'Daily streak', taste: 'Taste Match unlocked', win: 'Challenge won', legacy: 'AURA' };
+const REWARD_LABELS = { vote: 'Vote', critique: 'Critique', entry: 'Look entered', streak: 'Daily streak', taste: 'Taste Match unlocked', starter: 'Starter quest', win: 'Challenge won', legacy: 'AURA' };
 
 // Small gains get a toast; a level-up or a win gets the full reward sheet.
 // Returns the toast text, shown after the next render.
@@ -220,8 +221,10 @@ function go(view, { keepQuery = false } = {}) {
   return transition(() => { window.scrollTo(0, 0); render(); });
 }
 
+const HOW_TO_SEEN = 'aura-how-to-seen';
 function openSheet(name, trigger, id = '') {
   S.opener = trigger;
+  if (name === 'how-to') { try { localStorage.setItem(HOW_TO_SEEN, '1'); } catch { /* private mode: it shows again next visit */ } }
   if (name === 'enter-challenge') S.challengeId = id;
   if (name === 'add-item') S.addQueue = false;
   if (URL_SHEETS.has(name)) { history.pushState({ sheet: true }, '', urlFor(S.view, name, id)); S.sheetPushed = true; }
@@ -356,11 +359,17 @@ function afterRender() {
   root.querySelectorAll('[data-tween]').forEach((el) => !tweened.has(el) && tweened.add(el) && tween(Number(el.dataset.from || 0), Number(el.dataset.tween), 1200, (value) => { el.textContent = String(Math.round(value)); }));
   S.dealIn = false;
   if (S.view === 'Home') renderQr();
+  // First visit: the game in three moves, once the Home entrance has played.
+  if (!S.howToAsked && S.view === 'Home' && !S.modal) {
+    S.howToAsked = true;
+    let seen = false; try { seen = localStorage.getItem(HOW_TO_SEEN) === '1'; } catch { seen = true; }
+    if (!seen) setTimeout(() => { if (S.view === 'Home' && !S.modal && S.store) openSheet('how-to', root.querySelector('.move-help')); }, 900);
+  }
 }
 
 function sidebar(firstPaint = false) {
   const nav = VIEWS.map((label) => `<button class="nav-item ${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 23)}<span>${label}</span></button>`).join('');
-  return `<aside id="side-menu" class="sidebar ${S.mobileOpen ? 'is-open' : ''} ${firstPaint ? 'is-first' : ''}"><button class="brand-mark" data-view="Home"><span>AURA:</span><em>Fit &amp; Clash</em></button><div class="streak-orbit ${S.store.streak ? 'is-hot' : ''}"><span class="orbit-spark">${I('Flame', 22)}</span><strong data-count="${S.store.streak || 0}">${S.store.streak || 0}</strong><small>Day streak</small></div><nav class="side-nav" aria-label="Main navigation">${nav}</nav>${auraMeter()}<div class="sidebar-bottom"><button data-modal="sign-out">${I('Profile', 17)} Sign out</button></div></aside>`;
+  return `<aside id="side-menu" class="sidebar ${S.mobileOpen ? 'is-open' : ''} ${firstPaint ? 'is-first' : ''}"><button class="brand-mark" data-view="Home"><span>AURA:</span><em>Fit &amp; Clash</em></button><div class="streak-orbit ${S.store.streak ? 'is-hot' : ''}"><span class="orbit-spark">${I('Flame', 22)}</span><strong data-count="${S.store.streak || 0}">${S.store.streak || 0}</strong><small>Day streak</small></div><nav class="side-nav" aria-label="Main navigation">${nav}</nav>${auraMeter()}<div class="sidebar-bottom"><button data-modal="how-to">${I('Help', 17)} How to play</button><button data-modal="sign-out">${I('Profile', 17)} Sign out</button></div></aside>`;
 }
 
 // Lifetime AURA as a level: the ring fills toward the next level.
@@ -534,7 +543,6 @@ root.addEventListener('input', (event) => {
     S.searchTimer = setTimeout(() => { if (S.view === 'Challenges') render(); else go('Challenges', { keepQuery: true }); }, 220);
   }
   else if (id === 'outfit-name') { S.builder = S.builder || { name: '', items: [] }; S.builder.name = value; }
-  else if (id === 'critique-text' && S.activeCritique) S.activeCritique.body = value;
 });
 
 // Auth tabs follow the ARIA tabs pattern: arrow keys move between them.
@@ -580,9 +588,7 @@ async function actionClick(event, node) {
     if (leaving) window.addEventListener('popstate', () => go('Battle'), { once: true });
     dismissSheet(); if (!leaving) go('Battle');
   }
-  else if (action === 'critique-tag') { const tag = node.dataset.tag; if (S.activeCritique) { S.activeCritique.tags = S.activeCritique.tags.includes(tag) ? S.activeCritique.tags.filter((x) => x !== tag) : [...S.activeCritique.tags, tag]; render(); } }
-  else if (action === 'critique-skip') { S.activeCritique = null; render(); }
-  else if (action === 'save-critique') saveCritique();
+  else if (action === 'critique-tag') tagPick(node.dataset.tag);
   else if (action === 'remove-item') removeItem(id);
   else if (action === 'retry-save') retrySave(id);
   else if (action === 'dismiss-save') dismissSave(id);
@@ -761,12 +767,33 @@ async function updateProfile(event) {
   });
 }
 
-async function saveCritique() {
-  if (!liveOnly()) return;
-  if (!S.activeCritique) return; const body = root.querySelector('#critique-text')?.value?.trim() || null;
-  try { await api('/critiques', { method: 'POST', json: { vote_id: S.activeCritique.voteId, tags: S.activeCritique.tags, body } }); }
-  catch (error) { toast(error.message); return; }
-  S.activeCritique = null; await refresh(); toast('Critique saved.');
+// One tap on a tag under the duel is the whole critique. It is sent behind the next duel.
+async function tagPick(tag) {
+  const pick = S.lastPick; if (!pick?.canTag || !tag) return;
+  pick.canTag = false; pick.tag = tag; clearTimeout(S.tagTimer);
+  if (isDemo) { S.store = demoGrant(S.store, 'critique', 1, `critique:${pick.voteId}`); render(); rewardToast('+1 AURA · Critique'); return; }
+  render();
+  try { await api('/critiques', { method: 'POST', json: { vote_id: pick.voteId, tags: [tag] } }); }
+  catch (error) { pick.tag = ''; pick.canTag = true; render(); toast(error.message); return; }
+  refresh(true); // skipped while a vote is in flight; that vote's own refresh picks the reward up
+}
+
+// What the pick did: the crowd split, the combo, and a short window to tag why.
+function notePick(voteId, winner, split) {
+  if (split?.verdict === 'with') S.combo += 1; else if (split?.verdict === 'against') S.combo = 0;
+  S.lastPick = { voteId, name: winner.name, split: split || null, canTag: true, tag: '' };
+  clearTimeout(S.tagTimer);
+  S.tagTimer = setTimeout(() => {
+    if (S.lastPick?.voteId !== voteId || !S.lastPick.canTag) return;
+    S.lastPick.canTag = false;
+    if (S.view === 'Battle' && !S.modal && !S.voteBusy) render();
+  }, 9000);
+}
+
+// Where earned AURA lands: the sidebar ring on desktop, the level pip by the avatar on phones.
+function auraTarget() {
+  const ring = root.querySelector('.meter-ring'); const box = ring?.getBoundingClientRect();
+  return box && box.width && box.right > 0 && box.left < window.innerWidth ? ring : root.querySelector('.level-pip');
 }
 
 // Optimistic: the card goes at once and the request runs behind it; a failure puts it back.
@@ -795,7 +822,8 @@ async function castVote(direction) {
   const stage = root.querySelector('.duel-stage');
   root.querySelector(direction < 0 ? '.vote-no' : '.vote-yes')?.classList.add('is-firing');
   if (stage) { stage.dataset.result = side; stage.dataset.drag = side; }
-  S.beat = crownBeat(stage, side, winner, loser);
+  const origin = stage?.querySelector(side === 'left' ? '.duel-card-back' : '.duel-card-front')?.getBoundingClientRect();
+  S.beat = crownBeat(stage, side);
   const stamp = S.beat.done;
 
   if (isDemo) {
@@ -810,18 +838,20 @@ async function castVote(direction) {
     const prevAura = S.store.auraPoints; const prevLevel = S.store.level?.level;
     const prevRefs = new Set((S.store.recentRewards || []).map((reward) => reward.ref));
     S.store = demoGrant(S.store, 'vote', 2, voteId);
+    S.store = demoGrant(S.store, 'starter', 10, 'starter:vote');
     if (votes === 20) S.store = demoGrant(S.store, 'taste', 25, 'taste');
     const note = S.store.auraPoints > prevAura ? celebrate(S.store.auraPoints - prevAura, prevLevel, prevRefs) : '';
     if (votes === 20 && S.modal !== 'reward') S.modal = 'taste';
-    S.activeCritique = { voteId, tags: [], body: '' };
     await stamp;
     S.voteBusy = false; S.sessionPicks += 1; S.dealIn = true;
+    notePick(voteId, winner, demoSplit(forecast(winner.elo, loser.elo), S.sessionPicks));
     render();
+    if (S.store.auraPoints > prevAura) flyAura(origin, auraTarget());
     if (note) rewardToast(note);
     return;
   }
-  let vote;
-  try { [{ vote }] = await Promise.all([api('/votes', { method: 'POST', json: { left: pair.left.id, right: pair.right.id, winner: winner.id } }), stamp]); }
+  let vote; let split;
+  try { [{ vote, split }] = await Promise.all([api('/votes', { method: 'POST', json: { left: pair.left.id, right: pair.right.id, winner: winner.id } }), stamp]); }
   catch (error) {
     S.voteBusy = false;
     S.beat?.undo();
@@ -829,8 +859,10 @@ async function castVote(direction) {
     toast(error.message); return;
   }
   S.voteBusy = false; S.sessionPicks += 1; S.dealIn = true;
-  S.activeCritique = { voteId: vote.id, tags: [], body: '' };
+  notePick(vote.id, winner, split);
+  const before = S.store.auraPoints;
   await refresh();
+  if (S.store.auraPoints > before) flyAura(origin, auraTarget());
 }
 
 // Drag toward the look you prefer: past 110px (or a quick flick) it counts as a vote.

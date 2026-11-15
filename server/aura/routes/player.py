@@ -14,6 +14,7 @@ from ..ai.gemini import CATEGORIES, Gemini, GeminiUnavailable
 from ..ai.removebg import CutoutUnavailable, RemoveBg
 from ..ai.tidy_image import TidyImageError, generate as generate_tidy_image
 from ..config import Settings
+from .. import guide
 from ..deps import Player, current_player, get_db, get_gemini, get_http, get_removebg, get_settings, get_weather
 from ..images import for_ai
 from ..matchmaking import add_rankings
@@ -32,7 +33,7 @@ async def get_state(player: Player = Depends(current_player), db: Supabase = Dep
     """Everything the app shows for this player, in one response."""
     now = datetime.now(timezone.utc)
     store = await load_store(db, player.token, player.user, now)
-    return add_rankings(store, now)
+    return guide.attach(add_rankings(store, now))
 
 
 @router.post("/items/detect")
