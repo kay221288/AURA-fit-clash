@@ -29,6 +29,13 @@ export async function api(path, { method = 'GET', json, form } = {}) {
   return data;
 }
 
+// POST a form and get an image back (cloud cut-out). Any non-2xx is an error with its status.
+export async function apiBlob(path, form) {
+  const response = await fetch(`/api${path}`, { method: 'POST', headers: { Authorization: `Bearer ${await accessToken()}` }, body: form });
+  if (!response.ok) throw Object.assign(new Error(`HTTP ${response.status}`), { status: response.status });
+  return response.blob();
+}
+
 export const loadAuraState = () => api('/state');
 
 export function subscribeToAura(onChange) {

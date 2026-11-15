@@ -49,14 +49,14 @@ function rowHtml(id, url, guess, fallbackCategory) {
   </li>`;
 }
 
-function cutRow(id, row) {
+function cutRow(id, row, remote) {
   const piece = pieces.get(id);
   const status = row.querySelector('.queue-status'); const thumb = row.querySelector('.queue-thumb');
   piece.pending = cutChain = cutChain.then(async () => {
     if (!pieces.has(id)) return;
     try {
       const { removeBackground } = await cutter();
-      piece.cut = await removeBackground(piece.crop);
+      piece.cut = await removeBackground(piece.crop, { remote });
       const url = URL.createObjectURL(piece.cut); piece.urls.push(url);
       thumb.querySelector('img').src = url; thumb.dataset.cut = url;
       thumb.disabled = false;
@@ -67,7 +67,7 @@ function cutRow(id, row) {
   });
 }
 
-async function addPhoto(file, list, detect, fallbackCategory, mine) {
+async function addPhoto(file, list, { detect, remote, fallbackCategory }, mine) {
   const holder = document.createElement('li');
   holder.className = 'queue-row is-finding';
   const preview = URL.createObjectURL(file);
@@ -89,13 +89,13 @@ async function addPhoto(file, list, detect, fallbackCategory, mine) {
     pieces.set(id, { crop, cut: null, pending: null, urls: [url] });
     holder.insertAdjacentHTML('beforebegin', rowHtml(id, url, guess, fallbackCategory));
     const row = holder.previousElementSibling; row.querySelector('.queue-thumb').dataset.original = url;
-    cutRow(id, row);
+    cutRow(id, row, remote);
   }
   holder.remove();
   if (!usedPreview) URL.revokeObjectURL(preview); // otherwise a row owns it
 }
 
-export async function fillQueue(files, list, { detect, fallbackCategory = 'top' }) {
+export async function fillQueue(files, list, { detect, remote, fallbackCategory = 'top' }) {
   resetQueue(list);
   const mine = batch;
   if (!list.dataset.bound) { // the list node is data-keep, so these survive re-renders
@@ -118,7 +118,7 @@ export async function fillQueue(files, list, { detect, fallbackCategory = 'top' 
   }
   for (const file of files.slice(0, MAX_PHOTOS)) {
     if (mine !== batch) return;
-    await addPhoto(file, list, detect, fallbackCategory, mine);
+    await addPhoto(file, list, { detect, remote, fallbackCategory }, mine);
   }
 }
 

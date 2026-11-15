@@ -33,7 +33,7 @@ Never put the service-role key or the Gemini key in a `VITE_` variable: Vite shi
 
 ## Deploy
 
-`render.yaml` deploys one Docker service on Render. Railway and Fly can use the same `Dockerfile`. Set `VITE_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` and `GEMINI_API_KEY` in the host's dashboard. Deploy the server and apply the `20261114120000_python_backend` migration at the same time: after the migration, challenge entries only work through the server.
+`render.yaml` deploys one Docker service on Render. Railway and Fly can use the same `Dockerfile`. Set `VITE_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` and `GEMINI_API_KEY` in the host's dashboard, plus `REMOVEBG_API_KEY` if you want cloud background removal (optional; the browser does it otherwise). Home-page weather uses Open-Meteo and OpenStreetMap, which need no key; Open-Meteo's free API is for non-commercial use. Deploy the server and apply the `20261114120000_python_backend` migration at the same time: after the migration, challenge entries only work through the server.
 
 ## Tidy Check catalog
 

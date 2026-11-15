@@ -9,9 +9,11 @@ from typing import Any
 from fastapi import Depends, Header, HTTPException, Request
 
 from .ai.gemini import Gemini
+from .ai.removebg import RemoveBg
 from .config import Settings
 from .security import client_ip
 from .supabase import Supabase, SupabaseError
+from .weather import WeatherService
 
 
 @dataclass(frozen=True)
@@ -36,6 +38,17 @@ def get_db(request: Request) -> Supabase:
 
 def get_gemini(request: Request) -> Gemini | None:
     return getattr(request.app.state, "gemini", None)
+
+
+def get_removebg(request: Request) -> RemoveBg | None:
+    return getattr(request.app.state, "removebg", None)
+
+
+def get_weather(request: Request) -> WeatherService:
+    service = getattr(request.app.state, "weather", None)
+    if service is None:
+        raise HTTPException(503, "Weather is unavailable right now.")
+    return service
 
 
 def bearer_token(authorization: str | None) -> str:

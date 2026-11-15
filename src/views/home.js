@@ -5,6 +5,35 @@ import { heroPhoto, heroInset } from '../lib/media.js';
 const dateKey = (value) => new Date(value).toISOString().slice(0, 10);
 
 
+// Simple line icons for the weather card, keyed by the server's `icon` field.
+const CLOUD = '<path d="M7 18h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.1 9.6 4.2 4.2 0 0 0 7 18Z"/>';
+const WEATHER_ICONS = {
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
+  partly: '<path d="M8 3v1.5M3.6 4.6l1 1M2 9h1.5M12.4 4.6l-1 1"/><path d="M5.4 11.2A3.5 3.5 0 0 1 11 6.3"/>' + CLOUD,
+  cloud: CLOUD,
+  rain: CLOUD + '<path d="M9 19.5 8 22M13 19.5 12 22M17 19.5 16 22"/>',
+  snow: CLOUD + '<path d="M9 21h.01M12 20h.01M15 21h.01"/>',
+  storm: CLOUD + '<path d="m12.5 13-2 4h3l-2 4"/>',
+  fog: '<path d="M4 9h16M3 13h18M5 17h14"/>',
+};
+const weatherIcon = (name) => `<svg class="weather-icon" viewBox="0 0 24 24" aria-hidden="true">${WEATHER_ICONS[name] || CLOUD}</svg>`;
+
+function weatherStrip() {
+  const { status, data } = S.weather;
+  const credit = '<small class="weather-credit">Weather <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> · Place © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></small>';
+  if (status === 'ready' && data) {
+    const rain = data.rain == null ? '' : `<span>${data.rain}% rain</span>`;
+    return `<section class="weather-strip is-ready" aria-label="Today's weather"><span class="weather-now">${weatherIcon(data.icon)}<strong>${data.temp}°</strong></span><span class="weather-detail"><b>${e(data.label)}</b>${data.place ? `<span>${I('Pin', 14)}${e(data.place)}</span>` : ''}<span>H ${data.high}° · L ${data.low}°</span>${rain}</span>${credit}</section>`;
+  }
+  const message = {
+    loading: 'Finding your local weather…',
+    denied: 'Location is off for AURA. Allow it in your browser settings to see your weather.',
+    error: "Couldn't load the weather just now.",
+  }[status] || 'See today\'s weather where you are, to plan your fit.';
+  const button = status === 'loading' ? '' : `<button class="button small outline" data-action="weather-locate">${status === 'error' ? 'Try again' : 'Use my location'}</button>`;
+  return `<section class="weather-strip" aria-label="Today's weather" aria-busy="${status === 'loading'}"><span class="weather-now">${weatherIcon('partly')}</span><span class="weather-detail"><span role="status">${message}</span></span>${button}</section>`;
+}
+
 function homePage() {
   const days = weekDays();
   const activity = new Map((S.store.weekActivity || []).map((day) => [day.date, day]));
@@ -13,6 +42,7 @@ function homePage() {
     <div class="hero-copy"><div class="hero-mast rise" style="--i:0"><span>AURA: <i>Fit &amp; Clash</i></span><i class="mast-line"></i></div><h1 aria-label="Discover. Style. Battle."><span class="word-mask" aria-hidden="true"><span class="word" style="--i:0">Discover.</span></span><span class="word-mask" aria-hidden="true"><em class="word is-slow" style="--i:1">Style.</em></span><span class="word-mask" aria-hidden="true"><b class="word" style="--i:2">Battle.</b></span></h1><p class="hero-desc rise" style="--i:6">YOUR DIGITAL WARDROBE<br>AND FASHION BATTLE APP</p><button class="button primary explore-now rise" style="--i:7" data-view="Explore">EXPLORE NOW ${I('Arrow', 18)}</button><span class="hero-inline-star" aria-hidden="true">${sparkle()}</span></div>
     <div class="hero-collage" aria-hidden="true"><div class="paper-shard shard-one"></div><div class="paper-shard shard-two"></div><div class="hero-tape"></div><div class="hero-portrait-frame"><img class="hero-photo" src="${heroPhoto}" alt="Editorial portrait from the AURA lookbook" width="1100" height="840" fetchpriority="high"></div><div class="hero-inset-photo"><img src="${heroInset}" alt="" width="760" height="570" loading="lazy"></div><div class="hero-black-card"><span>BOLD<br>FASHION</span><i></i></div><div class="hero-side-note"><span>${sparkle()}</span><small>STYLE<br>IS AN ATTITUDE.</small></div><div class="hero-join"><span class="qr-pattern" id="aura-qr" data-keep><i>AURA</i></span><small>SCAN TO JOIN<br>AURA</small></div><div class="hero-large-star spark-once">${sparkle()}</div></div>
   </section>
+  ${weatherStrip()}
   <section class="streak-section"><div class="section-heading"><span class="section-spark" aria-hidden="true">${sparkle()}</span><h2>YOUR WEEKLY OUTFIT STREAK</h2><i class="section-rule"></i><span class="streak-count ${S.store.streak ? 'is-hot' : ''}">${I('Flame', 18)} ${S.store.streak || 0} ${S.store.streak === 1 ? 'day' : 'days'}</span></div><div class="streak-layout"><div class="week-carousel"><button class="carousel-arrow" data-action="week-left" aria-label="Previous week">‹</button><div class="week-strip" role="region" aria-label="This week's outfit streak" tabindex="0">${days.map((day) => { const hit = activity.get(day.iso); return `<div class="week-card deal-left ${day.today ? 'today' : ''} ${hit ? 'completed' : 'is-empty'}" style="--i:${day.index}"><span class="sr-only">${day.long}${day.today ? ', today' : ''}: ${hit ? 'look logged' : 'nothing logged yet'}</span><div class="week-photo" aria-hidden="true">${hit?.image ? `<img class="week-look" src="${e(hit.image)}" alt="" loading="lazy">` : ''}<span class="day-label">${day.label}</span>${hit ? `<b class="day-check" aria-hidden="true">${I('Check', 14)}</b>` : day.today ? '<span class="day-todo">Today</span>' : ''}</div></div>`; }).join('')}</div><button class="carousel-arrow" data-action="week-right" aria-label="Next week">›</button></div><button class="battle-promo" data-view="Battle"><span class="promo-copy"><strong>FASHION<br>BATTLE</strong><em>Which look wins?</em><span class="promo-cta">JOIN NOW ${I('Arrow', 15)}</span></span><div class="promo-look promo-look-a"></div><div class="promo-look promo-look-b"></div><span class="promo-versus">VS</span></button></div></section>
   ${questsSection()}
   <section class="wardrobe-preview"><div class="section-heading"><h2>WARDROBE</h2><i class="section-rule"></i><button class="text-link" data-view="Wardrobe">VIEW ALL ${I('Arrow', 14)}</button></div><div class="wardrobe-row">${used.slice(0, 8).map((item, index) => wardrobeTile(item, index)).join('')}<button class="add-tile deal" style="--i:${Math.min(used.length, 8)}" data-view="Wardrobe" data-cursor="ADD">${I('Plus', 27)}<span>Add item</span></button></div></section>

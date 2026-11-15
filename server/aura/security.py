@@ -194,6 +194,10 @@ DEFAULT_RULES: dict[str, RateRule] = {
     "upload": RateRule(20),
     # POST /api/items/detect: one Gemini call per photo, nothing stored (Add piece takes up to 10 photos).
     "detect": RateRule(20),
+    # POST /api/items/cutout: one remove.bg call per piece (the browser falls back to its own remover).
+    "cutout": RateRule(30),
+    # GET /api/weather: cached per ~1 km, so this only stops someone sweeping coordinates.
+    "weather": RateRule(20),
     "vote": RateRule(90),
     "write": RateRule(40),
     # GET /api/state: the client reloads after each vote and on live updates, so leave room.
@@ -210,12 +214,16 @@ VOTE_PATHS = {"/api/votes", "/api/critiques"}
 def bucket_for(method: str, path: str) -> str | None:
     if method == "GET" and path == "/api/state":
         return "read"
+    if method == "GET" and path == "/api/weather":
+        return "weather"
     if method not in {"POST", "PUT", "PATCH", "DELETE"}:
         return None
     if not path.startswith(("/api/", "/internal/")):
         return None
     if method == "POST" and path == "/api/items/detect":
         return "detect"
+    if method == "POST" and path == "/api/items/cutout":
+        return "cutout"
     if method == "POST" and path in UPLOAD_PATHS:
         return "upload"
     if path in VOTE_PATHS:

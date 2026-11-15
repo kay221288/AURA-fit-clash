@@ -67,14 +67,11 @@ function garmentBox(alpha, width, height) {
   return { left, top, width: right - left + 1, height: bottom - top + 1 };
 }
 
-async function cutOut(file) {
-  const [remove, source] = await Promise.all([load(), downscaled(file)]);
-  const result = await remove(RawImage.fromCanvas(source));
-  const full = result.toCanvas();
+// Studio framing: every piece sits centered on the same square, filling the same share of it.
+async function framed(full) {
   const pixels = full.getContext('2d').getImageData(0, 0, full.width, full.height).data;
   const box = garmentBox(pixels, full.width, full.height);
   if (!box) throw new Error('No garment found in this photo.');
-  // Studio framing: every piece sits centered on the same square, filling the same share of it.
   const out = document.createElement('canvas');
   out.width = out.height = SQUARE;
   const scale = (SQUARE * FILL) / Math.max(box.width, box.height);
@@ -85,11 +82,29 @@ async function cutOut(file) {
   return toBlob(out, 'image/png');
 }
 
+async function cutOut(file) {
+  const [remove, source] = await Promise.all([load(), downscaled(file)]);
+  const result = await remove(RawImage.fromCanvas(source));
+  return framed(result.toCanvas());
+}
+
+// A cloud cut-out (a transparent PNG from the server), framed the same way.
+async function cutOutRemote(file, remote) {
+  const bitmap = await createImageBitmap(await remote(file));
+  const canvas = document.createElement('canvas');
+  canvas.width = bitmap.width; canvas.height = bitmap.height;
+  canvas.getContext('2d').drawImage(bitmap, 0, 0);
+  bitmap.close();
+  return framed(canvas);
+}
+
 // Resolves to a transparent PNG Blob of just the garment; rejects on any failure or timeout.
-export function removeBackground(file) {
+// `remote(file) -> Promise<Blob>` tries a cloud remover first; any failure falls back to the on-device model.
+export function removeBackground(file, { remote } = {}) {
   let timer;
   const timeout = new Promise((_, fail) => { timer = setTimeout(() => fail(new Error('Background removal timed out.')), TIMEOUT_MS); });
-  return Promise.race([cutOut(file), timeout]).finally(() => clearTimeout(timer));
+  const work = remote ? cutOutRemote(file, remote).catch(() => cutOut(file)) : cutOut(file);
+  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
 }
 
 export { garmentBox };
