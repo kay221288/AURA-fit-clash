@@ -156,12 +156,17 @@ DEFAULT_RULES: dict[str, RateRule] = {
     "upload": RateRule(12),
     "vote": RateRule(90),
     "write": RateRule(40),
+    "read": RateRule(60),  # GET /api/state: many queries plus a signing call each time
 }
+IP_FACTOR = 3  # one address may carry several players (home wifi, campus NAT)
+MAX_KEYS = 20_000
 UPLOAD_PATHS = {"/api/items", "/api/entries", "/api/profile"}
 VOTE_PATHS = {"/api/votes", "/api/critiques"}
 
 
 def bucket_for(method: str, path: str) -> str | None:
+    if method == "GET" and path == "/api/state":
+        return "read"
     if method not in {"POST", "PUT", "PATCH", "DELETE"}:
         return None
     if not path.startswith(("/api/", "/internal/")):
@@ -177,40 +182,57 @@ def bucket_for(method: str, path: str) -> str | None:
 class RateLimiter:
     """An in-memory sliding window per caller and bucket.
 
-    The caller is the bearer token (hashed) when there is one, otherwise the
-    client address. One process serves the app, so memory is enough.
+    Each request counts against its bearer token (hashed) and its client
+    address, so rotating made-up tokens cannot dodge the limit. One process
+    serves the app, so memory is enough; at most ``MAX_KEYS`` callers are kept.
     """
 
     rules: dict[str, RateRule] = field(default_factory=lambda: dict(DEFAULT_RULES))
     clock: Callable[[], float] = time.monotonic
     hits: dict[tuple[str, str], deque[float]] = field(default_factory=dict)
 
-    def check(self, key: str, bucket: str) -> float:
+    def check(self, key: str, bucket: str, factor: int = 1) -> float:
         """Record a hit. Returns 0 when allowed, else seconds until a slot frees."""
         rule = self.rules[bucket]
+        limit = rule.limit * factor
         now = self.clock()
         window = self.hits.setdefault((key, bucket), deque())
         while window and window[0] <= now - rule.window:
             window.popleft()
-        if len(window) >= rule.limit:
+        if len(window) >= limit:
             return max(0.0, window[0] + rule.window - now)
         window.append(now)
-        if len(self.hits) > 20_000:
+        if len(self.hits) > MAX_KEYS:
             self._prune(now)
         return 0.0
 
     def _prune(self, now: float) -> None:
+        """Drop idle callers, then the oldest ones, down to 3/4 of the cap so this runs rarely."""
         longest = max(rule.window for rule in self.rules.values())
         for key in [k for k, hits in self.hits.items() if not hits or hits[-1] <= now - longest]:
             del self.hits[key]
+        excess = len(self.hits) - MAX_KEYS * 3 // 4
+        for key in list(self.hits)[:max(0, excess)]:  # dicts keep insertion order: oldest first
+            del self.hits[key]
+
+
+def client_ip(scope: Scope) -> str:
+    """The address the platform proxy saw. It appends to X-Forwarded-For, so the
+    right-most entry is the one a client cannot forge (uvicorn's '*' trust takes the left-most)."""
+    for name, value in scope.get("headers", []):
+        if name == b"x-forwarded-for":
+            hops = [hop.strip() for hop in value.decode("latin-1").split(",") if hop.strip()]
+            if hops:
+                return hops[-1]
+    client = scope.get("client") or ("unknown", 0)
+    return str(client[0])
 
 
 def caller_key(scope: Scope) -> str:
     for name, value in scope.get("headers", []):
         if name == b"authorization" and value[:7].lower() == b"bearer ":
             return "t:" + hashlib.sha256(value[7:].strip()).hexdigest()
-    client = scope.get("client") or ("unknown", 0)
-    return f"ip:{client[0]}"
+    return f"ip:{client_ip(scope)}"
 
 
 class RateLimit:
@@ -222,7 +244,10 @@ class RateLimit:
         if scope["type"] == "http":
             bucket = bucket_for(scope["method"], scope["path"])
             if bucket:
-                wait = self.limiter.check(caller_key(scope), bucket)
+                key, ip = caller_key(scope), f"ip:{client_ip(scope)}"
+                wait = self.limiter.check(key, bucket)
+                if not wait and key != ip:
+                    wait = self.limiter.check(ip, bucket, IP_FACTOR)
                 if wait:
                     retry = str(max(1, math.ceil(wait))).encode()
                     return await _send_json(

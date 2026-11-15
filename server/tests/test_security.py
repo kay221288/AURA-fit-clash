@@ -9,7 +9,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from aura.main import create_app
-from aura.security import RateLimiter, RateRule, bucket_for, caller_key, content_security_policy
+from aura import security
+from aura.security import IP_FACTOR, RateLimiter, RateRule, bucket_for, caller_key, client_ip, content_security_policy
 from aura.supabase import SupabaseError, _filter_value
 
 from conftest import AUTH, SUPABASE
@@ -82,7 +83,7 @@ def test_streamed_oversized_body_is_413(settings, supabase):
 
 
 def test_bucket_for_routes():
-    assert bucket_for("GET", "/api/state") is None
+    assert bucket_for("GET", "/api/state") == "read" and bucket_for("GET", "/api/health") is None
     assert bucket_for("POST", "/api/votes") == "vote"
     assert bucket_for("POST", "/api/entries") == "upload"
     assert bucket_for("DELETE", "/api/items/x") == "write"
@@ -103,6 +104,30 @@ def test_caller_key_hashes_the_token():
     key = caller_key({"headers": [(b"authorization", b"Bearer secret-token")], "client": ("1.2.3.4", 1)})
     assert key.startswith("t:") and "secret-token" not in key
     assert caller_key({"headers": [], "client": ("1.2.3.4", 1)}) == "ip:1.2.3.4"
+
+
+def test_client_ip_uses_the_proxy_appended_hop():
+    scope = {"headers": [(b"x-forwarded-for", b"6.6.6.6, 9.9.9.9")], "client": ("6.6.6.6", 1)}
+    assert client_ip(scope) == "9.9.9.9"
+    assert client_ip({"headers": [], "client": ("1.2.3.4", 1)}) == "1.2.3.4"
+
+
+def test_made_up_tokens_from_one_address_share_the_ip_budget(client, supabase):
+    client.app.state.rate_limiter.rules["write"] = RateRule(2)  # the address gets 2 x IP_FACTOR
+    codes = [client.post("/api/challenges", headers={"Authorization": f"Bearer fake-{n}"}, json={}).status_code for n in range(8)]
+    assert codes.count(429) == 8 - 2 * IP_FACTOR
+
+
+def test_limiter_memory_is_capped(monkeypatch):
+    monkeypatch.setattr(security, "MAX_KEYS", 100)
+    limiter = RateLimiter(clock=lambda: 1.0)
+    for n in range(500):
+        limiter.check(f"k{n}", "write")
+    assert len(limiter.hits) <= 100
+
+
+def test_state_reads_are_limited():
+    assert bucket_for("GET", "/api/state") == "read" and bucket_for("GET", "/api/health") is None
 
 
 def test_votes_over_the_limit_get_429(client, supabase):

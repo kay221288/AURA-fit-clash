@@ -121,7 +121,8 @@ def create_app(settings: Settings | None = None, *, start_jobs: bool | None = No
     app = FastAPI(title="AURA Fit & Clash API", version=__version__, lifespan=lifespan, **docs)
     app.state.settings = settings
     app.state.rate_limiter = RateLimiter()
-    # Added innermost first: CORS, then rate limits, the body cap and headers.
+    # Each add_middleware wraps the app, so the last one added runs first:
+    # CORS (when set), then security headers, the body cap and rate limits.
     app.add_middleware(RateLimit, limiter=app.state.rate_limiter)
     app.add_middleware(BodySizeLimit, max_bytes=settings.max_upload_bytes + BODY_OVERHEAD)
     app.add_middleware(SecurityHeaders, supabase_url=settings.supabase_url)
