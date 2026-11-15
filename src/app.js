@@ -491,7 +491,7 @@ root.addEventListener('change', (event) => {
 // Add piece: each photo becomes one review row per garment (see lib/pieceQueue.js).
 const detectPieces = async (file) => {
   if (isDemo) return [];
-  const form = new FormData(); form.set('image', file);
+  const form = new FormData(); form.set('image', file, file.name || 'photo.jpg');
   return (await api('/items/detect', { method: 'POST', form })).pieces || [];
 };
 // remove.bg via the server first (free monthly allowance); a 503 means it's off or used up,

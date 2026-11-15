@@ -235,6 +235,16 @@ def test_add_item_rejects_non_clothing_without_uploading(client, supabase, add_i
     assert upload.call_count == 0 and add_item_rpc.call_count == 0
 
 
+def test_add_item_detected_piece_skips_tidy_check(client, supabase, add_item_rpc, upload, jpeg):
+    """The piece finder already read the photo as clothing, so no second Gemini call."""
+    gemini = supabase.post(url__regex=GEMINI_ANY).mock(return_value=gemini_reply({"is_clothing": False}))
+    response = client.post(
+        "/api/items", headers=AUTH, data={"name": "Tee", "category": "top", "detected": "1"}, files={"image": photo(jpeg)}
+    )
+    assert response.status_code == 200 and response.json()["tidy"] is None
+    assert gemini.call_count == 0 and upload.call_count == 1 and add_item_rpc.call_count == 1
+
+
 def test_add_item_catalog_suggestion_keeps_the_players_photo(client, add_item_rpc, upload, jpeg, monkeypatch):
     async def fake_tidy(*args, **kwargs):
         return TidyResult(SUGGESTED, "suggested", catalog_url="/catalog/clean-tee.png", catalog_name="Clean Tee")
