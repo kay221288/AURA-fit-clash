@@ -6,17 +6,19 @@ import asyncio
 import json
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel, Field
 
 from ..ai.gemini import CATEGORIES, Gemini, GeminiUnavailable
+from ..ai.removebg import CutoutUnavailable, RemoveBg
 from ..config import Settings
-from ..deps import Player, current_player, get_db, get_gemini, get_settings
+from ..deps import Player, current_player, get_db, get_gemini, get_removebg, get_settings, get_weather
 from ..images import for_ai
 from ..matchmaking import add_rankings
 from ..state import load_store
 from ..supabase import Supabase, SupabaseError, is_storage_path
 from ..tidy import REJECTED, run_tidy_check
+from ..weather import WeatherService, WeatherUnavailable
 from .common import clean_text, discard_image, parse_uuid, parse_uuid_list, prepare, read_upload, store_image
 
 router = APIRouter(prefix="/api", tags=["player"])
@@ -54,6 +56,41 @@ async def detect_items(
     except (GeminiUnavailable, asyncio.TimeoutError):
         return {"status": "skipped", "pieces": []}
     return {"status": "ok", "pieces": [piece.to_json() for piece in pieces]}
+
+
+@router.post("/items/cutout")
+async def cutout_item(
+    image: UploadFile = File(...),
+    player: Player = Depends(current_player),
+    settings: Settings = Depends(get_settings),
+    removebg: RemoveBg | None = Depends(get_removebg),
+) -> Response:
+    """Cloud background removal for one piece. 503 means "use the on-device remover"."""
+    data = await read_upload(image, settings)
+    if data is None:
+        raise HTTPException(422, "Choose a photo first.")
+    prepared = await prepare(data, settings)
+    if removebg is None:
+        raise HTTPException(503, "Cloud cut-out is off on this server.")
+    try:
+        png = await removebg.remove(for_ai(prepared.data, max_side=1024))
+    except CutoutUnavailable as exc:
+        raise HTTPException(503, str(exc)) from exc
+    return Response(png, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+@router.get("/weather")
+async def weather(
+    lat: float = Query(..., ge=-90, le=90),
+    lon: float = Query(..., ge=-180, le=180),
+    player: Player = Depends(current_player),
+    service: WeatherService = Depends(get_weather),
+) -> dict:
+    """Today's weather where the player is, for the Home page."""
+    try:
+        return await service.lookup(lat, lon)
+    except WeatherUnavailable as exc:
+        raise HTTPException(503, "Weather is unavailable right now.") from exc
 
 
 @router.post("/items")

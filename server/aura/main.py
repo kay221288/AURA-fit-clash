@@ -22,10 +22,12 @@ from fastapi.staticfiles import StaticFiles
 
 from . import __version__
 from .ai.gemini import Gemini
+from .ai.removebg import RemoveBg
 from .config import Settings, get_settings
 from .jobs import job_loop
 from .routes import arena, player, system
 from .security import BodySizeLimit, CatchErrors, RateLimit, RateLimiter, SecurityHeaders
+from .weather import WeatherService
 from .supabase import Supabase, SupabaseError
 
 log = logging.getLogger("aura")
@@ -99,6 +101,8 @@ def create_app(settings: Settings | None = None, *, start_jobs: bool | None = No
         app.state.http = http
         app.state.db = Supabase(settings, http) if settings.configured else None
         app.state.gemini = Gemini(settings.gemini_api_key, settings.gemini_model, http) if settings.has_gemini else None
+        app.state.removebg = RemoveBg(settings.removebg_api_key, http) if settings.removebg_api_key else None
+        app.state.weather = WeatherService(http)
         task = None
         if run_jobs and app.state.db is not None and settings.has_service_role:
             task = asyncio.create_task(job_loop(app.state))

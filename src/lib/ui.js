@@ -1,4 +1,5 @@
 const iconPaths = {
+  Pin: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/>',
   Home: '<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V10Z"/>',
   Wardrobe: '<path d="m12 3 8 4-2 4-3-2v12H9V9L6 11 4 7l8-4Z"/><path d="M9 9c1 2 5 2 6 0"/>',
   Battle: '<path d="M8 4h8v5a4 4 0 0 1-8 0V4ZM8 6H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4M12 13v5m-4 3h8m-7 0v-3h6v3"/>',

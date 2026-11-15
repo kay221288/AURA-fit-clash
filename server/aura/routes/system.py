@@ -21,6 +21,7 @@ def feature_flags(settings: Settings) -> dict[str, bool]:
     return {
         "supabase": settings.configured,
         "tidyCheck": settings.has_gemini,
+        "cloudCutout": bool(settings.removebg_api_key),
         "catalog": bool(catalog and len(catalog)),
         "catalogSwap": bool(catalog and len(catalog) and load_encoder(settings.catalog_dir)),
         "fitVerification": settings.has_gemini,

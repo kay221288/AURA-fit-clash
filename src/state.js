@@ -30,6 +30,7 @@ export const S = {
   drag: 0,
   builder: null,
   activeCritique: null,
+  weather: { status: 'idle', data: null }, // idle | loading | ready | denied | error
 
   // one-off animation bookkeeping
   voteCountSeen: 0,

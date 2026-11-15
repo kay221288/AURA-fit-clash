@@ -4,7 +4,7 @@ import { readLocation, urlFor } from './lib/router.js';
 import { enterDialog, leaveDialog, trapTab } from './lib/a11y.js';
 import { crownBeat, develop, flip, fly, pointerEffects, reduced, touchTilt } from './lib/motion.js';
 import { hasSupabaseConfig, supabase } from './lib/supabase.js';
-import { api, loadAuraState, subscribeToAura } from './lib/api.js';
+import { api, apiBlob, loadAuraState, subscribeToAura } from './lib/api.js';
 import { demoGrant, demoStore, isDemo } from './lib/demoStore.js';
 import './styles.css';
 import './motion.css';
@@ -287,6 +287,35 @@ function render() {
     ${S.modal ? renderModal() : ''}<div id="toast-region" aria-live="polite" data-keep></div>
   </div>`);
   afterRender();
+  if (S.view === 'Home') autoWeather();
+}
+
+// -- Home weather: asked for once with a button; later visits load it quietly if the browser still allows it.
+const WEATHER_OK = 'aura-weather-ok';
+const DEMO_WEATHER = { temp: 22, high: 25, low: 16, rain: 20, code: 2, label: 'Partly cloudy', icon: 'partly', isDay: true, place: 'Demo city' };
+let weatherChecked = false;
+const remembered = () => { try { return localStorage.getItem(WEATHER_OK) === '1'; } catch { return false; } };
+const remember = (on) => { try { if (on) localStorage.setItem(WEATHER_OK, '1'); else localStorage.removeItem(WEATHER_OK); } catch { /* private mode */ } };
+
+async function autoWeather() {
+  if (weatherChecked || S.weather.status !== 'idle' || !remembered()) return;
+  weatherChecked = true;
+  const state = await navigator.permissions?.query({ name: 'geolocation' }).then((p) => p.state, () => 'prompt');
+  if (state === 'granted') loadWeather(); // never pops a permission prompt on page load
+}
+
+function loadWeather() {
+  const set = (status, data = null) => { S.weather = { status, data }; if (S.view === 'Home') render(); };
+  if (!navigator.geolocation) { set('error'); return; }
+  set('loading');
+  navigator.geolocation.getCurrentPosition(async ({ coords }) => {
+    try {
+      const data = isDemo ? DEMO_WEATHER : await api(`/weather?lat=${coords.latitude.toFixed(2)}&lon=${coords.longitude.toFixed(2)}`);
+      remember(true); set('ready', data);
+    } catch { set('error'); }
+  }, (error) => {
+    if (error.code === error.PERMISSION_DENIED) { remember(false); set('denied'); } else set('error');
+  }, { enableHighAccuracy: false, maximumAge: 30 * 60 * 1000, timeout: 15000 });
 }
 
 // An entrance plays once per node: once it has finished, the node is marked so un-hiding it later
@@ -462,13 +491,22 @@ const detectPieces = async (file) => {
   const form = new FormData(); form.set('image', file);
   return (await api('/items/detect', { method: 'POST', form })).pieces || [];
 };
+// remove.bg via the server first (free monthly allowance); a 503 means it's off or used up,
+// so the rest of this session goes straight to the on-device remover.
+let cloudCutoutOff = isDemo;
+const cloudCutout = async (file) => {
+  if (cloudCutoutOff) throw new Error('Cloud cut-out is off.');
+  const form = new FormData(); form.set('image', file, 'piece.jpg');
+  try { return await apiBlob('/items/cutout', form); }
+  catch (error) { if (error.status === 503) cloudCutoutOff = true; throw error; }
+};
 root.addEventListener('change', (event) => {
   if (event.target.name !== 'image' || !event.target.closest('#add-item-form')) return;
   const form = event.target.closest('form'); const files = [...(event.target.files || [])];
   form.classList.toggle('has-queue', files.length > 0);
   form.querySelectorAll('.manual-fields input, .manual-fields select').forEach((field) => { field.disabled = files.length > 0; });
   if (files.length > MAX_PHOTOS) toast(`Adding the first ${MAX_PHOTOS} photos. Add the rest in another go.`);
-  fillQueue(files, form.querySelector('.piece-queue'), { detect: detectPieces, fallbackCategory: CATEGORIES.includes(S.sheetId) ? S.sheetId : 'top' });
+  fillQueue(files, form.querySelector('.piece-queue'), { detect: detectPieces, remote: cloudCutout, fallbackCategory: CATEGORIES.includes(S.sheetId) ? S.sheetId : 'top' });
 });
 root.addEventListener('submit', (event) => { const handler = SUBMITS[event.target.id]; if (handler) handler(event); });
 
@@ -506,6 +544,7 @@ async function actionClick(event, node) {
     if (S.mobileOpen) root.querySelector('.sidebar [aria-current="page"], .sidebar .nav-item')?.focus();
   }
   else if (action === 'profile') go('Profile');
+  else if (action === 'weather-locate') loadWeather();
   else if (action === 'search') go('Challenges', { keepQuery: true }).then(() => root.querySelector('#explore-search')?.focus());
   else if (action === 'sign-out') {
     if (isDemo) { closeSheet(); toast('Sign out is disabled in design preview mode.'); return; }

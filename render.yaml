@@ -16,5 +16,7 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
+      - key: REMOVEBG_API_KEY
+        sync: false
       - key: AURA_JOB_SECRET
         generateValue: true

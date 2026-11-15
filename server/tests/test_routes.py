@@ -71,7 +71,7 @@ def test_health_flags(client):
     data = client.get("/api/health").json()
     assert data["ok"] is True
     assert data["features"] == {
-        "supabase": True, "tidyCheck": True, "catalog": False, "catalogSwap": False,
+        "supabase": True, "tidyCheck": True, "cloudCutout": False, "catalog": False, "catalogSwap": False,
         "fitVerification": True, "entries": True, "themedChallenges": True,
     }
 
@@ -183,6 +183,45 @@ def test_detect_items_gives_up_on_a_slow_gemini(client, jpeg, monkeypatch):
 def test_detect_items_needs_a_photo_and_a_player(client):
     assert client.post("/api/items/detect").status_code in (401, 422)
     assert client.post("/api/items/detect", headers=AUTH, files={"image": ("a.jpg", b"", "image/jpeg")}).status_code == 422
+
+
+def test_cutout_is_off_without_a_removebg_key(client, jpeg):
+    response = client.post("/api/items/cutout", headers=AUTH, files={"image": photo(jpeg)})
+    assert response.status_code == 503  # the browser then uses its own remover
+
+
+def test_cutout_returns_removebg_png(settings, supabase, jpeg):
+    png = b"\x89PNG\r\n\x1a\n" + b"0" * 20
+    route = supabase.post("https://api.remove.bg/v1.0/removebg").mock(return_value=httpx.Response(200, content=png))
+    with TestClient(create_app(replace(settings, removebg_api_key="rb"), start_jobs=False)) as keyed:
+        response = keyed.post("/api/items/cutout", headers=AUTH, files={"image": photo(jpeg)})
+        assert keyed.get("/api/health").json()["features"]["cloudCutout"] is True
+    assert response.status_code == 200 and response.content == png and response.headers["content-type"] == "image/png"
+    assert route.calls.last.request.headers["x-api-key"] == "rb"
+
+
+def test_weather_combines_forecast_and_place(client, supabase):
+    forecast = supabase.get(url__startswith="https://api.open-meteo.com/v1/forecast").mock(return_value=httpx.Response(200, json={
+        "current": {"temperature_2m": 28.4, "weather_code": 61, "is_day": 1},
+        "daily": {"temperature_2m_max": [31.2], "temperature_2m_min": [24.6], "precipitation_probability_max": [80]},
+    }))
+    supabase.get(url__startswith="https://nominatim.openstreetmap.org/reverse").mock(
+        return_value=httpx.Response(200, json={"address": {"city": "Jakarta", "country_code": "id"}})
+    )
+    response = client.get("/api/weather", headers=AUTH, params={"lat": -6.20876, "lon": 106.84559})
+    assert response.status_code == 200
+    assert response.json() == {"temp": 28, "high": 31, "low": 25, "rain": 80, "code": 61, "label": "Rain",
+                               "icon": "rain", "isDay": True, "place": "Jakarta, ID"}
+    assert "latitude=-6.21" in str(forecast.calls.last.request.url)  # rounded before leaving the server
+    client.get("/api/weather", headers=AUTH, params={"lat": -6.2091, "lon": 106.8461})
+    assert forecast.call_count == 1  # same ~1 km cell: served from cache
+
+
+def test_weather_validates_coordinates_and_reports_outages(client, supabase):
+    assert client.get("/api/weather", headers=AUTH, params={"lat": 91, "lon": 0}).status_code == 422
+    supabase.get(url__startswith="https://api.open-meteo.com/v1/forecast").mock(return_value=httpx.Response(500))
+    supabase.get(url__startswith="https://nominatim.openstreetmap.org/reverse").mock(return_value=httpx.Response(500))
+    assert client.get("/api/weather", headers=AUTH, params={"lat": 10, "lon": 10}).status_code == 503
 
 
 def test_add_item_rejects_non_clothing_without_uploading(client, supabase, add_item_rpc, upload, jpeg):
