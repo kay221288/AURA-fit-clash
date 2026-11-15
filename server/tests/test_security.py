@@ -37,10 +37,11 @@ def test_hsts_behind_an_https_proxy(client):
     assert response.headers["strict-transport-security"].startswith("max-age=")
 
 
-def test_csp_allows_supabase_and_fonts_only():
+def test_csp_allows_supabase_fonts_and_the_cutout_model_only():
     csp = content_security_policy("https://abc.supabase.co")
-    assert "connect-src 'self' https://abc.supabase.co wss://abc.supabase.co" in csp
-    assert "script-src 'self';" in csp
+    assert "connect-src 'self' https://abc.supabase.co wss://abc.supabase.co https://huggingface.co https://*.hf.co;" in csp
+    # WebAssembly may compile, but no eval, inline or blob: scripts
+    assert "script-src 'self' 'wasm-unsafe-eval';" in csp
     assert "https://fonts.gstatic.com" in csp
 
 

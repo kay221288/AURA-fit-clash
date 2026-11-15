@@ -497,3 +497,24 @@ input::placeholder, textarea::placeholder { color: #6b5a53; opacity: 1; }
   .fit-row.is-checking > i { animation: none; border-top-color: var(--glow-pink); }
   .fit-verdict, .fit-row { animation: none; }
 }
+
+/* ============================ Add piece: on-device cut-out ============================ */
+.cutout:empty { display: none; }
+.cutout { display: grid; gap: 10px; animation: rise-in var(--dur-move) var(--ease-out) both; }
+.cutout-stage { position: relative; height: 220px; display: grid; place-items: center; padding: 14px; border-radius: 14px; overflow: hidden;
+  /* light checkerboard: reads as "transparent" without hiding pale garments */
+  background: repeating-conic-gradient(#f3e8e9 0 25%, #fffafa 0 50%) 0 0 / 18px 18px; }
+.cutout-stage img { max-width: 100%; max-height: 100%; object-fit: contain; filter: drop-shadow(0 8px 14px #2b151a29); }
+.cutout.is-original .cutout-stage img, .cutout-stage.is-working img, .cutout-stage.is-plain img { filter: none; border-radius: 8px; }
+.cutout-stage.is-working img { opacity: .55; }
+.cutout-shimmer { position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, #ffffffb3 50%, transparent 65%) 0 0 / 250% 100%; animation: cutout-sweep 1.3s linear infinite; pointer-events: none; }
+@keyframes cutout-sweep { from { background-position: 150% 0; } to { background-position: -100% 0; } }
+.cutout-toggle { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 99px; background: #f4e4e7; }
+.cutout-toggle label { position: relative; cursor: pointer; }
+.cutout-toggle input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.cutout-toggle span { display: block; min-height: 40px; padding: 10px 8px; border-radius: 99px; text-align: center; font-size: 13px; font-weight: 600; color: #5f4d46; transition: background var(--dur-fast), color var(--dur-fast); }
+.cutout-toggle input:checked + span { color: #fff; background: var(--crimson); }
+.cutout-toggle input:focus-visible + span { outline: 2px solid var(--crimson); outline-offset: 2px; }
+.cutout-status { margin: 0; font-size: 12px; line-height: 1.5; color: #5f4d46; }
+@media (max-width: 700px) { .cutout-stage { height: 180px; } }
+@media (prefers-reduced-motion: reduce) { .cutout-shimmer { animation: none; background: #ffffff59; } .cutout { animation: none; } }

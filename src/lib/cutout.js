@@ -1,0 +1,75 @@
+// Background removal for wardrobe photos, on the player's device.
+// Loaded with import() only when a photo is picked, so it never sits in the main bundle.
+// Model: onnx-community/ormbg-ONNX (Apache-2.0), uint8, ~44 MB, kept in the browser's Cache API after the first run.
+import { env, pipeline, RawImage } from '@huggingface/transformers';
+// The plain single-file WASM build (~14 MB) served from our origin, not the CDN default.
+import ortWasm from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
+import ortMjs from 'onnxruntime-web/ort-wasm-simd-threaded.mjs?url';
+
+const MODEL = 'onnx-community/ormbg-ONNX';
+const LONG_EDGE = 1600;
+const TIMEOUT_MS = 45000;
+const MIN_COVER = 0.02; // a mask covering less than 2% of the photo means the model found no garment
+const PAD = 0.04; // padding around the trimmed garment, as a share of its longer side
+
+env.allowLocalModels = false; // otherwise it asks our own server for /models/... first
+env.useWasmCache = false; // a blob: URL import would need script-src blob:
+env.backends.onnx.wasm.wasmPaths = { wasm: ortWasm, mjs: ortMjs };
+
+let segmenter = null;
+const load = () => (segmenter ||= pipeline('background-removal', MODEL, { dtype: 'uint8', device: 'wasm' })
+  .catch((error) => { segmenter = null; throw error; })); // a failed download can be retried
+
+async function downscaled(file) {
+  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const scale = Math.min(1, LONG_EDGE / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return canvas;
+}
+
+// Bounding box of the pixels the mask kept, or null when too little was kept.
+function garmentBox(alpha, width, height) {
+  let left = width, top = height, right = -1, bottom = -1, kept = 0;
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (alpha[(y * width + x) * 4 + 3] < 128) continue;
+      kept += 1;
+      if (x < left) left = x;
+      if (x > right) right = x;
+      if (y < top) top = y;
+      if (y > bottom) bottom = y;
+    }
+  }
+  if (kept < width * height * MIN_COVER) return null;
+  const pad = Math.round(Math.max(right - left, bottom - top) * PAD);
+  left = Math.max(0, left - pad); top = Math.max(0, top - pad);
+  right = Math.min(width - 1, right + pad); bottom = Math.min(height - 1, bottom + pad);
+  return { left, top, width: right - left + 1, height: bottom - top + 1 };
+}
+
+async function cutOut(file) {
+  const [remove, source] = await Promise.all([load(), downscaled(file)]);
+  const result = await remove(RawImage.fromCanvas(source));
+  const full = result.toCanvas();
+  const pixels = full.getContext('2d').getImageData(0, 0, full.width, full.height).data;
+  const box = garmentBox(pixels, full.width, full.height);
+  if (!box) throw new Error('No garment found in this photo.');
+  const out = document.createElement('canvas');
+  out.width = box.width;
+  out.height = box.height;
+  out.getContext('2d').drawImage(full, box.left, box.top, box.width, box.height, 0, 0, box.width, box.height);
+  return new Promise((done, fail) => out.toBlob((blob) => (blob ? done(blob) : fail(new Error('PNG encode failed'))), 'image/png'));
+}
+
+// Resolves to a transparent PNG Blob of just the garment; rejects on any failure or timeout.
+export function removeBackground(file) {
+  let timer;
+  const timeout = new Promise((_, fail) => { timer = setTimeout(() => fail(new Error('Background removal timed out.')), TIMEOUT_MS); });
+  return Promise.race([cutOut(file), timeout]).finally(() => clearTimeout(timer));
+}
+
+export { garmentBox };

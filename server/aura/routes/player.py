@@ -57,11 +57,8 @@ async def add_item(
         tidy = await run_tidy_check(prepared.data, category, gemini, settings.catalog_dir, settings.tidy_match_threshold)
         if tidy.status == REJECTED:
             raise HTTPException(422, tidy.message)
-        if tidy.keeps_upload:
-            uploaded = await store_image(db, prepared, player.id, "wardrobe", player.token)
-            image_url = uploaded
-        else:
-            image_url = tidy.catalog_url
+        uploaded = await store_image(db, prepared, player.id, "wardrobe", player.token)
+        image_url = uploaded
 
     try:
         item = await db.rpc(

@@ -8,7 +8,7 @@ import pytest
 
 from aura import tidy
 from aura.ai.gemini import GeminiUnavailable, TidyVerdict
-from aura.tidy import CLEAN, FLAGGED, REJECTED, SKIPPED, SWAPPED, TidyResult, run_tidy_check
+from aura.tidy import CLEAN, FLAGGED, REJECTED, SKIPPED, SUGGESTED, TidyResult, run_tidy_check
 
 
 class FakeGemini:
@@ -66,7 +66,7 @@ async def test_clean_without_note_when_category_matches(jpeg):
     assert result.message == "Tidy Check passed."
 
 
-async def test_swapped_when_catalog_has_a_match(jpeg, monkeypatch):
+async def test_suggested_when_catalog_has_a_match(jpeg, monkeypatch):
     match = SimpleNamespace(url="/catalog/tee.png", name="Clean Tee", score=0.91234)
 
     async def fake_match(photo, category, catalog_dir, threshold):
@@ -74,7 +74,7 @@ async def test_swapped_when_catalog_has_a_match(jpeg, monkeypatch):
 
     monkeypatch.setattr(tidy, "find_catalog_match", fake_match)
     result = await check(FakeGemini(verdict(messy=True, reasons=("crumpled",))), jpeg)
-    assert result.status == SWAPPED and not result.keeps_upload
+    assert result.status == SUGGESTED and result.keeps_upload
     assert result.catalog_url == "/catalog/tee.png" and result.catalog_name == "Clean Tee"
     assert result.score == 0.912 and "Clean Tee" in result.message
 
@@ -100,7 +100,7 @@ async def test_flagged_without_reasons_has_default_reason(jpeg, monkeypatch):
 
 @pytest.mark.parametrize(
     ("status", "keeps"),
-    [(CLEAN, True), (FLAGGED, True), (SKIPPED, True), (SWAPPED, False), (REJECTED, False)],
+    [(CLEAN, True), (FLAGGED, True), (SKIPPED, True), (SUGGESTED, True), (REJECTED, False)],
 )
 def test_keeps_upload(status, keeps):
     assert TidyResult(status, "m").keeps_upload is keeps
