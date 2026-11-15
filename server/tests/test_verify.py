@@ -104,6 +104,19 @@ async def test_load_reference_images_skips_failures(jpeg, tmp_path):
     assert all(data[:2] == b"\xff\xd8" for _, data in refs)  # re-encoded as JPEG for the model
 
 
+async def test_load_reference_images_prefers_the_real_photo_over_an_ai_image(jpeg):
+    fetched = []
+
+    class FakeDb:
+        async def download(self, path, token):
+            fetched.append(path)
+            return jpeg
+
+    items = [{"name": "Tee", "category": "top", "image_url": "u/ai.jpg", "photo_url": "u/real.jpg"}]
+    await load_reference_images(FakeDb(), "tok", items, lambda url: None)
+    assert fetched == ["u/real.jpg"]
+
+
 async def test_load_reference_images_caps_pieces(jpeg):
     class FakeDb:
         async def download(self, path, token):

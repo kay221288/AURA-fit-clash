@@ -139,7 +139,7 @@ def create_app(settings: Settings | None = None, *, start_jobs: bool | None = No
             CORSMiddleware,
             allow_origins=list(settings.cors_origins),
             allow_methods=["GET", "POST", "DELETE"],
-            allow_headers=["Authorization", "Content-Type"],
+            allow_headers=["Authorization", "Content-Type", "X-AI-Provider", "X-AI-Key"],
         )
     install_error_handlers(app)
     app.include_router(system.router)

@@ -6,13 +6,15 @@ import asyncio
 import json
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
+import httpx
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel, Field
 
 from ..ai.gemini import CATEGORIES, Gemini, GeminiUnavailable
 from ..ai.removebg import CutoutUnavailable, RemoveBg
+from ..ai.tidy_image import TidyImageError, generate as generate_tidy_image
 from ..config import Settings
-from ..deps import Player, current_player, get_db, get_gemini, get_removebg, get_settings, get_weather
+from ..deps import Player, current_player, get_db, get_gemini, get_http, get_removebg, get_settings, get_weather
 from ..images import for_ai
 from ..matchmaking import add_rankings
 from ..state import load_store
@@ -79,6 +81,31 @@ async def cutout_item(
     return Response(png, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
+@router.post("/items/tidy-image")
+async def tidy_image(
+    image: UploadFile = File(...),
+    x_ai_provider: str = Header(""),
+    x_ai_key: str = Header(""),
+    player: Player = Depends(current_player),
+    settings: Settings = Depends(get_settings),
+    http: httpx.AsyncClient = Depends(get_http),
+) -> Response:
+    """An AI product photo of one piece, made with the player's own key. Nothing is stored.
+
+    The key is used for this one call only: never saved, logged or echoed back.
+    """
+    data = await read_upload(image, settings)
+    if data is None:
+        raise HTTPException(422, "Choose a photo first.")
+    prepared = await prepare(data, settings)
+    try:
+        made = await generate_tidy_image(http, x_ai_provider.lower(), x_ai_key, await asyncio.to_thread(for_ai, prepared.data))
+    except TidyImageError as exc:
+        raise HTTPException(exc.status, str(exc)) from None  # from None: the provider's reply stays out of logs
+    result = await prepare(made, settings)  # the provider's bytes are checked like any upload
+    return Response(result.data, media_type=result.content_type, headers={"Cache-Control": "no-store"})
+
+
 @router.get("/weather")
 async def weather(
     lat: float = Query(..., ge=-90, le=90),
@@ -99,6 +126,7 @@ async def add_item(
     category: str = Form(...),
     color: str | None = Form(None),
     image: UploadFile | None = File(None),
+    photo: UploadFile | None = File(None),
     detected: bool = Form(False),
     player: Player = Depends(current_player),
     db: Supabase = Depends(get_db),
@@ -109,6 +137,8 @@ async def add_item(
 
     ``detected`` pieces were cropped from a photo the piece finder already read as
     clothing, so they skip it: one Gemini call per piece is most of the save time.
+    ``photo`` is the player's real photo when ``image`` is an AI tidy version: the
+    wardrobe shows ``image``, while Tidy Check and the Fit Authenticator use ``photo``.
     shortcut: the flag is the client's word; Tidy Check is a quality gate, not security
     (it already passes whenever Gemini is down), and entries have their own verifier.
     """
@@ -123,24 +153,33 @@ async def add_item(
     tidy = None
     image_url: str | None = None
     uploaded: str | None = None
+    photo_url: str | None = None
     data = await read_upload(image, settings)
+    real = await read_upload(photo, settings) if data is not None else None
     if data is not None:
         prepared = await prepare(data, settings)
+        real_prepared = await prepare(real, settings) if real is not None else prepared
         if not detected:
-            tidy = await run_tidy_check(prepared.data, category, gemini, settings.catalog_dir, settings.tidy_match_threshold)
+            tidy = await run_tidy_check(real_prepared.data, category, gemini, settings.catalog_dir, settings.tidy_match_threshold)
         if tidy and tidy.status == REJECTED:
             raise HTTPException(422, tidy.message)
         uploaded = await store_image(db, prepared, player.id, "wardrobe", player.token)
         image_url = uploaded
+        if real is not None:
+            try:
+                photo_url = await store_image(db, real_prepared, player.id, "wardrobe", player.token)
+            except SupabaseError:
+                await discard_image(db, uploaded, player.token)
+                raise
 
+    args = {"p_name": name, "p_category": category, "p_color": color, "p_image_url": image_url}
+    if photo_url:
+        args["p_photo_url"] = photo_url  # only when used, so plain saves also work on the older function
     try:
-        item = await db.rpc(
-            "aura_add_item",
-            player.token,
-            {"p_name": name, "p_category": category, "p_color": color, "p_image_url": image_url},
-        )
+        item = await db.rpc("aura_add_item", player.token, args)
     except SupabaseError:
         await discard_image(db, uploaded, player.token)
+        await discard_image(db, photo_url, player.token)
         raise
     return {"item": item, "tidy": tidy.to_json() if tidy else None}
 
@@ -165,6 +204,8 @@ async def remove_item(
         )
         if not in_use:
             await discard_image(db, path, player.token)
+    # The real photo behind an AI image is never shown in entries, so it always goes.
+    await discard_image(db, removed[0].get("photo_url"), player.token)
     return {"removed": item_id}
 
 

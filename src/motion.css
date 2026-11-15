@@ -547,3 +547,10 @@ button.queue-thumb:disabled { opacity: 1; cursor: default; }
 @keyframes weather-breathe { 50% { opacity: .35; } }
 @media (max-width: 700px) { .weather-strip { padding: 10px 12px; gap: 10px; } .weather-now strong { font-size: 26px; } .weather-strip .button { width: 100%; } }
 @media (prefers-reduced-motion: reduce) { .weather-strip[aria-busy="true"] .weather-icon { animation: none; } }
+
+/* AI tidy photos: status line in Add piece and Edit profile */
+.ai-line { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 13px; color: var(--ink); }
+.ai-line > span { flex: 1; }
+.link-button { background: none; border: 0; padding: 6px 2px; min-height: 44px; font: inherit; font-weight: 600; color: var(--crimson); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.link-button:focus-visible { outline: 2px solid var(--crimson); outline-offset: 2px; border-radius: 4px; }
+.queue-thumb.is-ai:not(.is-original)::after { content: "AI"; position: absolute; left: 4px; top: 4px; padding: 1px 5px; border-radius: 6px; font: 600 10px/1.4 system-ui, sans-serif; background: var(--crimson); color: #fff; }
