@@ -202,8 +202,15 @@ class Gemini:
     def enabled(self) -> bool:
         return bool(self.api_key)
 
-    async def generate(self, parts: Sequence[Part], schema: dict[str, Any], temperature: float = 0.0) -> Any:
-        """Call ``generateContent`` and return the parsed JSON reply."""
+    async def generate(
+        self, parts: Sequence[Part], schema: dict[str, Any], temperature: float = 0.0, fast_first: bool = False
+    ) -> Any:
+        """Call ``generateContent`` and return the parsed JSON reply.
+
+        ``fast_first`` tries the lighter fallback models before the main one: for simple
+        reads a player waits on (finding pieces, Tidy Check), where the main model can
+        stall for a minute when overloaded while the light one answers in seconds.
+        """
         if not self.enabled:
             raise GeminiUnavailable("Gemini is not configured.")
         body = {
@@ -215,7 +222,8 @@ class Gemini:
             },
         }
         client = self.http or httpx.AsyncClient()
-        models = list(dict.fromkeys((self.model, *self.fallback_models)))
+        order = (*self.fallback_models, self.model) if fast_first else (self.model, *self.fallback_models)
+        models = list(dict.fromkeys(order))
         try:
             for index, model in enumerate(models):
                 try:
@@ -264,11 +272,11 @@ class Gemini:
         raise GeminiUnavailable("Gemini did not answer.")  # unreachable; keeps type checkers happy
 
     async def tidy_check(self, photo: bytes) -> TidyVerdict:
-        data = await self.generate([Part(text=TIDY_PROMPT), Part(image=photo)], TIDY_SCHEMA)
+        data = await self.generate([Part(text=TIDY_PROMPT), Part(image=photo)], TIDY_SCHEMA, fast_first=True)
         return tidy_from_json(data)
 
     async def detect_pieces(self, photo: bytes) -> list[PieceGuess]:
-        data = await self.generate([Part(text=PIECES_PROMPT), Part(image=photo)], PIECES_SCHEMA)
+        data = await self.generate([Part(text=PIECES_PROMPT), Part(image=photo)], PIECES_SCHEMA, fast_first=True)
         return pieces_from_json(data)
 
     async def verify_fit(self, pieces: Sequence[tuple[str, bytes]], worn_photo: bytes) -> FitVerdict:
