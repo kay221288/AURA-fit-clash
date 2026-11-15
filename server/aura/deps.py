@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any
 
@@ -9,6 +10,7 @@ from fastapi import Depends, Header, HTTPException, Request
 
 from .ai.gemini import Gemini
 from .config import Settings
+from .security import client_ip
 from .supabase import Supabase, SupabaseError
 
 
@@ -46,6 +48,7 @@ def bearer_token(authorization: str | None) -> str:
 
 
 async def current_player(
+    request: Request,
     authorization: str | None = Header(default=None),
     db: Supabase = Depends(get_db),
 ) -> Player:
@@ -55,9 +58,17 @@ async def current_player(
     player cannot act as someone else even on server-only functions.
     """
     token = bearer_token(authorization)
+    limiter = getattr(request.app.state, "rate_limiter", None)
+    address = f"ip:{client_ip(request.scope)}"
+    # An address that keeps sending rejected tokens is stopped before another Auth round trip.
+    if limiter and (wait := limiter.waiting(address, "authfail")):
+        raise HTTPException(429, "Too many sign-in attempts. Wait a moment and try again.",
+                            headers={"Retry-After": str(max(1, math.ceil(wait)))})
     try:
         user = await db.get_user(token)
     except SupabaseError as exc:
+        if limiter and exc.status in (401, 403):
+            limiter.check(address, "authfail")
         raise HTTPException(401 if exc.status in (401, 403) else exc.status, "Sign in again to continue.") from exc
     return Player(id=user["id"], token=token, user=user)
 

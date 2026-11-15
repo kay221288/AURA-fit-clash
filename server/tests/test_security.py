@@ -9,7 +9,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from aura.main import create_app
-from aura.security import RateLimiter, RateRule, bucket_for, caller_key, content_security_policy
+from aura import security
+from aura.security import RateLimiter, RateRule, bucket_for, caller_key, client_ip, content_security_policy
 from aura.supabase import SupabaseError, _filter_value
 
 from conftest import AUTH, SUPABASE
@@ -82,7 +83,7 @@ def test_streamed_oversized_body_is_413(settings, supabase):
 
 
 def test_bucket_for_routes():
-    assert bucket_for("GET", "/api/state") is None
+    assert bucket_for("GET", "/api/state") == "read" and bucket_for("GET", "/api/health") is None
     assert bucket_for("POST", "/api/votes") == "vote"
     assert bucket_for("POST", "/api/entries") == "upload"
     assert bucket_for("DELETE", "/api/items/x") == "write"
@@ -103,6 +104,39 @@ def test_caller_key_hashes_the_token():
     key = caller_key({"headers": [(b"authorization", b"Bearer secret-token")], "client": ("1.2.3.4", 1)})
     assert key.startswith("t:") and "secret-token" not in key
     assert caller_key({"headers": [], "client": ("1.2.3.4", 1)}) == "ip:1.2.3.4"
+
+
+def test_client_ip_uses_the_proxy_appended_hop():
+    scope = {"headers": [(b"x-forwarded-for", b"6.6.6.6, 9.9.9.9")], "client": ("6.6.6.6", 1)}
+    assert client_ip(scope) == "9.9.9.9"
+    assert client_ip({"headers": [], "client": ("1.2.3.4", 1)}) == "1.2.3.4"
+
+
+def test_made_up_tokens_are_stopped_per_address(client, supabase):
+    supabase.get(f"{SUPABASE}/auth/v1/user").mock(return_value=httpx.Response(401, json={"msg": "bad jwt"}))
+    client.app.state.rate_limiter.rules["authfail"] = RateRule(3)
+    codes = [client.get("/api/state", headers={"Authorization": f"Bearer fake-{n}"}).status_code for n in range(5)]
+    assert codes == [401, 401, 401, 429, 429]
+    assert supabase.calls.call_count == 3  # blocked attempts never reach Supabase Auth
+
+
+def test_limiter_forgets_least_recently_seen(monkeypatch):
+    monkeypatch.setattr(security, "MAX_KEYS", 4)
+    limiter = RateLimiter(clock=lambda: 1.0)
+    for key in ["a", "b", "c", "d"]:
+        limiter.check(key, "write")
+    limiter.check("a", "write")  # a is used again, so b is now the oldest
+    limiter.check("e", "write")
+    assert ("a", "write") in limiter.hits and ("b", "write") not in limiter.hits
+
+
+def test_limiter_memory_is_capped(monkeypatch):
+    monkeypatch.setattr(security, "MAX_KEYS", 100)
+    limiter = RateLimiter(clock=lambda: 1.0)
+    for n in range(500):
+        limiter.check(f"k{n}", "write")
+    assert len(limiter.hits) <= 100
+
 
 
 def test_votes_over_the_limit_get_429(client, supabase):
@@ -151,6 +185,7 @@ def test_unexpected_errors_are_a_plain_500(settings, supabase):
         response = client.get("/api/boom")
     assert response.status_code == 500
     assert "secret" not in response.text and "Traceback" not in response.text
+    assert response.headers["x-content-type-options"] == "nosniff"  # caught inside the header middleware
 
 
 def test_client_raised_messages_survive():

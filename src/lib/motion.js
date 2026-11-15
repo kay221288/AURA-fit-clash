@@ -127,7 +127,8 @@ async function flip(scope, selector, change) {
 
 async function fly(ghost, fromRect, to, { hideTarget = false } = {}) {
   if (reduced() || !ghost || !fromRect || !to) return;
-  const { gsap } = await loadGsap();
+  let gsap;
+  try { ({ gsap } = await loadGsap()); } catch { return; } // no GSAP: the piece simply appears
   const toRect = to.getBoundingClientRect();
   Object.assign(ghost.style, { position: 'fixed', left: `${fromRect.left}px`, top: `${fromRect.top}px`, width: `${fromRect.width}px`, height: `${fromRect.height}px`, margin: '0', zIndex: '90', pointerEvents: 'none' });
   ghost.removeAttribute('id');
@@ -176,8 +177,10 @@ function crownBeat(stage, side, winner, loser) {
   const done = new Promise((resolve) => { finish = resolve; });
   let tl = null;
   const cleanup = () => { layer.remove(); };
-  const skip = () => { if (tl) tl.progress(1); else finish(); };
-  const undo = () => { tl?.kill(); cleanup(); bar.remove(); if (other) other.style.cssText = ''; };
+  // skipped before GSAP arrives: never build the timeline over the next pair
+  let skipped = false;
+  const skip = () => { skipped = true; if (tl) tl.progress(1); else { cleanup(); finish(); } };
+  const undo = () => { skipped = true; tl?.kill(); cleanup(); bar.remove(); if (other) other.style.cssText = ''; };
 
   if (reduced()) {
     layer.classList.add('is-still');
@@ -185,6 +188,7 @@ function crownBeat(stage, side, winner, loser) {
     return { done, skip, undo };
   }
   loadGsap().then(({ gsap }) => {
+    if (skipped) return;
     const dir = side === 'left' ? -1 : 1;
     const sparks = layer.querySelectorAll('.crown-spark');
     // finish in a fresh task, so the next pair's render never lands inside GSAP's frame

@@ -3,7 +3,6 @@ import { e, I, sparkle, plural } from '../lib/ui.js';
 import { entriesById } from './battle.js';
 
 const KIND = { duel: '1V1 DUEL', theme: 'WEEKLY THEME' };
-const RANKED_MATCHES = 5; // mirrors LEADERBOARD_MIN_MATCHES in state.py
 
 // "04d : 18h : 31m : 45s" until an ISO time; app.js re-runs it every second on [data-ends].
 function countdown(iso) {
@@ -34,9 +33,9 @@ function arenaHero(open) {
 
 // Runway champions: the three highest-rated ranked looks, #1 in the middle.
 function championsSection() {
-  const top = entriesById(S.store.leaderboard).filter((entry) => entry.matches >= RANKED_MATCHES).slice(0, 3);
+  const top = entriesById(S.store.leaderboard).filter((entry) => entry.matches >= S.store.rankedMatches).slice(0, 3);
   const head = `<div class="subsection-head lobby-title"><h2>Runway Champions</h2><button class="text-link" data-view="Leaderboard">FULL LEADERBOARD ${I('Arrow', 14)}</button></div>`;
-  if (!top.length) return `${head}<div class="empty-state champions-empty">${sparkle()}<strong>No champions yet.</strong><span>A look joins the podium after ${RANKED_MATCHES} matches. Vote in Battle to get them there.</span><button class="button primary" data-view="Battle">Judge duels ${I('Arrow', 15)}</button></div>`;
+  if (!top.length) return `${head}<div class="empty-state champions-empty">${sparkle()}<strong>No champions yet.</strong><span>A look joins the podium after ${S.store.rankedMatches} matches. Vote in Battle to get them there.</span><button class="button primary" data-view="Battle">Judge duels ${I('Arrow', 15)}</button></div>`;
   const BADGE = ['CHAMPION', 'RUNNER-UP', 'THIRD'];
   const card = (entry, index) => {
     const photo = firstPhoto(entry);

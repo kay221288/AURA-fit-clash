@@ -7,6 +7,7 @@ before Starlette spools the body to disk.
 from __future__ import annotations
 
 import hashlib
+import logging
 import json
 import math
 import time
@@ -50,6 +51,36 @@ def content_security_policy(supabase_url: str) -> str:
     ])
 
 
+log = logging.getLogger("aura.security")
+DOCS_PATHS = {"/docs", "/redoc"}  # FastAPI's docs pages load their own CDN scripts
+
+
+class CatchErrors:
+    """Turns an unhandled error into a plain 500 *inside* the other middleware,
+    so the reply still gets security and CORS headers. (FastAPI's own
+    ``Exception`` handler runs outside every middleware.)"""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        started = False
+
+        async def tracking(message: dict) -> None:
+            nonlocal started
+            started = started or message["type"] == "http.response.start"
+            await send(message)
+
+        try:
+            await self.app(scope, receive, tracking)
+        except Exception:
+            log.exception("Unhandled error on %s %s", scope.get("method"), scope.get("path"))
+            if not started:
+                await _send_json(send, 500, "Something went wrong. Try again in a moment.")
+
+
 class SecurityHeaders:
     """Adds hardening headers to every response."""
 
@@ -71,6 +102,8 @@ class SecurityHeaders:
             if message["type"] == "http.response.start":
                 present = {name.lower() for name, _ in message.get("headers", [])}
                 extra = [(n, v) for n, v in self.headers if n not in present]
+                if scope.get("path") in DOCS_PATHS:
+                    extra = [(n, v) for n, v in extra if n != b"content-security-policy"]
                 if scope.get("scheme") == "https" or _forwarded_https(scope):
                     extra.append((b"strict-transport-security", b"max-age=31536000; includeSubDomains"))
                 message = {**message, "headers": [*message.get("headers", []), *extra]}
@@ -89,9 +122,10 @@ def _forwarded_https(scope: Scope) -> bool:
 class BodySizeLimit:
     """Refuses request bodies over ``max_bytes``, declared or streamed."""
 
-    def __init__(self, app: ASGIApp, max_bytes: int) -> None:
+    def __init__(self, app: ASGIApp, max_bytes: int, message: str = "That upload is too large.") -> None:
         self.app = app
         self.max_bytes = max_bytes
+        self.message = message  # the same words read_upload uses, wherever the size check fires
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -103,7 +137,7 @@ class BodySizeLimit:
                 except ValueError:
                     return await _send_json(send, 400, "Bad request.")
                 if declared > self.max_bytes:
-                    return await _send_json(send, 413, "That upload is too large.")
+                    return await _send_json(send, 413, self.message)
         received = 0
         too_large = False
 
@@ -125,7 +159,7 @@ class BodySizeLimit:
             if too_large:
                 if not started:
                     started = True
-                    await _send_json(send, 413, "That upload is too large.")
+                    await _send_json(send, 413, self.message)
                 return
             if message["type"] == "http.response.start":
                 started = True
@@ -137,7 +171,7 @@ class BodySizeLimit:
             if not too_large:
                 raise
             if not started:
-                await _send_json(send, 413, "That upload is too large.")
+                await _send_json(send, 413, self.message)
 
 
 class _BodyTooLarge(Exception):
@@ -156,12 +190,20 @@ DEFAULT_RULES: dict[str, RateRule] = {
     "upload": RateRule(12),
     "vote": RateRule(90),
     "write": RateRule(40),
+    # GET /api/state: the client reloads after each vote and on live updates, so leave room.
+    "read": RateRule(240),
+    # Tokens Supabase rejected, per client address: stops a flood of made-up tokens,
+    # each of which would otherwise get its own fresh budget above.
+    "authfail": RateRule(30),
 }
+MAX_KEYS = 20_000
 UPLOAD_PATHS = {"/api/items", "/api/entries", "/api/profile"}
 VOTE_PATHS = {"/api/votes", "/api/critiques"}
 
 
 def bucket_for(method: str, path: str) -> str | None:
+    if method == "GET" and path == "/api/state":
+        return "read"
     if method not in {"POST", "PUT", "PATCH", "DELETE"}:
         return None
     if not path.startswith(("/api/", "/internal/")):
@@ -177,40 +219,71 @@ def bucket_for(method: str, path: str) -> str | None:
 class RateLimiter:
     """An in-memory sliding window per caller and bucket.
 
-    The caller is the bearer token (hashed) when there is one, otherwise the
-    client address. One process serves the app, so memory is enough.
+    Requests count against their bearer token (hashed), or the client address
+    without one. Made-up tokens are caught by the per-address ``authfail``
+    bucket in ``deps.current_player``. One process serves the app; at most
+    ``MAX_KEYS`` callers are kept, least recently seen dropped first.
     """
 
     rules: dict[str, RateRule] = field(default_factory=lambda: dict(DEFAULT_RULES))
     clock: Callable[[], float] = time.monotonic
     hits: dict[tuple[str, str], deque[float]] = field(default_factory=dict)
 
+    def waiting(self, key: str, bucket: str) -> float:
+        """Seconds until ``key`` may use ``bucket`` again, without recording a hit."""
+        rule = self.rules[bucket]
+        window = self.hits.get((key, bucket))
+        now = self.clock()
+        if not window:
+            return 0.0
+        live = [hit for hit in window if hit > now - rule.window]
+        return max(0.0, live[0] + rule.window - now) if len(live) >= rule.limit else 0.0
+
     def check(self, key: str, bucket: str) -> float:
         """Record a hit. Returns 0 when allowed, else seconds until a slot frees."""
         rule = self.rules[bucket]
+        limit = rule.limit
         now = self.clock()
-        window = self.hits.setdefault((key, bucket), deque())
+        # Re-inserting keeps the dict in least-recently-seen order for _prune.
+        window = self.hits.pop((key, bucket), None) or deque()
+        self.hits[(key, bucket)] = window
         while window and window[0] <= now - rule.window:
             window.popleft()
-        if len(window) >= rule.limit:
+        if len(window) >= limit:
             return max(0.0, window[0] + rule.window - now)
         window.append(now)
-        if len(self.hits) > 20_000:
+        if len(self.hits) > MAX_KEYS:
             self._prune(now)
         return 0.0
 
     def _prune(self, now: float) -> None:
+        """Drop idle callers, then the least recently seen, down to 3/4 of the cap so this runs rarely."""
         longest = max(rule.window for rule in self.rules.values())
         for key in [k for k, hits in self.hits.items() if not hits or hits[-1] <= now - longest]:
             del self.hits[key]
+        excess = len(self.hits) - MAX_KEYS * 3 // 4
+        for key in list(self.hits)[:max(0, excess)]:  # check() re-inserts on use, so first = least recent
+            del self.hits[key]
+
+
+def client_ip(scope: Scope) -> str:
+    """The address the platform proxy saw. Render appends to X-Forwarded-For, so the
+    right-most entry is the one a client cannot forge (uvicorn's '*' trust takes the left-most).
+    shortcut: assumes one proxy hop (Render); behind a second proxy, read the hop it appends."""
+    for name, value in scope.get("headers", []):
+        if name == b"x-forwarded-for":
+            hops = [hop.strip() for hop in value.decode("latin-1").split(",") if hop.strip()]
+            if hops:
+                return hops[-1]
+    client = scope.get("client") or ("unknown", 0)
+    return str(client[0])
 
 
 def caller_key(scope: Scope) -> str:
     for name, value in scope.get("headers", []):
         if name == b"authorization" and value[:7].lower() == b"bearer ":
             return "t:" + hashlib.sha256(value[7:].strip()).hexdigest()
-    client = scope.get("client") or ("unknown", 0)
-    return f"ip:{client[0]}"
+    return f"ip:{client_ip(scope)}"
 
 
 class RateLimit:

@@ -25,7 +25,7 @@ from .ai.gemini import Gemini
 from .config import Settings, get_settings
 from .jobs import job_loop
 from .routes import arena, player, system
-from .security import BodySizeLimit, RateLimit, RateLimiter, SecurityHeaders
+from .security import BodySizeLimit, CatchErrors, RateLimit, RateLimiter, SecurityHeaders
 from .supabase import Supabase, SupabaseError
 
 log = logging.getLogger("aura")
@@ -60,10 +60,6 @@ def install_error_handlers(app: FastAPI) -> None:
     async def validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
         return JSONResponse(status_code=422, content={"detail": _validation_message(exc)})
 
-    @app.exception_handler(Exception)
-    async def unexpected_error(request: Request, exc: Exception) -> JSONResponse:
-        log.exception("Unhandled error on %s %s", request.method, request.url.path)
-        return JSONResponse(status_code=500, content={"detail": "Something went wrong. Try again in a moment."})
 
 
 def install_site(app: FastAPI, static_dir: Path, catalog_dir: Path) -> None:
@@ -121,9 +117,15 @@ def create_app(settings: Settings | None = None, *, start_jobs: bool | None = No
     app = FastAPI(title="AURA Fit & Clash API", version=__version__, lifespan=lifespan, **docs)
     app.state.settings = settings
     app.state.rate_limiter = RateLimiter()
-    # Added innermost first: CORS, then rate limits, the body cap and headers.
+    # Each add_middleware wraps the app, so the last one added runs first:
+    # CORS (when set), then security headers, the body cap, rate limits and CatchErrors.
+    app.add_middleware(CatchErrors)  # innermost, so a 500 still passes through the headers below
     app.add_middleware(RateLimit, limiter=app.state.rate_limiter)
-    app.add_middleware(BodySizeLimit, max_bytes=settings.max_upload_bytes + BODY_OVERHEAD)
+    app.add_middleware(
+        BodySizeLimit,
+        max_bytes=settings.max_upload_bytes + BODY_OVERHEAD,
+        message=f"Images must be smaller than {settings.max_upload_bytes // (1024 * 1024)} MB.",
+    )
     app.add_middleware(SecurityHeaders, supabase_url=settings.supabase_url)
     if settings.cors_origins:
         app.add_middleware(
