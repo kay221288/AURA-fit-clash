@@ -10,7 +10,7 @@ const MODEL = 'onnx-community/ormbg-ONNX';
 const LONG_EDGE = 1600;
 const TIMEOUT_MS = 45000;
 const MIN_COVER = 0.02; // a mask covering less than 2% of the photo means the model found no garment
-const SQUARE = 1200; // every cut-out is saved as the same square, like a shop's product shot
+const SQUARE = 800; // every cut-out is saved as the same square, like a shop's product shot
 const FILL = 0.86; // the garment's longer side fills 86% of the square
 const CROP_MARGIN = 0.06; // room around a detected box, so a loose edge isn't clipped
 
@@ -79,7 +79,8 @@ async function framed(full) {
   const ctx = out.getContext('2d');
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(full, box.left, box.top, box.width, box.height, (SQUARE - w) / 2, (SQUARE - h) / 2, w, h);
-  return toBlob(out, 'image/png');
+  const webp = await toBlob(out, 'image/webp', 0.85); // a tenth of a PNG's size; Safari can't encode WebP and hands back PNG
+  return webp.type === 'image/webp' ? webp : toBlob(out, 'image/png');
 }
 
 async function cutOut(file) {

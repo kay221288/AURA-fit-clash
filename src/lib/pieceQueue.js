@@ -10,6 +10,7 @@ const FIRST_RUN = 'Removing background… the first time, the cut-out tool downl
 const pieces = new Map(); // row id -> { crop, cut, pending, urls }
 let batch = 0;
 let nextId = 0;
+let filling = Promise.resolve(); // the photos still being split into rows
 let cutChain = Promise.resolve(); // one cut-out at a time; the model runs one inference anyway
 const cutter = () => import('./cutout.js');
 const MAX_WAIT_S = 60;
@@ -95,7 +96,12 @@ async function addPhoto(file, list, { detect, remote, fallbackCategory }, mine) 
   if (!usedPreview) URL.revokeObjectURL(preview); // otherwise a row owns it
 }
 
-export async function fillQueue(files, list, { detect, remote, fallbackCategory = 'top' }) {
+export function fillQueue(files, list, options) {
+  filling = fill(files, list, options);
+  return filling;
+}
+
+async function fill(files, list, { detect, remote, fallbackCategory = 'top' }) {
   resetQueue(list);
   const mine = batch;
   if (!list.dataset.bound) { // the list node is data-keep, so these survive re-renders
@@ -122,21 +128,23 @@ export async function fillQueue(files, list, { detect, remote, fallbackCategory 
   }
 }
 
-// One FormData per ticked row, after its cut-out has finished (or failed).
+// One FormData per ticked row, ready as soon as that row's cut-out finishes (or fails).
 export async function queuedForms(list) {
+  await filling.catch(() => {}); // rows for the last pieces in a photo (often shoes and accessories) arrive last
   const forms = [];
   for (const row of list.querySelectorAll('.queue-row[data-piece]')) {
     const piece = pieces.get(row.dataset.piece);
     if (!piece || !row.querySelector('.queue-keep input').checked) continue;
-    await piece.pending;
+    const fields = { name: row.querySelector('[name=piece_name]').value.trim(), category: row.querySelector('[name=piece_category]').value, color: row.querySelector('[name=piece_color]').value.trim() };
     const useOriginal = row.querySelector('.queue-thumb').getAttribute('aria-pressed') === 'true';
-    const form = new FormData();
-    form.set('name', row.querySelector('[name=piece_name]').value.trim());
-    form.set('category', row.querySelector('[name=piece_category]').value);
-    form.set('color', row.querySelector('[name=piece_color]').value.trim());
-    if (piece.cut && !useOriginal) form.set('image', piece.cut, 'piece.png');
-    else form.set('image', piece.crop, piece.crop.name || 'piece.jpg');
-    forms.push({ row, form });
+    const ready = piece.pending.then(() => {
+      const form = new FormData();
+      Object.entries(fields).forEach(([key, value]) => form.set(key, value));
+      if (piece.cut && !useOriginal) form.set('image', piece.cut, piece.cut.type === 'image/webp' ? 'piece.webp' : 'piece.png');
+      else form.set('image', piece.crop, piece.crop.name || 'piece.jpg');
+      return form;
+    });
+    forms.push({ row, ready });
   }
   return forms;
 }

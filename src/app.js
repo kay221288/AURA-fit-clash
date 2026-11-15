@@ -68,6 +68,9 @@ function stabilizeImages(nextData, prevStore) {
   };
 }
 
+// Pieces being removed stay hidden even if a refresh lands before the delete does.
+const removing = new Set();
+const withoutRemoving = (store) => (removing.size ? { ...store, wardrobe: store.wardrobe.filter((item) => !removing.has(item.id)) } : store);
 async function refresh(isBackground = false) {
   if (isDemo || !S.user || !supabase || refreshInFlight) return;
   if (isBackground && (S.modal || S.voteBusy || document.activeElement?.matches('input, textarea, select'))) return;
@@ -77,7 +80,7 @@ async function refresh(isBackground = false) {
     // Settlement runs on a schedule in the database (pg_cron), not here.
     const rawData = await loadAuraState();
     const sameUser = S.store?.userId === rawData.userId;
-    const data = stabilizeImages(rawData, S.store);
+    const data = withoutRemoving(stabilizeImages(rawData, S.store));
     const nextStore = {
       ...data,
       skippedPairs: sameUser ? S.store.skippedPairs || [] : [],
@@ -616,12 +619,32 @@ async function addWardrobeItem(event) {
     }
     const forms = await queuedForms(list);
     if (!forms.length) throw new Error('Tick at least one piece to save.');
-    let saved = 0; let lastTidy = null;
-    for (const { row, form } of forms) {
-      const pause = (seconds) => toast(`Saved ${saved} so far. Pausing ${seconds} s to stay under the upload limit…`);
-      try { lastTidy = (await withRetry(() => api('/items', { method: 'POST', form }), pause)).tidy; }
-      catch (error) { if (saved) refresh().catch(showError); throw new Error(saved ? `Saved ${saved}, then: ${error.message}` : error.message); }
-      saved += 1; row.remove();
+    // Three uploads at a time, each starting as soon as its cut-out is ready; one failure doesn't stop the rest.
+    const button = formNode.querySelector('[type=submit]'); const label = button?.textContent;
+    let saved = 0; let failed = 0; let lastTidy = null; let next = 0;
+    const progress = () => { if (button) button.textContent = `Saving… ${saved + failed} of ${forms.length} done`; };
+    const pause = (seconds) => toast(`Saved ${saved} so far. Pausing ${seconds} s to stay under the upload limit…`);
+    const worker = async () => {
+      while (next < forms.length) {
+        const { row, ready } = forms[next++];
+        const status = row.querySelector('.queue-status'); row.classList.remove('is-failed');
+        try {
+          const form = await ready;
+          if (status) status.textContent = 'Saving…';
+          lastTidy = (await withRetry(() => api('/items', { method: 'POST', form }), pause)).tidy;
+          saved += 1; row.remove();
+        } catch (error) {
+          failed += 1; row.classList.add('is-failed');
+          if (status) status.textContent = `Not saved: ${error.message || 'try again'}`;
+        }
+        progress();
+      }
+    };
+    progress();
+    try { await Promise.all([worker(), worker(), worker()]); } finally { if (button?.isConnected) button.textContent = label; }
+    if (failed) {
+      if (saved) refresh().catch(showError);
+      throw new Error(saved ? `Saved ${saved}. ${failed} didn't save; they're still listed, so tap Save to try again.` : `Nothing saved: ${root.querySelector('.queue-row.is-failed .queue-status')?.textContent.replace('Not saved: ', '') || 'try again.'}`);
     }
     resetQueue(); dismissSheet(); await refresh();
     toast(saved === 1 ? lastTidy?.message || 'Added to your wardrobe.' : `Added ${saved} pieces to your wardrobe.`);
@@ -708,11 +731,15 @@ async function saveCritique() {
   S.activeCritique = null; await refresh(); toast('Critique saved.');
 }
 
+// Optimistic: the card goes at once and the request runs behind it; a failure puts it back.
 async function removeItem(id) {
-  if (isDemo) { S.store = { ...S.store, wardrobe: S.store.wardrobe.filter((item) => item.id !== id) }; render(); toast('Wardrobe piece removed.'); return; }
+  const item = S.store.wardrobe.find((row) => row.id === id); if (!item || removing.has(id)) return;
+  removing.add(id); S.store = withoutRemoving(S.store); render(); toast(`Removed ${item.name}.`);
+  if (isDemo) { removing.delete(id); return; }
   try { await api(`/items/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
-  catch (error) { toast(error.message); return; }
-  await refresh(); toast('Wardrobe piece removed.');
+  catch (error) { if (error.status !== 404) { toast(`${item.name} could not be removed: ${error.message}`); removing.delete(id); S.store = { ...S.store, wardrobe: [...S.store.wardrobe, item] }; render(); refresh().catch(showError); return; } }
+  removing.delete(id);
+  if (!removing.size) refresh(true).catch(showError); // looks counts and outfits catch up quietly
 }
 
 

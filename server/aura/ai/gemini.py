@@ -158,7 +158,8 @@ PIECES_PROMPT = """You catalog clothes for a digital wardrobe app. The photo sho
 piece (laid flat, hung up or on a bed) or a person wearing an outfit.
 List every separate clothing item, pair of shoes and fashion accessory that is clearly
 visible, at most 8, largest first. Skip items that are mostly hidden or cut off, and
-never list the person, furniture or hangers.
+never list the person, furniture or hangers. List each item once: a pair of shoes
+(or earrings, socks, gloves) is ONE item with one box around both.
 - name: a short catalog-style name without brands, such as "Burgundy wool blazer".
 - category: top, bottom, dress, shoes, outerwear or accessory.
 - color: the main color in one or two words, such as "Navy" or "Cream".
