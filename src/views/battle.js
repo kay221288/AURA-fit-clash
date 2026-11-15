@@ -36,7 +36,7 @@ const ghostFrame = (label, side) => `<div class="ghost-frame ghost-${side}" aria
 function scoreboard(mode, queue) {
   const status = { live: 'Live duel', waiting: 'Awaiting a challenger', empty: 'No duels yet', done: 'All duels judged' }[mode];
   const pips = Math.min(queue, 6);
-  return `<div class="arena-board"><span class="arena-status is-${mode}"><i></i>${status}</span>
+  return `<div class="arena-board"><h1 class="arena-title">Fit Clash <em>Battle</em></h1><span class="arena-status is-${mode}"><i></i>${status}</span>
     <span class="arena-queue" aria-label="${queue} ${queue === 1 ? 'duel' : 'duels'} waiting">${pips ? `<span class="queue-pips">${Array.from({ length: pips }, (_, index) => `<i class="${index === 0 ? 'now' : ''}"></i>`).join('')}</span>` : ''}<b>${queue}</b> ${queue === 1 ? 'duel' : 'duels'} waiting</span>
     <span class="arena-picks ${S.sessionPicks ? '' : 'is-zero'}" aria-label="${plural(S.sessionPicks, 'pick')} this session">${sparkle()}<b>${S.sessionPicks}</b> ${S.sessionPicks === 1 ? 'pick' : 'picks'}</span></div>`;
 }
@@ -81,7 +81,7 @@ function battlePage() {
     ? `<strong>${Math.max(0, TASTE_GOAL - votes)}</strong> more ${TASTE_GOAL - votes === 1 ? 'vote' : 'votes'} unlock your score`
     : taste.match_percent == null ? 'Your score appears once pairs have 3+ crowd votes' : `Your picks agree with the crowd <strong>${taste.match_percent}%</strong> of the time`;
 
-  return `<div class="page battle-page"><header class="battle-head"><h1>Fit Clash <em>Battle</em></h1><p>Two looks, one pick. Choose the one you’d wear.</p></header>
+  return `<div class="page battle-page">
     <section class="arena is-${mode}" aria-label="Duel">${scoreboard(mode, pairs.length)}${pair ? liveStage(pair) : scene(mode, own)}</section>
     ${crit ? `<div class="feedback-card"><div><strong>Why this look?</strong><small>A quick note for the look you picked. Optional.</small></div><div class="critique-tags">${['Color', 'Fit', 'Theme'].map((tag) => `<button data-action="critique-tag" data-tag="${tag.toLowerCase()}" aria-pressed="${crit.tags.includes(tag.toLowerCase())}" class="${crit.tags.includes(tag.toLowerCase()) ? 'selected' : ''}">${tag}</button>`).join('')}<button class="skip-feedback" data-action="critique-skip">Skip</button></div><textarea id="critique-text" rows="2" maxlength="300" placeholder="What made this look work?" aria-label="Critique note">${e(crit.body || '')}</textarea><button class="button primary" data-action="save-critique">Send critique ${I('Arrow', 14)}</button></div>` : ''}
     <div class="battle-extras">

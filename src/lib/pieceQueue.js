@@ -71,7 +71,10 @@ function cutRow(id, row, remote, aiTidy) {
       const url = URL.createObjectURL(piece.cut); piece.urls.push(url);
       thumb.querySelector('img').src = url; thumb.dataset.cut = url;
       thumb.disabled = false;
-      status.textContent = 'Background removed. Tap the photo to compare with the original.';
+      // A worn piece is cut out with the body around it; a flat-lay photo is the clean fix.
+      status.textContent = piece.fromOutfit
+        ? 'Cut from your outfit photo. For a cleaner piece, photograph it laid flat later.'
+        : 'Background removed. Tap the photo to compare with the original.';
     } catch {
       status.textContent = "Couldn't remove the background, so the original photo will be saved.";
     } finally { if (!aiTidy) thumb.classList.remove('is-working'); }
@@ -113,7 +116,7 @@ async function addPhoto(file, list, { detect, remote, aiTidy, fallbackCategory }
     const id = `p${nextId += 1}`;
     const url = crop === file ? preview : URL.createObjectURL(crop);
     if (url === preview) usedPreview = true;
-    pieces.set(id, { crop, cut: null, pending: null, urls: [url], detected: Boolean(guess.box) });
+    pieces.set(id, { crop, cut: null, pending: null, urls: [url], detected: Boolean(guess.box), fromOutfit: guesses.length > 1 });
     holder.insertAdjacentHTML('beforebegin', rowHtml(id, url, guess, fallbackCategory));
     const row = holder.previousElementSibling; row.querySelector('.queue-thumb').dataset.original = url;
     cutRow(id, row, remote, aiTidy);
