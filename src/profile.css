@@ -10,7 +10,7 @@
 .profile-name-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .profile-name-row h1 { margin: 0; font: 600 clamp(28px, 3vw, 38px)/1.05 var(--font-display); overflow-wrap: anywhere; }
 .profile-rank { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 99px; background: linear-gradient(110deg, #8b1436, #5e0b24); border: 1px solid #e5385566; font-size: 12px; font-weight: 600; }
-.profile-quote { margin: 12px 0 14px; padding-left: 14px; border-left: 2px solid var(--glow-pink); font: italic 16px/1.5 var(--font-display); color: #ead5ce; }
+.profile-quote { margin: 12px 0 14px; font: italic 16px/1.5 var(--font-display); color: #ead5ce; }
 .profile-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .profile-chips > span { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: 99px; background: #ffffff10; border: 1px solid #ffffff24; font-size: 12px; color: #e7cfc8; }
 .profile-chips b { color: #fff; font-weight: 700; }
