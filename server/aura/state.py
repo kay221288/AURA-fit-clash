@@ -293,7 +293,9 @@ def shape_store(
                 "entry_count": count,
                 "max_entries": capacity,
                 "time": time_left(challenge.get("ends_at"), now) if challenge.get("ends_at") else "Ongoing",
-                "live": challenge.get("status") == "voting",
+                # Voting is live from the second look on, even while entries are still open.
+                "live": challenge.get("status") == "voting"
+                or (challenge.get("status") == "open" and count >= rules.VOTING_MIN_ENTRIES),
                 "status": challenge.get("status"),
                 "type": challenge.get("challenge_type"),
                 "ends_at": challenge.get("ends_at"),

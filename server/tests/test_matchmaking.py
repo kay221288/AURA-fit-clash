@@ -41,13 +41,18 @@ def test_excludes_already_voted_pairs():
     assert sorted(keys(build_matchups(entries, "me", ["a:b"], NOW))) == ["a:c", "b:c"]
 
 
-def test_excludes_ended_and_non_voting_challenges():
+def test_excludes_ended_and_settled_challenges():
     entries = [
         entry("a", ends=PAST), entry("b", ends=PAST),
-        entry("c", status="open"), entry("d", status="open"),
         entry("e", status="settled"), entry("f", status="settled"),
     ]
     assert build_matchups(entries, "me", [], NOW) == []
+
+
+def test_open_challenge_is_votable_once_it_has_two_looks():
+    """Voting starts with the second look; the challenge keeps taking entries meanwhile."""
+    assert keys(build_matchups([entry("c", status="open"), entry("d", status="open")], "me", [], NOW)) == ["c:d"]
+    assert build_matchups([entry("c", status="open")], "me", [], NOW) == []
 
 
 def test_entry_without_end_date_is_votable():
