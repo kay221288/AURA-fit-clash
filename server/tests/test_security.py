@@ -185,6 +185,7 @@ def test_unexpected_errors_are_a_plain_500(settings, supabase):
         response = client.get("/api/boom")
     assert response.status_code == 500
     assert "secret" not in response.text and "Traceback" not in response.text
+    assert response.headers["x-content-type-options"] == "nosniff"  # caught inside the header middleware
 
 
 def test_client_raised_messages_survive():

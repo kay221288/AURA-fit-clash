@@ -7,6 +7,7 @@ before Starlette spools the body to disk.
 from __future__ import annotations
 
 import hashlib
+import logging
 import json
 import math
 import time
@@ -50,6 +51,36 @@ def content_security_policy(supabase_url: str) -> str:
     ])
 
 
+log = logging.getLogger("aura.security")
+DOCS_PATHS = {"/docs", "/redoc"}  # FastAPI's docs pages load their own CDN scripts
+
+
+class CatchErrors:
+    """Turns an unhandled error into a plain 500 *inside* the other middleware,
+    so the reply still gets security and CORS headers. (FastAPI's own
+    ``Exception`` handler runs outside every middleware.)"""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        started = False
+
+        async def tracking(message: dict) -> None:
+            nonlocal started
+            started = started or message["type"] == "http.response.start"
+            await send(message)
+
+        try:
+            await self.app(scope, receive, tracking)
+        except Exception:
+            log.exception("Unhandled error on %s %s", scope.get("method"), scope.get("path"))
+            if not started:
+                await _send_json(send, 500, "Something went wrong. Try again in a moment.")
+
+
 class SecurityHeaders:
     """Adds hardening headers to every response."""
 
@@ -71,6 +102,8 @@ class SecurityHeaders:
             if message["type"] == "http.response.start":
                 present = {name.lower() for name, _ in message.get("headers", [])}
                 extra = [(n, v) for n, v in self.headers if n not in present]
+                if scope.get("path") in DOCS_PATHS:
+                    extra = [(n, v) for n, v in extra if n != b"content-security-policy"]
                 if scope.get("scheme") == "https" or _forwarded_https(scope):
                     extra.append((b"strict-transport-security", b"max-age=31536000; includeSubDomains"))
                 message = {**message, "headers": [*message.get("headers", []), *extra]}
