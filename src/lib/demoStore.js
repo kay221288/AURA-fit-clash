@@ -74,7 +74,7 @@ export function demoGrant(store, kind, amount, ref) {
 }
 
 function sampleGame() {
-  const photo = ['/media/hero.jpg', '/media/hero-inset.jpg'];
+  const photo = ['/media/hero.webp', '/media/hero-inset.webp'];
   const piece = (name, index) => ({ name, image_url: photo[index % 2] });
   const looks = [
     ['Mira', 'Velvet after dark', 'Night out', ['Velvet blazer', 'Silk slip', 'Pointed heels']],

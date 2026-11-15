@@ -23,7 +23,7 @@ const I = (name, size = 20, extra = '') => `<svg class="icon ${extra}" width="${
 const sparkle = (className = '') => `<svg class="sparkle ${className}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0 14.6 9.4 24 12l-9.4 2.6L12 24l-2.6-9.4L0 12l9.4-2.6L12 0Z"/></svg>`;
 
 function avatar(path, name = '') {
-  if (path) return `<img src="${e(path)}" alt="">`;
+  if (path) return `<img src="${e(path)}" alt="" loading="lazy" decoding="async">`;
   return `<span class="avatar-initials" aria-hidden="true">${e(name ? name.trim().slice(0, 1).toUpperCase() : 'A')}</span>`;
 }
 

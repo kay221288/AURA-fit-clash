@@ -17,11 +17,11 @@ def reopen(data: bytes) -> Image.Image:
     return Image.open(io.BytesIO(data))
 
 
-def test_jpeg_stays_jpeg(jpeg):
+def test_jpeg_is_stored_as_webp(jpeg):
     prepared = prepare_upload(jpeg, LIMIT)
-    assert prepared.content_type == "image/jpeg" and prepared.extension == "jpg"
+    assert prepared.content_type == "image/webp" and prepared.extension == "webp"
     assert (prepared.width, prepared.height) == (64, 48)
-    assert reopen(prepared.data).format == "JPEG"
+    assert reopen(prepared.data).format == "WEBP"
 
 
 def test_alpha_png_becomes_transparent_webp(make_png_alpha):
@@ -38,16 +38,17 @@ def test_alpha_webp_keeps_transparency():
     assert reopen(prepared.data).convert("RGBA").getpixel((0, 0))[3] == 0
 
 
-def test_opaque_png_becomes_jpeg():
+def test_opaque_png_becomes_opaque_webp():
     buffer = io.BytesIO()
     Image.new("RGB", (20, 20), (1, 2, 3)).save(buffer, format="PNG")
-    assert prepare_upload(buffer.getvalue(), LIMIT).content_type == "image/jpeg"
+    prepared = prepare_upload(buffer.getvalue(), LIMIT)
+    assert prepared.content_type == "image/webp" and reopen(prepared.data).mode == "RGB"
 
 
-def test_webp_becomes_jpeg():
+def test_opaque_webp_stays_webp():
     buffer = io.BytesIO()
     Image.new("RGB", (20, 20), (1, 2, 3)).save(buffer, format="WEBP")
-    assert prepare_upload(buffer.getvalue(), LIMIT).content_type == "image/jpeg"
+    assert prepare_upload(buffer.getvalue(), LIMIT).content_type == "image/webp"
 
 
 def test_exif_orientation_applied_and_exif_stripped(make_exif_jpeg):

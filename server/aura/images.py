@@ -82,9 +82,10 @@ def _fit(image: Image.Image, max_side: int) -> Image.Image:
 def prepare_upload(data: bytes, max_bytes: int) -> PreparedImage:
     """Check an upload and return a clean copy to store.
 
-    Transparent PNGs and WebPs (cut-out clothing) become transparent WebP:
-    about a tenth of a PNG's size and much faster to encode on a small server.
-    Everything else becomes a JPEG.
+    Everything is stored as WebP: transparent cut-outs keep their alpha (about a
+    tenth of a PNG's size), and photos are roughly a third smaller than JPEG at the
+    same quality. AVIF would be smaller still but takes seconds per photo on a
+    small server's CPU.
     """
     image = open_image(data, max_bytes)
     source_format = image.format
@@ -96,8 +97,8 @@ def prepare_upload(data: bytes, max_bytes: int) -> PreparedImage:
         image.convert("RGBA").save(buffer, format="WEBP", quality=85, method=2)
         content_type = "image/webp"
     else:
-        _flatten(image).save(buffer, format="JPEG", quality=88, optimize=True)
-        content_type = "image/jpeg"
+        _flatten(image).save(buffer, format="WEBP", quality=82, method=2)
+        content_type = "image/webp"
     return PreparedImage(buffer.getvalue(), content_type, image.width, image.height)
 
 

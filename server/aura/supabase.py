@@ -286,7 +286,7 @@ class Supabase:
 def is_storage_path(path: str | None) -> bool:
     """True for a private bucket path like ``<uid>/wardrobe/x.jpg``.
 
-    Absolute URLs and site paths (``/media/hero.jpg``) are served as they are.
+    Absolute URLs and site paths (``/media/hero.webp``) are served as they are.
     """
     if not path:
         return False
