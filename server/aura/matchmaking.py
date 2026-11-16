@@ -97,11 +97,17 @@ def leaderboard_themes(entries: Sequence[Mapping[str, Any]]) -> list[str]:
 
 
 def lobby_state(
-    challenges: Sequence[Mapping[str, Any]], entries: Sequence[Mapping[str, Any]], user_id: str, now: datetime
+    challenges: Sequence[Mapping[str, Any]],
+    entries: Sequence[Mapping[str, Any]],
+    user_id: str,
+    now: datetime,
+    matchups: Sequence[Mapping[str, str]] = (),
 ) -> dict[str, dict[str, Any]]:
-    """For each challenge: can this player enter, and what the button says."""
+    """For each challenge: can this player enter, can they judge it, and what the button says."""
     now_ms = int(now.timestamp() * 1000)
     mine = {entry.get("challenge_id") for entry in entries if entry.get("user_id") == user_id}
+    challenge_of = {entry.get("id"): entry.get("challenge_id") for entry in entries}
+    to_judge = {challenge_of.get(pair["left"]) for pair in matchups}
     result: dict[str, dict[str, Any]] = {}
     for challenge in challenges:
         entered = challenge["id"] in mine
@@ -109,10 +115,17 @@ def lobby_state(
         closes = challenge.get("entries_close_at")
         closed = bool(closes) and epoch_ms(closes) <= now_ms
         status = challenge.get("status")
+        count = challenge.get("entry_count") or 0
+        judge = challenge["id"] in to_judge
+        # Under two looks with entries shut: nothing to enter or judge (in voting, the looks went
+        # with their players' deleted accounts). Explore hides these.
+        stalled = count < rules.VOTING_MIN_ENTRIES and (status == "voting" or (closed and status == "open"))
         if entered:
             label = "Your look is in"
+        elif stalled and status == "voting":
+            label = "No looks left"
         elif status == "voting" or (full and status != "settled"):
-            label = "Battle is live"
+            label = "Vote in this battle" if judge else "You judged every duel"
         elif closed:
             label = "Entries closed"
         else:
@@ -121,6 +134,8 @@ def lobby_state(
             "entered": entered,
             "full": full,
             "canEnter": not entered and not full and not closed and status == "open",
+            "watch": judge,
+            "stalled": stalled,
             "label": label,
         }
     return result
@@ -134,5 +149,5 @@ def add_rankings(store: dict[str, Any], now: datetime) -> dict[str, Any]:
     store["leaderboard"] = order
     store["leaderboardThemes"] = leaderboard_themes(entries)
     store["topPicks"] = order[:TOP_PICKS]
-    store["lobby"] = lobby_state(store.get("challenges", []), entries, store["userId"], now)
+    store["lobby"] = lobby_state(store.get("challenges", []), entries, store["userId"], now, store["matchups"])
     return store

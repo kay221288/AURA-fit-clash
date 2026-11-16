@@ -10,7 +10,9 @@ function openPairs() {
   const done = new Set([...(data.votes || []), ...(data.skippedPairs || [])]);
   return (data.matchups || [])
     .map((pair) => ({ left: byId.get(pair.left), right: byId.get(pair.right), pairKey: pair.pairKey }))
-    .filter((pair) => pair.left && pair.right && !done.has(pair.pairKey));
+    .filter((pair) => pair.left && pair.right && !done.has(pair.pairKey))
+    // a challenge picked in Explore goes first (a stable sort keeps the server's order otherwise)
+    .sort((a, b) => Number(b.left.challenge_id === S.focusChallenge) - Number(a.left.challenge_id === S.focusChallenge));
 }
 
 const getMatchup = () => openPairs()[0] || null;
@@ -69,7 +71,8 @@ function pickRow() {
 function battlePage() {
   const pair = getMatchup();
   // a look in a settled challenge is no longer on the runway
-  const mine = pair ? null : (S.store.entries || []).find((entry) => entry.user_id === S.store.userId && entry.challenge_status !== 'settled') || null;
+  const live = pair ? [] : (S.store.entries || []).filter((entry) => entry.user_id === S.store.userId && entry.challenge_status !== 'settled');
+  const mine = live.find((entry) => entry.challenge_id === S.focusChallenge) || live[0] || null;
   const own = mine && { ...mine, isLive: Boolean((S.store.challenges || []).find((challenge) => challenge.id === mine.challenge_id)?.live) };
   const mode = pair ? 'live' : S.sessionPicks ? 'done' : own ? 'waiting' : 'empty';
 

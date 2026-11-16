@@ -29,6 +29,8 @@ def test_security_headers_on_every_response(client):
     assert response.headers["x-content-type-options"] == "nosniff"
     assert response.headers["x-frame-options"] == "DENY"
     assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
+    # Home's weather card asks for the player's location, so the site itself may use it.
+    assert "geolocation=(self)" in response.headers["permissions-policy"]
     assert "strict-transport-security" not in response.headers
 
 

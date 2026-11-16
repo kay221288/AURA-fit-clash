@@ -108,12 +108,18 @@ def challenge(cid="c1", status="open", count=1, cap=24, closes=FUTURE):
     return {"id": cid, "status": status, "entry_count": count, "max_entries": cap, "entries_close_at": closes}
 
 
-def lobby(ch, entries=()):
-    return lobby_state([ch], list(entries), "me", NOW)[ch["id"]]
+def lobby(ch, entries=(), matchups=()):
+    return lobby_state([ch], list(entries), "me", NOW, list(matchups))[ch["id"]]
+
+
+LOOKS = [{"id": "a", "user_id": "x", "challenge_id": "c1"}, {"id": "b", "user_id": "y", "challenge_id": "c1"}]
+PAIR = [{"left": "a", "right": "b", "pairKey": "a:b"}]
 
 
 def test_lobby_open_challenge_can_be_entered():
-    assert lobby(challenge()) == {"entered": False, "full": False, "canEnter": True, "label": "Enter a look"}
+    assert lobby(challenge()) == {
+        "entered": False, "full": False, "canEnter": True, "watch": False, "stalled": False, "label": "Enter a look",
+    }
 
 
 def test_lobby_entered():
@@ -126,13 +132,32 @@ def test_lobby_other_players_entry_does_not_count_as_mine():
 
 
 def test_lobby_full_challenge_is_live():
-    state = lobby(challenge(count=2, cap=2))
-    assert state["full"] and not state["canEnter"] and state["label"] == "Battle is live"
+    state = lobby(challenge(count=2, cap=2), LOOKS, PAIR)
+    assert state["full"] and not state["canEnter"] and state["watch"] and state["label"] == "Vote in this battle"
 
 
-def test_lobby_voting_challenge_is_live():
-    state = lobby(challenge(status="voting"))
-    assert state["label"] == "Battle is live" and not state["canEnter"]
+def test_lobby_voting_challenge_leads_to_its_duel():
+    state = lobby(challenge(status="voting", count=2), LOOKS, PAIR)
+    assert state["label"] == "Vote in this battle" and state["watch"] and not state["canEnter"]
+
+
+def test_lobby_live_challenge_already_judged_is_not_a_dead_end():
+    state = lobby(challenge(status="voting", count=2), LOOKS)  # no pair left for this player
+    assert not state["watch"] and state["label"] == "You judged every duel"
+
+
+def test_lobby_closed_open_challenge_with_under_two_looks_is_stalled():
+    assert lobby(challenge(count=1, closes=PAST))["stalled"]
+
+
+def test_lobby_voting_challenge_whose_looks_were_deleted_is_stalled():
+    state = lobby(challenge(status="voting", count=0, cap=2))
+    assert state["stalled"] and not state["watch"] and not state["canEnter"] and state["label"] == "No looks left"
+
+
+def test_lobby_open_challenge_with_two_looks_can_be_entered_and_watched():
+    state = lobby(challenge(count=2), LOOKS, PAIR)
+    assert state["canEnter"] and state["watch"] and not state["stalled"]
 
 
 def test_lobby_closed_entries():
