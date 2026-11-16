@@ -1,6 +1,6 @@
 import { S } from '../state.js';
 import { e, I, sparkle, plural } from '../lib/ui.js';
-import { heroPhoto, heroPhotoAvif } from '../lib/media.js';
+import { heroPhoto, heroPhotoAvif, heroInset } from '../lib/media.js';
 import { countdown } from './challenges.js';
 import { nextMoveCard } from './guide.js';
 
@@ -41,7 +41,11 @@ function homePage() {
   const activity = new Map((S.store.weekActivity || []).map((day) => [day.date, day]));
   const used = S.store.wardrobe;
   const promo = S.store.nextMove?.view !== 'Battle';
-  return `${nextMoveCard()}${weeklyCover()}
+  return `${nextMoveCard()}<section class="home-hero">
+    <div class="hero-copy"><div class="hero-mast rise" style="--i:0"><span>AURA: <i>Fit &amp; Clash</i></span><i class="mast-line"></i></div><h1 aria-label="Discover. Style. Battle."><span class="word-mask" aria-hidden="true"><span class="word" style="--i:0">Discover.</span></span><span class="word-mask" aria-hidden="true"><em class="word is-slow" style="--i:1">Style.</em></span><span class="word-mask" aria-hidden="true"><b class="word" style="--i:2">Battle.</b></span></h1><p class="hero-desc rise" style="--i:6">YOUR DIGITAL WARDROBE<br>AND FASHION BATTLE APP</p><button class="button primary explore-now rise" style="--i:7" data-view="Explore">EXPLORE NOW ${I('Arrow', 18)}</button><span class="hero-inline-star" aria-hidden="true">${sparkle()}</span></div>
+    <div class="hero-collage" aria-hidden="true"><div class="paper-shard shard-one"></div><div class="paper-shard shard-two"></div><div class="hero-tape"></div><div class="hero-portrait-frame"><picture><source srcset="${heroPhotoAvif}" type="image/avif"><img class="hero-photo" src="${heroPhoto}" alt="Editorial portrait from the AURA lookbook" width="1100" height="840" fetchpriority="high"></picture></div><div class="hero-inset-photo"><img src="${heroInset}" alt="" width="760" height="570" loading="lazy" decoding="async"></div><div class="hero-black-card"><span>BOLD<br>FASHION</span><i></i></div><div class="hero-side-note"><span>${sparkle()}</span><small>STYLE<br>IS AN ATTITUDE.</small></div><div class="hero-join"><span class="qr-pattern" id="aura-qr" data-keep><i>AURA</i></span><small>SCAN TO JOIN<br>AURA</small></div><div class="hero-large-star spark-once">${sparkle()}</div></div>
+  </section>
+  ${weeklyCover()}
   ${weatherStrip()}
   <section class="streak-section"><div class="section-heading"><span class="section-spark" aria-hidden="true">${sparkle()}</span><h2>YOUR WEEKLY OUTFIT STREAK</h2><i class="section-rule"></i><span class="streak-count ${S.store.streak ? 'is-hot' : ''}">${I('Flame', 18)} ${S.store.streak || 0} ${S.store.streak === 1 ? 'day' : 'days'}</span></div><div class="streak-layout ${promo ? '' : 'is-solo'}"><div class="week-carousel"><button class="carousel-arrow" data-action="week-left" aria-label="Previous week">‹</button><div class="week-strip" role="region" aria-label="This week's outfit streak" tabindex="0">${days.map((day) => { const hit = activity.get(day.iso); return `<div class="week-card deal-left ${day.today ? 'today' : ''} ${hit ? 'completed' : 'is-empty'}" style="--i:${day.index}"><span class="sr-only">${day.long}${day.today ? ', today' : ''}: ${hit ? 'look logged' : 'nothing logged yet'}</span><div class="week-photo" aria-hidden="true">${hit?.image ? `<img class="week-look" src="${e(hit.image)}" alt="" loading="lazy">` : ''}<span class="day-label">${day.label}</span>${hit ? `<b class="day-check" aria-hidden="true">${I('Check', 14)}</b>` : day.today ? '<span class="day-todo">Today</span>' : ''}</div></div>`; }).join('')}</div><button class="carousel-arrow" data-action="week-right" aria-label="Next week">›</button></div>${promo ? `<button class="battle-promo" data-view="Battle"><span class="promo-copy"><strong>FASHION<br>BATTLE</strong><em>Which look wins?</em><span class="promo-cta">JOIN NOW ${I('Arrow', 15)}</span></span><div class="promo-look promo-look-a"></div><div class="promo-look promo-look-b"></div><span class="promo-versus">VS</span></button>` : ''}</div></section>
   ${questsSection()}
@@ -84,7 +88,7 @@ function weeklyCover() {
   const mast = `<header class="cover-mast rise" style="--i:0"><span class="cover-logo">AURA <i>Fit &amp; Clash</i></span><span class="cover-issue">No. ${issue} · ${date}</span></header>`;
   const challenge = featured();
   if (!challenge) {
-    return `<section class="weekly-cover is-between" aria-label="This week on AURA">${mast}<div class="cover-body"><div class="cover-copy"><p class="cover-kicker rise" style="--i:1">Between issues</p><h1 class="cover-title rise" style="--i:2">The next theme opens Monday.</h1><p class="cover-meta rise" style="--i:3">Add pieces now so your look is ready on day one.</p></div>${coverStar(heroPhoto, '', heroPhotoAvif)}</div></section>`;
+    return `<section class="weekly-cover is-between" aria-label="This week on AURA">${mast}<div class="cover-body"><div class="cover-copy"><p class="cover-kicker rise" style="--i:1">Between issues</p><h2 class="cover-title rise" style="--i:2">The next theme opens Monday.</h2><p class="cover-meta rise" style="--i:3">Add pieces now so your look is ready on day one.</p></div>${coverStar(heroPhoto, '', heroPhotoAvif)}</div></section>`;
   }
   const looks = (S.store.entries || []).filter((entry) => entry.challenge_id === challenge.id && entry.image).sort((a, b) => (b.elo || 0) - (a.elo || 0));
   const count = Math.max(looks.length, challenge.entry_count || 0);
@@ -93,7 +97,7 @@ function weeklyCover() {
   const lead = looks[0];
   return `<section class="weekly-cover" aria-labelledby="cover-title">${mast}<div class="cover-body"><div class="cover-copy">
     <p class="cover-kicker rise" style="--i:1">This week's theme</p>
-    <h1 class="cover-title rise" style="--i:2" id="cover-title">${e(challenge.title)}</h1>
+    <h2 class="cover-title rise" style="--i:2" id="cover-title">${e(challenge.title)}</h2>
     <p class="cover-dek rise" style="--i:3">Style a look from pieces you own and add a mirror photo. Players judge it head to head all week, and the look with the most duel wins takes the prize.</p>
     <p class="cover-meta rise" style="--i:4"><span>${plural(count, 'look')} in</span>${close ? `<span>${label} <b data-ends="${e(close)}">${countdown(close)}</b></span>` : ''}${challenge.prize ? `<span>${e(challenge.prize)} to the winner</span>` : ''}</p>
     <div class="cover-actions rise" style="--i:5">${coverButton(challenge)}</div>
@@ -102,7 +106,7 @@ function weeklyCover() {
 
 // The cover photo: the leading look (with its player's name), or the lookbook portrait before anyone has entered.
 function coverStar(src, name, avif = '') {
-  const img = `<img src="${e(src)}" alt="" width="900" height="1125" fetchpriority="high" decoding="async">`;
+  const img = `<img src="${e(src)}" alt="" width="900" height="1125" loading="lazy" decoding="async">`;
   return `<figure class="cover-star rise" style="--i:1">${avif ? `<picture><source srcset="${avif}" type="image/avif">${img}</picture>` : img}${name ? `<figcaption>Leading look · ${e(name)}</figcaption>` : ''}</figure>`;
 }
 
