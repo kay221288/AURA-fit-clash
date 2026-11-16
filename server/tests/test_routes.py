@@ -796,3 +796,58 @@ def test_delete_item_always_removes_the_real_photo(client, supabase, storage_rem
     supabase.get(f"{REST}/submissions").mock(return_value=httpx.Response(200, json=[{"id": "s1"}]))  # AI image in an entry
     client.delete(f"/api/items/{ITEM_ID}", headers=AUTH)
     assert [json.loads(call.request.content) for call in storage_remove.calls] == [{"prefixes": [real]}]
+
+
+# -- practice votes ----------------------------------------------------------------
+
+PRACTICE = [
+    {"id": "met-01", "file": "met-01.webp", "title": "A", "event": "Met Gala"},
+    {"id": "met-02", "file": "met-02.webp", "title": "B", "event": "Met Gala"},
+]
+
+
+@pytest.fixture
+def practice_looks(monkeypatch):
+    monkeypatch.setattr("aura.practice.load_manifest", lambda path=None: PRACTICE)
+
+
+def test_practice_vote_calls_rpcs_as_the_player(client, supabase, practice_looks):
+    rpc = supabase.post(f"{REST}/rpc/aura_cast_practice_vote").mock(
+        return_value=httpx.Response(200, json={"id": "p1", "pair_key": "met-01:met-02"})
+    )
+    split = supabase.post(f"{REST}/rpc/aura_practice_split").mock(return_value=httpx.Response(200, json={"picked": 1, "total": 4}))
+    response = client.post("/api/practice-votes", headers=AUTH, json={"left": "met-01", "right": "met-02", "winner": "met-02"})
+    assert response.json() == {
+        "vote": {"id": "p1", "pair_key": "met-01:met-02"},
+        "split": {"picked": 1, "total": 4, "percent": 25, "verdict": "against"},
+    }
+    # the vote runs with the service key and the token's user id; the split reads as the player
+    assert body_of(rpc) == {"p_user_id": USER_ID, "p_left": "met-01", "p_right": "met-02", "p_winner": "met-02"}
+    assert rpc.calls.last.request.headers["authorization"] == "Bearer service"
+    assert split.calls.last.request.headers["authorization"] == "Bearer player-jwt"
+    assert body_of(split) == {"p_pair_key": "met-01:met-02"}
+
+
+def test_practice_vote_stands_when_the_split_cannot_be_read(client, supabase, practice_looks):
+    supabase.post(f"{REST}/rpc/aura_cast_practice_vote").mock(return_value=httpx.Response(200, json={"id": "p1"}))
+    supabase.post(f"{REST}/rpc/aura_practice_split").mock(return_value=httpx.Response(404, json={"message": "nope"}))
+    response = client.post("/api/practice-votes", headers=AUTH, json={"left": "met-01", "right": "met-02", "winner": "met-01"})
+    assert response.status_code == 200 and response.json()["split"] is None
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"left": "met-01", "right": "met-01", "winner": "met-01"},
+        {"left": "met-01", "right": "met-02", "winner": "met-03"},
+        {"left": "met-01", "right": "met-99", "winner": "met-01"},
+    ],
+)
+def test_practice_vote_rejects_bad_pairs_with_400(client, practice_looks, body):
+    assert client.post("/api/practice-votes", headers=AUTH, json=body).status_code == 400
+
+
+def test_practice_vote_without_service_key_is_503(settings, supabase, practice_looks):
+    with TestClient(create_app(replace(settings, service_role_key=""), start_jobs=False)) as client:
+        response = client.post("/api/practice-votes", headers=AUTH, json={"left": "met-01", "right": "met-02", "winner": "met-01"})
+    assert response.status_code == 503

@@ -83,11 +83,12 @@ class Settings:
     max_upload_bytes: int = 8 * 1024 * 1024
     signed_url_seconds: int = 3600
     catalog_dir: Path = field(default_factory=lambda: REPO_ROOT / "catalog")
+    practice_dir: Path = field(default_factory=lambda: REPO_ROOT / "practice")
     static_dir: Path = field(default_factory=lambda: REPO_ROOT / "dist")
     run_jobs: bool = True
     theme_every_seconds: float = 6 * 3600.0
     tidy_match_threshold: float = 0.80
-    themes_per_week: int = 2
+    themes_per_week: int = 1
     job_secret: str = ""
     cors_origins: tuple[str, ...] = ()
     api_docs: bool = False
@@ -112,6 +113,7 @@ def settings_from_env() -> Settings:
         if origin.strip()
     )
     catalog = os.environ.get("AURA_CATALOG_DIR")
+    practice = os.environ.get("AURA_PRACTICE_DIR")
     static = os.environ.get("AURA_STATIC_DIR")
     return Settings(
         supabase_url=_first("SUPABASE_URL", "VITE_SUPABASE_URL").rstrip("/"),
@@ -121,11 +123,12 @@ def settings_from_env() -> Settings:
         gemini_model=_first("GEMINI_MODEL") or "gemini-flash-latest",
         removebg_api_key=_first("REMOVEBG_API_KEY"),
         catalog_dir=Path(catalog) if catalog else REPO_ROOT / "catalog",
+        practice_dir=Path(practice) if practice else REPO_ROOT / "practice",
         static_dir=Path(static) if static else REPO_ROOT / "dist",
         run_jobs=_flag("AURA_RUN_JOBS", True),
         theme_every_seconds=max(60.0, _number("AURA_THEME_SECONDS", 6 * 3600.0)),
         tidy_match_threshold=_number("AURA_TIDY_THRESHOLD", 0.80),
-        themes_per_week=max(0, int(_number("AURA_THEMES_PER_WEEK", 2))),
+        themes_per_week=max(0, int(_number("AURA_THEMES_PER_WEEK", 1))),
         job_secret=_first("AURA_JOB_SECRET"),
         cors_origins=origins,
         api_docs=_flag("AURA_API_DOCS", False),

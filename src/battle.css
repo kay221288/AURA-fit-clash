@@ -255,3 +255,9 @@
 .zoom-sheet h2:not(.sr-only) { margin: 0; padding: 32px; color: #f6e9e3; font: 600 22px var(--font-display); }
 .zoom-sheet .modal-close { position: absolute; z-index: 3; right: 12px; top: 12px; background: rgba(18, 12, 12, .62); color: #f6e9e3; border-radius: 50%; }
 @media (max-width: 700px) { .duel-zoom { right: 8px; top: 8px; } }
+
+/* Practice runway: AI-generated event looks for new players */
+.practice-kicker { max-width: 620px; margin: 0 auto 14px; padding: 0 16px; text-align: center; font-size: 14px; line-height: 1.5; color: #cdb9b1; }
+.practice-kicker strong { display: block; font-family: var(--font-display); font-style: italic; font-weight: 400; font-size: 20px; color: var(--glow-pink); }
+.practice-name { min-width: 0; }
+.practice-name small { display: block; font-size: 12px; color: #cdb9b1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

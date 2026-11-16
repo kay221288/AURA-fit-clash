@@ -144,11 +144,13 @@ def lobby_state(
 
 
 def challenge_order(challenges: Sequence[Mapping[str, Any]], lobby: Mapping[str, Mapping[str, Any]]) -> list:
-    """Most useful first: a look waiting for a rival, duels to judge, other open ones, the rest."""
+    """Most useful first: the featured challenge, a look waiting for a rival, duels to judge, other open ones, the rest."""
 
     def rank(challenge: Mapping[str, Any]) -> tuple[int, int]:
         row = lobby.get(challenge.get("id")) or {}
         looks = row.get("looks") or 0
+        if challenge.get("featured") and (row.get("canEnter") or row.get("watch")):
+            return (-1, 0)
         if row.get("canEnter") and looks >= 1 and (row.get("needed") or 0) >= 1:
             return (0, 0)
         if row.get("watch"):
@@ -160,10 +162,29 @@ def challenge_order(challenges: Sequence[Mapping[str, Any]], lobby: Mapping[str,
     return sorted(challenges, key=rank)  # sorted is stable
 
 
-def add_rankings(store: dict[str, Any], now: datetime) -> dict[str, Any]:
-    """Attach matchups, leaderboard and lobby info to a shaped store."""
+def add_practice(store: dict[str, Any], looks: Sequence[Mapping[str, str]] | None = None) -> None:
+    """With under two real duels to judge, offer practice pairs and the looks they use."""
+    from . import practice  # practice imports this module, so import it late
+
+    if len(store["matchups"]) >= 2:
+        store["practice"], store["practiceLooks"] = [], {}
+        return
+    looks = practice.load_manifest() if looks is None else looks
+    pairs = practice.practice_pairs(looks, store.get("practiceVotes", []))
+    used = {side for pair in pairs for side in (pair["left"], pair["right"])}
+    store["practice"] = pairs
+    store["practiceLooks"] = {
+        look["id"]: {"image": "/practice/" + look["file"], "title": look["title"], "event": look["event"]}
+        for look in looks
+        if look["id"] in used
+    }
+
+
+def add_rankings(store: dict[str, Any], now: datetime, practice_looks: Sequence[Mapping[str, str]] | None = None) -> dict[str, Any]:
+    """Attach matchups, leaderboard, lobby info and practice pairs to a shaped store."""
     entries = store.get("entries", [])
     store["matchups"] = build_matchups(entries, store["userId"], store.get("votes", []), now)
+    add_practice(store, practice_looks)
     order = leaderboard_order(entries)
     store["leaderboard"] = order
     store["leaderboardThemes"] = leaderboard_themes(entries)

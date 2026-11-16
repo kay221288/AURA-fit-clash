@@ -154,3 +154,39 @@ def test_first_look_goes_to_the_challenge_with_a_look_waiting_for_a_rival():
     )
     move = guide.next_move(add_rankings(shaped, datetime(2026, 11, 17, tzinfo=timezone.utc)))
     assert (move["key"], move["enter"]) == ("first-look", "waiting")
+
+
+def test_first_look_goes_to_the_featured_challenge_over_an_empty_duel():
+    from datetime import datetime, timezone
+
+    from aura.matchmaking import add_rankings
+
+    duel = {"id": "duel", "title": "Empty duel", "status": "open", "entry_count": 0, "max_entries": 2}
+    hero = {"id": "hero", "title": "Weekly theme", "status": "open", "entry_count": 0, "max_entries": 8, "featured": True}
+    shaped = store(
+        starter=quests(paid=["starter:vote", "starter:piece"]),
+        wardrobe=[{"id": "i1"}],
+        userId="me",
+        votes=[],
+        entries=[],
+        challenges=[duel, hero],
+    )
+    move = guide.next_move(add_rankings(shaped, datetime(2026, 11, 17, tzinfo=timezone.utc)))
+    assert (move["key"], move["enter"]) == ("first-look", "hero")
+
+
+def test_practice_pairs_count_as_duels_for_the_first_vote_step():
+    shaped = store(practice=[{"left": "met-01", "right": "met-02", "pairKey": "met-01:met-02"}])
+    move = guide.next_move(shaped)
+    assert (move["key"], move["view"]) == ("first-vote", "Battle")
+    assert guide.next_move(store())["key"] != "first-vote"
+
+
+def test_judge_message_counts_practice_pairs_with_real_duels():
+    shaped = store(
+        starter=ALL_DONE,
+        matchups=[{}],
+        practice=[{"pairKey": "a-01:a-02"}, {"pairKey": "a-01:a-03"}],
+        today={"votes": 0, "voteCap": 15, "entries": 0, "entryCap": 3},
+    )
+    assert "3 duels are waiting" in guide.next_move(shaped)["body"]

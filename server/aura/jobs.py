@@ -50,7 +50,7 @@ FALLBACK_THEMES: tuple[ThemeIdea, ...] = (
     ThemeIdea("Office, But Make It Fun", "workwear"),
 )
 
-ENTRY_DAYS = 3  # entries close on Thursday 00:00 UTC
+ENTRY_DAYS = 5  # entries close on Saturday 00:00 UTC
 MIN_ENTRY_HOURS = 24  # a challenge created late in the week still gets a day of entries
 MIN_VOTING_HOURS = 48
 
@@ -80,18 +80,23 @@ def week_monday(now: datetime) -> datetime:
     return datetime.combine(monday, time.min, tzinfo=timezone.utc)
 
 
+def week_prefix(now: datetime) -> str:
+    """The ``{year}-W{week}`` prefix of this week's ``auto_slot`` keys."""
+    year, week, _ = week_monday(now).isocalendar()
+    return f"{year}-W{week:02d}"
+
+
 def week_slots(now: datetime, count: int) -> list[Slot]:
     """The themed-challenge slots for the week containing ``now``.
 
-    Normally entries close Thursday 00:00 UTC and voting ends the following
+    Normally entries close Saturday 00:00 UTC and voting ends the following
     Monday 00:00 UTC. A slot created late in the week is stretched so players
     still get at least a day to enter and two days to vote.
     """
     monday = week_monday(now)
-    year, week, _ = monday.isocalendar()
     close = max(monday + timedelta(days=ENTRY_DAYS), now + timedelta(hours=MIN_ENTRY_HOURS))
     end = max(monday + timedelta(days=7), close + timedelta(hours=MIN_VOTING_HOURS))
-    return [Slot(f"{year}-W{week:02d}-{index}", close, end) for index in range(1, count + 1)]
+    return [Slot(f"{week_prefix(now)}-{index}", close, end) for index in range(1, count + 1)]
 
 
 def fallback_themes(now: datetime, count: int, avoid: Sequence[str] = ()) -> list[ThemeIdea]:

@@ -833,7 +833,8 @@ async function tagPick(tag) {
 // What the pick did: the crowd split, the combo, and a short window to tag why.
 function notePick(voteId, winner, split) {
   if (split?.verdict === 'with') S.combo += 1; else if (split?.verdict === 'against') S.combo = 0;
-  S.lastPick = { voteId, name: winner.name, split: split || null, canTag: true, tag: '' };
+  // critique tags go on a player's entry, so practice looks don't take them
+  S.lastPick = { voteId, name: winner.name, split: split || null, canTag: !winner.practice, tag: '' };
   clearTimeout(S.tagTimer);
   S.tagTimer = setTimeout(() => {
     if (S.lastPick?.voteId !== voteId || !S.lastPick.canTag) return;
@@ -880,8 +881,9 @@ async function castVote(direction) {
 
   if (isDemo) {
     const voteId = `demo-vote-${Date.now()}`;
-    const votes = (S.store.tasteMatch?.votes || 0) + 1;
-    S.store = {
+    const votes = (S.store.tasteMatch?.votes || 0) + (pair.practice ? 0 : 1);
+    if (pair.practice) S.store = { ...S.store, practiceVotes: [...(S.store.practiceVotes || []), pair.pairKey] };
+    else S.store = {
       ...S.store,
       votes: [...S.store.votes, pair.pairKey],
       tasteMatch: { ...S.store.tasteMatch, votes, unlocked: votes >= 20 },
@@ -891,9 +893,9 @@ async function castVote(direction) {
     const prevRefs = new Set((S.store.recentRewards || []).map((reward) => reward.ref));
     S.store = demoGrant(S.store, 'vote', 2, voteId);
     S.store = demoGrant(S.store, 'starter', 10, 'starter:vote');
-    if (votes === 20) S.store = demoGrant(S.store, 'taste', 25, 'taste');
+    if (votes === 20 && !pair.practice) S.store = demoGrant(S.store, 'taste', 25, 'taste');
     const note = S.store.auraPoints > prevAura ? celebrate(S.store.auraPoints - prevAura, prevLevel, prevRefs) : '';
-    if (votes === 20 && S.modal !== 'reward') S.modal = 'taste';
+    if (votes === 20 && !pair.practice && S.modal !== 'reward') S.modal = 'taste';
     await stamp;
     S.voteBusy = false; S.sessionPicks += 1; S.dealIn = true;
     notePick(voteId, winner, demoSplit(forecast(winner.elo, loser.elo), S.sessionPicks));
@@ -903,7 +905,7 @@ async function castVote(direction) {
     return;
   }
   let vote; let split;
-  try { [{ vote, split }] = await Promise.all([api('/votes', { method: 'POST', json: { left: pair.left.id, right: pair.right.id, winner: winner.id } }), stamp]); }
+  try { [{ vote, split }] = await Promise.all([api(pair.practice ? '/practice-votes' : '/votes', { method: 'POST', json: { left: pair.left.id, right: pair.right.id, winner: winner.id } }), stamp]); }
   catch (error) {
     S.voteBusy = false;
     S.beat?.undo();
@@ -914,7 +916,8 @@ async function castVote(direction) {
   notePick(vote.id, winner, split);
   const before = S.store.auraPoints;
   // The pair is judged whatever happens next, so a failed or skipped reload can't offer it again.
-  S.store = { ...S.store, votes: [...(S.store.votes || []), pair.pairKey] };
+  const judged = pair.practice ? 'practiceVotes' : 'votes';
+  S.store = { ...S.store, [judged]: [...(S.store[judged] || []), pair.pairKey] };
   await refresh().catch(showError);
   if (root.querySelector('.duel-stage[data-result]')) render();
   if (S.store.auraPoints > before) flyAura(origin, auraTarget());

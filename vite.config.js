@@ -10,12 +10,14 @@ export default defineConfig({
     proxy: {
       '/api': { target: api, changeOrigin: true },
       '/catalog': { target: api, changeOrigin: true },
+      '/practice': { target: api, changeOrigin: true },
     },
   },
   preview: {
     proxy: {
       '/api': { target: api, changeOrigin: true },
       '/catalog': { target: api, changeOrigin: true },
+      '/practice': { target: api, changeOrigin: true },
     },
   },
 });

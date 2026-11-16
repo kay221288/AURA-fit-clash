@@ -53,6 +53,17 @@ export function demoStore() {
     game.lobby = { ...game.lobby, [mine]: { ...game.lobby[mine], entered: true, looks: 1, needed: 1 } };
     game.challenges = game.challenges.map((row) => (row.id === mine ? { ...row, entries_close_at: new Date(Date.now() + 2 * 86400000).toISOString() } : row));
   }
+  // ?seed=enter: first duel judged and a piece added, so the next move is entering this week's challenge
+  if (new URLSearchParams(location.search).get('seed') === 'enter') game.votes = ['e0:e1'];
+  // ?seed=new: a brand-new player on a quiet runway, warming up on practice looks
+  if (new URLSearchParams(location.search).get('seed') === 'new') {
+    Object.assign(game, { auraPoints: 0, streak: 0, wardrobe: [], outfits: [], entries: [], matchups: [], leaderboard: [], topPicks: [], weekActivity: [], settledResults: [], practiceVotes: [] });
+    const photo = ['/media/hero.webp', '/media/hero-inset.webp'];
+    game.practiceLooks = Object.fromEntries([['met-01', 'Crimson armour', 'Met Gala'], ['met-02', 'Liquid silver', 'Met Gala'], ['run-01', 'Sharp tailoring', 'Paris runway'], ['run-02', 'Soft column', 'Paris runway']]
+      .map(([id, title, event], index) => [id, { image: photo[index % 2], title, event }]));
+    game.practice = [['met-01', 'met-02'], ['run-01', 'run-02']].map(([left, right]) => ({ left, right, pairKey: `${left}:${right}` }));
+    game.lobby = { c0: { canEnter: true, label: 'Enter a look', looks: 0, needed: 2 }, c1: { canEnter: true, label: 'Take the duel', looks: 1, needed: 1 } };
+  }
   const level = demoLevel(game.auraPoints);
   return withGuide({ ...game, level, aura: level.pct, today: { ...base.today, earned: 15, streakPaid: true, streakReward: 15 } });
 }
@@ -81,15 +92,17 @@ export function demoGrant(store, kind, amount, ref) {
 // Preview-only copy of server/aura/guide.py: the starter quests and the first few next moves.
 function withGuide(store) {
   const paid = new Set((store.recentRewards || []).map((reward) => reward.ref));
+  const judged = (store.votes || []).length + (store.practiceVotes || []).length;
   const mine = (store.entries || []).some((entry) => entry.user_id === store.userId);
   const quest = (key, label, note, reward, already) => ({ key, label, note, reward, done: paid.has(`starter:${key}`) || already });
   const starter = [
-    quest('vote', 'Judge your first duel', "Two looks, one pick. Choose the one you'd wear.", 10, (store.votes || []).length > 0),
+    quest('vote', 'Judge your first duel', "Two looks, one pick. Choose the one you'd wear.", 10, judged > 0),
     quest('piece', 'Add your first piece', 'Photograph something you own. It joins your wardrobe.', 15, (store.wardrobe || []).length > 0),
     quest('look', 'Enter your first look', 'Wear your pieces, add a mirror photo and join a challenge.', 25, mine),
   ];
   const todo = Object.fromEntries(starter.filter((row) => !row.done).map((row) => [row.key, row]));
-  const duels = (store.matchups || []).filter((pair) => !(store.votes || []).includes(pair.pairKey)).length;
+  const duels = (store.matchups || []).filter((pair) => !(store.votes || []).includes(pair.pairKey)).length
+    + (store.practice || []).filter((pair) => !(store.practiceVotes || []).includes(pair.pairKey)).length;
   const open = (store.challenges || []).find((row) => store.lobby?.[row.id]?.canEnter);
   const step = (row, cta, target) => ({ key: `first-${row.key}`, title: row.label, body: row.note, cta, reward: `+${row.reward} AURA`, ...target });
   const nextMove = todo.vote && duels ? step(todo.vote, 'Judge a duel', { view: 'Battle' })
@@ -139,10 +152,10 @@ function sampleGame() {
     tasteMatch: { unlocked: false, votes: 17, match_percent: 72 },
     weekActivity: [day(0), day(1), day(2)].map((date, index) => ({ date, image: photo[index % 2] })),
     challenges: [
-      { id: 'c0', title: 'Office, But Make It Fun', theme: 'Office', type: 'theme', status: 'open', prize: '+50 AURA', entries: '4 looks', time: '3 days left' },
+      { id: 'c0', title: 'Office, But Make It Fun', theme: 'Office', type: 'theme', status: 'open', featured: true, prize: '+50 AURA', entries: '4 looks', time: '3 days left' },
       { id: 'c1', title: 'Denim after dark', theme: 'Night out', type: 'duel', status: 'open', prize: '+40 AURA', entries: '1 of 2', time: 'Open' },
     ],
-    lobby: { c0: { canEnter: true, label: 'Enter a look', looks: 4, needed: 0 }, c1: { canEnter: true, label: 'Take the duel', looks: 1, needed: 1 } },
+    lobby: { c0: { canEnter: true, watch: true, label: 'Enter a look', looks: 4, needed: 0 }, c1: { canEnter: true, label: 'Take the duel', looks: 1, needed: 1 } },
     settledResults: [{ challenge: 'One Statement Piece', winner: entries[0].name, winnerImage: entries[0].image, winnerOutfit: entries[0].outfit, winnerPieces: entries[0].pieces }],
   };
 }

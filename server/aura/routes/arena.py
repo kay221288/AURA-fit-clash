@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from .. import guide, rules
+from .. import guide, practice, rules
 from ..ai.gemini import Gemini
 from ..config import Settings
 from ..deps import Player, current_player, get_db, get_gemini, get_settings, service_db
@@ -200,6 +200,30 @@ async def cast_vote(body: VoteIn, player: Player = Depends(current_player), db: 
     vote = await db.rpc("aura_cast_vote", player.token, {**pair, "p_winner": parse_uuid(body.winner, "look")})
     try:
         split = guide.crowd_split(await db.rpc("aura_pair_split", player.token, pair))
+    except SupabaseError:
+        split = None
+    return {"vote": vote, "split": split}
+
+
+@router.post("/practice-votes")
+async def cast_practice_vote(
+    body: VoteIn,
+    player: Player = Depends(current_player),
+    db: Supabase = Depends(get_db),
+    service: tuple[Supabase, str] = Depends(service_db),
+) -> dict:
+    """Record a vote on a practice pair. Same reply shape as ``/votes``, and no Elo.
+
+    The vote function is server-only, so the manifest check here cannot be skipped.
+    """
+    service_client, service_key = service
+    known = {look["id"] for look in practice.load_manifest()}
+    if body.left not in known or body.right not in known or body.left == body.right or body.winner not in (body.left, body.right):
+        raise HTTPException(400, "Choose one of the two practice looks.")
+    args = {"p_user_id": player.id, "p_left": body.left, "p_right": body.right, "p_winner": body.winner}
+    vote = await service_client.rpc("aura_cast_practice_vote", service_key, args)
+    try:
+        split = guide.crowd_split(await db.rpc("aura_practice_split", player.token, {"p_pair_key": practice.pair_key(body.left, body.right)}))
     except SupabaseError:
         split = None
     return {"vote": vote, "split": split}

@@ -46,6 +46,7 @@ MIN_VOTES_TO_WIN = 2  # raise to 3 once each duel has more possible voters
 # AURA is lifetime XP. Every grant is a row in ``aura_rewards`` with a unique
 # ``ref``, so a reward can never be paid twice, and ``profiles.aura_points`` is
 # always the sum of the ledger. Daily caps count grants per UTC day.
+# Practice duels (``aura_cast_practice_vote``) share VOTE_REWARD and VOTE_DAILY_CAP with real votes.
 VOTE_REWARD = 2
 VOTE_DAILY_CAP = 15  # rewarded votes per day; voting past it still counts
 CRITIQUE_REWARD = 1

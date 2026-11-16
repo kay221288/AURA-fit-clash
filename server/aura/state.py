@@ -18,7 +18,8 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from . import guide, rules
-from .supabase import Supabase, is_storage_path
+from .jobs import week_prefix
+from .supabase import Supabase, SupabaseError, is_storage_path
 
 DEFAULT_ELO = 1000
 DEFAULT_MAX_ENTRIES = 24
@@ -172,6 +173,40 @@ def _image(path: str | None, signed: Mapping[str, str]) -> str:
     return path if path.startswith("/") and not path.startswith("//") else ""
 
 
+def featured_id(
+    challenges: Iterable[Mapping[str, Any]], now: datetime, entry_counts: Mapping[str, int] | None = None
+) -> str | None:
+    """The one challenge to feature: this week's job-made theme, else the newest open theme.
+
+    With ``entry_counts``, a challenge that can no longer become a duel (entries shut, or voting,
+    with under two looks) is skipped, so Home falls back to the between-issues cover instead.
+    """
+    prefix = week_prefix(now) + "-"
+    now_ms = int(now.timestamp() * 1000)
+
+    def stalled(c: Mapping[str, Any]) -> bool:
+        if entry_counts is None or entry_counts.get(c["id"], 0) >= rules.VOTING_MIN_ENTRIES:
+            return False
+        closes = c.get("entries_close_at")
+        return c.get("status") == "voting" or bool(closes) and epoch_ms(closes) <= now_ms
+
+    challenges = [c for c in challenges if not stalled(c)]
+    slotted = sorted(
+        (
+            (int(str(c["auto_slot"])[len(prefix):] or 0), c)
+            for c in challenges
+            if str(c.get("auto_slot") or "").startswith(prefix)
+            and str(c["auto_slot"])[len(prefix):].isdigit()
+            and c.get("status") in ("open", "voting")
+        ),
+        key=lambda pair: pair[0],
+    )
+    if slotted:
+        return slotted[0][1]["id"]
+    themes = [c for c in challenges if c.get("challenge_type") == "theme" and c.get("status") == "open"]
+    return max(themes, key=lambda c: c.get("created_at") or "")["id"] if themes else None
+
+
 def shape_store(
     raw: Mapping[str, Any],
     user: Mapping[str, Any],
@@ -282,6 +317,7 @@ def shape_store(
         )
 
     entry_counts = Counter(entry.get("clash_id") for entry in submissions)
+    featured = featured_id(clashes, now, entry_counts)
     challenges = []
     for challenge in clashes:
         count = entry_counts.get(challenge["id"], 0)
@@ -305,6 +341,7 @@ def shape_store(
                 "type": challenge.get("challenge_type"),
                 "ends_at": challenge.get("ends_at"),
                 "entries_close_at": challenge.get("entries_close_at"),
+                "featured": challenge["id"] == featured,
             }
         )
 
@@ -357,6 +394,7 @@ def shape_store(
         "streak": profile.get("daily_streak") or 0,
         "lastActivity": profile.get("last_activity_on"),
         "avatarPath": _image(profile.get("avatar_path") or profile.get("avatar_url"), signed),
+        "practiceVotes": [row["pair_key"] for row in raw.get("practice_votes", []) if row.get("pair_key")],
         "wardrobe": wardrobe,
         "outfits": mapped_outfits,
         "entries": entries,
@@ -375,6 +413,14 @@ def shape_store(
 # -- fetching ------------------------------------------------------------------
 
 
+async def optional_select(db: Supabase, *args: Any, **kwargs: Any) -> list[dict[str, Any]]:
+    """``db.select`` that gives ``[]`` when the table is missing, e.g. a migration not applied yet."""
+    try:
+        return await db.select(*args, **kwargs)
+    except SupabaseError:
+        return []
+
+
 async def fetch_raw(db: Supabase, token: str, user_id: str, today: date) -> dict[str, Any]:
     """Fetch every row the store needs, in parallel, as the signed-in player."""
     monday = week_start(today).isoformat()
@@ -391,6 +437,7 @@ async def fetch_raw(db: Supabase, token: str, user_id: str, today: date) -> dict
         activity,
         rewards,
         starter,
+        practice_votes,
     ) = await asyncio.gather(
         db.select("profiles", token, PROFILE_COLUMNS, {"id": user_id}),
         db.select("items", token, filters={"user_id": user_id}, order="created_at.desc"),
@@ -410,6 +457,7 @@ async def fetch_raw(db: Supabase, token: str, user_id: str, today: date) -> dict
         ),
         db.select("aura_rewards", token, REWARD_COLUMNS, {"user_id": user_id, "reward_day": today.isoformat()}),
         db.select("aura_rewards", token, "ref", {"user_id": user_id, "kind": "starter"}),
+        optional_select(db, "aura_practice_votes", token, "pair_key", {"voter_id": user_id}),
     )
     author_ids = sorted({row.get("user_id") for row in submissions if row.get("user_id")})
     authors = await db.select("profiles", token, "id,username", {"id": author_ids}) if author_ids else []
@@ -426,6 +474,7 @@ async def fetch_raw(db: Supabase, token: str, user_id: str, today: date) -> dict
         "activity": activity,
         "rewards": rewards,
         "starter": starter,
+        "practice_votes": practice_votes,
         "usernames": {row["id"]: row.get("username") for row in authors},
     }
 
