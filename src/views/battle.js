@@ -38,7 +38,9 @@ function liveStage(pair) {
 
 function scene(mode, own) {
   const copy = {
-    waiting: ['Your look is on the runway.', 'The duel opens the moment a challenger enters. You can’t vote on your own look.', `<button class="button primary" data-view="Explore">Explore challenges ${I('Arrow', 14)}</button>`],
+    waiting: own?.isLive ? ['Your look is in a live duel.', 'The crowd is judging it now. You can’t vote on your own look.',
+      `<button class="button primary" data-view="Explore">Explore challenges ${I('Arrow', 14)}</button>`]
+      : ['Your look is on the runway.', 'The duel opens the moment a challenger enters. You can’t vote on your own look.', `<button class="button primary" data-view="Explore">Explore challenges ${I('Arrow', 14)}</button>`],
     empty: ['The runway is empty.', 'Duels open here once two looks enter the same challenge. Start one, or join an open challenge.', `<button class="button primary" data-view="Explore">Find a challenge ${I('Arrow', 14)}</button><button class="button ghost" data-modal="new-challenge">${I('Plus', 14)} Create a duel</button>`],
     done: ['Every duel judged.', `You made ${plural(S.sessionPicks, 'pick')} this session. New duels arrive as players enter looks.`, `<button class="button primary" data-view="Vote History">See your picks ${I('Arrow', 14)}</button><button class="button ghost" data-view="Explore">Explore challenges</button>`],
   }[mode];
@@ -66,7 +68,9 @@ function pickRow() {
 
 function battlePage() {
   const pair = getMatchup();
-  const own = pair ? null : (S.store.entries || []).find((entry) => entry.user_id === S.store.userId) || null;
+  // a look in a settled challenge is no longer on the runway
+  const mine = pair ? null : (S.store.entries || []).find((entry) => entry.user_id === S.store.userId && entry.challenge_status !== 'settled') || null;
+  const own = mine && { ...mine, isLive: Boolean((S.store.challenges || []).find((challenge) => challenge.id === mine.challenge_id)?.live) };
   const mode = pair ? 'live' : S.sessionPicks ? 'done' : own ? 'waiting' : 'empty';
 
   return `<div class="page battle-page">

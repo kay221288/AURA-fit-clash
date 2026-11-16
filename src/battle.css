@@ -26,7 +26,8 @@
 /* ---------- the duel ---------- */
 .duel-stage {
   --drag-x: 0px; --drag-p: 0;
-  position: relative; display: grid; grid-template-columns: auto auto; justify-content: center; column-gap: clamp(56px, 6vw, 96px);
+  /* each lane is as wide as its card, but never wider than half the stage (tablets in portrait) */
+  position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, max-content)); justify-content: center; column-gap: clamp(56px, 6vw, 96px);
   touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab;
 }
 .duel-stage:active { cursor: grabbing; }
@@ -39,7 +40,7 @@
 }
 
 .duel-card {
-  position: relative; height: var(--card-h); aspect-ratio: 3 / 4; border-radius: 18px; overflow: hidden;
+  position: relative; height: var(--card-h); aspect-ratio: 3 / 4; max-width: 100%; border-radius: 18px; overflow: hidden;
   background: #221917; box-shadow: 0 30px 50px -26px rgba(0, 0, 0, .9), 0 0 0 1px rgba(255, 255, 255, .05);
   transform-origin: 50% 85%; transition: transform .5s var(--ease-expo), opacity .35s ease, filter .35s ease, box-shadow .35s ease;
 }

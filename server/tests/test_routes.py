@@ -360,6 +360,13 @@ def test_outfit_dedupes_ids_and_defaults_name(client, supabase):
     assert body_of(rpc) == {"p_name": "Untitled look", "p_item_ids": [ITEM_ID, ITEM2_ID]}
 
 
+def test_nul_characters_never_reach_the_database(client, supabase):
+    """Postgres text cannot hold NUL, so the save would fail with a raw database error."""
+    rpc = supabase.post(f"{REST}/rpc/aura_save_outfit").mock(return_value=httpx.Response(200, json={"id": "o1"}))
+    assert client.post("/api/outfits", headers=AUTH, json={"name": "Den\x00im  look", "item_ids": [ITEM_ID]}).status_code == 200
+    assert body_of(rpc)["p_name"] == "Denim look"
+
+
 def test_duel_theme_falls_back_to_everyday(client, supabase):
     rpc = supabase.post(f"{REST}/rpc/aura_create_challenge").mock(return_value=httpx.Response(200, json={"id": "c1"}))
     assert client.post("/api/challenges", headers=AUTH, json={"title": "  Me   vs You ", "theme": "bogus"}).status_code == 200
