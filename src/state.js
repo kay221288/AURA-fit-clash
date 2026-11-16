@@ -2,7 +2,8 @@
 // Every field a view or handler may read is declared here, so nothing is
 // invented at assignment time.
 
-export const VIEWS = ['Home', 'Wardrobe', 'Battle', 'Explore', 'Profile'];
+export const VIEWS = ['Home', 'Wardrobe', 'Outfit Builder', 'Battle', 'Explore', 'Profile'];
+export const NAV_LABELS = { 'Outfit Builder': 'Builder' }; // short enough for six phone tabs
 
 export const S = {
   // session
@@ -18,6 +19,7 @@ export const S = {
   query: '',
   modal: '',
   challengeId: '',
+  focusChallenge: '', // the challenge picked in Explore; Battle shows its duel first
 
   // async work in flight
   voteBusy: false,
@@ -29,6 +31,7 @@ export const S = {
   touch: null,
   drag: 0,
   builder: null,
+  fitJobs: [],         // background Fit Authenticator checks: { key, challengeId, title, form, labels, photo, status, v, message }
   lastPick: null,      // { voteId, name, split, canTag, tag }: what the last vote did, shown under the duel
   combo: 0,            // picks in a row that agree with the crowd
   tagTimer: null,

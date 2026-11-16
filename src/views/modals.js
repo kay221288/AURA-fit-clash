@@ -54,7 +54,12 @@ function renderModal() {
   if (S.modal === 'enter-challenge') {
     const challenge = S.store.challenges.find((row) => row.id === S.challengeId);
     if (!challenge) return sheet('detail-sheet', 'entry-title', '<div class="detail-body"><h2 id="entry-title">That challenge has closed.</h2></div>');
-    return sheet('form-modal entry-modal', 'entry-title', `<span class="fit-eyebrow">AI VERIFICATION</span><h2 id="entry-title">Fit Authenticator</h2><p class="modal-intro">${challenge ? `For <strong>${e(challenge.title)}</strong>${challenge.theme ? ` · ${e(challenge.theme)}` : ''}. ` : ''}Pick the pieces you're wearing, add a mirror shot, and AURA checks they match before your look enters.</p><div class="fit-report" id="fit-report" aria-live="polite" data-keep></div><form class="form-stack" id="enter-challenge-form"><div class="fit-step"><span class="fit-step-no">1</span><strong>Your look</strong></div>${S.store.outfits.length ? `<label>Saved outfit (optional)<select name="outfit_id"><option value="">Choose pieces below instead</option>${S.store.outfits.map((outfit) => `<option value="${e(outfit.id)}">${e(outfit.name)}</option>`).join('')}</select></label>` : ''}<div class="entry-piece-header"><strong>Your wardrobe</strong><span>${plural(S.store.wardrobe.length, 'piece')}</span></div><div class="entry-piece-picker">${S.store.wardrobe.map((item) => `<label class="entry-piece"><input type="checkbox" name="item_ids" value="${e(item.id)}"><span class="entry-piece-image">${item.image_url ? `<img src="${e(item.image_url)}" alt="" loading="lazy" decoding="async">` : ''}</span><span><strong>${e(item.name)}</strong><small>${e(item.category)}</small></span></label>`).join('') || `<div class="empty-inline">Add clothes to your wardrobe before entering a challenge.</div>`}</div><label>Look name<input name="outfit_name" maxlength="60" placeholder="e.g. Night out in burgundy"></label><div class="fit-step"><span class="fit-step-no">2</span><strong>Real-life mirror shot</strong></div><label class="fit-drop"><span class="fit-shot" data-keep aria-hidden="true"></span><span class="fit-drop-copy"><strong>Photo of you wearing it</strong><small>Full outfit in frame, good light. PNG, JPEG or WebP.</small></span><input type="file" name="worn_photo" required accept="image/png,image/jpeg,image/webp"></label><div class="tidy-note">${I('Check', 16)}<span>Voters see this mirror photo; your pieces are revealed if you win. Wearing clothes that aren't in this look gets the entry turned back. Photos are checked by Google Gemini.</span></div><button class="button primary" type="submit" ${S.store.wardrobe.length || S.store.outfits.length ? '' : 'disabled'}>Lock fit &amp; verify ${I('Arrow', 16)}</button></form>`);
+    return sheet('form-modal entry-modal', 'entry-title', `<span class="fit-eyebrow">AI VERIFICATION</span><h2 id="entry-title">Fit Authenticator</h2><p class="modal-intro">${challenge ? `For <strong>${e(challenge.title)}</strong>${challenge.theme ? ` · ${e(challenge.theme)}` : ''}. ` : ''}Pick the pieces you're wearing and add a mirror shot. AURA checks they match in the background and lets you know when your look is in.</p><form class="form-stack" id="enter-challenge-form"><div class="fit-step"><span class="fit-step-no">1</span><strong>Your look</strong></div>${S.store.outfits.length ? `<label>Saved outfit (optional)<small class="field-hint">Saved looks keep the name you gave them in the Outfit Builder.</small><select name="outfit_id"><option value="">Choose pieces below instead</option>${S.store.outfits.map((outfit) => `<option value="${e(outfit.id)}">${e(outfit.name)}</option>`).join('')}</select></label>` : ''}<div class="entry-piece-header"><strong>Your wardrobe</strong><span>${plural(S.store.wardrobe.length, 'piece')}</span></div><div class="entry-piece-picker">${S.store.wardrobe.map((item) => `<label class="entry-piece"><input type="checkbox" name="item_ids" value="${e(item.id)}"><span class="entry-piece-image">${item.image_url ? `<img src="${e(item.image_url)}" alt="" loading="lazy" decoding="async">` : ''}</span><span><strong>${e(item.name)}</strong><small>${e(item.category)}</small></span></label>`).join('') || `<div class="empty-inline">Add clothes to your wardrobe before entering a challenge.</div>`}</div><label>Look name<input name="outfit_name" maxlength="60" placeholder="e.g. Night out in burgundy"></label><div class="fit-step"><span class="fit-step-no">2</span><strong>Real-life mirror shot</strong></div><label class="fit-drop"><span class="fit-shot" data-keep aria-hidden="true"></span><span class="fit-drop-copy"><strong>Photo of you wearing it</strong><small>Full outfit in frame, good light. PNG, JPEG or WebP.</small></span><input type="file" name="worn_photo" required accept="image/png,image/jpeg,image/webp"></label><div class="tidy-note">${I('Check', 16)}<span>Voters see this mirror photo; your pieces are revealed if you win. Wearing clothes that aren't in this look gets the entry turned back. Photos are checked by Google Gemini.</span></div><button class="button primary" type="submit" ${S.store.wardrobe.length || S.store.outfits.length ? '' : 'disabled'}>Lock fit &amp; verify ${I('Arrow', 16)}</button></form>`);
+  }
+  if (S.modal === 'fit-result') {
+    const job = (S.fitJobs || []).find((row) => row.key === S.sheetId);
+    if (!job || job.status === 'checking') return sheet('form-modal entry-modal', 'fit-result-title', `<span class="fit-eyebrow">AI VERIFICATION</span><h2 id="fit-result-title">${job ? 'Still checking your fit…' : 'That check has been cleared.'}</h2>`);
+    return sheet('form-modal entry-modal', 'fit-result-title', `<span class="fit-eyebrow">AI VERIFICATION</span><h2 id="fit-result-title">Fit Authenticator</h2><p class="modal-intro">For <strong>${e(job.title)}</strong>.</p><div class="fit-report" data-stage="${e(job.status)}">${fitReport(job.status, job)}</div>`);
   }
   if (S.modal === 'ai-tidy') {
     const saved = aiKey();
@@ -65,13 +70,10 @@ function renderModal() {
 }
 
 
-// The authenticator's report: a scan while the check runs, then the verdict and a garment breakdown.
-// stage: 'scanning' | 'entered' | 'rejected' | 'busy'. `v` is the server's verification JSON.
-function fitReport(stage, { photo = '', labels = [], v = null, message = '', demo = false } = {}) {
-  const shot = photo ? `<span class="fit-thumb"><img src="${e(photo)}" alt="Your mirror shot">${stage === 'scanning' ? '<i class="scan-line" aria-hidden="true"></i>' : ''}<small>Live photo</small></span>` : '';
-  if (stage === 'scanning') {
-    return `<div class="fit-verdict is-scanning">${shot}<div><strong class="fit-title">Scanning your fit…</strong><p>Comparing your photo with ${plural(labels.length || 1, 'piece')} from your wardrobe.</p></div></div><ul class="fit-rows">${labels.map((label, index) => `<li class="fit-row is-checking" style="--i:${index}"><i aria-hidden="true"></i><span>${e(label)}</span><b>Checking</b></li>`).join('')}</ul>`;
-  }
+// The authenticator's verdict and a garment breakdown, shown in the result sheet once a background check ends.
+// stage: 'entered' | 'rejected' | 'busy'. `v` is the server's verification JSON.
+function fitReport(stage, { photo = '', labels = [], v = null, message = '', demo = false, key = '', challengeId = '' } = {}) {
+  const shot = photo ? `<span class="fit-thumb"><img src="${e(photo)}" alt="Your mirror shot"><small>Live photo</small></span>` : '';
   const status = v?.status || '';
   const pass = stage === 'entered' && status === 'pass';
   const head = {
@@ -80,7 +82,7 @@ function fitReport(stage, { photo = '', labels = [], v = null, message = '', dem
       : ['is-unsure', "You're in", 'The fit check is off on this server, so this entry is unverified.'],
     // the title already says "Not accepted", so drop the server's matching prefix
     rejected: ['is-fail', 'Not accepted', (message || 'Your photo does not match the pieces you picked.').replace(/^Entry not accepted[.:]?\s*/, '').replace(/^./, (first) => first.toUpperCase())],
-    busy: ['is-unsure', 'Verification is busy', 'Nothing was saved. Your picks and photo are still here, so try again in a minute.'],
+    busy: ['is-unsure', 'Verification is busy', 'Nothing was saved. Your picks and photo are kept, so try again in a minute.'],
   }[stage];
   const pieces = v?.pieces || [];
   const unchecked = Math.max(0, labels.length - pieces.length);
@@ -89,10 +91,10 @@ function fitReport(stage, { photo = '', labels = [], v = null, message = '', dem
   const unlisted = (v?.unlisted || []).length ? `<div class="fit-unlisted"><strong>Spotted, but not in your look</strong><span>${v.unlisted.map((item) => `<em>${e(item)}</em>`).join('')}</span></div>` : '';
   const certified = pass && !(v?.unlisted || []).length ? `<p class="fit-certified">${I('Check', 15)} Anti-cheat: zero unlisted garments.</p>` : '';
   const actions = stage === 'entered'
-    ? `<button class="button primary" type="button" data-action="fit-battle">Go to Battle ${I('Arrow', 15)}</button><button class="button outline" type="button" data-action="fit-done">Done</button>`
+    ? `<button class="button primary" type="button" data-action="watch-challenge" data-id="${e(challengeId)}">Go to Battle ${I('Arrow', 15)}</button><button class="button outline" type="button" data-action="close-modal">Done</button>`
     : stage === 'busy'
-      ? `<button class="button primary" type="button" data-action="fit-retry">Try again ${I('Arrow', 15)}</button>`
-      : `<button class="button primary" type="button" data-action="fit-retake">Retake photo ${I('Arrow', 15)}</button>`;
+      ? `<button class="button primary" type="button" data-action="fit-retry" data-id="${e(key)}">Try again ${I('Arrow', 15)}</button>`
+      : `<button class="button primary" type="button" data-action="enter-challenge" data-id="${e(challengeId)}">Retake photo ${I('Arrow', 15)}</button>`;
   return `<div class="fit-verdict ${head[0]}">${shot}<div><span class="fit-badge">${head[0] === 'is-pass' ? 'Verified' : head[0] === 'is-fail' ? 'Rejected' : 'Unverified'}</span><strong class="fit-title">${e(head[1])}</strong><p>${e(head[2].trim())}</p></div></div>${rows ? `<h3 class="fit-sub">Garment breakdown</h3><ul class="fit-rows">${rows}</ul>` : ''}${unlisted}${certified}<div class="fit-actions">${actions}</div>`;
 }
 

@@ -17,7 +17,7 @@ import './game.css';
 import { heroPhoto, heroPhotoAvif } from './lib/media.js';
 import { CATEGORIES, MAX_PHOTOS, NOT_A_PHOTO, fillQueue, queuedForms, releasePiece, resetQueue, withRetry } from './lib/pieceQueue.js';
 import { AI_PROVIDERS, aiKey, clearAiKey, saveAiKey } from './lib/aiKey.js';
-import { S, VIEWS } from './state.js';
+import { NAV_LABELS, S, VIEWS } from './state.js';
 import { e, I, sparkle, avatar } from './lib/ui.js';
 import { homePage } from './views/home.js';
 import { wardrobePage } from './views/wardrobe.js';
@@ -294,7 +294,7 @@ function render() {
       <button class="spark-button" aria-label="Play a round" title="Play a round" data-view="Battle">${sparkle()}</button>
       <span class="avatar-wrap"><button class="avatar-button" data-action="profile" aria-label="Open profile, level ${S.store.level?.level || 1}">${avatar(S.store.avatarPath, S.store.name)}</button><span class="level-pip" aria-hidden="true">${S.store.level?.level || 1}</span></span>
     </header><div class="content-wrap view-enter" id="page-${pageKey()}">${renderPage()}</div>${mobileTabs()}</main>
-    ${S.modal ? renderModal() : ''}<div id="toast-region" aria-live="polite" data-keep></div>
+    ${fitNotices()}${S.modal ? renderModal() : ''}<div id="toast-region" aria-live="polite" data-keep></div>
   </div>`);
   afterRender();
   if (S.view === 'Home') autoWeather();
@@ -369,7 +369,7 @@ function afterRender() {
 }
 
 function sidebar(firstPaint = false) {
-  const nav = VIEWS.map((label) => `<button class="nav-item ${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 23)}<span>${label}</span></button>`).join('');
+  const nav = VIEWS.map((label) => `<button class="nav-item ${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 23)}<span>${NAV_LABELS[label] || label}</span></button>`).join('');
   return `<aside id="side-menu" class="sidebar ${S.mobileOpen ? 'is-open' : ''} ${firstPaint ? 'is-first' : ''}"><button class="brand-mark" data-view="Home"><span>AURA:</span><em>Fit &amp; Clash</em></button><div class="streak-orbit ${S.store.streak ? 'is-hot' : ''}"><span class="orbit-spark">${I('Flame', 22)}</span><strong data-count="${S.store.streak || 0}">${S.store.streak || 0}</strong><small>Day streak</small></div><nav class="side-nav" aria-label="Main navigation">${nav}</nav>${auraMeter()}<div class="sidebar-bottom"><button data-modal="how-to">${I('Help', 17)} How to play</button><button data-modal="sign-out">${I('Profile', 17)} Sign out</button></div></aside>`;
 }
 
@@ -380,7 +380,7 @@ function auraMeter() {
 }
 
 function mobileTabs() {
-  return `<nav class="mobile-tabbar" aria-label="Main navigation">${VIEWS.map((label) => `<button class="${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 21)}<span>${label}</span></button>`).join('')}</nav>`;
+  return `<nav class="mobile-tabbar" aria-label="Main navigation">${VIEWS.map((label) => `<button class="${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 21)}<span>${NAV_LABELS[label] || label}</span></button>`).join('')}</nav>`;
 }
 
 function renderPage() {
@@ -507,7 +507,14 @@ root.addEventListener('change', (event) => {
   if (!shot) return;
   shot.querySelector('img') && URL.revokeObjectURL(shot.querySelector('img').src);
   shot.innerHTML = file ? `<img src="${URL.createObjectURL(file)}" alt="">` : '';
-  resetFitReport(false);
+});
+// A saved outfit brings its own name and pieces, so the sheet shows them instead of fields it would ignore.
+root.addEventListener('change', (event) => {
+  if (event.target.name !== 'outfit_id') return;
+  const form = event.target.form; const outfit = S.store.outfits.find((row) => row.id === event.target.value);
+  const name = form.querySelector('[name=outfit_name]');
+  if (name) { name.value = outfit?.name || ''; name.disabled = Boolean(outfit); }
+  form.querySelectorAll('[name=item_ids]').forEach((box) => { box.checked = Boolean(outfit?.pieces.includes(box.value)); box.disabled = Boolean(outfit); });
 });
 
 // Add piece: each photo becomes one review row per garment (see lib/pieceQueue.js).
@@ -580,21 +587,23 @@ async function actionClick(event, node) {
   else if (action === 'toggle-piece') togglePiece(id);
   else if (action === 'save-outfit') saveOutfit();
   else if (action === 'enter-challenge') openSheet('enter-challenge', node, id);
-  else if (action === 'fit-retake') resetFitReport(true);
-  else if (action === 'fit-retry') { resetFitReport(false); root.querySelector('#enter-challenge-form')?.requestSubmit(); }
-  else if (action === 'fit-done') closeSheet();
-  else if (action === 'fit-battle') {
-    // Leaving the sheet goes back one history entry; navigate only once that has landed.
-    const leaving = S.sheetPushed && history.state?.sheet;
-    if (leaving) window.addEventListener('popstate', () => go('Battle'), { once: true });
-    dismissSheet(); if (!leaving) go('Battle');
-  }
+  else if (action === 'watch-challenge') { S.focusChallenge = id; leaveTo('Battle'); }
+  else if (action === 'fit-retry') { const job = S.fitJobs.find((row) => row.key === id); if (job) { if (S.modal) closeSheet(); runFitCheck(job); } }
+  else if (action === 'dismiss-fit') dismissFit(id);
   else if (action === 'critique-tag') tagPick(node.dataset.tag);
   else if (action === 'remove-item') removeItem(id);
   else if (action === 'retry-save') retrySave(id);
   else if (action === 'dismiss-save') dismissSave(id);
   else if (action === 'ai-tidy-clear') { clearAiKey(); dismissSheet(); toast('AI tidy photos are off. Your key is removed from this device.'); }
   else if (action === 'week-left' || action === 'week-right') { const strip = root.querySelector('.week-strip'); if (!strip) return; const step = strip.querySelector('.week-card')?.getBoundingClientRect().width || 90; strip.scrollBy({ left: action === 'week-left' ? -(step + 9) * 2 : (step + 9) * 2, behavior: 'smooth' }); }
+}
+
+// Leaving an open sheet goes back one history entry; navigate only once that has landed.
+function leaveTo(view) {
+  if (!S.modal) { go(view); return; }
+  const leaving = S.sheetPushed && history.state?.sheet;
+  if (leaving) window.addEventListener('popstate', () => go(view), { once: true });
+  dismissSheet(); if (!leaving) go(view);
 }
 
 // After a sheet's form succeeds: drop its URL entry without waiting for popstate.
@@ -647,7 +656,7 @@ async function addWardrobeItem(event) {
     const jobs = forms.map(({ id, fields, ready }) => ({ key: `save-${saveSeq += 1}`, pieceId: id, name: fields.name || 'New piece', category: fields.category, status: 'saving', ready }));
     S.saving = [...(S.saving || []), ...jobs];
     resetQueue(); S.addQueue = false;
-    if (S.view === 'Wardrobe') { dismissSheet(); render(); } else go('Wardrobe'); // the cards are where the player can see them
+    if (S.view === 'Wardrobe') { dismissSheet(); render(); } else leaveTo('Wardrobe'); // the cards are where the player can see them
     toast(jobs.length === 1 ? 'Saving in the background…' : `Saving ${jobs.length} pieces in the background…`);
     runSaves(jobs);
   });
@@ -707,8 +716,11 @@ async function createChallenge(event) {
   });
 }
 
-// The Fit Authenticator: one request that verifies and only then saves, staged as scan → verdict.
-async function enterChallenge(event) {
+// The Fit Authenticator: one request that verifies and only then saves. It runs in the background:
+// the sheet closes at once and a notice (plus a system notification if the tab is hidden) reports the verdict.
+// shortcut: the check lives in this tab, so closing the tab before it ends loses the notice; the entry still saves.
+let fitSeq = 0;
+function enterChallenge(event) {
   event.preventDefault();
   const formNode = event.target; const form = withoutEmptyFiles(new FormData(formNode));
   if (!form.get('outfit_id')) form.delete('outfit_id');
@@ -719,37 +731,74 @@ async function enterChallenge(event) {
   if (outfit) form.delete('item_ids');
   const ids = outfit ? outfit.pieces || [] : form.getAll('item_ids');
   const labels = ids.map((id) => S.store.wardrobe.find((item) => item.id === id)?.name).filter(Boolean);
-  const report = root.querySelector('#fit-report'); const button = formNode.querySelector('[type=submit]');
-  if (!report) return;
-  if (report.dataset.photo) URL.revokeObjectURL(report.dataset.photo);
-  const photo = URL.createObjectURL(form.get('worn_photo')); report.dataset.photo = photo;
-  const show = (stage, extra = {}) => { report.dataset.stage = stage; report.innerHTML = fitReport(stage, { photo, labels, ...extra }); };
-  let entered = false;
-  button.disabled = true; show('scanning'); report.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
+  const challenge = S.store.challenges.find((row) => row.id === S.challengeId);
+  S.fitJobs.filter((row) => row.challengeId === S.challengeId).forEach((row) => dismissFit(row.key, false));
+  const job = { key: `fit-${fitSeq += 1}`, challengeId: S.challengeId, title: challenge?.title || 'the challenge', form, labels, photo: URL.createObjectURL(form.get('worn_photo')), status: 'checking' };
+  S.fitJobs = [...S.fitJobs, job];
+  dismissSheet();
+  runFitCheck(job);
+  // Asked during the tap, so the browser allows the prompt. Older Safari returns no promise.
+  try { if (window.Notification?.permission === 'default') Notification.requestPermission()?.catch?.(() => { }); } catch { /* no prompt: the in-app notice still shows */ }
+}
+
+// The verdict lands while the player may be mid-form or mid-vote: then only the notices repaint.
+function paintNotices() {
+  if (!(S.modal || S.voteBusy || document.activeElement?.matches('input, textarea, select'))) { render(); return; }
+  const box = root.querySelector('.fit-notices'); const html = fitNotices();
+  if (box) box.outerHTML = html; else root.querySelector('#toast-region')?.insertAdjacentHTML('beforebegin', html);
+}
+
+async function runFitCheck(job) {
+  job.status = 'checking'; job.message = ''; paintNotices();
   try {
     if (isDemo) {
       await new Promise((done) => setTimeout(done, 1800));
-      entered = true;
-      show('entered', { demo: true, v: { status: 'pass', unlisted: [], pieces: labels.map((label) => ({ label, seen: true })) } });
-    } else {
-      const { verification } = await api('/entries', { method: 'POST', form });
-      entered = true;
-      show('entered', { v: verification });
-      refresh().catch(showError); // the report survives the re-render (data-keep)
-    }
-    report.querySelector('[data-action="fit-battle"]')?.focus();
+      job.demo = true; job.v = { status: 'pass', unlisted: [], pieces: job.labels.map((label) => ({ label, seen: true })) };
+    } else job.v = (await api('/entries', { method: 'POST', form: job.form })).verification;
+    job.status = 'entered';
   } catch (error) {
-    if (error.status === 422 && error.data?.verification) show('rejected', { v: error.data.verification, message: error.message });
-    else if (error.status === 503) show('busy');
-    else { delete report.dataset.stage; report.innerHTML = ''; toast(error.message || 'That could not be saved.'); }
-    report.querySelector('[data-action]')?.focus();
-  } finally { if (!entered && button.isConnected) button.disabled = false; } // an entered look can't be sent twice
+    if (error.status === 422 && error.data?.verification) { job.status = 'rejected'; job.v = error.data.verification; job.message = error.message; }
+    else if (error.status === 503) job.status = 'busy';
+    else { job.status = 'error'; job.message = error.message || 'That could not be saved.'; }
+  }
+  if (job.status === 'entered' && !isDemo) await refresh(true).catch(showError); // skipped while the player is busy; the next refresh catches up
+  paintNotices();
+  notifyFit(job);
 }
 
-function resetFitReport(focusPhoto) {
-  const report = root.querySelector('#fit-report'); if (!report) return;
-  delete report.dataset.stage; report.innerHTML = '';
-  if (focusPhoto) root.querySelector('#enter-challenge-form [name="worn_photo"]')?.focus();
+const FIT_NOTE = {
+  checking: (job) => ['Checking your fit…', `For ${job.title}. Keep playing: we'll tell you when it's done.`],
+  entered: (job) => [job.v?.status === 'pass' ? 'Fit verified' : "You're in", `Your look is in ${job.title}.`],
+  rejected: (job) => ['Fit not accepted', `${job.title}: see what didn't match.`],
+  busy: () => ['Verification was busy', 'Nothing was saved. Try again in a minute.'],
+  error: (job) => ['Not entered', job.message],
+};
+
+function notifyFit(job) {
+  if (!document.hidden || window.Notification?.permission !== 'granted') return;
+  const [title, body] = FIT_NOTE[job.status](job);
+  try {
+    const note = new Notification(`AURA · ${title}`, { body, tag: job.key, icon: '/favicon.svg' });
+    note.onclick = () => { window.focus(); note.close(); if (job.status !== 'busy' && job.status !== 'error') openSheet('fit-result', null, job.key); };
+  } catch { /* some mobile browsers only notify from a service worker; the in-app notice still shows */ }
+}
+
+function dismissFit(key, repaint = true) {
+  const job = S.fitJobs.find((row) => row.key === key); if (!job || job.status === 'checking') return;
+  URL.revokeObjectURL(job.photo); S.fitJobs = S.fitJobs.filter((row) => row !== job);
+  if (repaint) render();
+}
+
+// One card per check, bottom right: a scan while it runs, then the verdict and what to do next.
+function fitNotices() {
+  if (!S.fitJobs.length) return '';
+  const close = (job) => (job.status === 'checking' ? '' : `<button class="fit-notice-close" data-action="dismiss-fit" data-id="${e(job.key)}" aria-label="Dismiss">${I('Close', 15)}</button>`);
+  const actions = (job) => ({
+    entered: `<button class="link-button" data-modal="fit-result" data-id="${e(job.key)}">Report</button><button class="link-button" data-action="watch-challenge" data-id="${e(job.challengeId)}">Go to Battle</button>`,
+    rejected: `<button class="link-button" data-modal="fit-result" data-id="${e(job.key)}">See why</button>`,
+    busy: `<button class="link-button" data-action="fit-retry" data-id="${e(job.key)}">Try again</button>`,
+  }[job.status] || '');
+  return `<div class="fit-notices" role="status" aria-live="polite">${S.fitJobs.map((job) => { const [title, line] = FIT_NOTE[job.status](job); return `<article class="fit-notice is-${job.status}" id="${e(job.key)}"><span class="fit-notice-shot"><img src="${e(job.photo)}" alt="">${job.status === 'checking' ? '<i class="scan-line" aria-hidden="true"></i>' : ''}</span><div class="fit-notice-copy"><strong>${e(title)}</strong><small>${e(line)}</small><span class="fit-notice-actions">${actions(job)}</span></div>${close(job)}</article>`; }).join('')}</div>`;
 }
 
 function saveAiTidy(event) {

@@ -145,3 +145,35 @@
   .confetti, .move-reward::after, .move-track .is-now i::after, .combo-badge.is-milestone::after, .pick-tags:not(.is-sent)::after { display: none; }
   .combo-badge.is-milestone { animation-name: stamp; }
 }
+
+/* Background Fit Authenticator: one notice per check, bottom right (above the tab bar on phones). */
+.fit-notices { position: fixed; z-index: 70; right: 18px; bottom: 18px; width: min(360px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 10px; }
+.fit-notice { position: relative; display: grid; grid-template-columns: 52px 1fr auto; gap: 12px; align-items: center; padding: 10px 10px 10px 10px; border: 1px solid #a7747a; border-radius: 12px; background: #211816; color: #fff4ef; box-shadow: 0 12px 32px #130c0b55; animation: rise-in var(--dur-move, .4s) var(--ease-out, ease-out) both; }
+.fit-notice-shot { position: relative; width: 52px; height: 64px; border-radius: 8px; overflow: hidden; background: #3a2c29; }
+.fit-notice-shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fit-notice-copy { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.fit-notice-copy strong { font: 600 16px var(--font-display); }
+.fit-notice-copy small { font-size: 12px; line-height: 1.4; color: #e8d6cf; }
+.fit-notice-actions { display: flex; gap: 14px; }
+.fit-notice-actions .link-button { color: #f7b5c0; min-height: 36px; padding: 4px 0; }
+.fit-notice-close { align-self: start; width: 36px; height: 36px; border: 0; border-radius: 50%; background: none; color: #e8d6cf; display: grid; place-items: center; cursor: pointer; }
+.fit-notice.is-entered { border-color: #5f9b6b; }
+.fit-notice.is-rejected, .fit-notice.is-error { border-color: #d2475f; }
+.fit-notice.is-checking .fit-notice-copy strong::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 8px; border-radius: 50%; background: #ff9fb2; vertical-align: middle; animation: live-ping 1.2s ease-in-out infinite; }
+@media (max-width: 920px) { .fit-notices { right: 12px; bottom: calc(80px + env(safe-area-inset-bottom)); } }
+
+/* Outfit Builder: the looks saved so far. */
+.saved-looks-section { margin-top: 26px; padding: 20px; border: 1px solid #e2d0c8; border-radius: 12px; background: #f8ece6; }
+.saved-looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 14px; }
+.saved-look { padding: 10px; border-radius: 10px; background: #ead8d0; min-width: 0; }
+.saved-look-pieces { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: #f3e5de; }
+.saved-look-pieces span { position: relative; background: #f8eee8; }
+.saved-look-pieces img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.saved-look strong { display: block; margin-top: 8px; font: italic 17px var(--font-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.saved-look small { font-size: 12px; color: #74635c; }
+.saved-looks-empty { margin: 12px 0 0; font-size: 13px; color: #6f5e58; line-height: 1.5; }
+.form-stack .field-hint { font-weight: 400; color: #76665f; }
+
+/* First load: the mark breathes until the app has painted. */
+.auth-loading .loading-mark { animation: breathe 1.6s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) { .fit-notice, .auth-loading .loading-mark, .fit-notice.is-checking .fit-notice-copy strong::after { animation: none; } }
