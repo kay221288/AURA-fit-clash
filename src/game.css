@@ -10,7 +10,7 @@
 .next-move {
   position: relative; isolation: isolate; overflow: hidden;
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 20px clamp(24px, 5vw, 64px);
-  margin: 4px 0 16px; padding: 26px clamp(20px, 3vw, 36px); border-radius: 20px; color: #f6e9e3;
+  margin: 84px 0 16px; padding: 26px clamp(20px, 3vw, 36px); border-radius: 20px; color: #f6e9e3; /* leads Home, under the floating 72px top bar */
   background:
     radial-gradient(55% 130% at 100% 0%, rgba(184, 48, 79, .55), transparent 70%),
     linear-gradient(120deg, #1c1312, #2a1116 58%, #3d0f1e);
@@ -46,8 +46,9 @@
 .move-today b { display: block; font: 600 46px/1 var(--font-display); color: var(--gold-light); font-variant-numeric: tabular-nums; }
 .move-today span { font-size: 11px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: #cdb9b1; }
 
+@media (max-width: 920px) { .next-move { margin-top: 12px; } } /* the top bar is back in the flow */
 @media (max-width: 760px) {
-  .next-move { grid-template-columns: 1fr; padding: 22px 18px; margin: 0 0 14px; }
+  .next-move { grid-template-columns: 1fr; padding: 22px 18px; margin: 12px 0 14px; }
   .move-help { margin-left: 0; }
   .move-track { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; min-width: 0; order: -1; }
   .move-track li { grid-template-columns: 1fr; justify-items: start; gap: 6px; padding: 0; }

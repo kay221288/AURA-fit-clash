@@ -14,6 +14,7 @@ const iconPaths = {
   Trophy: '<path d="M7 4h10v5a5 5 0 0 1-10 0V4Zm0 2H4v2a4 4 0 0 0 4 4m9-6h3v2a4 4 0 0 1-4 4m-4 3v4m-4 2h8m-7 0v-2h6v2"/>',
   Duel: '<rect x="3.5" y="5.5" width="8" height="13" rx="1.5" transform="rotate(-8 7.5 12)"/><rect x="12.5" y="5.5" width="8" height="13" rx="1.5" transform="rotate(8 16.5 12)"/>',
   Crown: '<path d="M3.5 17.5 2.5 7l5.3 4.4L12 4.5l4.2 6.9L21.5 7l-1 10.5h-17Z"/><path d="M3.5 20.5h17"/>',
+  Expand: '<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>',
   Help: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2 1-1.2 1.9M12 16.6v.4"/>',
   Flame: '<path d="M12 3c3 4 5 5.6 5 9a5 5 0 0 1-10 0c0-2.2 1-3.4 2.2-4.6C10.5 6.2 11 4.6 12 3Z"/><path d="M12 12c1.4 1.5 2 2.3 2 3.6a2 2 0 0 1-4 0c0-1.3.6-2.1 2-3.6Z"/>',
 };

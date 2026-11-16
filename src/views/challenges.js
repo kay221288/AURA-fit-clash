@@ -39,9 +39,9 @@ function championsSection() {
   const BADGE = ['CHAMPION', 'RUNNER-UP', 'THIRD'];
   const card = (entry, index) => {
     const photo = firstPhoto(entry);
-    return `<article class="champion champion-${index + 1} deal" id="look-${e(entry.id)}" style="--i:${index}"><button class="card-hit" data-modal="look" data-id="${e(entry.id)}" data-cursor="VIEW" aria-label="Inspect ${e(entry.outfit)} by ${e(entry.name)}, number ${index + 1}, ${entry.elo} ELO"></button>
+    return `<article class="champion champion-${index + 1} deal" id="look-${e(entry.id)}" style="--i:${index}"><button class="card-hit" data-modal="look" data-id="${e(entry.id)}" data-cursor="VIEW" aria-label="Inspect ${e(entry.outfit)} by ${e(entry.name)}, number ${index + 1}, rating ${entry.elo}"></button>
       <span class="champion-badge">#${index + 1}${index === 0 ? ` ${sparkle()}` : ' ·'} ${BADGE[index]}</span>
-      <p class="champion-elo"><b>${entry.elo.toLocaleString('en-US')}</b> ELO</p>
+      <p class="champion-elo"><b>${entry.elo.toLocaleString('en-US')}</b> RATING</p>
       <div class="champion-photo" data-grow>${photo ? `<img src="${e(photo.image_url)}" alt="" loading="lazy">` : `<span class="cover-poster"><strong>${e(entry.outfit)}</strong></span>`}<span class="champion-votes">${plural(entry.votes || 0, 'vote')}</span></div>
       <div class="champion-name"><h3>${e(entry.name)}</h3><span class="champion-theme">${e(entry.theme)}</span></div>
       <p class="champion-outfit">“${e(entry.outfit)}” · ${plural(entry.matches, 'match', 'matches')}</p>
@@ -86,9 +86,10 @@ function challengesPage() {
   const list = open.filter((challenge) => !query || `${challenge.title} ${challenge.theme}`.toLowerCase().includes(query));
   // Off-theme cards are hidden, not removed, so the filter can animate them out (see flip in motion.js).
   const shown = list.filter((challenge) => filter === 'All themes' || challenge.theme === filter).length;
-  return `<div class="page explore-page">${arenaHero(open)}${championsSection()}
+  return `<div class="page explore-page">${arenaHero(open)}
   <div class="lobby-toolbar"><div class="filter-pills theme-tabs">${themes.map((theme) => `<button class="${filter === theme ? 'chosen' : ''}" data-filter="${e(theme)}" aria-pressed="${filter === theme}">${e(theme)}</button>`).join('')}<span class="chip-ink" aria-hidden="true"></span></div><label class="explore-search">${I('Search', 17)}<input id="explore-search" type="search" placeholder="Search challenges…" aria-label="Search challenges" value="${e(S.query)}"></label><button class="button primary" data-modal="new-challenge">${I('Plus', 16)} Create a duel</button></div>
   <div class="lobby-layout"><section class="lobby-board" aria-labelledby="lobby-heading"><div class="lobby-board-head"><h2 id="lobby-heading">Open challenges</h2><span>${plural(shown, 'challenge')} to explore</span></div><div class="challenge-list">${list.map((challenge, index) => challengeCard(challenge, index, filter !== 'All themes' && challenge.theme !== filter)).join('')}${shown ? '' : `<div class="empty-state">${sparkle()}<strong>No open challenges match yet.</strong><span>Create a duel to get the community started.</span><button class="button primary" data-modal="new-challenge">Create a duel ${I('Arrow', 15)}</button></div>`}</div></section>${ranksPanel()}</div>
+  ${championsSection()}
   ${settledSection()}
   </div>`;
 }
