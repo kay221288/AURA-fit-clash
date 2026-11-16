@@ -49,6 +49,9 @@ export function demoStore() {
   if (new URLSearchParams(location.search).get('seed') === 'waiting') {
     game.matchups = [];
     game.entries = [{ ...game.entries[0], user_id: 'demo-user' }, ...game.entries.slice(1)];
+    const mine = game.entries[0].challenge_id;
+    game.lobby = { ...game.lobby, [mine]: { ...game.lobby[mine], entered: true, looks: 1, needed: 1 } };
+    game.challenges = game.challenges.map((row) => (row.id === mine ? { ...row, entries_close_at: new Date(Date.now() + 2 * 86400000).toISOString() } : row));
   }
   const level = demoLevel(game.auraPoints);
   return withGuide({ ...game, level, aura: level.pct, today: { ...base.today, earned: 15, streakPaid: true, streakReward: 15 } });
@@ -139,7 +142,7 @@ function sampleGame() {
       { id: 'c0', title: 'Office, But Make It Fun', theme: 'Office', type: 'theme', status: 'open', prize: '+50 AURA', entries: '4 looks', time: '3 days left' },
       { id: 'c1', title: 'Denim after dark', theme: 'Night out', type: 'duel', status: 'open', prize: '+40 AURA', entries: '1 of 2', time: 'Open' },
     ],
-    lobby: { c0: { canEnter: true, label: 'Enter a look' }, c1: { canEnter: true, label: 'Take the duel' } },
+    lobby: { c0: { canEnter: true, label: 'Enter a look', looks: 4, needed: 0 }, c1: { canEnter: true, label: 'Take the duel', looks: 1, needed: 1 } },
     settledResults: [{ challenge: 'One Statement Piece', winner: entries[0].name, winnerImage: entries[0].image, winnerOutfit: entries[0].outfit, winnerPieces: entries[0].pieces }],
   };
 }

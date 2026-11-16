@@ -1,6 +1,7 @@
 import { S } from '../state.js';
 import { e, I, sparkle, plural } from '../lib/ui.js';
 import { entriesById } from './battle.js';
+import { duelLocked } from './modals.js';
 
 const KIND = { duel: '1V1 DUEL', theme: 'WEEKLY THEME' };
 
@@ -28,7 +29,7 @@ const firstPhoto = (entry) => (entry?.pieces || []).find((piece) => piece.image_
 // The banner: the challenge with the most going on (voting first, then the most looks).
 function arenaHero(open) {
   const live = [...open].sort((a, b) => Number(b.live) - Number(a.live) || (b.entry_count || 0) - (a.entry_count || 0))[0];
-  if (!live) return `<section class="arena-hero is-empty"><div class="arena-copy"><span class="arena-pill">COMMUNITY ARENA</span><h1>The runway is <em>quiet.</em></h1><p>No challenge is open right now. Start a one-on-one duel and the community will follow.</p><div class="arena-actions"><button class="button primary" data-modal="new-challenge">${I('Plus', 16)} Create a duel</button></div></div></section>`;
+  if (!live) return `<section class="arena-hero is-empty"><div class="arena-copy"><span class="arena-pill">COMMUNITY ARENA</span><h1>The runway is <em>quiet.</em></h1><p>${duelLocked() ? 'No challenge is open right now. New themes open every week; add pieces now so you\'re ready.' : 'No challenge is open right now. Start a one-on-one duel and the community will follow.'}</p><div class="arena-actions">${duelLocked() ? `<button class="button primary" data-modal="add-item">${I('Plus', 16)} Add a piece</button>` : `<button class="button primary" data-modal="new-challenge">${I('Plus', 16)} Create a duel</button>`}</div></div></section>`;
   const entered = (S.store.entries || []).filter((entry) => entry.challenge_id === live.id);
   const looks = entered.filter(firstPhoto).slice(0, 2);
   const subtitle = live.title !== live.theme ? live.theme : (live.type === 'duel' ? 'One-on-one duel' : 'Weekly theme');
@@ -37,7 +38,7 @@ function arenaHero(open) {
   return `<section class="arena-hero"><div class="arena-copy">
     <div class="arena-pills"><span class="arena-pill">${KIND[live.type] || 'COMMUNITY CHALLENGE'}</span>${ends ? `<span class="arena-pill is-live"><i class="live-dot" aria-hidden="true"></i>ENDS IN <b data-ends="${e(live.ends_at)}">${countdown(live.ends_at)}</b></span>` : `<span class="arena-pill is-live"><i class="live-dot" aria-hidden="true"></i>${e(live.time)}</span>`}<span class="arena-stat">${plural(Math.max(entered.length, live.entry_count || 0), 'look')} entered · ${e(live.prize)}</span></div>
     <h1>${e(live.title)}<em>${e(subtitle)}</em></h1>
-    <p>Build a look only from pieces you own. Every duel is blind until it's judged. <strong>Judge the outfit, not the person.</strong></p>
+    <p>Build a look only from pieces you own. In a duel, voters judge the mirror photo. <strong>Judge the outfit, not the person.</strong></p>
     <div class="arena-actions">${lobbyButton(live, 'primary')}<button class="button arena-ghost" data-modal="challenge" data-id="${e(live.id)}">View challenge</button></div>
   </div>${looks.length === 2 ? `<div class="arena-looks" aria-hidden="true">${card(looks[0], 'a')}${card(looks[1], 'b')}<span class="arena-vs">VS</span></div>` : `<div class="arena-looks is-poster" aria-hidden="true"><span>${sparkle()}</span><strong>${e(live.theme)}</strong></div>`}</section>`;
 }
@@ -85,7 +86,9 @@ function challengeCover(challenge, size = 'card') {
 }
 
 function challengeCard(challenge, index, hidden = false) {
-  return `<article class="challenge-card deal" id="challenge-${e(challenge.id)}" style="--i:${Math.min(index, 10)}" data-tilt ${hidden ? 'hidden' : ''}><button class="card-hit" data-modal="challenge" data-id="${e(challenge.id)}" data-cursor="VIEW" aria-label="View ${e(challenge.title)}"></button>${challengeCover(challenge)}<div class="challenge-detail"><span class="card-meta ${challenge.type === 'theme' ? 'is-theme' : ''}"><i class="live-dot" aria-hidden="true"></i>${e(challenge.theme)} · ${KIND[challenge.type] || 'COMMUNITY CHALLENGE'}</span><h3>${e(challenge.title)}</h3><div class="challenge-meta"><span>${I('Trophy', 15)} ${e(challenge.prize)}</span><span>${I('Profile', 15)} ${e(challenge.entries)}</span><span>${I('Arrow', 15)} ${e(challenge.time)}</span></div></div>${lobbyButton(challenge, 'outline')}</article>`;
+  const lobby = lobbyOf(challenge.id); const looks = lobby.looks ?? 0;
+  const waiting = lobby.canEnter && looks >= 1 && (lobby.needed ?? 0) >= 1 ? `<span class="waiting-tag">${plural(looks, 'look')} waiting for a rival</span>` : '';
+  return `<article class="challenge-card deal" id="challenge-${e(challenge.id)}" style="--i:${Math.min(index, 10)}" data-tilt ${hidden ? 'hidden' : ''}><button class="card-hit" data-modal="challenge" data-id="${e(challenge.id)}" data-cursor="VIEW" aria-label="View ${e(challenge.title)}"></button>${challengeCover(challenge)}<div class="challenge-detail"><span class="card-meta ${challenge.type === 'theme' ? 'is-theme' : ''}"><i class="live-dot" aria-hidden="true"></i>${e(challenge.theme)} · ${KIND[challenge.type] || 'COMMUNITY CHALLENGE'}</span><h3>${e(challenge.title)}</h3><div class="challenge-meta"><span>${I('Trophy', 15)} ${e(challenge.prize)}</span><span>${I('Profile', 15)} ${e(challenge.entries)}</span><span>${I('Arrow', 15)} ${e(challenge.time)}</span>${waiting}</div></div>${lobbyButton(challenge, 'outline')}</article>`;
 }
 
 function challengesPage() {
@@ -97,8 +100,8 @@ function challengesPage() {
   // Off-theme cards are hidden, not removed, so the filter can animate them out (see flip in motion.js).
   const shown = list.filter((challenge) => filter === 'All themes' || challenge.theme === filter).length;
   return `<div class="page explore-page">${arenaHero(open)}
-  <div class="lobby-toolbar"><div class="filter-pills theme-tabs">${themes.map((theme) => `<button class="${filter === theme ? 'chosen' : ''}" data-filter="${e(theme)}" aria-pressed="${filter === theme}">${e(theme)}</button>`).join('')}<span class="chip-ink" aria-hidden="true"></span></div><label class="explore-search">${I('Search', 17)}<input id="explore-search" type="search" placeholder="Search challenges…" aria-label="Search challenges" value="${e(S.query)}"></label><button class="button primary" data-modal="new-challenge">${I('Plus', 16)} Create a duel</button></div>
-  <div class="lobby-layout"><section class="lobby-board" aria-labelledby="lobby-heading"><div class="lobby-board-head"><h2 id="lobby-heading">Open challenges</h2><span>${plural(shown, 'challenge')} to explore</span></div><div class="challenge-list">${list.map((challenge, index) => challengeCard(challenge, index, filter !== 'All themes' && challenge.theme !== filter)).join('')}${shown ? '' : `<div class="empty-state">${sparkle()}<strong>No open challenges match yet.</strong><span>Create a duel to get the community started.</span><button class="button primary" data-modal="new-challenge">Create a duel ${I('Arrow', 15)}</button></div>`}</div></section>${ranksPanel()}</div>
+  <div class="lobby-toolbar"><div class="filter-pills theme-tabs">${themes.map((theme) => `<button class="${filter === theme ? 'chosen' : ''}" data-filter="${e(theme)}" aria-pressed="${filter === theme}">${e(theme)}</button>`).join('')}<span class="chip-ink" aria-hidden="true"></span></div><label class="explore-search">${I('Search', 17)}<input id="explore-search" type="search" placeholder="Search challenges…" aria-label="Search challenges" value="${e(S.query)}"></label>${duelLocked() ? '' : `<button class="button primary" data-modal="new-challenge">${I('Plus', 16)} Create a duel</button>`}</div>
+  <div class="lobby-layout"><section class="lobby-board" aria-labelledby="lobby-heading"><div class="lobby-board-head"><h2 id="lobby-heading">Open challenges</h2><span>${plural(shown, 'challenge')} to explore</span></div><div class="challenge-list">${list.map((challenge, index) => challengeCard(challenge, index, filter !== 'All themes' && challenge.theme !== filter)).join('')}${shown ? '' : `<div class="empty-state">${sparkle()}<strong>No open challenges match yet.</strong>${duelLocked() ? '<span>New challenges open every week.</span>' : `<span>Create a duel to get the community started.</span><button class="button primary" data-modal="new-challenge">Create a duel ${I('Arrow', 15)}</button>`}</div>`}</div></section>${ranksPanel()}</div>
   ${championsSection()}
   ${settledSection()}
   </div>`;

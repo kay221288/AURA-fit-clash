@@ -177,3 +177,24 @@
 /* First load: the mark breathes until the app has painted. */
 .auth-loading .loading-mark { animation: breathe 1.6s ease-in-out infinite alternate; }
 @media (prefers-reduced-motion: reduce) { .fit-notice, .auth-loading .loading-mark, .fit-notice.is-checking .fit-notice-copy strong::after { animation: none; } }
+
+/* ===== Design pass: lobby tag, solo streak, wardrobe tiles, add sheet ===== */
+.challenge-meta .waiting-tag { padding: 2px 9px; border-radius: 999px; background: #f6e3e3; color: var(--crimson); font-weight: 600; }
+.streak-layout.is-solo { grid-template-columns: 1fr; }
+.scene-copy p b { font-variant-numeric: tabular-nums; }
+
+.wardrobe-row .wardrobe-tile { height: 142px; display: flex; flex-direction: column; }
+.wardrobe-row .wardrobe-tile .garment-stage { height: 80px; overflow: hidden; }
+.wardrobe-row .wardrobe-tile .garment-stage .item-photo { height: 100%; object-fit: cover; }
+.wardrobe-row .wardrobe-tile small { order: 1; display: block; padding: 6px 8px 0; font-size: 12px; }
+.wardrobe-row .wardrobe-tile .item-count { position: static; display: block; order: 2; padding: 1px 8px 0; font-size: 12px; color: #5f4f49; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wardrobe-row .add-tile { height: 142px; }
+
+.file-field input[type=file] { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 0; margin-top: 8px; padding: 30px 16px; text-align: center; border: 1.5px dashed var(--crimson); border-radius: 14px; background: #f6e3e3; color: #5f4f49; font: inherit; font-size: 13px; text-align: center; cursor: pointer; }
+.file-field input[type=file]::file-selector-button { margin-right: 12px; padding: 9px 16px; border: 1px solid #9d6869; border-radius: 999px; background: rgba(247, 234, 228, .5); color: #572333; font: inherit; font-weight: 600; cursor: pointer; }
+
+.picker-piece small { color: #5f4f49; }
+@media (max-width: 700px) {
+  .explore-search { min-height: 44px; min-width: 44px; }
+  .wardrobe-row .wardrobe-tile, .wardrobe-row .add-tile { height: 136px; }
+}
