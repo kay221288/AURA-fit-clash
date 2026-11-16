@@ -97,6 +97,8 @@ async function tidyRow(piece, status, thumb, aiTidy) {
   } finally { thumb.classList.remove('is-working'); }
 }
 
+export const NOT_A_PHOTO = "This file isn't a photo AURA can read. Use a JPEG, PNG or WebP.";
+
 async function addPhoto(file, list, { detect, remote, aiTidy, fallbackCategory }, mine) {
   const holder = document.createElement('li');
   holder.className = 'queue-row is-finding';
@@ -105,6 +107,15 @@ async function addPhoto(file, list, { detect, remote, aiTidy, fallbackCategory }
   list.append(holder);
   let guesses = [];
   const status = holder.querySelector('.queue-status');
+  // Not a readable image: leave a note row with no data-piece, so it is never saved.
+  const readable = await holder.querySelector('img').decode().then(() => true, () => false);
+  if (mine !== batch) { URL.revokeObjectURL(preview); return; }
+  if (!readable) {
+    URL.revokeObjectURL(preview);
+    holder.className = 'queue-row is-note';
+    holder.innerHTML = `<small class="queue-status" role="status">${NOT_A_PHOTO}</small>`;
+    return;
+  }
   const small = await cropPhoto(file, [0, 0, 1, 1]).catch(() => file); // ~1024 px: a fraction of a phone photo's upload
   try { guesses = await withRetry(() => detect(small), (s) => { status.textContent = `Busy, trying again in ${s} s…`; }); } catch { guesses = []; }
   if (mine !== batch) { URL.revokeObjectURL(preview); return; }

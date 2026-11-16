@@ -512,6 +512,8 @@ input::placeholder, textarea::placeholder { color: #6b5a53; opacity: 1; }
 .queue-row.is-finding { align-items: center; }
 .queue-row.is-skipped { opacity: .55; }
 .queue-row.is-failed .queue-status { color: #b3261e; font-weight: 600; }
+.queue-row.is-note { grid-template-columns: 1fr; }
+.queue-row.is-note .queue-status { color: #b3261e; font-weight: 600; }
 .queue-thumb { position: relative; width: 96px; height: 96px; padding: 6px; border: 0; border-radius: 10px; overflow: hidden; display: grid; place-items: center;
   /* light checkerboard reads as "transparent" without hiding pale garments */
   background: repeating-conic-gradient(#f3e8e9 0 25%, #fffafa 0 50%) 0 0 / 14px 14px; }

@@ -76,6 +76,20 @@ def test_size_limit(jpeg):
         prepare_upload(jpeg, 100)
 
 
+def test_png_over_whole_decode_cap_is_refused():
+    buffer = io.BytesIO()
+    Image.new("1", (4000, 3001)).save(buffer, "PNG")  # 12.004 MP, a few KB on disk
+    with pytest.raises(ImageError, match="too large"):
+        prepare_upload(buffer.getvalue(), 10 * 1024 * 1024)
+
+
+def test_webp_over_its_cap_is_refused():
+    buffer = io.BytesIO()
+    Image.new("RGB", (3266, 2450)).save(buffer, "WEBP")  # 8.0017 MP
+    with pytest.raises(ImageError, match="too large"):
+        prepare_upload(buffer.getvalue(), 10 * 1024 * 1024)
+
+
 def test_empty_upload():
     with pytest.raises(ImageError, match="Choose an image"):
         prepare_upload(b"", LIMIT)
