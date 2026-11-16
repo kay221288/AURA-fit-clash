@@ -117,12 +117,13 @@
 @media (max-width: 700px) {
   .explore-page { padding-top: 20px; }
   .arena-hero h1 { font-size: 34px; margin-top: 16px; }
-  .arena-hero p { font-size: 14px; }
+  /* phones: the open challenges start on the first screen */
+  .arena-looks, .arena-hero p { display: none; }
   .arena-stat { width: 100%; }
   .arena-actions .button { flex: 1 1 auto; }
-  .lobby-toolbar { margin-top: 30px; }
-  .lobby-toolbar .explore-search { flex: 1 1 100%; }
-  .lobby-toolbar > .button { flex: 1 1 100%; }
+  .lobby-toolbar { margin-top: 16px; }
+  .lobby-toolbar .explore-search { flex: 1 1 0; min-width: 0; }
+  .lobby-toolbar > .button { flex: none; }
   .lobby-board .challenge-card { padding: 12px 14px; }
   .lobby-board .challenge-card .button { margin-left: 74px; }
 }

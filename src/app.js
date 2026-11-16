@@ -15,7 +15,7 @@ import './arena.css';
 import './battle.css';
 import './game.css';
 import { heroPhoto, heroPhotoAvif } from './lib/media.js';
-import { CATEGORIES, MAX_PHOTOS, fillQueue, queuedForms, releasePiece, resetQueue, withRetry } from './lib/pieceQueue.js';
+import { CATEGORIES, MAX_PHOTOS, NOT_A_PHOTO, fillQueue, queuedForms, releasePiece, resetQueue, withRetry } from './lib/pieceQueue.js';
 import { AI_PROVIDERS, aiKey, clearAiKey, saveAiKey } from './lib/aiKey.js';
 import { S, VIEWS } from './state.js';
 import { e, I, sparkle, avatar } from './lib/ui.js';
@@ -635,6 +635,7 @@ async function addWardrobeItem(event) {
   event.preventDefault(); if (!liveOnly()) return;
   const formNode = event.target; const list = formNode.querySelector('.piece-queue');
   await submitting(formNode, async () => {
+    if (S.addQueue && !list?.querySelector('.queue-row[data-piece]')) throw new Error(NOT_A_PHOTO); // photos picked, none readable
     if (!list?.querySelector('.queue-row[data-piece]')) { // no photo: the manual fields
       const { tidy } = await api('/items', { method: 'POST', form: withoutEmptyFiles(new FormData(formNode)) });
       dismissSheet(); await refresh(); toast(tidy?.message || 'Added to your wardrobe.');
