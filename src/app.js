@@ -868,7 +868,7 @@ async function castVote(direction) {
 // Drag toward the look you prefer: past 110px (or a quick flick) it counts as a vote.
 root.addEventListener('pointerdown', (event) => {
   const stage = event.target.closest('.duel-stage');
-  if (!stage || stage.classList.contains('waiting') || S.voteBusy || !event.target.closest('.duel-card')) return;
+  if (!stage || stage.classList.contains('waiting') || S.voteBusy || !event.target.closest('.duel-card') || event.target.closest('button')) return;
   S.touch = { x: event.clientX, y: event.clientY, time: performance.now(), stage };
   stage.setPointerCapture(event.pointerId); stage.classList.add('is-dragging');
 });

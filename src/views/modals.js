@@ -23,6 +23,10 @@ function renderModal() {
       : `You’re a ${level.rank} now. ${level.cost - level.into} AURA to level ${level.level + 1}.`;
     return sheet('summary-modal reward-modal', 'reward-title', `${ring(from, to, `Level ${level.level}, ${level.into} of ${level.cost} AURA`, 'Level', level.level, levelUp ? level.level - 1 : level.level)}<h2 id="reward-title">${e(title)}</h2><p class="reward-gain">${sparkle()} +${e(gain)} AURA</p>${sources.length ? `<p class="reward-sources">${sources.map((source) => e(source)).join(' · ')}</p>` : ''}<p>${e(line)}</p><button class="button primary" data-action="close-modal">Keep playing ${I('Arrow', 16)}</button>`, confetti());
   }
+  if (S.modal === 'zoom') {
+    const look = (S.store.entries || []).find((entry) => entry.id === S.sheetId);
+    return sheet('zoom-sheet', 'zoom-title', look?.image ? `<h2 id="zoom-title" class="sr-only">${e(look.name)}’s look</h2><img src="${e(look.image)}" alt="${e(look.name)}’s look, full size" data-no-develop>` : '<h2 id="zoom-title">That look is no longer on the runway.</h2>');
+  }
   if (S.modal === 'how-to') return sheet('form-modal howto-modal', 'howto-title', howToBody());
   if (S.modal === 'taste') {
     const pct = S.store.tasteMatch.match_percent;
@@ -38,7 +42,7 @@ function renderModal() {
     const look = (S.store.entries || []).find((entry) => entry.id === S.sheetId);
     if (!look) return sheet('detail-sheet', 'look-title', '<div class="detail-body"><h2 id="look-title">That look is no longer on the runway.</h2></div>');
     const pieces = (look.pieces || []).slice(0, 4);
-    return sheet('detail-sheet', 'look-title', `<div class="detail-photo grow-target"><div class="cover cover-collage collage-${Math.max(1, pieces.filter((piece) => piece.image_url).length)} cover-sheet">${pieces.filter((piece) => piece.image_url).map((piece) => `<img src="${e(piece.image_url)}" alt="${e(piece.name)}, ${e(piece.category || 'piece')}" loading="lazy" decoding="async">`).join('') || `<span class="cover-poster"><strong>${e(look.outfit)}</strong></span>`}</div></div><div class="detail-body"><span class="detail-eyebrow">${e(look.theme)}</span><h2 id="look-title">${e(look.outfit)}</h2><dl class="detail-facts"><div><dt>Styled by</dt><dd>${e(look.name)}</dd></div><div><dt>Rating</dt><dd>${look.matches >= S.store.rankedMatches ? `${look.elo} Elo` : `${plural(S.store.rankedMatches - look.matches, 'match', 'matches')} to rank`}</dd></div><div><dt>Pieces</dt><dd>${pieces.map((piece) => e(piece.name)).join(', ') || '—'}</dd></div></dl></div>`);
+    return sheet('detail-sheet', 'look-title', `<div class="detail-photo grow-target"><div class="cover cover-collage collage-${Math.max(1, pieces.filter((piece) => piece.image_url).length)} cover-sheet">${pieces.filter((piece) => piece.image_url).map((piece) => `<img src="${e(piece.image_url)}" alt="${e(piece.name)}, ${e(piece.category || 'piece')}" loading="lazy" decoding="async">`).join('') || `<span class="cover-poster"><strong>${e(look.outfit)}</strong></span>`}</div></div><div class="detail-body"><span class="detail-eyebrow">${e(look.theme)}</span><h2 id="look-title">${e(look.outfit)}</h2><dl class="detail-facts"><div><dt>Styled by</dt><dd>${e(look.name)}</dd></div><div><dt>Rating</dt><dd>${look.matches >= S.store.rankedMatches ? `${look.elo} points` : `${plural(S.store.rankedMatches - look.matches, 'match', 'matches')} to rank`}</dd></div><div><dt>Pieces</dt><dd>${pieces.map((piece) => e(piece.name)).join(', ') || '—'}</dd></div></dl></div>`);
   }
   if (S.modal === 'piece') {
     const item = S.store.wardrobe.find((piece) => piece.id === S.sheetId);
