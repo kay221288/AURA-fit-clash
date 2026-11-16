@@ -220,3 +220,15 @@ def test_challenge_order_watchable_duel_beats_plain_open():
     chs = [challenge("open", count=3), challenge("duel", status="voting", count=2)]
     rows = {"open": {"canEnter": True, "looks": 3, "needed": 0}, "duel": {"watch": True}}
     assert [c["id"] for c in challenge_order(chs, rows)] == ["duel", "open"]
+
+
+def test_challenge_order_featured_beats_a_waiting_look():
+    chs = [challenge("waiting", count=1), {**challenge("hero", count=0), "featured": True}]
+    rows = lobby_state(chs, [], "me", NOW)
+    assert [c["id"] for c in challenge_order(chs, rows)] == ["hero", "waiting"]
+
+
+def test_challenge_order_featured_that_cannot_be_entered_gets_no_boost():
+    chs = [challenge("open", count=1), {**challenge("hero", status="settled", count=2), "featured": True}]
+    rows = lobby_state(chs, [], "me", NOW)
+    assert [c["id"] for c in challenge_order(chs, rows)] == ["open", "hero"]

@@ -27,6 +27,7 @@ dev = [
 
 [project.scripts]
 aura-catalog = "aura.catalog:main"
+aura-practice = "aura.practice:main"
 aura-jobs = "aura.jobs:main"
 
 [build-system]

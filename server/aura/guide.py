@@ -53,7 +53,7 @@ def next_move(store: Mapping[str, Any]) -> dict[str, Any]:
     """The one thing this player should do now. Needs ``matchups`` and ``lobby``
     on the store, so it runs after ``matchmaking.add_rankings``."""
     todo = {quest["key"]: quest for quest in store.get("starter", []) if not quest["done"]}
-    duels = len(store.get("matchups") or [])
+    duels = len(store.get("matchups") or []) + len(store.get("practice") or [])
     wardrobe = len(store.get("wardrobe") or [])
     lobby = store.get("lobby") or {}
     enterable = next(

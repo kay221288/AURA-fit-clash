@@ -29,6 +29,7 @@ def settings(tmp_path) -> Settings:
         catalog_dir=tmp_path / "catalog",
         static_dir=tmp_path / "dist",
         run_jobs=False,
+        themes_per_week=2,
     )
 
 

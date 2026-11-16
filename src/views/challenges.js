@@ -26,9 +26,9 @@ function lobbyButton(challenge, cls) {
 
 const firstPhoto = (entry) => (entry?.pieces || []).find((piece) => piece.image_url);
 
-// The banner: the challenge with the most going on (voting first, then the most looks).
+// The banner: this week's featured challenge, else the one with the most going on (voting first, then the most looks).
 function arenaHero(open) {
-  const live = [...open].sort((a, b) => Number(b.live) - Number(a.live) || (b.entry_count || 0) - (a.entry_count || 0))[0];
+  const live = open.find((row) => row.featured) || [...open].sort((a, b) => Number(b.live) - Number(a.live) || (b.entry_count || 0) - (a.entry_count || 0))[0];
   if (!live) return `<section class="arena-hero is-empty"><div class="arena-copy"><span class="arena-pill">COMMUNITY ARENA</span><h1>The runway is <em>quiet.</em></h1><p>${duelLocked() ? 'No challenge is open right now. New themes open every week; add pieces now so you\'re ready.' : 'No challenge is open right now. Start a one-on-one duel and the community will follow.'}</p><div class="arena-actions">${duelLocked() ? `<button class="button primary" data-modal="add-item">${I('Plus', 16)} Add a piece</button>` : `<button class="button primary" data-modal="new-challenge">${I('Plus', 16)} Create a duel</button>`}</div></div></section>`;
   const entered = (S.store.entries || []).filter((entry) => entry.challenge_id === live.id);
   const looks = entered.filter(firstPhoto).slice(0, 2);

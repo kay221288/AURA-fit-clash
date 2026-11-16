@@ -11,6 +11,7 @@ import pytest
 import respx
 
 from aura import jobs
+from aura.config import Settings
 from aura.ai.gemini import GeminiUnavailable, ThemeIdea
 from aura.jobs import FALLBACK_THEMES, fallback_themes, run_tick, week_monday, week_slots
 from aura.supabase import Supabase
@@ -31,11 +32,15 @@ def test_week_monday():
 
 
 def test_normal_week_slots():
-    """Early in the week: entries close Thursday 00:00, voting ends next Monday 00:00."""
+    """Early in the week: entries close Saturday 00:00, voting ends next Monday 00:00."""
     slots = week_slots(utc(2026, 11, 9, 8), 2)
     assert [s.key for s in slots] == ["2026-W46-1", "2026-W46-2"]
-    assert slots[0].entries_close_at == utc(2026, 11, 12)
+    assert slots[0].entries_close_at == utc(2026, 11, 14)
     assert slots[0].ends_at == utc(2026, 11, 16)
+
+
+def test_default_is_one_slot_per_week():
+    assert Settings(supabase_url="", anon_key="").themes_per_week == 1
 
 
 def test_late_week_stretches_to_minimum_hours():
@@ -46,9 +51,9 @@ def test_late_week_stretches_to_minimum_hours():
 
 
 def test_late_close_but_voting_still_ends_monday_when_it_fits():
-    """Thursday 06:00: closing is stretched past Thursday 00:00 but Monday still gives 48h+."""
-    (slot,) = week_slots(utc(2026, 11, 12, 6), 1)
-    assert slot.entries_close_at == utc(2026, 11, 13, 6)
+    """Thursday noon: Saturday 00:00 is over 24h away, so it stands and Monday 00:00 still ends voting."""
+    (slot,) = week_slots(utc(2026, 11, 12, 12), 1)
+    assert slot.entries_close_at == utc(2026, 11, 14)
     assert slot.ends_at == utc(2026, 11, 16)
 
 
@@ -143,7 +148,7 @@ async def test_creates_only_missing_slots_with_service_key(settings, mock):
     assert report.created == ["2026-W46-2"] and report.existing == ["2026-W46-1"]
     (args,) = rpc_args(rpc)
     assert args["p_slot"] == "2026-W46-2"
-    assert args["p_entries_close_at"].startswith("2026-11-12T00:00")
+    assert args["p_entries_close_at"].startswith("2026-11-14T00:00")
     assert rpc.calls.last.request.headers["authorization"] == "Bearer service"
 
 

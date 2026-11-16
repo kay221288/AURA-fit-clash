@@ -198,3 +198,34 @@
   .explore-search { min-height: 44px; min-width: 44px; }
   .wardrobe-row .wardrobe-tile, .wardrobe-row .add-tile { height: 136px; }
 }
+
+/* ===== Weekly Cover: Home opens on this week's featured challenge, set like a magazine cover ===== */
+.weekly-cover { margin: 22px 0 8px; padding: 24px 32px 30px; border: 1px solid var(--hair); border-radius: 20px; background: var(--bone); box-shadow: var(--shadow-1); }
+.cover-mast { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; padding-bottom: 12px; border-bottom: 1px solid var(--gold-line); }
+.cover-logo { font-family: var(--font-display); font-size: 30px; letter-spacing: .02em; color: var(--ink); }
+.cover-logo i { margin-left: 4px; font-size: 20px; color: var(--crimson); }
+.cover-issue { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cover-body { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(220px, .8fr); gap: 32px; align-items: stretch; padding-top: 26px; }
+.cover-copy { display: flex; flex-direction: column; padding-top: 8px; }
+.cover-kicker { margin: 0; font-family: var(--font-display); font-style: italic; font-size: 21px; color: var(--crimson); }
+.cover-title { margin: 6px 0 24px; font-family: var(--font-display); font-weight: 600; font-size: clamp(44px, 5.6vw, 86px); line-height: .96; letter-spacing: -.02em; color: var(--ink); text-wrap: balance; }
+.cover-dek { max-width: 46ch; margin: 0 0 24px; font-size: 16px; line-height: 1.55; color: var(--ink-2); }
+.is-between .cover-title { font-size: clamp(36px, 4.4vw, 60px); }
+.cover-meta { display: flex; flex-wrap: wrap; gap: 6px 0; margin: auto 0 0; font-size: 15px; color: var(--muted); }
+.cover-meta span + span { margin-left: 14px; padding-left: 14px; border-left: 1px solid var(--gold-line); }
+.cover-meta b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.cover-actions { margin-top: 24px; }
+.cover-star { position: relative; margin: 0; aspect-ratio: 4 / 5; max-height: 460px; border-radius: 14px; overflow: hidden; background: var(--tile); box-shadow: var(--shadow-2); }
+.cover-star img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cover-star figcaption { position: absolute; left: 12px; bottom: 12px; padding: 6px 12px; border-radius: 999px; background: rgba(21, 16, 16, .76); color: var(--bone); font-size: 13px; }
+@media (max-width: 700px) {
+  .weekly-cover { margin-top: 16px; padding: 18px 18px 22px; }
+  .cover-logo { font-size: 24px; }
+  .cover-logo i { font-size: 16px; }
+  .cover-issue { font-size: 12px; }
+  .cover-body { grid-template-columns: 1fr; gap: 18px; padding-top: 18px; }
+  .cover-star { order: -1; aspect-ratio: 4 / 3; }
+  .cover-title { margin-bottom: 14px; font-size: clamp(36px, 10.5vw, 48px); }
+  .cover-meta span + span { margin-left: 10px; padding-left: 10px; }
+  .cover-actions .button { width: 100%; justify-content: center; }
+}

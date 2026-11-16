@@ -26,7 +26,9 @@ RUN pip install ./server
 COPY --from=web /app/dist ./dist
 # Optional FashionCLIP catalog (images + embeddings + ONNX encoder).
 COPY catalog ./catalog
-ENV AURA_STATIC_DIR=/app/dist AURA_CATALOG_DIR=/app/catalog PORT=8000
+# AI-generated practice looks for new players.
+COPY practice ./practice
+ENV AURA_STATIC_DIR=/app/dist AURA_CATALOG_DIR=/app/catalog AURA_PRACTICE_DIR=/app/practice PORT=8000
 RUN useradd --create-home aura && chown -R aura /app
 USER aura
 EXPOSE 8000

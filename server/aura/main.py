@@ -64,11 +64,14 @@ def install_error_handlers(app: FastAPI) -> None:
 
 
 
-def install_site(app: FastAPI, static_dir: Path, catalog_dir: Path) -> None:
-    """Serve catalog images and the built website, after the API routes."""
+def install_site(app: FastAPI, static_dir: Path, catalog_dir: Path, practice_dir: Path | None = None) -> None:
+    """Serve catalog and practice images and the built website, after the API routes."""
     catalog_images = catalog_dir / "images"
     if catalog_images.is_dir():
         app.mount("/catalog", StaticFiles(directory=catalog_images), name="catalog")
+    practice_images = practice_dir / "images" if practice_dir else None
+    if practice_images and practice_images.is_dir():
+        app.mount("/practice", StaticFiles(directory=practice_images), name="practice")
 
     index = static_dir / "index.html"
     root = static_dir.resolve()
@@ -145,7 +148,7 @@ def create_app(settings: Settings | None = None, *, start_jobs: bool | None = No
     app.include_router(system.router)
     app.include_router(player.router)
     app.include_router(arena.router)
-    install_site(app, settings.static_dir, settings.catalog_dir)
+    install_site(app, settings.static_dir, settings.catalog_dir, settings.practice_dir)
     return app
 
 

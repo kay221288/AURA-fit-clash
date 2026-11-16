@@ -98,6 +98,6 @@ def service_db(db: Supabase = Depends(get_db), settings: Settings = Depends(get_
     if not settings.has_service_role:
         raise HTTPException(
             503,
-            "Challenge entries need SUPABASE_SERVICE_ROLE_KEY on the server. Ask the app owner to set it.",
+            "This needs SUPABASE_SERVICE_ROLE_KEY on the server. Ask the app owner to set it.",
         )
     return db, settings.service_role_key

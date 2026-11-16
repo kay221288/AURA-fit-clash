@@ -293,6 +293,7 @@ async def test_load_store_end_to_end(settings):
         rows("aura_vote_critiques", [])
         activity = rows("aura_daily_activity", [])
         rows("aura_rewards", [])
+        rows("aura_practice_votes", [{"pair_key": "met-01:met-02"}])
         mock.post(f"{URL}/rest/v1/rpc/aura_public_vote_totals").mock(
             return_value=httpx.Response(200, json=[{"submission_id": "s1", "vote_count": 2}])
         )
@@ -316,6 +317,7 @@ async def test_load_store_end_to_end(settings):
     assert votes.calls.last.request.url.params["voter_id"] == "eq.u1"
     assert "activity_on.gte.2026-11-09" in activity.calls.last.request.url.params["and"]
     assert profiles.call_count == 2  # own profile, then the authors
+    assert store["practiceVotes"] == ["met-01:met-02"]
 
 
 def test_starter_quests_come_from_the_ledger_and_the_earn_table_lists_them():
@@ -323,3 +325,42 @@ def test_starter_quests_come_from_the_ledger_and_the_earn_table_lists_them():
     assert [quest["done"] for quest in store["starter"]] == [True, False, True]
     row = next(row for row in store["earn"] if row["label"] == "Finish the starter quests")
     assert row["amount"] == "+50"
+
+
+def test_featured_id_prefers_this_weeks_job_theme_then_newest_open_theme():
+    from aura.state import featured_id
+
+    now = datetime(2026, 11, 17, tzinfo=timezone.utc)  # 2026-W47
+    slot = lambda n, status="open": {"id": f"s{n}", "auto_slot": f"2026-W47-{n}", "status": status, "challenge_type": "theme"}
+    old = {"id": "old", "auto_slot": "2026-W46-1", "status": "open", "challenge_type": "theme"}
+    assert featured_id([old, slot(2), slot(1, "settled"), slot(3, "voting")], now) == "s2"
+    themes = [
+        old,
+        {"id": "a", "status": "open", "challenge_type": "theme", "created_at": "2026-11-01"},
+        {"id": "b", "status": "open", "challenge_type": "theme", "created_at": "2026-11-05"},
+        {"id": "d", "status": "open", "challenge_type": "duel", "created_at": "2026-11-10"},
+    ]
+    assert featured_id(themes, now) == "b"
+    assert featured_id([{"id": "d", "status": "open", "challenge_type": "duel"}], now) is None
+
+
+
+def test_featured_id_skips_a_challenge_that_can_no_longer_become_a_duel():
+    from aura.state import featured_id
+
+    now = datetime(2026, 11, 20, tzinfo=timezone.utc)  # Friday of 2026-W47
+    shut = {"id": "s1", "auto_slot": "2026-W47-1", "status": "open", "challenge_type": "theme", "entries_close_at": "2026-11-19T00:00:00+00:00"}
+    other = {"id": "s2", "auto_slot": "2026-W47-2", "status": "open", "challenge_type": "theme", "entries_close_at": "2026-11-21T00:00:00+00:00"}
+    assert featured_id([shut, other], now, {"s1": 1}) == "s2"  # entries shut with one look: skipped
+    assert featured_id([shut, other], now, {"s1": 2}) == "s1"  # two looks: still a duel to judge
+    assert featured_id([shut], now, {}) is None  # Home shows the between-issues cover
+
+async def test_missing_practice_table_gives_no_votes_instead_of_failing(settings):
+    with respx.mock(assert_all_mocked=True) as mock:
+        mock.get(f"{URL}/rest/v1/aura_practice_votes").mock(
+            return_value=httpx.Response(404, json={"message": "relation does not exist", "code": "42P01"})
+        )
+        async with httpx.AsyncClient() as http:
+            from aura.state import optional_select
+
+            assert await optional_select(Supabase(settings, http), "aura_practice_votes", "tok", "pair_key") == []
