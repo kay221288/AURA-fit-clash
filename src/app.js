@@ -194,6 +194,7 @@ function transition(update, kind = 'page') {
   if (!document.startViewTransition || reduced()) { update(); return Promise.resolve(); }
   document.documentElement.dataset.vt = kind;
   const vt = document.startViewTransition(update);
+  vt.ready.catch(() => { }); // a newer transition skipped this one: nothing to do
   vt.finished.finally(() => {
     if (document.documentElement.dataset.vt === kind) delete document.documentElement.dataset.vt;
     root.querySelectorAll('[style*="view-transition-name"]').forEach((node) => { node.style.viewTransitionName = ''; });
@@ -861,7 +862,10 @@ async function castVote(direction) {
   S.voteBusy = false; S.sessionPicks += 1; S.dealIn = true;
   notePick(vote.id, winner, split);
   const before = S.store.auraPoints;
-  await refresh();
+  // The pair is judged whatever happens next, so a failed or skipped reload can't offer it again.
+  S.store = { ...S.store, votes: [...(S.store.votes || []), pair.pairKey] };
+  await refresh().catch(showError);
+  if (root.querySelector('.duel-stage[data-result]')) render();
   if (S.store.auraPoints > before) flyAura(origin, auraTarget());
 }
 

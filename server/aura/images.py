@@ -14,7 +14,7 @@ import io
 import uuid
 from dataclasses import dataclass
 
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image
 
 ALLOWED_FORMATS = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}
 EXTENSIONS = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
@@ -56,9 +56,33 @@ def open_image(data: bytes, max_bytes: int) -> Image.Image:
         image.load()
     except ImageError:
         raise
-    except (UnidentifiedImageError, OSError, SyntaxError, Image.DecompressionBombError) as exc:
+    except Exception as exc:  # Pillow raises many types on damaged files (ValueError, struct.error, ...)
         raise ImageError("That file is not a photo we can read.") from exc
     return image
+
+
+_UPRIGHT = {
+    2: Image.Transpose.FLIP_LEFT_RIGHT,
+    3: Image.Transpose.ROTATE_180,
+    4: Image.Transpose.FLIP_TOP_BOTTOM,
+    5: Image.Transpose.TRANSPOSE,
+    6: Image.Transpose.ROTATE_270,
+    7: Image.Transpose.TRANSVERSE,
+    8: Image.Transpose.ROTATE_90,
+}
+
+
+def upright(image: Image.Image) -> Image.Image:
+    """Rotate a photo by its EXIF orientation.
+
+    ``ImageOps.exif_transpose`` also rewrites the EXIF block, which raises on a
+    damaged tag. EXIF is dropped when we re-encode, so only the rotation is needed.
+    """
+    try:
+        method = _UPRIGHT.get(image.getexif().get(0x0112))
+    except Exception:  # unreadable EXIF: keep the photo as it is
+        return image
+    return image.transpose(method) if method else image
 
 
 def _flatten(image: Image.Image) -> Image.Image:
@@ -89,7 +113,7 @@ def prepare_upload(data: bytes, max_bytes: int) -> PreparedImage:
     """
     image = open_image(data, max_bytes)
     source_format = image.format
-    image = ImageOps.exif_transpose(image)
+    image = upright(image)
     keep_alpha = source_format in ("PNG", "WEBP") and image.mode in ("RGBA", "LA", "P")
     image = _fit(image, STORE_MAX_SIDE)
     buffer = io.BytesIO()
@@ -104,7 +128,7 @@ def prepare_upload(data: bytes, max_bytes: int) -> PreparedImage:
 
 def for_ai(data: bytes, max_side: int = AI_MAX_SIDE) -> bytes:
     """A small JPEG copy for vision models."""
-    image = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
+    image = upright(Image.open(io.BytesIO(data)))
     image = _flatten(_fit(image, max_side))
     buffer = io.BytesIO()
     image.save(buffer, format="JPEG", quality=85)

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import io
+import struct
 import uuid
+import zlib
 
 import pytest
 from PIL import Image
@@ -87,6 +89,25 @@ def test_unreadable_file(garbage):
 def test_truncated_file_is_refused(jpeg):
     with pytest.raises(ImageError):
         prepare_upload(jpeg[: len(jpeg) // 2], LIMIT)
+
+
+def test_damaged_png_header_is_refused():
+    """Pillow raises a plain ValueError here, which used to escape as a 500."""
+    ihdr = b"IHDR" + b"\x00" * 5  # too short to hold a size
+    chunk = struct.pack(">I", len(ihdr) - 4) + ihdr + struct.pack(">I", zlib.crc32(ihdr))
+    with pytest.raises(ImageError, match="not a photo"):
+        prepare_upload(b"\x89PNG\r\n\x1a\n" + chunk, LIMIT)
+
+
+def test_damaged_exif_still_rotates():
+    """A resolution tag holding text breaks ImageOps.exif_transpose; the photo itself is fine."""
+    resolution = struct.pack(">HHI", 0x011A, 2, 2) + b"a\x00\x00\x00"
+    orientation = struct.pack(">HHIHH", 0x0112, 3, 1, 6, 0)
+    exif = b"Exif\x00\x00MM\x00\x2a\x00\x00\x00\x08" + struct.pack(">H", 2) + resolution + orientation + b"\x00" * 4
+    buffer = io.BytesIO()
+    Image.new("RGB", (60, 30), (0, 0, 255)).save(buffer, format="JPEG", exif=exif)
+    assert reopen(prepare_upload(buffer.getvalue(), LIMIT).data).size == (30, 60)
+    assert reopen(for_ai(buffer.getvalue())).size == (30, 60)
 
 
 def test_gif_is_the_wrong_format():

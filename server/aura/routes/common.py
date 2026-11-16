@@ -69,7 +69,8 @@ def parse_uuid_list(values: list[str] | None, what: str) -> list[str]:
 
 
 def clean_text(value: str | None, limit: int) -> str:
-    return " ".join((value or "").split())[:limit]
+    """Collapse whitespace and drop NUL, which Postgres text cannot hold."""
+    return " ".join((value or "").replace("\x00", "").split())[:limit]
 
 
 def catalog_file(url: str, catalog_dir: Path) -> Path | None:
