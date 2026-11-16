@@ -587,6 +587,7 @@ async function actionClick(event, node) {
   else if (action === 'toggle-piece') togglePiece(id);
   else if (action === 'save-outfit') saveOutfit();
   else if (action === 'enter-challenge') openSheet('enter-challenge', node, id);
+  else if (action === 'share-challenge') shareChallenge(id);
   else if (action === 'watch-challenge') { S.focusChallenge = id; leaveTo('Battle'); }
   else if (action === 'fit-retry') { const job = S.fitJobs.find((row) => row.key === id); if (job) { if (S.modal) closeSheet(); runFitCheck(job); } }
   else if (action === 'dismiss-fit') dismissFit(id);
@@ -964,6 +965,14 @@ function rewardToast(message) {
 
 function toast(message) {
   const region = root.querySelector('#toast-region'); if (!region) return; region.innerHTML = `<div class="toast" role="status">${I('Check', 17)}${e(message)}<i class="toast-timer" aria-hidden="true"></i></div>`; setTimeout(() => { if (region.isConnected) region.innerHTML = ''; }, 3000);
+}
+async function shareChallenge(id) {
+  const url = new URL(urlFor('Challenges', 'challenge', id), location.origin).href;
+  const title = (S.store.challenges || []).find((challenge) => challenge.id === id)?.title || 'A duel on AURA';
+  if (navigator.share) {
+    try { await navigator.share({ title, url }); return; } catch (error) { if (error?.name === 'AbortError') return; } // refused (e.g. desktop): copy instead
+  }
+  try { await navigator.clipboard.writeText(url); toast('Link copied. Send it to a friend.'); } catch { toast(`Share this link: ${url}`); }
 }
 function showError(error) { toast(error?.message || 'Something went wrong.'); }
 

@@ -1,5 +1,7 @@
 import { S } from '../state.js';
 import { e, I, sparkle, plural } from '../lib/ui.js';
+import { countdown } from './challenges.js';
+import { duelLocked } from './modals.js';
 
 // The server ranks every votable pair (server/aura/matchmaking.py). Here we
 // only take the ones this session hasn't voted on or skipped yet.
@@ -38,12 +40,25 @@ function liveStage(pair) {
   return `<div class="duel-stage ${S.dealIn ? 'deal-in' : ''}" id="duel-${e(pair.pairKey)}" data-drag="none">${lane(pair.left, 'left', 'vote-left', '01', 'vote-no')}<div class="vs-burst" aria-hidden="true"><i class="vs-glow"></i><span>VS</span></div>${lane(pair.right, 'right', 'vote-right', '02', 'vote-yes')}</div>${S.lastPick ? '' : '<p class="arena-hint"><span>Drag a look toward its side</span><span class="hint-keys">or press <kbd>←</kbd> <kbd>→</kbd></span></p>'}`;
 }
 
+// How far along the duel is, and when entries close.
+function waitingCopy(own) {
+  const row = (S.store.lobby || {})[own?.challenge_id] || {};
+  const challenge = (S.store.challenges || []).find((item) => item.id === own?.challenge_id);
+  const looks = row.looks ?? null; const needed = row.needed ?? null;
+  const progress = looks == null || needed == null ? 'The duel opens the moment a challenger enters.'
+    : needed > 0 ? `${looks} of ${looks + needed} looks in. The duel opens the moment ${needed === 1 ? 'a challenger enters' : 'enough challengers enter'}.` : `${looks} looks are in, so other players can judge the duel now.`;
+  // label by the field it counts down to: entries closing, or the whole battle ending
+  const future = (iso) => iso && Date.parse(iso) > Date.now();
+  const [label, close] = future(challenge?.entries_close_at) ? ['Entries close in', challenge.entries_close_at] : future(challenge?.ends_at) ? ['Ends in', challenge.ends_at] : [];
+  return `${progress} You can’t vote on your own look.${close ? `<br>${label} <b data-ends="${e(close)}">${countdown(close)}</b>` : ''}`;
+}
+
 function scene(mode, own) {
   const copy = {
     waiting: own?.isLive ? ['Your look is in a live duel.', 'The crowd is judging it now. You can’t vote on your own look.',
       `<button class="button primary" data-view="Explore">Explore challenges ${I('Arrow', 14)}</button>`]
-      : ['Your look is on the runway.', 'The duel opens the moment a challenger enters. You can’t vote on your own look.', `<button class="button primary" data-view="Explore">Explore challenges ${I('Arrow', 14)}</button>`],
-    empty: ['The runway is empty.', 'Duels open here once two looks enter the same challenge. Start one, or join an open challenge.', `<button class="button primary" data-view="Explore">Find a challenge ${I('Arrow', 14)}</button><button class="button ghost" data-modal="new-challenge">${I('Plus', 14)} Create a duel</button>`],
+      : ['Your look is on the runway.', waitingCopy(own), `<button class="button primary" data-action="share-challenge" data-id="${e(own?.challenge_id)}">Invite a challenger ${I('Arrow', 14)}</button><button class="button ghost" data-view="Explore">Explore challenges</button>`],
+    empty: ['The runway is empty.', 'Duels open here once two looks enter the same challenge. Start one, or join an open challenge.', `<button class="button primary" data-view="Explore">Find a challenge ${I('Arrow', 14)}</button>${duelLocked() ? '' : `<button class="button ghost" data-modal="new-challenge">${I('Plus', 14)} Create a duel</button>`}`],
     done: ['Every duel judged.', `You made ${plural(S.sessionPicks, 'pick')} this session. New duels arrive as players enter looks.`, `<button class="button primary" data-view="Vote History">See your picks ${I('Arrow', 14)}</button><button class="button ghost" data-view="Explore">Explore challenges</button>`],
   }[mode];
   const words = `<div class="scene-copy"><h2>${copy[0]}</h2><p>${copy[1]}</p><div class="scene-actions">${copy[2]}</div></div>`;

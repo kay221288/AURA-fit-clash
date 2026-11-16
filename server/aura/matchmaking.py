@@ -78,10 +78,10 @@ def build_matchups(
 
 
 def leaderboard_order(entries: Sequence[Mapping[str, Any]]) -> list[str]:
-    """Entry ids by Elo (highest first). Ties go to the look with more matches."""
+    """Entry ids: ranked looks first, then by Elo (highest first). Ties go to the look with more matches."""
     ordered = sorted(
         entries,
-        key=lambda entry: (-(entry.get("elo") or DEFAULT_ELO), -(entry.get("matches") or 0), str(entry.get("id"))),
+        key=lambda entry: ((entry.get("matches") or 0) < LEADERBOARD_MIN_MATCHES, -(entry.get("elo") or DEFAULT_ELO), -(entry.get("matches") or 0), str(entry.get("id"))),
     )
     return [entry["id"] for entry in ordered]
 
@@ -137,8 +137,27 @@ def lobby_state(
             "watch": judge,
             "stalled": stalled,
             "label": label,
+            "looks": count,
+            "needed": max(0, rules.VOTING_MIN_ENTRIES - count),
         }
     return result
+
+
+def challenge_order(challenges: Sequence[Mapping[str, Any]], lobby: Mapping[str, Mapping[str, Any]]) -> list:
+    """Most useful first: a look waiting for a rival, duels to judge, other open ones, the rest."""
+
+    def rank(challenge: Mapping[str, Any]) -> tuple[int, int]:
+        row = lobby.get(challenge.get("id")) or {}
+        looks = row.get("looks") or 0
+        if row.get("canEnter") and looks >= 1 and (row.get("needed") or 0) >= 1:
+            return (0, 0)
+        if row.get("watch"):
+            return (1, 0)
+        if row.get("canEnter"):
+            return (2, -looks)
+        return (3, 0)
+
+    return sorted(challenges, key=rank)  # sorted is stable
 
 
 def add_rankings(store: dict[str, Any], now: datetime) -> dict[str, Any]:
@@ -150,4 +169,5 @@ def add_rankings(store: dict[str, Any], now: datetime) -> dict[str, Any]:
     store["leaderboardThemes"] = leaderboard_themes(entries)
     store["topPicks"] = order[:TOP_PICKS]
     store["lobby"] = lobby_state(store.get("challenges", []), entries, store["userId"], now, store["matchups"])
+    store["challenges"] = challenge_order(store.get("challenges", []), store["lobby"])
     return store

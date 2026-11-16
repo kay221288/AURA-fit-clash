@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from aura.matchmaking import add_rankings, build_matchups, leaderboard_order, lobby_state, pair_key
+from aura.matchmaking import add_rankings, build_matchups, challenge_order, leaderboard_order, lobby_state, pair_key
 
 NOW = datetime(2026, 11, 14, 12, 0, tzinfo=timezone.utc)
 FUTURE = (NOW + timedelta(days=1)).isoformat()
@@ -98,7 +98,16 @@ def test_leaderboard_order_ties_go_to_more_matches_then_id():
         {"id": "d", "elo": 1200, "matches": 0},
         {"id": "e"},  # defaults to 1000 Elo, 0 matches
     ]
-    assert leaderboard_order(entries) == ["d", "c", "a", "b", "e"]
+    assert leaderboard_order(entries) == ["c", "d", "a", "b", "e"]  # c is the only ranked look
+
+
+def test_leaderboard_ranked_looks_come_before_unranked():
+    entries = [
+        {"id": "hot", "elo": 1500, "matches": 1},
+        {"id": "ranked", "elo": 1100, "matches": 5},
+        {"id": "fresh", "elo": 1000, "matches": 9},
+    ]
+    assert leaderboard_order(entries) == ["ranked", "fresh", "hot"]
 
 
 # -- lobby -------------------------------------------------------------------
@@ -119,6 +128,7 @@ PAIR = [{"left": "a", "right": "b", "pairKey": "a:b"}]
 def test_lobby_open_challenge_can_be_entered():
     assert lobby(challenge()) == {
         "entered": False, "full": False, "canEnter": True, "watch": False, "stalled": False, "label": "Enter a look",
+        "looks": 1, "needed": 1,
     }
 
 
@@ -184,3 +194,29 @@ def test_add_rankings_keys():
     assert result["leaderboardThemes"] == ["denim", "night"]
     assert "a:b" not in keys(result["matchups"])
     assert "c1" in result["lobby"]
+
+
+def test_lobby_rows_carry_looks_and_needed():
+    assert lobby(challenge(count=0))["needed"] == 2
+    assert lobby(challenge(count=0))["looks"] == 0
+    assert lobby(challenge(count=2))["needed"] == 0
+
+
+def test_challenge_order_puts_one_look_open_challenge_first_and_keeps_all():
+    chs = [
+        challenge("none", count=0),
+        challenge("two", count=2),
+        challenge("one", count=1),
+        challenge("closed", status="settled", count=2),
+        challenge("one-b", count=1),
+    ]
+    rows = lobby_state(chs, [], "me", NOW)
+    out = [c["id"] for c in challenge_order(chs, rows)]
+    assert out == ["one", "one-b", "two", "none", "closed"]
+    assert sorted(out) == sorted(c["id"] for c in chs)
+
+
+def test_challenge_order_watchable_duel_beats_plain_open():
+    chs = [challenge("open", count=3), challenge("duel", status="voting", count=2)]
+    rows = {"open": {"canEnter": True, "looks": 3, "needed": 0}, "duel": {"watch": True}}
+    assert [c["id"] for c in challenge_order(chs, rows)] == ["duel", "open"]

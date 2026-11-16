@@ -135,3 +135,22 @@ def test_crowd_split_verdicts(raw, percent, verdict):
 @pytest.mark.parametrize("raw", [None, [], {}, {"picked": 0, "total": 3}, {"picked": 4, "total": 3}, {"picked": "x", "total": 2}])
 def test_crowd_split_rejects_malformed_replies(raw):
     assert guide.crowd_split(raw) is None
+
+
+def test_first_look_goes_to_the_challenge_with_a_look_waiting_for_a_rival():
+    from datetime import datetime, timezone
+
+    from aura.matchmaking import add_rankings
+
+    empty = {"id": "empty", "title": "Empty room", "status": "open", "entry_count": 0, "max_entries": 8}
+    waiting = {"id": "waiting", "title": "One look in", "status": "open", "entry_count": 1, "max_entries": 8}
+    shaped = store(
+        starter=quests(paid=["starter:vote", "starter:piece"]),
+        wardrobe=[{"id": "i1"}],
+        userId="me",
+        votes=[],
+        entries=[{"id": "e1", "user_id": "rival", "challenge_id": "waiting", "challenge_status": "open"}],
+        challenges=[empty, waiting],
+    )
+    move = guide.next_move(add_rankings(shaped, datetime(2026, 11, 17, tzinfo=timezone.utc)))
+    assert (move["key"], move["enter"]) == ("first-look", "waiting")
