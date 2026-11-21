@@ -88,21 +88,16 @@ function scene(mode, own) {
   return `<div class="arena-scene is-${mode}">${ghostFrame('Look 01', 'left')}${words}${ghostFrame('Look 02', 'right')}</div>`;
 }
 
-const VERDICT = { first: 'You judged it first', with: 'With the crowd', split: 'Dead even', against: 'Against the crowd' };
 const TAGS = ['Color', 'Fit', 'Theme'];
 
-// What your last pick did: the real crowd split, your run of picks that agree with the crowd,
+// What your last pick did: your run of picks that agree with the crowd,
 // and three one-tap tags for why. It sits where the hint was, so the next duel is never covered.
 function pickRow() {
   const last = S.lastPick; if (!last) return '';
-  const split = last.split;
-  const result = !split ? '<span class="pick-split is-first"><strong>Your pick is in</strong></span>'
-    : split.verdict === 'first' ? `<span class="pick-split is-first"><strong>${VERDICT.first}</strong></span>`
-      : `<span class="pick-split is-${split.verdict}"><strong><b data-tween="${split.percent}" data-from="0">${split.percent}</b>%<span class="pick-words"> made your pick</span></strong><small>${VERDICT[split.verdict]}</small><i aria-hidden="true" style="--fill:${(split.percent / 100).toFixed(2)}"></i></span>`;
   const combo = S.combo >= 2 ? `<span class="combo-badge ${[3, 5, 10].includes(S.combo) ? 'is-milestone' : ''}" aria-label="${S.combo} picks in a row with the crowd"><b>×${S.combo}</b><small>in sync</small></span>` : '';
   const tags = last.tag ? `<span class="pick-tags is-sent">${I('Check', 14)} Noted: ${e(last.tag)}</span>`
     : last.canTag ? `<span class="pick-tags"><span>Why ${e(last.name)}’s look?</span>${TAGS.map((tag) => `<button data-action="critique-tag" data-tag="${tag.toLowerCase()}">${tag}</button>`).join('')}<small>+${S.store.today?.critiqueReward || 1}</small></span>` : '';
-  return `<div class="pick-row" id="pick-${e(last.voteId)}" role="status">${result}${combo}${tags}</div>`;
+  return combo || tags ? `<div class="pick-row" id="pick-${e(last.voteId)}" role="status">${combo}${tags}</div>` : '';
 }
 
 function battlePage() {
