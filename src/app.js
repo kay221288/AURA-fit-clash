@@ -201,7 +201,7 @@ function applyLocation() {
   const where = readLocation();
   if (where.view !== S.view && DEFAULT_FILTER[where.view]) S.filter = DEFAULT_FILTER[where.view];
   S.view = where.view;
-  S.modal = URL_SHEETS.has(where.sheet) ? where.sheet : '';
+  S.modal = S.modal === 'welcome' ? 'welcome' : URL_SHEETS.has(where.sheet) ? where.sheet : ''; // Back doesn't leave the welcome
   S.sheetId = S.modal ? where.id : '';
   if (S.modal === 'enter-challenge') S.challengeId = where.id;
   S.sheetPushed = Boolean(history.state?.sheet);
@@ -299,9 +299,17 @@ const pageKey = () => (S.view || 'Home').toLowerCase().replace(/\s+/g, '-');
 let shownModal = '';
 const tweened = new WeakSet(); // a tween plays once per node, not on every morph
 
+// Anyone who hasn't finished the tutorial (new, skipped it before, or stopped partway) lands on the welcome.
+// A tutorial in progress carries on; with every step already done there is nothing to teach.
+function openWelcome() {
+  if (['on', 'done'].includes(S.tutorial.mode) || !S.store.tutorial) return;
+  if (!S.store.tutorial?.current) { saveTutorial({ ...S.tutorial, mode: 'done' }); return; }
+  S.modal = 'welcome'; S.sheetId = ''; S.opener = null;
+}
+
 function render() {
   if (!S.user || !S.store) { renderAuth(); return; }
-  if (S.tutorialFor !== S.user.id) { S.tutorial = readTutorial(); S.tutorialFor = S.user.id; }
+  if (S.tutorialFor !== S.user.id) { S.tutorial = readTutorial(); S.tutorialFor = S.user.id; S.welcomePick = ''; openWelcome(); }
   const firstPaint = !S.countersShown;
   // A new id per page means the page's nodes are new, so its entrance plays once; re-renders morph in place.
   paint(`<div class="app-shell">
@@ -416,12 +424,11 @@ function afterRender() {
   root.querySelectorAll('[data-tween]').forEach((el) => !tweened.has(el) && tweened.add(el) && tween(Number(el.dataset.from || 0), Number(el.dataset.tween), 1200, (value) => { el.textContent = String(Math.round(value)); }));
   S.dealIn = false;
   if (S.view === 'Home') renderQr();
-  // First visit: the tutorial (or, with every step already done, the game in three moves), once the Home entrance has played.
+  // First visit with the tutorial already behind them: the game in three moves, once the Home entrance has played.
   if (!S.howToAsked && S.view === 'Home' && !S.modal) {
     S.howToAsked = true;
     let seen = false; try { seen = localStorage.getItem(HOW_TO_SEEN) === '1'; } catch { seen = true; }
-    const sheetName = !S.tutorial.mode && !seen && S.store.tutorial?.current ? 'tutorial' : !S.tutorial.mode && !seen ? 'how-to' : '';
-    if (sheetName) setTimeout(() => { if (S.view === 'Home' && !S.modal && S.store) openSheet(sheetName, root.querySelector('.move-help')); }, 900);
+    if (!seen && S.tutorial.mode === 'done') setTimeout(() => { if (S.view === 'Home' && !S.modal && S.store) openSheet('how-to', root.querySelector('.move-help')); }, 900);
   }
   coachAfterRender();
 }
@@ -681,16 +688,13 @@ async function actionClick(event, node) {
     if (S.mobileOpen) root.querySelector('.sidebar [aria-current="page"], .sidebar .nav-item')?.focus();
   }
   else if (action === 'profile') go('Profile');
+  else if (action === 'welcome-pick') { if (!S.welcomePick) { S.welcomePick = id; render(); root.querySelector('.welcome-go')?.focus({ preventScroll: true }); } }
   else if (action === 'tutorial-start') {
     try { localStorage.setItem(HOW_TO_SEEN, '1'); } catch { /* private mode */ }
     saveTutorial({ mode: 'on', skip: [], clash: 0 });
-    const step = currentStep(); S.modal = '';
+    const step = currentStep(); S.modal = ''; S.welcomePick = '';
+    if (location.search) history.replaceState(null, '', urlFor(S.view)); // a sheet opened from How to play
     if (step) go(step.view); else render();
-  }
-  else if (action === 'tutorial-skip') {
-    try { localStorage.setItem(HOW_TO_SEEN, '1'); } catch { /* private mode */ }
-    saveTutorial({ ...S.tutorial, mode: 'off' });
-    if (S.modal) closeSheet(); else render();
   }
   else if (action === 'tutorial-chip') {
     const box = root.querySelector('#tutorial-comment');
@@ -1171,7 +1175,7 @@ document.addEventListener('click', (event) => {
 
 window.addEventListener('keydown', (event) => {
   if (S.modal) trapTab(event, root.querySelector('[role="dialog"]'));
-  if (event.key !== 'Escape') return;
+  if (event.key !== 'Escape' || S.modal === 'welcome') return; // the welcome has no way out but in
   if (S.modal) closeSheet();
   else if (S.mobileOpen) { S.mobileOpen = false; render(); root.querySelector('[data-action="mobile-nav"]')?.focus(); }
 });

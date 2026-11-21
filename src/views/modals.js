@@ -4,7 +4,8 @@ import { challengeSheetBody, ranksPanel } from './challenges.js';
 import { CATEGORIES, MAX_PHOTOS } from '../lib/pieceQueue.js';
 import { AI_PROVIDERS, aiKey } from '../lib/aiKey.js';
 import { confetti, howToBody } from './guide.js';
-import { tutorialDoneBody, tutorialIntroBody, tutorialOn } from './tutorial.js';
+import { tutorialDoneBody, tutorialOn } from './tutorial.js';
+import { welcomeBody } from './welcome.js';
 
 // Creating a duel needs this level (server/aura/rules.py); the database refuses it below that anyway.
 export const duelLocked = () => (S.store.level?.level || 1) < (S.store.duelMinLevel || 2);
@@ -40,7 +41,7 @@ function renderModal() {
     const votes = S.store.tasteMatch.votes || 20;
     return sheet('summary-modal reward-modal', 'taste-title', `${pct == null ? `<div class="reward-ring is-locked" role="img" aria-label="Taste Match unlocked">${sparkle()}</div>` : ring(0, pct, `Taste Match ${pct}%`, '%')}<h2 id="taste-title">${plural(votes, 'vote')}. Taste Match unlocked.</h2><p>${pct == null ? 'Shows once your pairs get 3+ crowd votes.' : 'How often you agree with the crowd.'}</p><button class="button primary" data-action="close-modal">Back to the battle ${I('Arrow', 16)}</button>`);
   }
-  if (S.modal === 'tutorial') return sheet('form-modal howto-modal', 'tutorial-title', tutorialIntroBody());
+  if (S.modal === 'welcome') return welcomeBody(); // full screen, no backdrop to close it
   if (S.modal === 'tutorial-done') return sheet('summary-modal reward-modal', 'tutorial-done-title', tutorialDoneBody(), confetti());
   if (S.modal === 'weather-city') {
     let city = ''; try { city = localStorage.getItem('aura-weather-city') || ''; } catch { /* private mode */ }
