@@ -11,6 +11,7 @@ import respx
 
 from aura.state import (
     collect_image_paths,
+    duration_hours,
     epoch_ms,
     load_store,
     shape_store,
@@ -165,9 +166,17 @@ def test_settled_results_need_a_winner():
         {"id": "c3", "status": "voting", "title": "Live", "winner_submission_id": "abcdef"},
     ]
     assert shape(raw)["settledResults"] == [
-        {"challenge": "Done", "winner": "Bea", "winnerImage": "", "winnerOutfit": "Custom",
-         "winnerPieces": [{"name": "Tee", "image_path": "u2/wardrobe/t.jpg", "image_url": ""}]}
+        {"id": "c1", "challenge": "Done", "winner": "Bea", "winnerImage": "", "winnerOutfit": "Custom",
+         "winnerPieces": [{"name": "Tee", "image_path": "u2/wardrobe/t.jpg", "image_url": ""}],
+         "mine": False, "reward": 40}
     ]
+
+
+def test_settled_result_marks_the_players_own_win():
+    raw = entry_raw()
+    raw["clashes"] = [{"id": "c1", "status": "settled", "title": "Mine", "winner_submission_id": "xyz"}]
+    (result,) = shape(raw)["settledResults"]
+    assert result["mine"] is True and result["reward"] == 40  # a 1v1: 30 + 5 per look
 
 
 def test_entry_image_is_the_signed_display_photo():
@@ -364,3 +373,17 @@ async def test_missing_practice_table_gives_no_votes_instead_of_failing(settings
             from aura.state import optional_select
 
             assert await optional_select(Supabase(settings, http), "aura_practice_votes", "tok", "pair_key") == []
+
+
+@pytest.mark.parametrize(
+    ("raw_value", "hours"),
+    [("01:00:00", 1), ("24:00:00", 24), ("168:00:00", 168), ("3 days", 72), ("1 day 06:00:00", 30), (None, None), ("junk", None)],
+)
+def test_duration_hours_reads_postgres_intervals(raw_value, hours):
+    assert duration_hours(raw_value) == hours
+
+
+def test_a_waiting_duel_shows_its_clash_length():
+    raw = {"clashes": [{"id": "d", "status": "open", "title": "Go", "challenge_type": "duel", "duration": "24:00:00", "max_entries": 2}]}
+    (duel,) = shape(raw)["challenges"]
+    assert duel["duration_hours"] == 24 and duel["time"] == "24h clash"

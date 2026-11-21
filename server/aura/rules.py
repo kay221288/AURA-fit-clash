@@ -38,6 +38,11 @@ VOTABLE_STATUSES = ("open", "voting")
 DUEL_MIN_LEVEL = 2
 DUEL_MIN_PLAYERS = 2
 DUEL_MAX_PLAYERS = 10
+# How long a duel runs, chosen by its creator. The clock starts when the last challenger enters.
+DUEL_HOURS = (1, 6, 24, 72, 168)
+DUEL_DEFAULT_HOURS = 24
+# A duel that never fills closes its entries after this long; with 2+ looks its clock starts then.
+DUEL_LOBBY_DAYS = 7
 # A challenge needs this many votes in it before anyone can win it, so two
 # friends cannot trade free wins in an empty duel.
 MIN_VOTES_TO_WIN = 2  # raise to 3 once each duel has more possible voters

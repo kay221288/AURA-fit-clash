@@ -49,8 +49,8 @@ const ghostFrame = (label, side) => `<div class="ghost-frame ghost-${side}" aria
 
 function liveStage(pair) {
   const lane = (entry, side, action, number, cls) => `<div class="duel-lane lane-${side}">${outfitBoard(entry, side === 'left' ? 'back' : 'front')}<button class="vote-pick ${cls}" data-action="${action}" aria-label="Pick look ${number}, ${e(entry.name)}">${side === 'left' ? `<kbd aria-hidden="true">${I('Arrow', 15, 'flip')}</kbd>` : ''}<span>Pick look ${number}</span>${side === 'right' ? `<kbd aria-hidden="true">${I('Arrow', 15)}</kbd>` : ''}</button></div>`;
-  const practice = pair.practice ? '<p class="practice-kicker"><strong>Practice runway</strong> Warm up on AI-generated event looks while the first real duels fill. Picks pay AURA like any vote.</p>' : '';
-  return `${practice}<div class="duel-stage ${S.dealIn ? 'deal-in' : ''}" id="duel-${e(pair.pairKey)}" data-drag="none">${lane(pair.left, 'left', 'vote-left', '01', 'vote-no')}<div class="vs-burst" aria-hidden="true"><i class="vs-glow"></i><span>VS</span></div>${lane(pair.right, 'right', 'vote-right', '02', 'vote-yes')}</div>${S.lastPick ? '' : '<p class="arena-hint"><span>Drag a look toward its side</span><span class="hint-keys">or press <kbd>←</kbd> <kbd>→</kbd></span></p>'}`;
+  const practice = pair.practice ? '<p class="practice-kicker"><strong>Practice runway</strong> AI-made looks. Picks still earn AURA.</p>' : '';
+  return `${practice}<div class="duel-stage ${S.dealIn ? 'deal-in' : ''}" id="duel-${e(pair.pairKey)}" data-drag="none">${lane(pair.left, 'left', 'vote-left', '01', 'vote-no')}<div class="vs-burst" aria-hidden="true"><i class="vs-glow"></i><span>VS</span></div>${lane(pair.right, 'right', 'vote-right', '02', 'vote-yes')}</div>${S.lastPick ? '' : '<p class="arena-hint"><span>Double-tap or drag a look to pick it</span><span class="hint-keys">or press <kbd>←</kbd> <kbd>→</kbd></span></p>'}`;
 }
 
 // How far along the duel is, and when entries close.
@@ -58,21 +58,21 @@ function waitingCopy(own) {
   const row = (S.store.lobby || {})[own?.challenge_id] || {};
   const challenge = (S.store.challenges || []).find((item) => item.id === own?.challenge_id);
   const looks = row.looks ?? null; const needed = row.needed ?? null;
-  const progress = looks == null || needed == null ? 'The duel opens the moment a challenger enters.'
-    : needed > 0 ? `${looks} of ${looks + needed} looks in. The duel opens the moment ${needed === 1 ? 'a challenger enters' : 'enough challengers enter'}.` : `${looks} looks are in, so other players can judge the duel now.`;
+  const progress = looks == null || needed == null ? 'Waiting for a challenger.'
+    : needed > 0 ? `${looks} of ${looks + needed} looks in.` : 'Live. Players are judging it.';
   // label by the field it counts down to: entries closing, or the whole battle ending
   const future = (iso) => iso && Date.parse(iso) > Date.now();
   const [label, close] = future(challenge?.entries_close_at) ? ['Entries close in', challenge.entries_close_at] : future(challenge?.ends_at) ? ['Ends in', challenge.ends_at] : [];
-  return `${progress} You can’t vote on your own look.${close ? `<br>${label} <b data-ends="${e(close)}">${countdown(close)}</b>` : ''}`;
+  return `${progress}${close ? `<br>${label} <b data-ends="${e(close)}">${countdown(close)}</b>` : ''}`;
 }
 
 function scene(mode, own) {
   const copy = {
-    waiting: own?.isLive ? ['Your look is in a live duel.', 'The crowd is judging it now. You can’t vote on your own look.',
+    waiting: own?.isLive ? ['Your look is in a live duel.', 'The crowd is judging it now.',
       `<button class="button primary" data-view="Explore">Explore challenges ${I('Arrow', 14)}</button>`]
       : ['Your look is on the runway.', waitingCopy(own), `<button class="button primary" data-action="share-challenge" data-id="${e(own?.challenge_id)}">Invite a challenger ${I('Arrow', 14)}</button><button class="button ghost" data-view="Explore">Explore challenges</button>`],
-    empty: ['The runway is empty.', 'Duels open here once two looks enter the same challenge. Start one, or join an open challenge.', `<button class="button primary" data-view="Explore">Find a challenge ${I('Arrow', 14)}</button>${duelLocked() ? '' : `<button class="button ghost" data-modal="new-challenge">${I('Plus', 14)} Create a duel</button>`}`],
-    done: ['Every duel judged.', `You made ${plural(S.sessionPicks, 'pick')} this session. New duels arrive as players enter looks.`, (S.store.voteHistory || []).length ? `<button class="button primary" data-view="Vote History">See your picks ${I('Arrow', 14)}</button><button class="button ghost" data-view="Explore">Explore challenges</button>` : `<button class="button primary" data-view="Explore">Explore challenges ${I('Arrow', 14)}</button>`],
+    empty: ['The runway is empty.', 'Two looks make a duel.', `<button class="button primary" data-view="Explore">Find a challenge ${I('Arrow', 14)}</button>${duelLocked() ? '' : `<button class="button ghost" data-modal="new-challenge">${I('Plus', 14)} Create a duel</button>`}`],
+    done: ['Every duel judged.', `You made ${plural(S.sessionPicks, 'pick')} this session.`, (S.store.voteHistory || []).length ? `<button class="button primary" data-view="Vote History">See your picks ${I('Arrow', 14)}</button><button class="button ghost" data-view="Explore">Explore challenges</button>` : `<button class="button primary" data-view="Explore">Explore challenges ${I('Arrow', 14)}</button>`],
   }[mode];
   const words = `<div class="scene-copy"><h2>${copy[0]}</h2><p>${copy[1]}</p><div class="scene-actions">${copy[2]}</div></div>`;
   if (mode === 'waiting') return `<div class="arena-scene is-waiting"><div class="duel-lane lane-left">${outfitBoard({ ...own, isOwn: true }, 'back')}</div>${words}</div>`;

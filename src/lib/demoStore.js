@@ -53,6 +53,8 @@ export function demoStore() {
     game.lobby = { ...game.lobby, [mine]: { ...game.lobby[mine], entered: true, looks: 1, needed: 1 } };
     game.challenges = game.challenges.map((row) => (row.id === mine ? { ...row, entries_close_at: new Date(Date.now() + 2 * 86400000).toISOString() } : row));
   }
+  // ?seed=won: your look just won a duel, so the win celebration plays
+  if (new URLSearchParams(location.search).get('seed') === 'won') game.settledResults = game.settledResults.map((row) => ({ ...row, mine: true, winner: game.name || row.winner }));
   // ?seed=enter: first duel judged and a piece added, so the next move is entering this week's challenge
   if (new URLSearchParams(location.search).get('seed') === 'enter') game.votes = ['e0:e1'];
   // ?seed=new: a brand-new player on a quiet runway, warming up on practice looks
@@ -156,6 +158,6 @@ function sampleGame() {
       { id: 'c1', title: 'Denim after dark', theme: 'Night out', type: 'duel', status: 'open', prize: '+40 AURA', entries: '1 of 2', time: 'Open' },
     ],
     lobby: { c0: { canEnter: true, watch: true, label: 'Enter a look', looks: 4, needed: 0 }, c1: { canEnter: true, label: 'Take the duel', looks: 1, needed: 1 } },
-    settledResults: [{ challenge: 'One Statement Piece', winner: entries[0].name, winnerImage: entries[0].image, winnerOutfit: entries[0].outfit, winnerPieces: entries[0].pieces }],
+    settledResults: [{ id: 'settled-1', challenge: 'One Statement Piece', winner: entries[0].name, winnerImage: entries[0].image, winnerOutfit: entries[0].outfit, winnerPieces: entries[0].pieces, mine: false, reward: 40 }],
   };
 }

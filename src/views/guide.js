@@ -3,9 +3,9 @@ import { e, I, sparkle } from '../lib/ui.js';
 
 // The three moves of the game, in loop order. The same words name the starter quests on Home.
 const MOVES = [
-  { key: 'vote', word: 'Judge', icon: 'Duel', line: "Two looks go head to head. Pick the one you'd wear. Every vote earns AURA." },
-  { key: 'piece', word: 'Build', icon: 'Wardrobe', line: 'Photograph the clothes you own. They become your wardrobe.' },
-  { key: 'look', word: 'Battle', icon: 'Crown', line: 'Wear your pieces, add a mirror photo and enter a challenge. The most-picked look takes the prize.' },
+  { key: 'vote', word: 'Judge', icon: 'Duel', line: "Pick the look you'd wear. +AURA per vote." },
+  { key: 'piece', word: 'Build', icon: 'Wardrobe', line: 'Snap the clothes you own.' },
+  { key: 'look', word: 'Battle', icon: 'Crown', line: 'Wear them, take a mirror shot, enter. Most picks wins.' },
 ];
 
 // A move from the server (aura/guide.py) has exactly one target: a page, a sheet, or a challenge to enter.
