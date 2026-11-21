@@ -21,7 +21,8 @@ function loadGsap() {
 
 const developed = new Set(); // photo URLs without their signature, already discovered
 const photoKey = (img) => (img.currentSrc || img.src || '').split('?')[0];
-const SKIP = '.qr-pattern, .avatar-button, .avatar-initials, [data-no-develop]';
+// A photo inside a card that deals in has its entrance already: developing it too, once it loads, plays a second animation.
+const SKIP = '.qr-pattern, .avatar-button, .avatar-initials, [data-no-develop], .deal, .deal-tilt, .deal-left, .rise';
 
 function develop(scope) {
   for (const img of scope.querySelectorAll('img')) {

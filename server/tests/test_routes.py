@@ -221,7 +221,38 @@ def test_weather_validates_coordinates_and_reports_outages(client, supabase):
     assert client.get("/api/weather", headers=AUTH, params={"lat": 91, "lon": 0}).status_code == 422
     supabase.get(url__startswith="https://api.open-meteo.com/v1/forecast").mock(return_value=httpx.Response(500))
     supabase.get(url__startswith="https://nominatim.openstreetmap.org/reverse").mock(return_value=httpx.Response(500))
+    supabase.get(url__startswith="https://api.met.no/").mock(return_value=httpx.Response(500))
     assert client.get("/api/weather", headers=AUTH, params={"lat": 10, "lon": 10}).status_code == 503
+
+
+def test_weather_by_city(client, supabase):
+    supabase.get(url__startswith="https://geocoding-api.open-meteo.com/v1/search").mock(
+        return_value=httpx.Response(200, json={"results": [{"latitude": 48.8534, "longitude": 2.3488}]})
+    )
+    forecast = supabase.get(url__startswith="https://api.open-meteo.com/v1/forecast").mock(return_value=httpx.Response(200, json={
+        "current": {"temperature_2m": 12.0, "weather_code": 3, "is_day": 1},
+        "daily": {"temperature_2m_max": [14], "temperature_2m_min": [8]},
+    }))
+    supabase.get(url__startswith="https://nominatim.openstreetmap.org/reverse").mock(
+        return_value=httpx.Response(200, json={"address": {"city": "Paris", "country_code": "fr"}})
+    )
+    response = client.get("/api/weather", headers=AUTH, params={"city": " Paris "})
+    assert response.status_code == 200 and response.json()["place"] == "Paris, FR"
+    assert "latitude=48.85" in str(forecast.calls.last.request.url)
+
+
+def test_weather_needs_city_or_location(client, supabase):
+    for params in ({}, {"city": "  "}, {"lat": 10}, {"city": "x" * 81}):
+        response = client.get("/api/weather", headers=AUTH, params=params)
+        assert response.status_code == 422
+    assert client.get("/api/weather", headers=AUTH).json()["detail"] == "Give a city or a location."
+
+
+def test_weather_unknown_city_is_404(client, supabase):
+    supabase.get(url__startswith="https://geocoding-api.open-meteo.com/v1/search").mock(return_value=httpx.Response(200, json={}))
+    supabase.get(url__startswith="https://nominatim.openstreetmap.org/search").mock(return_value=httpx.Response(200, json=[]))
+    response = client.get("/api/weather", headers=AUTH, params={"city": "Nowhereville"})
+    assert response.status_code == 404 and response.json()["detail"] == "We couldn't find that city."
 
 
 def test_add_item_rejects_non_clothing_without_uploading(client, supabase, add_item_rpc, upload, jpeg):

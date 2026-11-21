@@ -2,6 +2,7 @@ import QRCode from 'qrcode';
 import { Idiomorph } from 'idiomorph';
 import { readLocation, urlFor } from './lib/router.js';
 import { enterDialog, leaveDialog, trapTab } from './lib/a11y.js';
+import { coachDock, coachTarget, currentStep, readTutorial, saveTutorial, tutorialOn } from './views/tutorial.js';
 import { crownBeat, develop, flip, fly, flyAura, forecast, pointerEffects, reduced, touchTilt } from './lib/motion.js';
 import { hasSupabaseConfig, supabase } from './lib/supabase.js';
 import { api, apiBlob, loadAuraState, subscribeToAura } from './lib/api.js';
@@ -299,6 +300,7 @@ const tweened = new WeakSet(); // a tween plays once per node, not on every morp
 
 function render() {
   if (!S.user || !S.store) { renderAuth(); return; }
+  if (S.tutorialFor !== S.user.id) { S.tutorial = readTutorial(); S.tutorialFor = S.user.id; }
   const firstPaint = !S.countersShown;
   // A new id per page means the page's nodes are new, so its entrance plays once; re-renders morph in place.
   paint(`<div class="app-shell">
@@ -310,7 +312,7 @@ function render() {
       <label class="search-box">${I('Search', 17)}<input id="theme-search" type="search" placeholder="Search challenges…" aria-label="Search challenges" value="${e(S.query)}"></label><button class="search-jump" data-action="search" aria-label="Search challenges">${I('Search', 19)}</button>
       <button class="spark-button" aria-label="Play a round" title="Play a round" data-view="Battle">${sparkle()}</button>
       <span class="avatar-wrap"><button class="avatar-button" data-action="profile" aria-label="Open profile, level ${S.store.level?.level || 1}">${avatar(S.store.avatarPath, S.store.name)}</button><span class="level-pip" aria-hidden="true">${S.store.level?.level || 1}</span></span>
-    </header><div class="content-wrap view-enter" id="page-${pageKey()}">${renderPage()}</div>${mobileTabs()}</main>
+    </header><div class="content-wrap view-enter" id="page-${pageKey()}">${renderPage()}</div>${coachDock()}${mobileTabs()}</main>
     ${fitNotices()}${S.modal ? renderModal() : ''}<div id="toast-region" aria-live="polite" data-keep></div>
   </div>`);
   afterRender();
@@ -324,25 +326,61 @@ let weatherChecked = false;
 const remembered = () => { try { return localStorage.getItem(WEATHER_OK) === '1'; } catch { return false; } };
 const remember = (on) => { try { if (on) localStorage.setItem(WEATHER_OK, '1'); else localStorage.removeItem(WEATHER_OK); } catch { /* private mode */ } };
 
+// A typed city works when the browser can't (or won't) give a location.
+const WEATHER_CITY = 'aura-weather-city';
+const savedCity = () => { try { return localStorage.getItem(WEATHER_CITY) || ''; } catch { return ''; } };
+const saveCity = (city) => { try { if (city) localStorage.setItem(WEATHER_CITY, city); else localStorage.removeItem(WEATHER_CITY); } catch { /* private mode */ } };
+const setWeather = (status, data = null) => { S.weather = { status, data }; render(); };
+
 async function autoWeather() {
-  if (weatherChecked || S.weather.status !== 'idle' || !remembered()) return;
+  if (weatherChecked || S.weather.status !== 'idle') return;
   weatherChecked = true;
+  if (savedCity()) { weatherFor(savedCity()).catch(() => { }); return; }
+  if (!remembered()) return;
   const state = await navigator.permissions?.query({ name: 'geolocation' }).then((p) => p.state, () => 'prompt');
   if (state === 'granted') loadWeather(); // never pops a permission prompt on page load
 }
 
+let weatherSeq = 0;
 function loadWeather() {
-  const set = (status, data = null) => { S.weather = { status, data }; render(); };
-  if (!navigator.geolocation) { set('error'); return; }
-  set('loading');
+  if (!navigator.geolocation) { setWeather('error'); return; }
+  const seq = ++weatherSeq;
+  const set = (status, data) => { if (seq === weatherSeq) setWeather(status, data); };
+  setWeather('loading');
+  // The geolocation timeout only runs once permission is given: an unanswered or silently blocked prompt never calls back.
+  const stuck = setTimeout(() => { if (seq === weatherSeq && S.weather.status === 'loading') { weatherSeq += 1; setWeather('error'); } }, 20000);
   navigator.geolocation.getCurrentPosition(async ({ coords }) => {
+    clearTimeout(stuck);
     try {
       const data = isDemo ? DEMO_WEATHER : await api(`/weather?lat=${coords.latitude.toFixed(2)}&lon=${coords.longitude.toFixed(2)}`);
-      remember(true); set('ready', data);
+      remember(true); saveCity(''); set('ready', data);
     } catch { set('error'); }
   }, (error) => {
+    clearTimeout(stuck);
     if (error.code === error.PERMISSION_DENIED) { remember(false); set('denied'); } else set('error');
   }, { enableHighAccuracy: false, maximumAge: 30 * 60 * 1000, timeout: 15000 });
+}
+
+// Weather for a typed city. Throws the server's message so the city sheet can show it.
+async function weatherFor(city) {
+  const seq = ++weatherSeq;
+  setWeather('loading');
+  try {
+    const data = isDemo ? { ...DEMO_WEATHER, place: city } : await api(`/weather?city=${encodeURIComponent(city)}`);
+    saveCity(city);
+    if (seq === weatherSeq) setWeather('ready', data);
+  } catch (error) {
+    if (seq === weatherSeq) setWeather('error');
+    throw error;
+  }
+}
+
+async function setWeatherCity(event) {
+  event.preventDefault();
+  const formNode = event.target;
+  const city = String(new FormData(formNode).get('city') || '').trim().slice(0, 80);
+  if (!city) return;
+  await submitting(formNode, async () => { await weatherFor(city); dismissSheet(); render(); });
 }
 
 // An entrance plays once per node: once it has finished, the node is marked so un-hiding it later
@@ -377,12 +415,34 @@ function afterRender() {
   root.querySelectorAll('[data-tween]').forEach((el) => !tweened.has(el) && tweened.add(el) && tween(Number(el.dataset.from || 0), Number(el.dataset.tween), 1200, (value) => { el.textContent = String(Math.round(value)); }));
   S.dealIn = false;
   if (S.view === 'Home') renderQr();
-  // First visit: the game in three moves, once the Home entrance has played.
+  // First visit: the tutorial (or, with every step already done, the game in three moves), once the Home entrance has played.
   if (!S.howToAsked && S.view === 'Home' && !S.modal) {
     S.howToAsked = true;
     let seen = false; try { seen = localStorage.getItem(HOW_TO_SEEN) === '1'; } catch { seen = true; }
-    if (!seen) setTimeout(() => { if (S.view === 'Home' && !S.modal && S.store) openSheet('how-to', root.querySelector('.move-help')); }, 900);
+    const sheetName = !S.tutorial.mode && !seen && S.store.tutorial?.current ? 'tutorial' : !S.tutorial.mode && !seen ? 'how-to' : '';
+    if (sheetName) setTimeout(() => { if (S.view === 'Home' && !S.modal && S.store) openSheet(sheetName, root.querySelector('.move-help')); }, 900);
   }
+  coachAfterRender();
+}
+
+// The tutorial rings the one thing to tap on the step's page, and ends with a finish sheet.
+let coachSeen = '';
+function coachAfterRender() {
+  const step = tutorialOn() ? currentStep() : null;
+  if (tutorialOn() && !step && !S.modal) {
+    saveTutorial({ ...S.tutorial, mode: 'done' });
+    // after a vote, the pick's crowd reveal plays first
+    setTimeout(() => { if (!S.modal && S.store) openSheet('tutorial-done', null); }, S.view === 'Battle' ? 2200 : 400);
+    return;
+  }
+  const selector = coachTarget(step);
+  const target = selector ? root.querySelector(selector) : null;
+  // data-js-* survives morphs, so the ring's pulse keeps going across re-renders
+  root.querySelectorAll('[data-js-coach]').forEach((node) => { if (node !== target) delete node.dataset.jsCoach; });
+  if (!target || target.dataset.jsCoach) return;
+  target.dataset.jsCoach = '1';
+  const where = `${step.key}:${S.view}`;
+  if (coachSeen !== where) { coachSeen = where; target.scrollIntoView({ block: 'center', behavior: reduced() ? 'auto' : 'smooth' }); }
 }
 
 function sidebar(firstPaint = false) {
@@ -492,7 +552,7 @@ async function authSubmit(event) {
 }
 
 // Events are delegated from #root once, so morphing never needs to rebind.
-const SUBMITS = { 'auth-form': (event) => authSubmit(event), 'add-item-form': (event) => addWardrobeItem(event), 'new-challenge-form': (event) => createChallenge(event), 'enter-challenge-form': (event) => enterChallenge(event), 'profile-form': (event) => updateProfile(event), 'ai-tidy-form': (event) => saveAiTidy(event) };
+const SUBMITS = { 'auth-form': (event) => authSubmit(event), 'add-item-form': (event) => addWardrobeItem(event), 'new-challenge-form': (event) => createChallenge(event), 'enter-challenge-form': (event) => enterChallenge(event), 'profile-form': (event) => updateProfile(event), 'ai-tidy-form': (event) => saveAiTidy(event), 'weather-city-form': (event) => setWeatherCity(event) };
 
 root.addEventListener('click', (event) => {
   const node = event.target.closest('[data-auth-mode], [data-view], [data-modal], [data-filter], [data-action]');
@@ -593,7 +653,24 @@ async function actionClick(event, node) {
     if (S.mobileOpen) root.querySelector('.sidebar [aria-current="page"], .sidebar .nav-item')?.focus();
   }
   else if (action === 'profile') go('Profile');
-  else if (action === 'weather-locate') loadWeather();
+  else if (action === 'tutorial-start') {
+    try { localStorage.setItem(HOW_TO_SEEN, '1'); } catch { /* private mode */ }
+    saveTutorial({ mode: 'on', skip: [] });
+    const step = currentStep(); S.modal = '';
+    if (step) go(step.view); else render();
+  }
+  else if (action === 'tutorial-skip') {
+    try { localStorage.setItem(HOW_TO_SEEN, '1'); } catch { /* private mode */ }
+    saveTutorial({ ...S.tutorial, mode: 'off' });
+    if (S.modal) closeSheet(); else render();
+  }
+  else if (action === 'tutorial-go') { const step = currentStep(); if (step) go(step.view).then(() => root.querySelector('[data-js-coach]')?.focus({ preventScroll: true })); }
+  else if (action === 'tutorial-skip-step') { saveTutorial({ ...S.tutorial, skip: [...S.tutorial.skip, id] }); render(); }
+  else if (action === 'weather-locate') {
+    // A first tap asks for the location; after a refusal or failure, the city sheet offers both ways.
+    if (S.weather.status === 'idle' && !savedCity()) loadWeather(); else openSheet('weather-city', node);
+  }
+  else if (action === 'weather-here') { closeSheet(); saveCity(''); loadWeather(); }
   else if (action === 'search') go('Challenges', { keepQuery: true }).then(() => root.querySelector('#explore-search')?.focus());
   else if (action === 'sign-out') {
     if (isDemo) { closeSheet(); toast('Sign out is disabled in design preview mode.'); return; }
@@ -729,8 +806,13 @@ async function createChallenge(event) {
   event.preventDefault(); if (!liveOnly()) return;
   const formNode = event.target; const form = new FormData(formNode);
   await submitting(formNode, async () => {
-    await api('/challenges', { method: 'POST', json: { title: String(form.get('title') || '').trim(), theme: String(form.get('theme') || ''), max_players: Number(form.get('max_players') || 2), hours: Number(form.get('hours') || 24) } });
-    dismissSheet(); await refresh(); toast('Your duel is open.');
+    const made = await api('/challenges', { method: 'POST', json: { title: String(form.get('title') || '').trim(), theme: String(form.get('theme') || ''), max_players: Number(form.get('max_players') || 2), hours: Number(form.get('hours') || 24) } });
+    const id = (Array.isArray(made?.challenge) ? made.challenge[0] : made?.challenge)?.id;
+    // Wait for the create sheet's history entry to go, or its popstate would close the entry sheet opened next.
+    const gone = S.sheetPushed && history.state?.sheet ? new Promise((done) => window.addEventListener('popstate', done, { once: true })) : null;
+    dismissSheet(); await Promise.all([gone, refresh()]);
+    // The creator enters first: the entry sheet for the new duel opens straight away.
+    if (id && S.store.lobby?.[id]?.canEnter !== false) openSheet('enter-challenge', null, id); else toast('Your duel is open.');
   });
 }
 

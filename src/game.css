@@ -229,3 +229,37 @@
   .cover-meta span + span { margin-left: 10px; padding-left: 10px; }
   .cover-actions .button { width: 100%; justify-content: center; }
 }
+
+/* ============================ First-run tutorial: the coach dock and the ring ============================ */
+.coach-dock { position: fixed; z-index: 24; left: calc(var(--sidebar-width) + 24px); bottom: 20px; width: min(560px, calc(100vw - var(--sidebar-width) - 48px)); display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 14px; padding: 12px 10px 12px 16px; border-radius: var(--r-lg); background: #1b1212; color: #f6e9e3; box-shadow: var(--shadow-2); view-transition-name: coach-dock; animation: rise var(--dur-move) var(--ease-out) backwards; }
+::view-transition-group(coach-dock), ::view-transition-old(coach-dock), ::view-transition-new(coach-dock) { animation: none; }
+.coach-dock[data-covered] { visibility: hidden; }
+.coach-track { display: flex; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.coach-track li { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; border: 1px solid #6e5552; color: #bfaaa4; font: 600 11px/1 var(--font-ui); font-variant-numeric: tabular-nums; }
+.coach-track li.is-done { border-color: var(--crimson-bright); background: var(--crimson); color: #fff; }
+.coach-track li.is-now { border-color: #f394a4; color: #fff; box-shadow: 0 0 0 3px #b8304f55; }
+.coach-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.coach-copy strong { font: 600 17px/1.15 var(--font-display); letter-spacing: var(--track-ui); }
+.coach-copy span { font-size: 12px; color: #d9c6bf; }
+.coach-cta { min-height: 40px; padding: 8px 14px; }
+.coach-dock .button.outline { color: #f6e9e3; background: transparent; border-color: #9d6869; }
+.coach-skip { width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: #bfaaa4; }
+.coach-skip:hover { color: #fff; background: #2c1d1c; }
+.main-area:has(.coach-dock) .content-wrap { padding-bottom: 120px; }
+
+/* the one thing to tap on the step's page */
+[data-js-coach] { outline: 2px solid var(--crimson-bright); outline-offset: 4px; animation: coach-pulse 1.6s var(--ease-out) infinite; }
+[data-js-coach][data-js-done] { animation: coach-pulse 1.6s var(--ease-out) infinite !important; }
+@keyframes coach-pulse { from { box-shadow: 0 0 0 0 #b8304f80; } to { box-shadow: 0 0 0 14px #b8304f00; } }
+
+@media (max-width: 920px) {
+  .coach-dock { left: 10px; right: 10px; width: auto; bottom: calc(68px + env(safe-area-inset-bottom) + 10px); gap: 10px; padding: 10px 6px 10px 12px; grid-template-columns: minmax(0, 1fr) auto auto; }
+  .coach-track { grid-column: 1 / -1; }
+  .coach-copy strong { font-size: 15px; }
+  .main-area:has(.coach-dock) .content-wrap { padding-bottom: 170px; }
+  .app-shell:has(.coach-dock) .fit-notices { bottom: calc(80px + 120px + env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .coach-dock, [data-js-coach], [data-js-coach][data-js-done] { animation: none !important; }
+}
+.sheet-aside { display: block; margin: 10px auto 0; min-height: 44px; }

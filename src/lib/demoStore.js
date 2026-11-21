@@ -112,7 +112,19 @@ function withGuide(store) {
       : todo.look && open ? step(todo.look, 'Enter a look', { enter: open.id })
         : duels ? { key: 'judge', title: 'Judge duels', body: `${duels} waiting for a judge. ${store.today.voteCap - store.today.votes} of your votes still pay today.`, cta: 'Judge now', reward: '+2 AURA each', view: 'Battle' }
           : { key: 'return', title: "That's today done", body: 'Come back tomorrow for your streak bonus.', cta: 'See your wardrobe', reward: '', view: 'Wardrobe' };
-  return { ...store, starter, nextMove };
+  // server/aura/guide.py tutorial(): wardrobe, a saved fit, a clash entry, a vote.
+  const entered = mine || Object.values(store.lobby || {}).some((row) => row?.entered);
+  const openNow = (store.challenges || []).filter((row) => store.lobby?.[row.id]?.canEnter).sort((a, b) => (store.lobby[b.id].looks || 0) - (store.lobby[a.id].looks || 0));
+  const steps = [
+    { key: 'piece', done: (store.wardrobe || []).length > 0 },
+    { key: 'outfit', done: (store.outfits || []).length > 0 },
+    { key: 'enter', done: starter[2].done || entered, enter: openNow[0]?.id || null, create: !openNow.length && (store.level?.level || 1) >= 2 },
+    { key: 'vote', done: starter[0].done, ready: Boolean((store.matchups || []).length || (store.practice || []).length) },
+  ];
+  let current = steps.find((row) => !row.done)?.key || null;
+  if (current === 'enter' && !steps[2].enter && !steps[2].create && !steps[3].done && steps[3].ready) current = 'vote';
+  const tutorial = { steps, current };
+  return { ...store, starter, nextMove, tutorial };
 }
 
 // A sample crowd for the preview, leaning the way the ratings do.

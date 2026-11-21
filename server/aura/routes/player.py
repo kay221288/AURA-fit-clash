@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from datetime import datetime, timezone
 
 import httpx
@@ -21,7 +22,7 @@ from ..matchmaking import add_rankings
 from ..state import load_store
 from ..supabase import Supabase, SupabaseError, is_storage_path
 from ..tidy import REJECTED, run_tidy_check
-from ..weather import WeatherService, WeatherUnavailable
+from ..weather import CityNotFound, WeatherService, WeatherUnavailable
 from .common import clean_text, discard_image, parse_uuid, parse_uuid_list, prepare, read_upload, store_image
 
 router = APIRouter(prefix="/api", tags=["player"])
@@ -109,15 +110,24 @@ async def tidy_image(
 
 @router.get("/weather")
 async def weather(
-    lat: float = Query(..., ge=-90, le=90),
-    lon: float = Query(..., ge=-180, le=180),
+    lat: float | None = Query(None, ge=-90, le=90),
+    lon: float | None = Query(None, ge=-180, le=180),
+    city: str | None = Query(None),
     player: Player = Depends(current_player),
     service: WeatherService = Depends(get_weather),
 ) -> dict:
-    """Today's weather where the player is, for the Home page."""
+    """Today's weather for the Home page, by coordinates (lat+lon) or by city name."""
+    name = (city or "").strip()
+    if (lat is None) != (lon is None) or (lat is None and not name) or len(name) > 80:
+        raise HTTPException(422, "Give a city or a location.")
     try:
+        if lat is None or lon is None:
+            lat, lon = await service.geocode(name)
         return await service.lookup(lat, lon)
+    except CityNotFound:
+        raise HTTPException(404, "We couldn't find that city.") from None
     except WeatherUnavailable as exc:
+        logging.getLogger(__name__).warning("weather unavailable: %s", exc)
         raise HTTPException(503, "Weather is unavailable right now.") from exc
 
 

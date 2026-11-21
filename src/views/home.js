@@ -2,6 +2,7 @@ import { S } from '../state.js';
 import { e, I, sparkle } from '../lib/ui.js';
 import { heroPhoto, heroPhotoAvif, heroInset } from '../lib/media.js';
 import { nextMoveCard } from './guide.js';
+import { tutorialOn } from './tutorial.js';
 
 const dateKey = (value) => new Date(value).toISOString().slice(0, 10);
 
@@ -26,9 +27,9 @@ function weatherChip() {
   const { status, data } = S.weather;
   if (status === 'ready' && data) {
     const label = [`${data.temp}°`, data.label, data.rain == null ? '' : `${data.rain}% rain`, data.place || ''].filter(Boolean).join(', ');
-    return `<div class="weather-chip is-ready" role="group" aria-label="Weather: ${e(label)}" title="Weather: Open-Meteo · Place © OpenStreetMap">${weatherIcon(data.icon)}<b>${data.temp}°</b><span class="w-label">${e(data.label)}</span>${data.rain == null ? '' : `<span class="w-rain">${DROP}${data.rain}%</span>`}${data.place ? `<span class="w-place">${I('Pin', 13)}${e(data.place)}</span>` : ''}</div>`;
+    return `<button class="weather-chip is-ready" data-action="weather-locate" aria-label="Weather: ${e(label)}. Change place" title="Weather: Open-Meteo / MET Norway · Place © OpenStreetMap">${weatherIcon(data.icon)}<b>${data.temp}°</b><span class="w-label">${e(data.label)}</span>${data.rain == null ? '' : `<span class="w-rain">${DROP}${data.rain}%</span>`}${data.place ? `<span class="w-place">${I('Pin', 13)}${e(data.place)}</span>` : ''}</button>`;
   }
-  const tip = { loading: 'Finding your weather…', denied: 'Location is off. Allow it in browser settings.', error: 'Weather unavailable. Tap to retry.' }[status] || 'Show local weather';
+  const tip = { loading: 'Finding your weather…', denied: 'Location is off. Tap to choose a city.', error: 'Weather unavailable. Tap to choose a city.' }[status] || 'Show local weather';
   return `<button class="weather-chip is-${status}" data-action="weather-locate" aria-label="${tip}" title="${tip}" aria-busy="${status === 'loading'}" ${status === 'loading' ? 'disabled' : ''}>${weatherIcon(status === 'idle' ? 'partly' : 'cloud')}<span class="w-label">${status === 'idle' ? 'Weather' : status === 'loading' ? '…' : '—'}</span></button>`;
 }
 
@@ -37,7 +38,7 @@ function homePage() {
   const activity = new Map((S.store.weekActivity || []).map((day) => [day.date, day]));
   const used = S.store.wardrobe;
   const promo = S.store.nextMove?.view !== 'Battle';
-  return `${nextMoveCard()}<section class="home-hero">
+  return `${tutorialOn() ? '' : nextMoveCard()}<section class="home-hero">
     <div class="hero-copy"><div class="hero-mast rise" style="--i:0"><span>AURA: <i>Fit &amp; Clash</i></span><i class="mast-line"></i></div><h1 aria-label="Discover. Style. Battle."><span class="word-mask" aria-hidden="true"><span class="word" style="--i:0">Discover.</span></span><span class="word-mask" aria-hidden="true"><em class="word is-slow" style="--i:1">Style.</em></span><span class="word-mask" aria-hidden="true"><b class="word" style="--i:2">Battle.</b></span></h1><p class="hero-desc rise" style="--i:6">YOUR DIGITAL WARDROBE<br>AND FASHION BATTLE APP</p><button class="button primary explore-now rise" style="--i:7" data-view="Explore">EXPLORE NOW ${I('Arrow', 18)}</button><span class="hero-inline-star" aria-hidden="true">${sparkle()}</span></div>
     <div class="hero-collage" aria-hidden="true"><div class="paper-shard shard-one"></div><div class="paper-shard shard-two"></div><div class="hero-tape"></div><div class="hero-portrait-frame"><picture><source srcset="${heroPhotoAvif}" type="image/avif"><img class="hero-photo" src="${heroPhoto}" alt="Editorial portrait from the AURA lookbook" width="1100" height="840" fetchpriority="high"></picture></div><div class="hero-inset-photo"><img src="${heroInset}" alt="" width="760" height="570" loading="lazy" decoding="async"></div><div class="hero-black-card"><span>BOLD<br>FASHION</span><i></i></div><div class="hero-side-note"><span>${sparkle()}</span><small>STYLE<br>IS AN ATTITUDE.</small></div><div class="hero-join"><span class="qr-pattern" id="aura-qr" data-keep><i>AURA</i></span><small>SCAN TO JOIN<br>AURA</small></div><div class="hero-large-star spark-once">${sparkle()}</div></div>
   </section>
