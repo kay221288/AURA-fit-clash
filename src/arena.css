@@ -64,7 +64,7 @@ body { font-size: 14px; }
 .streak-orbit small { font: italic 14px var(--font-display); color: #d9c8c1; align-self: start; margin-top: 2px; }
 
 .aura-meter-side { margin: auto auto 0; padding-top: 14px; display: flex; align-items: center; flex-direction: column; }
-.meter-label { font-size: 11px; font-weight: 600; letter-spacing: var(--track-caps-wide); color: var(--gold-light); padding-left: .32em; }
+.meter-label { font: 600 26px/1 var(--font-display); letter-spacing: var(--track-display); color: var(--gold-light); margin-bottom: 10px; text-shadow: 0 0 18px #e8708f40; }
 .meter-ring {
   --aura-pct: 0;
   position: relative; width: 112px; height: 112px; margin: 12px 0 6px; border-radius: 50%; display: grid; place-items: center;

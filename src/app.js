@@ -432,7 +432,7 @@ function coachAfterRender() {
   if (tutorialOn() && !step && !S.modal) {
     saveTutorial({ ...S.tutorial, mode: 'done' });
     // after a vote, the pick's crowd reveal plays first
-    setTimeout(() => { if (!S.modal && S.store) openSheet('tutorial-done', null); }, S.view === 'Battle' ? 2200 : 400);
+    setTimeout(() => { if (!S.modal && S.store) openSheet('tutorial-done', null); }, S.view === 'Battle' && S.lastPick ? 2200 : 400);
     return;
   }
   const selector = coachTarget(step);
@@ -453,7 +453,7 @@ function sidebar(firstPaint = false) {
 // Lifetime AURA as a level: the ring fills toward the next level.
 function auraMeter() {
   const level = S.store.level || { level: 1, into: 0, cost: 30, rank: 'Style Seeker' };
-  return `<button class="aura-meter-side" data-modal="ranks" aria-label="AURA level ${level.level}, ${e(level.rank)}. See all AURA levels"><span class="meter-label">AURA · Level</span><div class="meter-ring" role="img" aria-label="Level ${level.level}, ${level.into} of ${level.cost} AURA to the next level" data-aura="${S.store.aura || 0}" data-level="${level.level}" style="--aura-pct:${S.auraShown ?? 0}"><span data-count="${level.level}">${S.countersShown ? level.level : 0}</span></div><small>${level.into} / ${level.cost}</small><p>${e(level.rank)}</p></button>`;
+  return `<button class="aura-meter-side" data-modal="ranks" aria-label="AURA level ${level.level}, ${e(level.rank)}. See all AURA levels"><span class="meter-label">AURA</span><div class="meter-ring" role="img" aria-label="Level ${level.level}, ${level.into} of ${level.cost} AURA to the next level" data-aura="${S.store.aura || 0}" data-level="${level.level}" style="--aura-pct:${S.auraShown ?? 0}"><span data-count="${level.level}">${S.countersShown ? level.level : 0}</span></div><small>${level.into} / ${level.cost}</small><p>${e(level.rank)}</p></button>`;
 }
 
 function mobileTabs() {
@@ -552,7 +552,28 @@ async function authSubmit(event) {
 }
 
 // Events are delegated from #root once, so morphing never needs to rebind.
-const SUBMITS = { 'auth-form': (event) => authSubmit(event), 'add-item-form': (event) => addWardrobeItem(event), 'new-challenge-form': (event) => createChallenge(event), 'enter-challenge-form': (event) => enterChallenge(event), 'profile-form': (event) => updateProfile(event), 'ai-tidy-form': (event) => saveAiTidy(event), 'weather-city-form': (event) => setWeatherCity(event) };
+const SUBMITS = { 'auth-form': (event) => authSubmit(event), 'add-item-form': (event) => addWardrobeItem(event), 'new-challenge-form': (event) => createChallenge(event), 'enter-challenge-form': (event) => enterChallenge(event), 'profile-form': (event) => updateProfile(event), 'ai-tidy-form': (event) => saveAiTidy(event), 'weather-city-form': (event) => setWeatherCity(event), 'tutorial-comment-form': (event) => sendTutorialComment(event), 'erase-form': (event) => eraseAccount(event) };
+
+// Erasing deletes the account on the server, then drops the local session (the old token no longer works).
+async function eraseAccount(event) {
+  event.preventDefault(); if (!liveOnly()) return;
+  const formNode = event.target;
+  await submitting(formNode, async () => {
+    await api('/account/erase', { method: 'POST', json: { confirm: String(new FormData(formNode).get('confirm') || '') } });
+    try { localStorage.removeItem(`aura-tutorial:${S.user?.id}`); } catch { /* private mode */ }
+    S.modal = '';
+    await supabase.auth.signOut({ scope: 'local' }).catch(() => { });
+  });
+}
+
+// A tutorial comment stays in the browser: the sample looks belong to no one.
+function sendTutorialComment(event) {
+  event.preventDefault();
+  if (!S.tutorialPick || !String(new FormData(event.target).get('comment') || '').trim()) return;
+  saveTutorial({ ...S.tutorial, clash: (S.tutorial.clash || 0) + 1 });
+  S.tutorialPick = null; S.dealIn = true; S.sessionPicks += 1;
+  render();
+}
 
 root.addEventListener('click', (event) => {
   const node = event.target.closest('[data-auth-mode], [data-view], [data-modal], [data-filter], [data-action]');
@@ -655,7 +676,7 @@ async function actionClick(event, node) {
   else if (action === 'profile') go('Profile');
   else if (action === 'tutorial-start') {
     try { localStorage.setItem(HOW_TO_SEEN, '1'); } catch { /* private mode */ }
-    saveTutorial({ mode: 'on', skip: [] });
+    saveTutorial({ mode: 'on', skip: [], clash: 0 });
     const step = currentStep(); S.modal = '';
     if (step) go(step.view); else render();
   }
@@ -663,6 +684,10 @@ async function actionClick(event, node) {
     try { localStorage.setItem(HOW_TO_SEEN, '1'); } catch { /* private mode */ }
     saveTutorial({ ...S.tutorial, mode: 'off' });
     if (S.modal) closeSheet(); else render();
+  }
+  else if (action === 'tutorial-chip') {
+    const box = root.querySelector('#tutorial-comment');
+    if (box) { const tag = node.dataset.tag; box.value = box.value.trim() ? `${box.value.trim()}, ${tag.toLowerCase()}` : tag; box.focus(); }
   }
   else if (action === 'tutorial-go') { const step = currentStep(); if (step) go(step.view).then(() => root.querySelector('[data-js-coach]')?.focus({ preventScroll: true })); }
   else if (action === 'tutorial-skip-step') { saveTutorial({ ...S.tutorial, skip: [...S.tutorial.skip, id] }); render(); }
@@ -966,6 +991,7 @@ async function removeItem(id) {
 async function castVote(direction) {
   // A second vote during the crown beat fast-forwards it, so the animation never holds the player up.
   if (S.voteBusy) { S.beat?.skip(); return; }
+  if (S.tutorialPick) return; // a comment is owed on the tutorial pick first
   const pair = getMatchup(); if (!pair) { toast('No open matchups yet. Join a challenge in Explore.'); return; }
   S.voteBusy = true;
   const side = direction < 0 ? 'left' : 'right';
@@ -977,6 +1003,14 @@ async function castVote(direction) {
   const origin = stage?.querySelector(side === 'left' ? '.duel-card-back' : '.duel-card-front')?.getBoundingClientRect();
   S.beat = crownBeat(stage, side);
   const stamp = S.beat.done;
+
+  // The tutorial clash is judged here only: the pick lands, then the comment box.
+  if (pair.tutorial) {
+    await stamp;
+    S.voteBusy = false; S.tutorialPick = { round: pair.round, winner }; S.lastPick = null;
+    render(); root.querySelector('#tutorial-comment')?.focus({ preventScroll: true });
+    return;
+  }
 
   if (isDemo) {
     const voteId = `demo-vote-${Date.now()}`;

@@ -2,6 +2,7 @@ import { S } from '../state.js';
 import { e, I, sparkle, plural } from '../lib/ui.js';
 import { countdown } from './challenges.js';
 import { duelLocked } from './modals.js';
+import { tutorialCommentScene, tutorialPair } from './tutorial.js';
 
 // The server ranks every votable pair (server/aura/matchmaking.py). Here we
 // only take the ones this session hasn't voted on or skipped yet.
@@ -29,7 +30,7 @@ function practicePairs() {
     .filter((pair) => pair.left && pair.right && !done.has(pair.pairKey));
 }
 
-const getMatchup = () => openPairs()[0] || practicePairs()[0] || null;
+const getMatchup = () => tutorialPair() || openPairs()[0] || practicePairs()[0] || null;
 
 const entriesById = (ids = []) => {
   const byId = new Map((S.store.entries || []).map((entry) => [entry.id, entry]));
@@ -41,7 +42,7 @@ const entriesById = (ids = []) => {
 function outfitBoard(entry, side) {
   const pieces = entry.image ? [] : (entry.pieces || []).slice(0, 4);
   const place = pieces.length ? pieces.map((piece) => `<span class="board-piece">${piece.image_url ? `<img src="${e(piece.image_url)}" alt="" draggable="false" decoding="async">` : ''}<small>${e(piece.name)}</small></span>`).join('') : '<span class="board-neutral"><small>Look details</small></span>';
-  return `<article class="duel-card duel-card-${side}" data-side="${side}" aria-label="${e(entry.name)}: ${e(entry.outfit)}"><div class="duel-image">${entry.image ? `<img class="duel-fill" src="${e(entry.image)}" alt="" draggable="false" decoding="async" aria-hidden="true" data-no-develop><img class="duel-photo" src="${e(entry.image)}" alt="" draggable="false" decoding="async">${entry.practice ? '' : `<button class="duel-zoom" data-modal="zoom" data-id="${e(entry.id)}" aria-label="See ${e(entry.name)}’s look full size">${I('Expand', 16)}</button>`}` : `<div class="fit-board ${pieces.length ? `fit-${Math.min(4, pieces.length)}` : 'fit-neutral'}">${place}</div>`}</div><div class="duel-card-foot"><span class="voter-avatar">${e((entry.name || '?')[0].toUpperCase())}</span>${entry.practice ? `<span class="practice-name"><strong>${e(entry.name)}</strong><small>${e(entry.outfit)} · AI-generated</small></span>` : `<strong>${e(entry.name)}${entry.isOwn ? ' <em class="own-tag">you</em>' : ''}</strong>`}</div><span class="vote-stamp" aria-hidden="true">${sparkle()}Chosen</span></article>`;
+  return `<article class="duel-card duel-card-${side}" data-side="${side}" aria-label="${e(entry.name)}: ${e(entry.outfit)}"><div class="duel-image">${entry.image ? `<img class="duel-fill" src="${e(entry.image)}" alt="" draggable="false" decoding="async" aria-hidden="true" data-no-develop><img class="duel-photo" src="${e(entry.image)}" alt="" draggable="false" decoding="async">${entry.practice || entry.sample ? '' : `<button class="duel-zoom" data-modal="zoom" data-id="${e(entry.id)}" aria-label="See ${e(entry.name)}’s look full size">${I('Expand', 16)}</button>`}` : `<div class="fit-board ${pieces.length ? `fit-${Math.min(4, pieces.length)}` : 'fit-neutral'}">${place}</div>`}</div><div class="duel-card-foot"><span class="voter-avatar">${e((entry.name || '?')[0].toUpperCase())}</span>${entry.practice || entry.sample ? `<span class="practice-name"><strong>${e(entry.name)}</strong><small>${e(entry.outfit)} · ${entry.sample ? 'Sample look' : 'AI-generated'}</small></span>` : `<strong>${e(entry.name)}${entry.isOwn ? ' <em class="own-tag">you</em>' : ''}</strong>`}</div><span class="vote-stamp" aria-hidden="true">${sparkle()}Chosen</span></article>`;
 }
 
 // an empty spot on the runway, waiting for a look
@@ -49,8 +50,9 @@ const ghostFrame = (label, side) => `<div class="ghost-frame ghost-${side}" aria
 
 function liveStage(pair) {
   const lane = (entry, side, action, number, cls) => `<div class="duel-lane lane-${side}">${outfitBoard(entry, side === 'left' ? 'back' : 'front')}<button class="vote-pick ${cls}" data-action="${action}" aria-label="Pick look ${number}, ${e(entry.name)}">${side === 'left' ? `<kbd aria-hidden="true">${I('Arrow', 15, 'flip')}</kbd>` : ''}<span>Pick look ${number}</span>${side === 'right' ? `<kbd aria-hidden="true">${I('Arrow', 15)}</kbd>` : ''}</button></div>`;
-  const practice = pair.practice ? '<p class="practice-kicker"><strong>Practice runway</strong> AI-made looks. Picks still earn AURA.</p>' : '';
-  return `${practice}<div class="duel-stage ${S.dealIn ? 'deal-in' : ''}" id="duel-${e(pair.pairKey)}" data-drag="none">${lane(pair.left, 'left', 'vote-left', '01', 'vote-no')}<div class="vs-burst" aria-hidden="true"><i class="vs-glow"></i><span>VS</span></div>${lane(pair.right, 'right', 'vote-right', '02', 'vote-yes')}</div>${S.lastPick ? '' : '<p class="arena-hint"><span>Double-tap or drag a look to pick it</span><span class="hint-keys">or press <kbd>←</kbd> <kbd>→</kbd></span></p>'}`;
+  const practice = pair.tutorial ? `<p class="practice-kicker"><strong>Tutorial clash</strong> Sample looks · ${pair.round + 1} of 3</p>`
+    : pair.practice ? '<p class="practice-kicker"><strong>Practice runway</strong> AI-made looks. Picks still earn AURA.</p>' : '';
+  return `${practice}<div class="duel-stage ${S.dealIn ? 'deal-in' : ''}" id="duel-${e(pair.pairKey)}" data-drag="none">${lane(pair.left, 'left', 'vote-left', '01', 'vote-no')}<div class="vs-burst" aria-hidden="true"><i class="vs-glow"></i><span>VS</span></div>${lane(pair.right, 'right', 'vote-right', '02', 'vote-yes')}</div>${S.lastPick || pair.tutorial ? '' : '<p class="arena-hint"><span>Double-tap or drag a look to pick it</span><span class="hint-keys">or press <kbd>←</kbd> <kbd>→</kbd></span></p>'}`;
 }
 
 // How far along the duel is, and when entries close.
@@ -106,7 +108,7 @@ function battlePage() {
 
   return `<div class="page battle-page">
     <h1 class="sr-only">Fit Clash Battle</h1>
-    <section class="arena is-${mode}" aria-label="Duel">${pair ? liveStage(pair) : scene(mode, own)}${pickRow()}</section>
+    <section class="arena is-${S.tutorialPick ? 'waiting' : mode}" aria-label="Duel">${S.tutorialPick ? tutorialCommentScene(outfitBoard) : `${pair ? liveStage(pair) : scene(mode, own)}${pair?.tutorial ? '' : pickRow()}`}</section>
   </div>`;
 }
 

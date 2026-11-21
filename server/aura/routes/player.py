@@ -25,6 +25,7 @@ from ..tidy import REJECTED, run_tidy_check
 from ..weather import CityNotFound, WeatherService, WeatherUnavailable
 from .common import clean_text, discard_image, parse_uuid, parse_uuid_list, prepare, read_upload, store_image
 
+log = logging.getLogger("aura")
 router = APIRouter(prefix="/api", tags=["player"])
 DETECT_TIMEOUT_S = 25.0
 
@@ -259,3 +260,45 @@ async def update_profile(
         await discard_image(db, uploaded, player.token)
         raise
     return {"username": username, "avatar_path": uploaded}
+
+
+# -- erase account -------------------------------------------------------------
+
+ERASE_FOLDERS = ("wardrobe", "avatar", "worn")
+ERASE_CHUNK = 100
+
+
+class EraseBody(BaseModel):
+    confirm: str = ""
+
+
+@router.post("/account/erase")
+async def erase_account(
+    body: EraseBody,
+    player: Player = Depends(current_player),
+    db: Supabase = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> dict:
+    """Permanently delete the signed-in player's account and everything they own."""
+    if body.confirm.strip().upper() != "ERASE":
+        raise HTTPException(422, "Type ERASE to confirm.")
+    service = settings.service_role_key
+    if not service:
+        raise HTTPException(503, "Account erasing is unavailable right now.")
+    uid = player.id  # from the validated token, never from the request
+    for folder in ERASE_FOLDERS:
+        try:
+            paths = await db.list_objects(f"{uid}/{folder}", service)
+            for start in range(0, len(paths), ERASE_CHUNK):
+                await db.remove(paths[start : start + ERASE_CHUNK], service)
+        except SupabaseError as exc:
+            log.warning("Erase: could not clear %s/%s: %s", uid, folder, exc.message)
+    try:
+        # Two foreign keys would block the user delete; detach or drop them first.
+        await db.update("outfits", service, {"original_creator_id": None}, {"original_creator_id": uid})
+        await db.delete("royalties", service, {"earner_id": uid})
+        await db.delete_user(uid)
+    except SupabaseError as exc:
+        log.error("Erase: could not delete account %s: %s", uid, exc.message)
+        raise HTTPException(502, "We couldn't erase your account. Try again.") from exc
+    return {"erased": True}

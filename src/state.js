@@ -35,8 +35,9 @@ export const S = {
   lastPick: null,      // { voteId, name, split, canTag, tag }: what the last vote did, shown under the duel
   combo: 0,            // picks in a row that agree with the crowd
   tagTimer: null,
-  tutorial: { mode: '', skip: [] }, // first-run tutorial: mode '' (not asked) | on | off (skipped) | done
+  tutorial: { mode: '', skip: [], clash: 0 }, // first-run tutorial: mode '' (not asked) | on | off (skipped) | done
   tutorialFor: '',     // the user id S.tutorial was read for
+  tutorialPick: null,  // { round, winner }: a tutorial-clash pick waiting for its comment
   weather: { status: 'idle', data: null }, // idle | loading | ready | denied | error
 
   // one-off animation bookkeeping

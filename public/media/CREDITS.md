@@ -12,3 +12,16 @@ from the artwork supplied for AURA.
 | --- | --- |
 | hero.jpg | https://www.pexels.com/photo/face-of-blonde-woman-16121518/ |
 | hero-inset.jpg | https://www.pexels.com/photo/7618394/ |
+
+## Tutorial clash looks (`public/tutorial/`, Pexels License)
+
+Sample looks for the first-run tutorial's practice clash. They are not players' entries.
+
+| File | Source |
+| --- | --- |
+| look-1.webp | https://www.pexels.com/photo/stylish-woman-in-sunglasses-and-trendy-casual-outfit-5314599/ |
+| look-2.webp | https://www.pexels.com/photo/stylish-woman-standing-on-the-street-9668804/ |
+| look-3.webp | https://www.pexels.com/photo/stylish-man-standing-with-crossed-legs-on-street-and-looking-away-6207218/ |
+| look-4.webp | https://www.pexels.com/photo/16637480/ |
+| look-5.webp | https://www.pexels.com/photo/a-man-wearing-black-vest-standing-on-the-road-14437345/ |
+| look-6.webp | https://www.pexels.com/photo/stylish-man-in-white-button-down-shirt-and-white-cargo-pants-13424793/ |

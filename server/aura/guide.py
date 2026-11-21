@@ -150,7 +150,7 @@ def tutorial(store: Mapping[str, Any]) -> dict[str, Any]:
     steps = [{"key": key, "done": done[key]} for key in TUTORIAL_STEPS]
     steps[2]["enter"] = open_now[0]["id"] if open_now else None
     steps[2]["create"] = not open_now and level >= rules.DUEL_MIN_LEVEL
-    steps[3]["ready"] = bool(store.get("matchups") or store.get("practice"))
+    steps[3]["ready"] = True  # the tutorial brings its own sample clash
     current = next((step["key"] for step in steps if not step["done"]), None)
     # Nothing to enter and too new to start a duel: vote first (a real duel vote pays enough
     # for the duel level), then come back to the clash.

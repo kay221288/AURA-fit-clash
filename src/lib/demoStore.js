@@ -119,7 +119,7 @@ function withGuide(store) {
     { key: 'piece', done: (store.wardrobe || []).length > 0 },
     { key: 'outfit', done: (store.outfits || []).length > 0 },
     { key: 'enter', done: starter[2].done || entered, enter: openNow[0]?.id || null, create: !openNow.length && (store.level?.level || 1) >= 2 },
-    { key: 'vote', done: starter[0].done, ready: Boolean((store.matchups || []).length || (store.practice || []).length) },
+    { key: 'vote', done: starter[0].done, ready: true },
   ];
   let current = steps.find((row) => !row.done)?.key || null;
   if (current === 'enter' && !steps[2].enter && !steps[2].create && !steps[3].done && steps[3].ready) current = 'vote';
