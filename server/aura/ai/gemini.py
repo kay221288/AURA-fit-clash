@@ -197,14 +197,42 @@ class Gemini:
     # Each model has its own free-tier quota, so a fallback often still answers.
     fallback_models: tuple[str, ...] = ("gemini-flash-lite-latest",)
     last_model: str = field(default="", repr=False)  # the model that answered last
+    backup: Any = None  # a Groq (or None), asked only when every Gemini model failed
     _owned: bool = field(default=False, repr=False)
 
     @property
     def enabled(self) -> bool:
         return bool(self.api_key)
 
+    @property
+    def answered_by_backup(self) -> bool:
+        return self.last_model.startswith("groq:")
+
     async def generate(
         self, parts: Sequence[Part], schema: dict[str, Any], temperature: float = 0.0, fast_first: bool = False
+    ) -> Any:
+        return (await self._generate_sourced(parts, schema, temperature, fast_first))[0]
+
+    async def _generate_sourced(
+        self, parts: Sequence[Part], schema: dict[str, Any], temperature: float = 0.0, fast_first: bool = False
+    ) -> tuple[Any, bool]:
+        """Like ``generate`` but also says whether the backup answered.
+
+        This instance is shared by concurrent requests, so callers that must not let the
+        backup reject anything use this flag rather than re-reading ``last_model``.
+        """
+        try:
+            return await self._generate_gemini(parts, schema, temperature, fast_first), False
+        except GeminiUnavailable as exc:
+            if self.backup is None or not self.backup.enabled:
+                raise
+            log.warning("Gemini unavailable (%s); trying the backup AI", exc)
+            data = await self.backup.generate(parts, schema, temperature)
+            self.last_model = f"groq:{self.backup.model}"
+            return data, True
+
+    async def _generate_gemini(
+        self, parts: Sequence[Part], schema: dict[str, Any], temperature: float, fast_first: bool
     ) -> Any:
         """Call ``generateContent`` and return the parsed JSON reply.
 
@@ -273,8 +301,13 @@ class Gemini:
         raise GeminiUnavailable("Gemini did not answer.")  # unreachable; keeps type checkers happy
 
     async def tidy_check(self, photo: bytes) -> TidyVerdict:
-        data = await self.generate([Part(text=TIDY_PROMPT), Part(image=photo)], TIDY_SCHEMA, fast_first=True)
-        return tidy_from_json(data)
+        data, by_backup = await self._generate_sourced(
+            [Part(text=TIDY_PROMPT), Part(image=photo)], TIDY_SCHEMA, fast_first=True
+        )
+        verdict = tidy_from_json(data)
+        if by_backup and not verdict.is_clothing:
+            raise GeminiUnavailable("Backup AI can't reject uploads.")
+        return verdict
 
     async def detect_pieces(self, photo: bytes) -> list[PieceGuess]:
         data = await self.generate([Part(text=PIECES_PROMPT), Part(image=photo)], PIECES_SCHEMA, fast_first=True)
@@ -288,8 +321,18 @@ class Gemini:
             parts.append(Part(image=image))
         parts.append(Part(text="Player's photo wearing the outfit:"))
         parts.append(Part(image=worn_photo))
-        data = await self.generate(parts, FIT_SCHEMA)
-        return fit_from_json(data, len(pieces))
+        # Lite first: the main model often stalls past the 30 s entry budget, and lite was
+        # already answering almost every production check after the main model failed.
+        data, by_backup = await self._generate_sourced(parts, FIT_SCHEMA, fast_first=True)
+        verdict = fit_from_json(data, len(pieces))
+        if by_backup and verdict.verdict == "fail":
+            return FitVerdict(
+                "unsure",
+                "We couldn't fully confirm every piece, so this entry is marked for a closer look.",
+                verdict.matched,
+                verdict.unlisted,
+            )
+        return verdict
 
     async def theme_ideas(self, count: int, avoid: Sequence[str]) -> list[ThemeIdea]:
         prompt = (
@@ -315,14 +358,19 @@ def parse_reply(payload: dict[str, Any]) -> Any:
         reason = (payload.get("promptFeedback") or {}).get("blockReason", "no candidates")
         raise GeminiUnavailable(f"Gemini gave no answer ({reason}).")
     parts = (candidates[0].get("content") or {}).get("parts") or []
-    text = "".join(part.get("text", "") for part in parts).strip()
+    return parse_json_text("".join(part.get("text", "") for part in parts), "Gemini")
+
+
+def parse_json_text(text: str, who: str = "Gemini") -> Any:
+    """Parse a model's JSON text, tolerating a Markdown code fence."""
+    text = text.strip()
     if text.startswith("```"):
         text = text.strip("`")
         text = text[text.find("\n") + 1 :] if "\n" in text else text
     try:
         return json.loads(text)
     except json.JSONDecodeError as exc:
-        raise GeminiUnavailable("Gemini replied with something that is not JSON.") from exc
+        raise GeminiUnavailable(f"{who} replied with something that is not JSON.") from exc
 
 
 def _text(value: Any, limit: int = 300) -> str:

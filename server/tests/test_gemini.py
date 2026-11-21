@@ -245,3 +245,14 @@ async def test_quick_reads_try_the_lite_model_first_and_fall_back_to_main():
         lite.mock(return_value=httpx.Response(429))
         assert await gemini.detect_pieces(b"photo") == []
     assert main.call_count == 1 and gemini.last_model == "gemini-flash-latest"
+
+
+async def test_fit_check_asks_the_fast_model_first():
+    """The main model often stalls 40 s or answers 503; the 30 s entry budget then ran
+    out before the lite model was tried, so most fit checks came back "busy"."""
+    with respx.mock() as mock:
+        route = mock.post(url__regex=ENDPOINT_ANY).mock(
+            return_value=httpx.Response(200, json=reply('{"verdict":"pass","reason":"ok","matched_pieces":[1],"unlisted_items":[]}'))
+        )
+        await Gemini("k").verify_fit([("white tee (top)", b"a")], b"worn")
+    assert "gemini-flash-lite-latest" in str(route.calls[0].request.url)
