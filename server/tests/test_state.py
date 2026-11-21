@@ -152,8 +152,8 @@ def test_challenge_prize_labels_and_counts():
         "submissions": [{"id": "s1", "clash_id": "t"}, {"id": "s2", "clash_id": "t"}],
     }
     by_id = {c["id"]: c for c in shape(raw)["challenges"]}
-    assert by_id["d"]["prize"] == "+40 AURA" and by_id["d"]["entries"] == "0 / 24" and by_id["d"]["time"] == "Ongoing"
-    assert by_id["t"]["prize"] == "+40 AURA" and by_id["t"]["entries"] == "2 / 10"
+    assert by_id["d"]["prize"] == "+40 AURA" and by_id["d"]["entries"] == "0 of 24 looks" and by_id["d"]["time"] == "Ongoing"
+    assert by_id["t"]["prize"] == "+40 AURA" and by_id["t"]["entries"] == "2 of 10 looks"
     assert by_id["t"]["live"] is True and by_id["t"]["title"] == "denim"
     assert by_id["p"]["prize"] == "A trophy"
 
@@ -401,4 +401,4 @@ def test_duration_hours_reads_postgres_intervals(raw_value, hours):
 def test_a_waiting_duel_shows_its_clash_length():
     raw = {"clashes": [{"id": "d", "status": "open", "title": "Go", "challenge_type": "duel", "duration": "24:00:00", "max_entries": 2}]}
     (duel,) = shape(raw)["challenges"]
-    assert duel["duration_hours"] == 24 and duel["time"] == "24h clash"
+    assert duel["duration_hours"] == 24 and duel["time"] == "Runs 24h once full"

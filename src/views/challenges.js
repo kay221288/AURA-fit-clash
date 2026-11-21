@@ -36,7 +36,7 @@ function arenaHero(open) {
   const ends = live.ends_at && Date.parse(live.ends_at) > Date.now();
   const card = (entry, side) => `<figure class="arena-look arena-look-${side}"><img src="${e(firstPhoto(entry).image_url)}" alt="" loading="lazy"><figcaption>Look ${e(entry.number)}</figcaption></figure>`;
   return `<section class="arena-hero"><div class="arena-copy">
-    <div class="arena-pills"><span class="arena-pill">${KIND[live.type] || 'COMMUNITY CHALLENGE'}</span>${ends ? `<span class="arena-pill is-live"><i class="live-dot" aria-hidden="true"></i>ENDS IN <b data-ends="${e(live.ends_at)}">${countdown(live.ends_at)}</b></span>` : `<span class="arena-pill is-live"><i class="live-dot" aria-hidden="true"></i>${e(live.time)}</span>`}<span class="arena-stat">${plural(Math.max(entered.length, live.entry_count || 0), 'look')} entered · ${e(live.prize)}</span></div>
+    <div class="arena-pills"><span class="arena-pill">${KIND[live.type] || 'COMMUNITY CHALLENGE'}</span>${ends ? `<span class="arena-pill is-live"><i class="live-dot" aria-hidden="true"></i>ENDS IN <b data-ends="${e(live.ends_at)}">${countdown(live.ends_at)}</b></span>` : `<span class="arena-pill is-live"><i class="live-dot" aria-hidden="true"></i>${e(live.time)}</span>`}<span class="arena-stat">${e(live.entries)} · Win ${e(live.prize)}</span></div>
     <h1>${e(live.title)}<em>${e(subtitle)}</em></h1>
     <p>Only pieces you own. <strong>Judge the outfit, not the person.</strong></p>
     <div class="arena-actions">${lobbyButton(live, 'primary')}<button class="button arena-ghost" data-modal="challenge" data-id="${e(live.id)}">View challenge</button></div>
@@ -88,8 +88,8 @@ function challengeCover(challenge, size = 'card') {
 
 function challengeCard(challenge, index, hidden = false) {
   const lobby = lobbyOf(challenge.id); const looks = lobby.looks ?? 0;
-  const waiting = lobby.canEnter && looks >= 1 && (lobby.needed ?? 0) >= 1 ? `<span class="waiting-tag">${plural(looks, 'look')} waiting for a rival</span>` : '';
-  return `<article class="challenge-card deal" id="challenge-${e(challenge.id)}" style="--i:${Math.min(index, 10)}" data-tilt ${hidden ? 'hidden' : ''}><button class="card-hit" data-modal="challenge" data-id="${e(challenge.id)}" data-cursor="VIEW" aria-label="View ${e(challenge.title)}"></button>${challengeCover(challenge)}<div class="challenge-detail"><span class="card-meta ${challenge.type === 'theme' ? 'is-theme' : ''}"><i class="live-dot" aria-hidden="true"></i>${e(challenge.theme)} · ${KIND[challenge.type] || 'COMMUNITY CHALLENGE'}</span><h3>${e(challenge.title)}</h3><div class="challenge-meta"><span>${I('Trophy', 15)} ${e(challenge.prize)}</span><span>${I('Profile', 15)} ${e(challenge.entries)}</span><span>${I('Arrow', 15)} ${e(challenge.time)}</span>${waiting}</div></div>${lobbyButton(challenge, 'outline')}</article>`;
+  const waiting = lobby.canEnter && looks >= 1 && (lobby.needed ?? 0) >= 1 ? `<span class="waiting-tag">Waiting for a rival</span>` : '';
+  return `<article class="challenge-card deal" id="challenge-${e(challenge.id)}" style="--i:${Math.min(index, 10)}" data-tilt ${hidden ? 'hidden' : ''}><button class="card-hit" data-modal="challenge" data-id="${e(challenge.id)}" data-cursor="VIEW" aria-label="View ${e(challenge.title)}"></button>${challengeCover(challenge)}<div class="challenge-detail"><span class="card-meta ${challenge.type === 'theme' ? 'is-theme' : ''}"><i class="live-dot" aria-hidden="true"></i>${e(challenge.theme)} · ${KIND[challenge.type] || 'COMMUNITY CHALLENGE'}</span><h3>${e(challenge.title)}</h3><div class="challenge-meta"><span>${I('Trophy', 15)} Win ${e(challenge.prize)}</span><span>${I('Profile', 15)} ${e(challenge.entries)}</span><span>${I('Arrow', 15)} ${e(challenge.time)}</span>${waiting}</div></div>${lobbyButton(challenge, 'outline')}</article>`;
 }
 
 function challengesPage() {

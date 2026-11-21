@@ -44,7 +44,7 @@ function profilePage() {
 // Hover, focus or press-and-hold a stat card for what it means (the hold is wired in app.js).
 const HINTS = {
   rating: 'How your best look scores in duels. Wins push it up, losses pull it down.',
-  aura: 'Your score. Vote, enter clashes and win to earn it. Fill the meter to level up.',
+  aura: 'AURA is never spent. Everything you earn counts toward your level; the meter shows this level’s progress.',
   streak: 'Days in a row with a mirror fit. Miss a day and it drops to 0.',
 };
 const hinted = (key) => `tabindex="0" data-hint aria-describedby="hint-${key}"`;
@@ -60,7 +60,7 @@ function eloCard(mine) {
 
 function meterCard(level) {
   const fill = Math.min(1, level.into / Math.max(1, level.cost));
-  return `<article class="stat-card" ${hinted('aura')}>${hint('aura')}<div class="stat-top"><span class="stat-label"><span class="label-long">AURA meter</span><span class="label-short">AURA · LV ${level.level}</span></span><span class="stat-tier">${e(level.rank)}</span></div><strong class="stat-big"><span data-countup="${level.into}">${level.into}</span><small> / ${level.cost} AURA</small></strong><div class="meter-track" role="progressbar" aria-label="AURA toward level ${level.level + 1}" aria-valuemin="0" aria-valuemax="${level.cost}" aria-valuenow="${level.into}"><i style="--fill:${fill.toFixed(3)}"></i></div><div class="stat-foot"><span>Level ${level.level} · ${S.store.auraPoints || 0} lifetime</span><span>${Math.max(0, level.cost - level.into)} to level ${level.level + 1}</span></div></article>`;
+  return `<article class="stat-card" ${hinted('aura')}>${hint('aura')}<div class="stat-top"><span class="stat-label"><span class="label-long">AURA meter</span><span class="label-short">AURA · LV ${level.level}</span></span><span class="stat-tier">${e(level.rank)}</span></div><strong class="stat-big"><span data-countup="${level.into}">${level.into}</span><small> / ${level.cost} to level ${level.level + 1}</small></strong><div class="meter-track" role="progressbar" aria-label="AURA toward level ${level.level + 1}" aria-valuemin="0" aria-valuemax="${level.cost}" aria-valuenow="${level.into}"><i style="--fill:${fill.toFixed(3)}"></i></div><div class="stat-foot"><span>${S.store.auraPoints || 0} AURA earned in total</span><span>${Math.max(0, level.cost - level.into)} to go</span></div></article>`;
 }
 
 // Seven dots for the week-long streak bonus; the last lit one is today's.
@@ -84,7 +84,7 @@ function historyPanel(votes) {
     const photo = firstPhoto(vote.winnerPieces) || vote.winnerImage; const other = firstPhoto(vote.loserPieces);
     return `<article class="duel-row deal" style="--i:${Math.min(index, 8)}">
       <div class="duel-pair"><figure class="duel-side is-pick">${photo ? `<img src="${e(photo)}" alt="" loading="lazy">` : initial(vote.winner)}<figcaption>${e(vote.winner)}</figcaption><span class="duel-voted">You picked</span></figure><span class="duel-vs" aria-hidden="true">VS</span><figure class="duel-side">${other ? `<img src="${e(other)}" alt="" loading="lazy">` : initial(vote.loser)}<figcaption>${e(vote.loser)}</figcaption></figure></div>
-      <div class="duel-info"><span class="duel-when">${when(vote.date)}</span><h3>${e(vote.winner)} over ${e(vote.loser)}</h3><p>You crowned ${e(vote.winner)}'s look in this duel.</p></div>
+      <div class="duel-info"><span class="duel-when">${vote.theme ? `${e(vote.theme)} · ` : ''}${when(vote.date)}</span><h3>${e(vote.winner)} over ${e(vote.loser)}</h3><p>${vote.winnerOutfit ? `${e(vote.winnerOutfit)} over ${e(vote.loserOutfit || 'their rival')}` : `You crowned ${e(vote.winner)}'s look.`}</p></div>
       <div class="duel-tags">${vote.feedback ? `<span class="duel-chip is-good">${I('Check', 13)} ${e(vote.feedback)}</span>` : '<span class="duel-chip">No critique</span>'}<span class="duel-chip is-win">${I('Trophy', 13)} Your pick</span></div>
     </article>`;
   }).join('')}</div><p class="duel-window">${I('Arrow', 14)} Rolling 7-day window. Older votes drop off to keep the feed fresh.${votes.length > 12 ? ` <button class="text-link" data-view="Vote History">SEE ALL ${votes.length} ${I('Arrow', 13)}</button>` : ''}</p>`;
@@ -98,7 +98,7 @@ function looksPanel(mine) {
     const ranked = entry.matches >= S.store.rankedMatches && place > 0; const photo = firstPhoto(entry.pieces);
     return `<article class="duel-row look-row deal" id="look-${e(entry.id)}" style="--i:${Math.min(index, 8)}"><button class="card-hit" data-modal="look" data-id="${e(entry.id)}" data-cursor="VIEW" aria-label="View ${e(entry.outfit)}"></button>
       <figure class="duel-side is-pick" data-grow>${photo ? `<img src="${e(photo)}" alt="" loading="lazy">` : initial(entry.outfit)}<figcaption>${e(entry.number)}</figcaption></figure>
-      <div class="duel-info"><span class="duel-when">${e(entry.theme)} · ${STATUS[entry.challenge_status] || 'Entered'}</span><h3>${e(entry.outfit)}</h3><p>${plural(entry.matches, 'match', 'matches')} · ${plural(entry.votes || 0, 'vote')}</p></div>
+      <div class="duel-info"><span class="duel-when">${e(entry.theme)} · ${STATUS[entry.challenge_status] || 'Entered'}${entry.entered ? ` · ${new Date(entry.entered).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}</span><h3>${e(entry.outfit)}</h3><p>${plural(entry.matches, 'match', 'matches')} · ${plural(entry.votes || 0, 'vote')}</p></div>
       <div class="duel-tags"><span class="duel-chip is-win">Rating ${entry.elo}</span><span class="duel-chip">${ranked ? `#${place} on the board` : `${Math.max(0, S.store.rankedMatches - entry.matches)} to rank`}</span></div></article>`;
   }).join('')}</div>` : `<div class="empty-state profile-empty">${sparkle()}<strong>No looks on the runway yet.</strong><span>Enter a challenge to get your first rating.</span><button class="button primary" data-view="Explore">Explore challenges ${I('Arrow', 15)}</button></div>`;
   const settled = results.length ? `<div class="subsection-head profile-subhead"><h2>Settled results</h2></div><div class="settled-list">${results.map((row) => settledCard(row, 22)).join('')}</div>` : '';

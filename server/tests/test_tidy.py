@@ -63,7 +63,7 @@ async def test_clean_with_category_note(jpeg):
 
 async def test_clean_without_note_when_category_matches(jpeg):
     result = await check(FakeGemini(verdict()), jpeg)
-    assert result.message == "Tidy Check passed."
+    assert result.message == "Photo check passed."
 
 
 async def test_suggested_when_catalog_has_a_match(jpeg, monkeypatch):

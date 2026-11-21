@@ -170,7 +170,15 @@ function subscribe() {
 // The featured challenge's countdown ticks each second without a full render.
 setInterval(() => root.querySelectorAll('[data-ends]').forEach((node) => { node.textContent = countdown(node.dataset.ends); }), 1000);
 
+// A password-reset email links back here with type=recovery; read it before the URL is tidied.
+const RECOVERING = typeof location !== 'undefined' && /type=recovery/.test(location.hash);
+function openPendingSheet() {
+  if (!S.pendingSheet || !S.user || !S.store) return;
+  const name = S.pendingSheet; S.pendingSheet = ''; openSheet(name, null);
+}
+
 async function boot() {
+  if (RECOVERING) S.pendingSheet = 'new-password';
   applyLocation();
   const preview = isDemo ? demoStore() : null; // reads ?seed before the URL is tidied
   history.replaceState(history.state, '', urlFor(S.view, S.modal, S.sheetId));
@@ -178,15 +186,18 @@ async function boot() {
   if (!hasSupabaseConfig) { renderAuth(); return; }
   const { data: { session } } = await supabase.auth.getSession();
   S.user = session?.user || null;
-  supabase.auth.onAuthStateChange((_event, nextSession) => {
+  supabase.auth.onAuthStateChange((event, nextSession) => {
     const hadUser = Boolean(S.user);
     S.user = nextSession?.user || null;
-    if (S.user && !hadUser) refresh().then(subscribe).catch(showError);
+    // Back from a reset email: signed in by the link, so ask for the new password once the app is up.
+    if (event === 'PASSWORD_RECOVERY') S.pendingSheet = 'new-password';
+    if (S.user && !hadUser) refresh().then(() => { subscribe(); openPendingSheet(); }).catch(showError);
+    else if (event === 'PASSWORD_RECOVERY') openPendingSheet();
     else if (!S.user && hadUser) { S.store = null; S.modal = ''; S.opener = null; shownModal = ''; renderAuth(); }
   });
   if (S.user) {
     try { await refresh(); } catch (error) { if (await sessionLost(error)) return; throw error; }
-    subscribe();
+    subscribe(); openPendingSheet();
   } else renderAuth();
 }
 
@@ -525,9 +536,9 @@ function renderAuth() {
     return;
   }
   const login = S.authMode === 'login';
-  const field = (name, label, type, complete, hint) => `<label class="auth-field">${label}<input name="${name}" type="${type}" required autocomplete="${complete}" placeholder="${hint}" aria-describedby="err-${name}"><small class="field-error" id="err-${name}"></small></label>`;
+  const field = (name, label, type, complete, hint) => `<label class="auth-field">${label}${type === 'password' ? '<span class="pw-wrap">' : ''}<input name="${name}" type="${type}" required autocomplete="${complete}" placeholder="${hint}" aria-describedby="err-${name}">${type === 'password' ? `<button type="button" class="pw-toggle" data-action="toggle-password" aria-pressed="false" aria-label="Show password">${I('Eye', 18)}</button></span>` : ''}<small class="field-error" id="err-${name}"></small></label>`;
   const tab = (mode, label) => `<button type="button" role="tab" id="tab-${mode}" aria-controls="auth-panel" aria-selected="${S.authMode === mode}" tabindex="${S.authMode === mode ? 0 : -1}" class="${S.authMode === mode ? 'active' : ''}" data-auth-mode="${mode}">${label}</button>`;
-  paint(`<main class="auth-shell"><section class="auth-screen"><div class="auth-art"><div class="auth-portrait-placeholder" aria-hidden="true"><picture><source srcset="${heroPhotoAvif}" type="image/avif"><img class="auth-photo editorial" src="${heroPhoto}" alt="" width="1000" height="1400" fetchpriority="high" decoding="async"></picture><span>${sparkle()}</span></div><div class="auth-art-copy"><h1 aria-label="Discover. Style. Battle."><span class="word-mask" aria-hidden="true"><span class="word" style="--i:0">Discover.</span></span><br><span class="word-mask" aria-hidden="true"><em class="word is-slow" style="--i:1">Style.</em></span> <span class="word-mask" aria-hidden="true"><span class="word" style="--i:2">Battle.</span></span></h1><p>A DIGITAL WARDROBE<br>AND FASHION COMMUNITY</p></div></div><div class="auth-card"><h2>Step onto the runway.</h2><div class="auth-tabs" role="tablist" aria-label="Account">${tab('signup', 'Create account')}${tab('login', 'Sign in')}<span class="tab-ink" aria-hidden="true"></span></div><div id="auth-panel" role="tabpanel" aria-labelledby="tab-${S.authMode}"><form id="auth-form" class="form-stack" novalidate>${!login ? field('display_name', 'Your name', 'text', 'name', 'How should we call you?') : ''}${field('email', 'Email', 'email', 'email', 'you@example.com')}${field('password', 'Password', 'password', login ? 'current-password' : 'new-password', 'At least 8 characters')}<div class="auth-error" id="auth-error" role="alert" hidden></div><button class="button primary auth-submit" type="submit">${login ? 'Sign in to AURA' : 'Create my AURA account'} ${I('Arrow', 15)}</button></form></div></div></section></main>`);
+  paint(`<main class="auth-shell"><section class="auth-screen"><div class="auth-art"><div class="auth-portrait-placeholder" aria-hidden="true"><picture><source srcset="${heroPhotoAvif}" type="image/avif"><img class="auth-photo editorial" src="${heroPhoto}" alt="" width="1000" height="1400" fetchpriority="high" decoding="async"></picture><span>${sparkle()}</span></div><div class="auth-art-copy"><p role="heading" aria-level="1">BUILD A LOOK FROM CLOTHES YOU OWN.<br>ENTER A STYLE CHALLENGE. WIN THE VOTE.</p></div></div><div class="auth-card"><h2>${login ? 'Welcome back.' : 'Start your wardrobe.'}</h2><div class="auth-tabs" role="tablist" aria-label="Account">${tab('signup', 'Create account')}${tab('login', 'Sign in')}<span class="tab-ink" aria-hidden="true"></span></div><div id="auth-panel" role="tabpanel" aria-labelledby="tab-${S.authMode}"><form id="auth-form" class="form-stack" novalidate>${!login ? field('display_name', 'Your name', 'text', 'name', 'How should we call you?') : ''}${field('email', 'Email', 'email', 'email', 'you@example.com')}${field('password', 'Password', 'password', login ? 'current-password' : 'new-password', 'At least 8 characters')}${login ? '<button type="button" class="link-button auth-forgot" data-action="auth-forgot">Forgot password?</button>' : ''}<div class="auth-error" id="auth-error" role="alert" hidden></div><button class="button primary auth-submit" type="submit">${login ? 'Sign in to AURA' : 'Create my AURA account'} ${I('Arrow', 15)}</button></form></div></div></section></main>`);
   placeTabInk();
 }
 
@@ -576,6 +587,27 @@ root.addEventListener('focusout', (event) => {
 });
 root.addEventListener('input', (event) => { if (event.target.getAttribute?.('aria-invalid') === 'true') fieldError(event.target, AUTH_RULES[event.target.name]?.(event.target.value) || ''); });
 
+// Forgot password: Supabase emails a link back to this site, which opens the new-password sheet.
+async function sendPasswordReset() {
+  const input = root.querySelector('#auth-form [name=email]'); if (!input) return;
+  const message = AUTH_RULES.email(input.value); fieldError(input, message);
+  if (message) { input.focus(); return; }
+  const { error } = await supabase.auth.resetPasswordForEmail(input.value.trim(), { redirectTo: location.origin });
+  if (error) authMessage(error.message || 'Could not send the reset email.');
+  else authMessage('Check your email for a link to set a new password.', 'note');
+}
+
+async function setNewPassword(event) {
+  event.preventDefault();
+  const formNode = event.target; const password = String(new FormData(formNode).get('password') || '');
+  if (password.length < 8) { toast('Use at least 8 characters.'); return; }
+  await submitting(formNode, async () => {
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) throw error;
+    dismissSheet(); toast('Password updated.');
+  });
+}
+
 async function authSubmit(event) {
   event.preventDefault();
   const formNode = event.target;
@@ -597,7 +629,7 @@ async function authSubmit(event) {
 }
 
 // Events are delegated from #root once, so morphing never needs to rebind.
-const SUBMITS = { 'auth-form': (event) => authSubmit(event), 'add-item-form': (event) => addWardrobeItem(event), 'new-challenge-form': (event) => createChallenge(event), 'enter-challenge-form': (event) => enterChallenge(event), 'profile-form': (event) => updateProfile(event), 'ai-tidy-form': (event) => saveAiTidy(event), 'weather-city-form': (event) => setWeatherCity(event), 'tutorial-comment-form': (event) => sendTutorialComment(event), 'erase-form': (event) => eraseAccount(event), 'daily-fit-form': (event) => postMirror(event) };
+const SUBMITS = { 'auth-form': (event) => authSubmit(event), 'add-item-form': (event) => addWardrobeItem(event), 'new-challenge-form': (event) => createChallenge(event), 'enter-challenge-form': (event) => enterChallenge(event), 'profile-form': (event) => updateProfile(event), 'ai-tidy-form': (event) => saveAiTidy(event), 'weather-city-form': (event) => setWeatherCity(event), 'tutorial-comment-form': (event) => sendTutorialComment(event), 'erase-form': (event) => eraseAccount(event), 'daily-fit-form': (event) => postMirror(event), 'new-password-form': (event) => setNewPassword(event) };
 
 // Erasing deletes the account on the server, then drops the local session (the old token no longer works).
 async function eraseAccount(event) {
@@ -624,6 +656,11 @@ root.addEventListener('click', (event) => {
   const node = event.target.closest('[data-auth-mode], [data-view], [data-modal], [data-filter], [data-action]');
   if (!node || !root.contains(node)) return;
   if (node.dataset.authMode) { S.authMode = node.dataset.authMode; renderAuth(); }
+  else if (node.dataset.action === 'toggle-password') {
+    const input = node.parentElement.querySelector('input'); const show = input.type === 'password';
+    input.type = show ? 'text' : 'password'; node.setAttribute('aria-pressed', String(show)); node.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+  }
+  else if (node.dataset.action === 'auth-forgot') sendPasswordReset();
   else if (node.dataset.view) go(node.dataset.view);
   else if (node.dataset.modal) openSheet(node.dataset.modal, node, node.dataset.id || '');
   else if (node.dataset.filter) {
@@ -873,8 +910,8 @@ function dismissSave(key) {
 async function saveOutfit() {
   if (!liveOnly()) return;
   const field = root.querySelector('#outfit-name'); const name = field?.value?.trim() || ''; const pieces = S.builder?.items || [];
-  // The tutorial's fit gets a name: it is what voters see on the runway.
-  if (!name && tutorialOn() && currentStep()?.key === 'outfit') { field?.focus(); if (field) shake(field); toast('Name your look first.'); return; }
+  // Every look gets a name: it is what voters and your profile show, so two looks never read "Untitled".
+  if (!name) { field?.focus(); if (field) shake(field); toast('Name your look first.'); return; }
   if (!pieces.length) { toast('Choose at least one piece from your wardrobe.'); return; }
   try { await api('/outfits', { method: 'POST', json: { name, item_ids: pieces } }); }
   catch (error) { toast(error.message); return; }

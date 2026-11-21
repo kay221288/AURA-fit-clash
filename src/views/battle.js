@@ -58,8 +58,10 @@ function liveStage(pair) {
 function duelHead(pair) {
   const challenge = pair.tutorial || pair.practice ? null : (S.store.challenges || []).find((row) => row.id === pair.left.challenge_id);
   const theme = pair.tutorial ? pair.theme : pair.practice ? pair.left.outfit : challenge?.theme;
-  const kind = pair.tutorial ? `Tutorial clash · ${pair.round + 1} of 3` : pair.practice ? 'Practice runway · AI-made looks' : challenge?.title && challenge.title.toLowerCase() !== String(theme || '').toLowerCase() ? challenge.title : 'Theme';
-  return theme ? `<header class="duel-head"><span>${e(kind)}</span><strong>${e(theme)}</strong></header>` : '';
+  // Only the theme names a clash here; a challenge's own title is not shown.
+  const kind = pair.tutorial ? `Tutorial clash · ${pair.round + 1} of 3` : pair.practice ? 'Practice runway · AI-made looks' : 'Theme';
+  const label = theme ? `${String(theme)[0].toUpperCase()}${String(theme).slice(1)}` : ''; // duels store "night out"
+  return label ? `<header class="duel-head"><span>${e(kind)}</span><strong>${e(label)}</strong></header>` : '';
 }
 
 // How far along the duel is, and when entries close.
