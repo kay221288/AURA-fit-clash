@@ -4,11 +4,19 @@ import { challengeSheetBody, ranksPanel } from './challenges.js';
 import { CATEGORIES, MAX_PHOTOS } from '../lib/pieceQueue.js';
 import { AI_PROVIDERS, aiKey } from '../lib/aiKey.js';
 import { confetti, howToBody } from './guide.js';
-import { tutorialDoneBody, tutorialOn } from './tutorial.js';
+import { duelDoneBody, duelUnlockBody, tutorialDoneBody, tutorialOn } from './tutorial.js';
 import { welcomeBody } from './welcome.js';
 
 // Creating a duel needs this level (server/aura/rules.py); the database refuses it below that anyway.
-export const duelLocked = () => (S.store.level?.level || 1) < (S.store.duelMinLevel || 2);
+// Today's fit: one mirror photo a day keeps the streak (POST /api/mirror). Any photo counts.
+function dailyFitBody() {
+  const streak = S.store.streak || 0; const next = S.store.mirrorToday ? streak : streak + 1;
+  const reward = 5 * Math.min(Math.max(next, 1), 7);
+  const gain = S.store.mirrorToday ? `${I('Check', 16)} Day ${streak} kept` : `${I('Flame', 16)} Day ${next} · +${reward} AURA`;
+  return `<h2 id="daily-fit-title">Today’s fit</h2><form class="form-stack" id="daily-fit-form"><label class="fit-drop mirror-drop"><span class="fit-shot" data-keep aria-hidden="true"></span><span class="fit-drop-copy"><strong>Mirror photo</strong><small>Head to toe</small></span><input type="file" name="worn_photo" required accept="image/png,image/jpeg,image/webp"></label><p class="reward-gain daily-gain">${gain}</p><button class="button primary" type="submit">Post ${I('Arrow', 16)}</button></form>`;
+}
+
+export const duelLocked = () => (S.store.level?.level || 1) < (S.store.duelMinLevel || 3);
 
 const sheet = (kind, labelId, body, behind = '') => `<div class="modal-backdrop" data-action="close-modal">${behind}<section class="${kind}" data-stop role="dialog" aria-modal="true" aria-labelledby="${labelId}"><button class="modal-close" data-action="close-modal" aria-label="Close">${I('Close')}</button>${body}</section></div>`;
 
@@ -29,6 +37,7 @@ function renderModal() {
     const look = (S.store.entries || []).find((entry) => entry.id === S.sheetId);
     return sheet('zoom-sheet', 'zoom-title', look?.image ? `<h2 id="zoom-title" class="sr-only">${e(look.name)}’s look</h2><img src="${e(look.image)}" alt="${e(look.name)}’s look, full size" data-no-develop>` : '<h2 id="zoom-title">That look is no longer on the runway.</h2>');
   }
+  if (S.modal === 'daily-fit') return sheet('form-modal daily-fit-modal', 'daily-fit-title', dailyFitBody());
   if (S.modal === 'how-to') return sheet('form-modal howto-modal', 'howto-title', howToBody());
   if (S.modal === 'ranks') return sheet('ranks-modal', 'tier-title', ranksPanel());
   if (S.modal === 'win' && S.win) {
@@ -43,6 +52,8 @@ function renderModal() {
   }
   if (S.modal === 'welcome') return welcomeBody(); // full screen, no backdrop to close it
   if (S.modal === 'tutorial-done') return sheet('summary-modal reward-modal', 'tutorial-done-title', tutorialDoneBody(), confetti());
+  if (S.modal === 'duel-unlock') return sheet('summary-modal reward-modal', 'duel-unlock-title', duelUnlockBody(), confetti());
+  if (S.modal === 'duel-done') return sheet('summary-modal reward-modal', 'duel-done-title', duelDoneBody(), confetti());
   if (S.modal === 'weather-city') {
     let city = ''; try { city = localStorage.getItem('aura-weather-city') || ''; } catch { /* private mode */ }
     const note = S.weather.status === 'denied' ? '<p class="modal-intro">Location is off in your browser.</p>' : '';
@@ -66,7 +77,7 @@ function renderModal() {
     return sheet('detail-sheet', 'piece-title', `<div class="detail-photo grow-target ${e(item.icon)}">${item.image_url ? `<img src="${e(item.image_url)}" alt="${e(item.name)}, ${e(item.category)}" loading="lazy" decoding="async">` : ''}</div><div class="detail-body"><span class="detail-eyebrow">${e(item.category)}</span><h2 id="piece-title">${e(item.name)}</h2><dl class="detail-facts"><div><dt>Color</dt><dd>${e(item.color || 'Not set')}</dd></div><div><dt>Worn in</dt><dd>${plural(item.count || 0, 'look')}</dd></div></dl><button class="button primary" data-view="Outfit Builder">Style it in a look ${I('Arrow', 15)}</button></div>`);
   }
   if (S.modal === 'add-item') return sheet('form-modal', 'add-item-title', `<h2 id="add-item-title">Add to your wardrobe</h2><form class="form-stack ${S.addQueue ? 'has-queue' : ''}" id="add-item-form" ><label class="file-field">Photos<small>One piece per photo, or an outfit selfie: AURA finds each piece. Up to ${MAX_PHOTOS} at a time.</small><input type="file" name="image" multiple accept="image/png,image/jpeg,image/webp"></label><ul class="piece-queue" data-keep aria-label="Pieces to add"></ul><div class="manual-fields"><label>Piece name<input name="name" required maxlength="80" placeholder="e.g. Vintage leather jacket" ${S.addQueue ? 'disabled' : ''}></label><div class="form-row"><label>Category<select name="category" required ${S.addQueue ? 'disabled' : ''}>${CATEGORIES.map((x) => `<option value="${x}" ${S.sheetId === x ? 'selected' : ''}>${x[0].toUpperCase() + x.slice(1)}</option>`).join('')}</select></label><label>Color<input name="color" maxlength="50" placeholder="e.g. Burgundy" ${S.addQueue ? 'disabled' : ''}></label></div></div><div class="tidy-note">${sparkle()}<span><strong>Tidy Check</strong> Background cut by remove.bg, names by Google Gemini. Nothing saves until you tap Save.</span></div>${aiLine()}<button class="button primary" type="submit">Save ${I('Arrow', 16)}</button></form>`);
-  if (S.modal === 'new-challenge') return sheet('form-modal', 'new-challenge-title', `<h2 id="new-challenge-title">Create a duel</h2><form class="form-stack" id="new-challenge-form">${duelLocked() ? `<div class="tidy-note">${I('Trophy', 16)}<span><strong>Reach level ${S.store.duelMinLevel || 2} to create a duel.</strong>Vote and enter to level up. You can still join open duels.</span></div>` : ''}<label>Challenge name<input name="title" required maxlength="80" placeholder="e.g. Denim after dark"></label><div class="form-row"><label>Theme<select name="theme"><option>Night out</option><option>Street style</option><option>Everyday</option><option>Color story</option></select></label><label>Players<select name="max_players">${Array.from({ length: 9 }, (_, index) => `<option value="${index + 2}">${index + 2}${index ? '' : ' (1v1)'}</option>`).join('')}</select></label></div><fieldset class="length-chips"><legend>Clash length</legend>${[[1, '1h'], [6, '6h'], [24, '24h'], [72, '3 days'], [168, '7 days']].map(([hours, label]) => `<label><input type="radio" name="hours" value="${hours}" ${hours === 24 ? 'checked' : ''}><span>${label}</span></label>`).join('')}</fieldset><div class="tidy-note">${I('Trophy', 16)}<span>The clock starts when the duel fills.</span></div><button class="button primary" type="submit" ${duelLocked() ? 'disabled' : ''}>Create duel ${I('Arrow', 16)}</button></form>`);
+  if (S.modal === 'new-challenge') return sheet('form-modal', 'new-challenge-title', `<h2 id="new-challenge-title">Create a duel</h2><form class="form-stack" id="new-challenge-form">${duelLocked() ? `<div class="tidy-note">${I('Trophy', 16)}<span><strong>Reach level ${S.store.duelMinLevel || 2} to create a duel.</strong>Vote and enter to level up. You can still join open duels.</span></div>` : ''}<div class="form-row"><label>Theme<select name="theme"><option>Night out</option><option>Street style</option><option>Everyday</option><option>Color story</option></select></label><label>Players<select name="max_players">${Array.from({ length: 9 }, (_, index) => `<option value="${index + 2}">${index + 2}${index ? '' : ' (1v1)'}</option>`).join('')}</select></label></div><fieldset class="length-chips"><legend>Clash length</legend>${[[1, '1h'], [6, '6h'], [24, '24h'], [72, '3 days'], [168, '7 days']].map(([hours, label]) => `<label><input type="radio" name="hours" value="${hours}" ${hours === 24 ? 'checked' : ''}><span>${label}</span></label>`).join('')}</fieldset><div class="tidy-note">${I('Trophy', 16)}<span>The clock starts when the duel fills.</span></div><button class="button primary" type="submit" ${duelLocked() ? 'disabled' : ''}>Create duel ${I('Arrow', 16)}</button></form>`);
   if (S.modal === 'enter-challenge') {
     const challenge = S.store.challenges.find((row) => row.id === S.challengeId);
     if (!challenge) return sheet('detail-sheet', 'entry-title', '<div class="detail-body"><h2 id="entry-title">That challenge has closed.</h2></div>');

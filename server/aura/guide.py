@@ -93,6 +93,9 @@ def next_move(store: Mapping[str, Any]) -> dict[str, Any]:
         return _move("build", "Build your wardrobe", "Add the clothes you own, so you're ready when a challenge opens.",
                      "Add a piece", modal="add-item")
     streak = store.get("streak") or 0
+    if not store.get("mirrorToday"):
+        body = f"A mirror photo of today's outfit keeps your streak: day {streak + 1} pays +{rules.streak_reward(streak + 1)} AURA."
+        return _move("mirror", "Post today's fit", body, "Post today's fit", modal="daily-fit")
     tomorrow = rules.streak_reward(streak + 1)
     return _move("return", "That's today done", f"Come back tomorrow: day {streak + 1} of your streak pays +{tomorrow} AURA.",
                  "See your wardrobe", view="Wardrobe")
@@ -124,17 +127,17 @@ def crowd_split(raw: Any) -> dict[str, Any] | None:
     return {"picked": picked, "total": total, "percent": round(100 * picked / total), "verdict": verdict}
 
 
-TUTORIAL_STEPS = ("piece", "outfit", "enter", "vote")
+TUTORIAL_STEPS = ("piece", "outfit", "vote", "enter")
 
 
 def tutorial(store: Mapping[str, Any]) -> dict[str, Any]:
-    """The first-run tutorial: wardrobe, a saved fit, a clash entry, a vote, in that order.
+    """The first-run tutorial: wardrobe, a named fit, a vote, then a clash entry, in that order.
 
     Each step is done from what the player has, never from a flag, so a player who
     did a step before the tutorial existed (or in another tab) finds it ticked.
     ``enter`` names the clash to join: one already holding a look first, so the
     player's entry starts a duel. ``create`` is set when nothing is open but the
-    player may start a duel. Whether the tutorial is on or skipped lives in the browser.
+    player may start a duel. Whether the tutorial is on lives in the browser.
     """
     starter = {quest["key"]: quest["done"] for quest in store.get("starter", [])}
     lobby = store.get("lobby") or {}
@@ -144,23 +147,39 @@ def tutorial(store: Mapping[str, Any]) -> dict[str, Any]:
     done = {
         "piece": bool(store.get("wardrobe")),
         "outfit": bool(store.get("outfits")),
-        "enter": starter.get("look", False) or any((row or {}).get("entered") for row in lobby.values()),
         "vote": starter.get("vote", False) or bool(store.get("votes")) or bool(store.get("practiceVotes")),
+        "enter": starter.get("look", False) or any((row or {}).get("entered") for row in lobby.values()),
     }
     steps = [{"key": key, "done": done[key]} for key in TUTORIAL_STEPS]
-    steps[2]["enter"] = open_now[0]["id"] if open_now else None
-    steps[2]["create"] = not open_now and level >= rules.DUEL_MIN_LEVEL
-    steps[3]["ready"] = True  # the tutorial brings its own sample clash
+    steps[2]["ready"] = True  # the tutorial brings its own sample clash
+    steps[3]["enter"] = open_now[0]["id"] if open_now else None
+    steps[3]["create"] = not open_now and level >= rules.DUEL_MIN_LEVEL
     current = next((step["key"] for step in steps if not step["done"]), None)
-    # Nothing to enter and too new to start a duel: vote first (a real duel vote pays enough
-    # for the duel level), then come back to the clash.
-    if current == "enter" and not steps[2]["enter"] and not steps[2]["create"] and not done["vote"] and steps[3]["ready"]:
-        current = "vote"
     return {"steps": steps, "current": current}
 
 
+DUEL_TUTORIAL_STEPS = ("create", "own")
+
+
+def duel_tutorial(store: Mapping[str, Any]) -> dict[str, Any]:
+    """The second tutorial, from the level that may start duels: create one, then enter it.
+
+    ``own`` names the player's open duel to enter. Like the first tutorial, each step is
+    read from what the player has; whether it is showing lives in the browser.
+    """
+    level = (store.get("level") or {}).get("level") or 1
+    lobby = store.get("lobby") or {}
+    made = [row for row in store.get("challenges") or [] if row.get("mine")]
+    entered = any((lobby.get(row.get("id")) or {}).get("entered") for row in made)
+    to_enter = next((row["id"] for row in made if (lobby.get(row.get("id")) or {}).get("canEnter")), None)
+    steps = [{"key": "create", "done": bool(made)}, {"key": "own", "done": entered, "enter": to_enter}]
+    current = next((step["key"] for step in steps if not step["done"]), None)
+    return {"unlocked": level >= rules.DUEL_MIN_LEVEL, "steps": steps, "current": current}
+
+
 def attach(store: dict[str, Any]) -> dict[str, Any]:
-    """Add ``nextMove`` and ``tutorial`` to a store that already has matchups and lobby."""
+    """Add ``nextMove`` and both tutorials to a store that already has matchups and lobby."""
     store["nextMove"] = next_move(store)
     store["tutorial"] = tutorial(store)
+    store["duelTutorial"] = duel_tutorial(store)
     return store

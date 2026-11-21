@@ -33,8 +33,13 @@ DUEL_THEMES = ("night out", "street style", "everyday", "color story")
 CRITIQUE_TAGS = ("color", "fit", "theme")
 
 
+def theme_label(theme: str) -> str:
+    """A duel's only name: its theme, as players read it ("street style" -> "Street style")."""
+    return theme[:1].upper() + theme[1:]
+
+
 class DuelIn(BaseModel):
-    title: str = Field(..., max_length=80)
+    title: str = Field("", max_length=80)  # ignored: a duel is named by its theme (older clients still send one)
     theme: str = Field(..., max_length=40)
     max_players: int = Field(rules.DUEL_MIN_PLAYERS, ge=rules.DUEL_MIN_PLAYERS, le=rules.DUEL_MAX_PLAYERS)
     hours: int = Field(rules.DUEL_DEFAULT_HOURS)
@@ -43,12 +48,10 @@ class DuelIn(BaseModel):
 @router.post("/challenges")
 async def create_duel(body: DuelIn, player: Player = Depends(current_player), db: Supabase = Depends(get_db)) -> dict:
     """Open a duel for 2 to 10 players (level 2 and up). Once it is full, its clock of ``hours`` starts."""
-    title = clean_text(body.title, 80)
     theme = clean_text(body.theme, 40).lower()
-    if not title:
-        raise HTTPException(422, "Give your duel a name.")
     if theme not in DUEL_THEMES:
         theme = "everyday"
+    title = theme_label(theme)
     if body.hours not in rules.DUEL_HOURS:
         raise HTTPException(422, "Choose a clash length: 1h, 6h, 24h, 3 days or 7 days.")
     challenge = await db.rpc(

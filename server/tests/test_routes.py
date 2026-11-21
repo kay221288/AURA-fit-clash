@@ -402,7 +402,7 @@ def test_duel_theme_falls_back_to_everyday(client, supabase):
     rpc = supabase.post(f"{REST}/rpc/aura_create_duel").mock(return_value=httpx.Response(200, json={"id": "c1"}))
     assert client.post("/api/challenges", headers=AUTH, json={"title": "  Me   vs You ", "theme": "bogus"}).status_code == 200
     args = body_of(rpc)
-    assert args["p_title"] == "Me vs You" and args["p_theme"] == "everyday"
+    assert args["p_title"] == "Everyday" and args["p_theme"] == "everyday"
     assert args["p_max_entries"] == 2  # a 1v1 unless the creator lets more in
     assert args["p_duration_hours"] == 24  # the clock starts once the duel is full
     client.post("/api/challenges", headers=AUTH, json={"title": "Go", "theme": "Night Out"})
@@ -435,8 +435,10 @@ def test_duel_below_level_2_shows_the_database_message(client, supabase):
     assert response.status_code == 400 and "level 2" in response.text
 
 
-def test_duel_needs_a_title(client):
-    assert client.post("/api/challenges", headers=AUTH, json={"title": "   ", "theme": "x"}).status_code == 422
+def test_duel_is_named_by_its_theme(client, supabase):
+    rpc = supabase.post(f"{REST}/rpc/aura_create_duel").mock(return_value=httpx.Response(200, json={"id": "c1"}))
+    assert client.post("/api/challenges", headers=AUTH, json={"theme": "street style"}).status_code == 200
+    assert body_of(rpc)["p_title"] == "Street style"
 
 
 # -- POST /api/entries -----------------------------------------------------------
@@ -955,3 +957,28 @@ def test_erase_storage_failure_still_erases(client, erase_mocks):
     response = client.post("/api/account/erase", json={"confirm": "ERASE"}, headers=AUTH)
     assert response.status_code == 200
     assert erase_mocks.remove.call_count == 0 and erase_mocks.user.call_count == 1
+
+
+# -- POST /api/mirror ------------------------------------------------------------
+
+
+def test_mirror_photo_needs_a_photo(client, supabase):
+    response = client.post("/api/mirror", headers=AUTH)
+    assert response.status_code == 422 and "mirror photo" in response.json()["detail"]
+
+
+def test_mirror_photo_is_stored_and_recorded_for_the_token_user(client, supabase, upload, jpeg):
+    record = supabase.post(f"{REST}/rpc/aura_record_mirror").mock(return_value=httpx.Response(200, json=3))
+    response = client.post("/api/mirror", headers=AUTH, data={"p_user_id": OTHER_USER}, files={"photo": photo(jpeg)})
+    assert response.status_code == 200 and response.json()["streak"] == 3
+    (path,) = uploaded_paths(upload)
+    assert path.startswith(f"{USER_ID}/worn/")
+    request = record.calls.last.request
+    assert request.headers["authorization"] == "Bearer service"
+    assert json.loads(request.content) == {"p_user_id": USER_ID, "p_image_path": path}
+
+
+def test_mirror_photo_is_removed_when_recording_fails(client, supabase, upload, storage_remove, jpeg):
+    supabase.post(f"{REST}/rpc/aura_record_mirror").mock(return_value=httpx.Response(400, json={"message": "No.", "code": "P0001"}))
+    assert client.post("/api/mirror", headers=AUTH, files={"photo": photo(jpeg)}).status_code == 400
+    assert body_of(storage_remove) == {"prefixes": uploaded_paths(upload)}

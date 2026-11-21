@@ -34,29 +34,48 @@ function profilePage() {
     </div>
     <div class="profile-cards">${eloCard(mine)}${meterCard(level)}${streakCard()}</div>
   </section>
+  ${mirrorGallery()}
   <div class="filter-pills profile-tabs" role="group" aria-label="Profile sections">${TABS.map((name) => `<button class="${tab === name ? 'chosen' : ''}" data-filter="${name}" aria-pressed="${tab === name}">${name === TABS[0] ? I('Arrow', 15) : I('Trophy', 15)} ${name === TABS[0] ? '7-day vote history' : 'My looks &amp; results'}</button>`).join('')}<span class="chip-ink" aria-hidden="true"></span></div>
   ${tab === TABS[0] ? historyPanel(votes) : looksPanel(mine)}
   ${earn.length ? `<div class="subsection-head profile-subhead"><h2>How to earn AURA</h2></div><ul class="earn-list">${earn.map((row) => `<li><strong>${e(row.amount)}</strong><span>${e(row.label)}<small>${e(row.note)}</small></span></li>`).join('')}</ul>` : ''}
   <div class="profile-signout"><button class="button outline" data-modal="sign-out">${I('Profile', 16)} Sign out</button><button class="link-button erase-link" data-modal="erase-account">Erase account</button></div></div>`;
 }
 
+// Hover, focus or press-and-hold a stat card for what it means (the hold is wired in app.js).
+const HINTS = {
+  rating: 'How your best look scores in duels. Wins push it up, losses pull it down.',
+  aura: 'Your score. Vote, enter clashes and win to earn it. Fill the meter to level up.',
+  streak: 'Days in a row with a mirror fit. Miss a day and it drops to 0.',
+};
+const hinted = (key) => `tabindex="0" data-hint aria-describedby="hint-${key}"`;
+const hint = (key) => `<span class="stat-hint" role="tooltip" id="hint-${key}">${HINTS[key]}</span>`;
+
 // Your strongest entry: its rating, and where it sits on the board.
 function eloCard(mine) {
   const best = [...mine].sort((a, b) => b.elo - a.elo)[0];
   const place = best ? (S.store.leaderboard || []).indexOf(best.id) + 1 : 0;
   const ranked = best && best.matches >= S.store.rankedMatches && place > 0;
-  return `<article class="stat-card is-dark"><span class="stat-label"><span class="label-long">Best look rating</span><span class="label-short">Rating</span></span>${best ? `<strong class="stat-big"><span data-countup="${best.elo}">${best.elo}</span><small> RATING</small></strong><div class="stat-foot"><span>${e(best.outfit)}</span><span class="stat-chip">${ranked ? `#${place} on the board` : `${Math.max(0, S.store.rankedMatches - best.matches)} matches to rank`}</span></div>` : `<strong class="stat-big">—</strong><div class="stat-foot"><span>Enter a look to get rated.</span><button class="stat-chip" data-view="Explore">Explore</button></div>`}</article>`;
+  return `<article class="stat-card is-dark" ${hinted('rating')}>${hint('rating')}<span class="stat-label"><span class="label-long">Best look rating</span><span class="label-short">Rating</span></span>${best ? `<strong class="stat-big"><span data-countup="${best.elo}">${best.elo}</span><small> RATING</small></strong><div class="stat-foot"><span>${e(best.outfit)}</span><span class="stat-chip">${ranked ? `#${place} on the board` : `${Math.max(0, S.store.rankedMatches - best.matches)} matches to rank`}</span></div>` : `<strong class="stat-big">—</strong><div class="stat-foot"><span>Enter a look to get rated.</span><button class="stat-chip" data-view="Explore">Explore</button></div>`}</article>`;
 }
 
 function meterCard(level) {
   const fill = Math.min(1, level.into / Math.max(1, level.cost));
-  return `<article class="stat-card"><div class="stat-top"><span class="stat-label"><span class="label-long">AURA meter</span><span class="label-short">AURA · LV ${level.level}</span></span><span class="stat-tier">${e(level.rank)}</span></div><strong class="stat-big"><span data-countup="${level.into}">${level.into}</span><small> / ${level.cost} AURA</small></strong><div class="meter-track" role="progressbar" aria-label="AURA toward level ${level.level + 1}" aria-valuemin="0" aria-valuemax="${level.cost}" aria-valuenow="${level.into}"><i style="--fill:${fill.toFixed(3)}"></i></div><div class="stat-foot"><span>Level ${level.level} · ${S.store.auraPoints || 0} lifetime</span><span>${Math.max(0, level.cost - level.into)} to level ${level.level + 1}</span></div></article>`;
+  return `<article class="stat-card" ${hinted('aura')}>${hint('aura')}<div class="stat-top"><span class="stat-label"><span class="label-long">AURA meter</span><span class="label-short">AURA · LV ${level.level}</span></span><span class="stat-tier">${e(level.rank)}</span></div><strong class="stat-big"><span data-countup="${level.into}">${level.into}</span><small> / ${level.cost} AURA</small></strong><div class="meter-track" role="progressbar" aria-label="AURA toward level ${level.level + 1}" aria-valuemin="0" aria-valuemax="${level.cost}" aria-valuenow="${level.into}"><i style="--fill:${fill.toFixed(3)}"></i></div><div class="stat-foot"><span>Level ${level.level} · ${S.store.auraPoints || 0} lifetime</span><span>${Math.max(0, level.cost - level.into)} to level ${level.level + 1}</span></div></article>`;
 }
 
 // Seven dots for the week-long streak bonus; the last lit one is today's.
 function streakCard() {
   const streak = S.store.streak || 0; const lit = Math.min(streak, 7); const today = S.store.today || {};
-  return `<article class="stat-card"><div class="stat-top"><span class="stat-label"><span class="label-long">Daily streak</span><span class="label-short">Streak</span></span><span class="stat-tier is-soft">${I('Flame', 13)} Day <span data-countup="${streak}">${streak}</span></span></div><strong class="stat-big stat-phone">${streak}<small> ${streak === 1 ? 'day' : 'days'}</small></strong><ol class="streak-dots" aria-label="${plural(streak, 'day')} in a row">${Array.from({ length: 7 }, (_, index) => `<li class="${index < lit ? 'is-lit' : ''} ${index === lit - 1 ? 'is-today' : ''}" style="--i:${index}">${index < lit ? I('Check', 12) : ''}</li>`).join('')}</ol><div class="stat-foot"><span>${today.streakPaid ? 'Paid today' : 'Show up today'}</span><span class="stat-chip">${today.streakPaid ? `+${today.streakReward || 0} AURA` : 'Vote, enter or add a piece'}</span></div></article>`;
+  return `<article class="stat-card" ${hinted('streak')}>${hint('streak')}<div class="stat-top"><span class="stat-label"><span class="label-long">Daily streak</span><span class="label-short">Streak</span></span><span class="stat-tier is-soft">${I('Flame', 13)} Day <span data-countup="${streak}">${streak}</span></span></div><strong class="stat-big stat-phone">${streak}<small> ${streak === 1 ? 'day' : 'days'}</small></strong><ol class="streak-dots" aria-label="${plural(streak, 'day')} in a row">${Array.from({ length: 7 }, (_, index) => `<li class="${index < lit ? 'is-lit' : ''} ${index === lit - 1 ? 'is-today' : ''}" style="--i:${index}">${index < lit ? I('Check', 12) : ''}</li>`).join('')}</ol><div class="stat-foot"><span>${S.store.mirrorToday ? 'Kept today' : 'Today’s fit keeps it'}</span>${S.store.mirrorToday ? `<span class="stat-chip">+${today.streakReward || 0} AURA</span>` : `<button class="stat-chip" data-modal="daily-fit">${I('Plus', 12)} Today’s fit</button>`}</div></article>`;
+}
+
+// Every mirror fit the player posted, newest first: Today's fit uploads and clash mirror shots.
+function mirrorGallery() {
+  const photos = S.store.mirrors || [];
+  const day = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const add = S.store.mirrorToday ? '' : `<button class="mirror-add" data-modal="daily-fit" aria-label="Post today’s fit">${I('Plus', 26)}<span>Today</span></button>`;
+  const shots = photos.map((photo, index) => `<figure class="mirror-shot" style="--i:${Math.min(index, 12)}"><img src="${e(photo.image)}" alt="Mirror fit, ${e(day(photo.date))}" loading="lazy" decoding="async"><figcaption><time datetime="${e(photo.date)}">${e(day(photo.date))}</time></figcaption></figure>`).join('');
+  return `<section class="mirror-gallery" aria-labelledby="mirror-title"><div class="subsection-head profile-subhead"><h2 id="mirror-title">Mirror fits</h2><span class="mirror-count">${I('Flame', 14)} ${photos.length}</span></div><div class="mirror-grid">${add}${shots}</div></section>`;
 }
 
 function historyPanel(votes) {

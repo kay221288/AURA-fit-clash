@@ -19,14 +19,16 @@ export function demoStore() {
       { label: 'Vote in a battle', amount: '+2', note: 'first 15 a day' },
       { label: 'Leave a critique', amount: '+1', note: 'first 10 a day' },
       { label: 'Enter a look', amount: '+10', note: 'first 3 a day' },
-      { label: 'Show up daily', amount: '+5–35', note: 'grows each streak day for a week' },
+      { label: "Post today's fit", amount: '+5–35', note: 'a mirror photo a day; grows each streak day for a week' },
       { label: 'Unlock Taste Match', amount: '+25', note: 'after 20 votes, once' },
       { label: 'Win a challenge', amount: '+40–80', note: 'more looks, bigger prize; needs 2+ votes' },
     ],
     rankedMatches: 5,
     ranks: [{ level: 1, name: 'Style Seeker' }, { level: 3, name: 'Trendsetter' }, { level: 6, name: 'Tastemaker' }, { level: 10, name: 'Style Icon' }, { level: 15, name: 'Fashion Legend' }],
     streak: 0,
-    lastActivity: null,
+    mirrorToday: false,
+    mirrors: [],
+    duelMinLevel: 3,
     avatarPath: '',
     wardrobe: [],
     outfits: [],
@@ -57,9 +59,11 @@ export function demoStore() {
   if (new URLSearchParams(location.search).get('seed') === 'won') game.settledResults = game.settledResults.map((row) => ({ ...row, mine: true, winner: game.name || row.winner }));
   // ?seed=enter: first duel judged and a piece added, so the next move is entering this week's challenge
   if (new URLSearchParams(location.search).get('seed') === 'enter') game.votes = ['e0:e1'];
+  // ?seed=duel: level 3 with no duel of their own yet, so the clash tutorial is offered
+  if (new URLSearchParams(location.search).get('seed') === 'duel') game.auraPoints = 120;
   // ?seed=new: a brand-new player on a quiet runway, warming up on practice looks
   if (new URLSearchParams(location.search).get('seed') === 'new') {
-    Object.assign(game, { auraPoints: 0, streak: 0, wardrobe: [], outfits: [], entries: [], matchups: [], leaderboard: [], topPicks: [], weekActivity: [], settledResults: [], practiceVotes: [] });
+    Object.assign(game, { auraPoints: 0, streak: 0, mirrorToday: false, mirrors: [], wardrobe: [], outfits: [], entries: [], matchups: [], leaderboard: [], topPicks: [], weekActivity: [], settledResults: [], practiceVotes: [] });
     const photo = ['/media/hero.webp', '/media/hero-inset.webp'];
     game.practiceLooks = Object.fromEntries([['met-01', 'Crimson armour', 'Met Gala'], ['met-02', 'Liquid silver', 'Met Gala'], ['run-01', 'Sharp tailoring', 'Paris runway'], ['run-02', 'Soft column', 'Paris runway']]
       .map(([id, title, event], index) => [id, { image: photo[index % 2], title, event }]));
@@ -112,19 +116,25 @@ function withGuide(store) {
       : todo.look && open ? step(todo.look, 'Enter a look', { enter: open.id })
         : duels ? { key: 'judge', title: 'Judge duels', body: `${duels} waiting for a judge. ${store.today.voteCap - store.today.votes} of your votes still pay today.`, cta: 'Judge now', reward: '+2 AURA each', view: 'Battle' }
           : { key: 'return', title: "That's today done", body: 'Come back tomorrow for your streak bonus.', cta: 'See your wardrobe', reward: '', view: 'Wardrobe' };
-  // server/aura/guide.py tutorial(): wardrobe, a saved fit, a clash entry, a vote.
+  // server/aura/guide.py tutorial(): wardrobe, a named fit, a vote, then a clash entry.
   const entered = mine || Object.values(store.lobby || {}).some((row) => row?.entered);
   const openNow = (store.challenges || []).filter((row) => store.lobby?.[row.id]?.canEnter).sort((a, b) => (store.lobby[b.id].looks || 0) - (store.lobby[a.id].looks || 0));
   const steps = [
     { key: 'piece', done: (store.wardrobe || []).length > 0 },
     { key: 'outfit', done: (store.outfits || []).length > 0 },
-    { key: 'enter', done: starter[2].done || entered, enter: openNow[0]?.id || null, create: !openNow.length && (store.level?.level || 1) >= 2 },
     { key: 'vote', done: starter[0].done, ready: true },
+    { key: 'enter', done: starter[2].done || entered, enter: openNow[0]?.id || null, create: !openNow.length && (store.level?.level || 1) >= (store.duelMinLevel || 3) },
   ];
-  let current = steps.find((row) => !row.done)?.key || null;
-  if (current === 'enter' && !steps[2].enter && !steps[2].create && !steps[3].done && steps[3].ready) current = 'vote';
+  const current = steps.find((row) => !row.done)?.key || null;
   const tutorial = { steps, current };
-  return { ...store, starter, nextMove, tutorial };
+  // server/aura/guide.py duel_tutorial(): from the duel level, create a duel, then enter it.
+  const made = (store.challenges || []).filter((row) => row.mine);
+  const duelSteps = [
+    { key: 'create', done: made.length > 0 },
+    { key: 'own', done: made.some((row) => store.lobby?.[row.id]?.entered), enter: made.find((row) => store.lobby?.[row.id]?.canEnter)?.id || null },
+  ];
+  const duelTutorial = { unlocked: (store.level?.level || 1) >= (store.duelMinLevel || 3), steps: duelSteps, current: duelSteps.find((row) => !row.done)?.key || null };
+  return { ...store, starter, nextMove, tutorial, duelTutorial };
 }
 
 // A sample crowd for the preview, leaning the way the ratings do.
@@ -153,7 +163,7 @@ function sampleGame() {
   }));
   const day = (offset) => new Date(Date.now() - offset * 86400000).toISOString().slice(0, 10);
   return {
-    auraPoints: 95, streak: 3,
+    auraPoints: 95, streak: 3, mirrorToday: true,
     wardrobe: ['Velvet blazer', 'Silk slip', 'Wool coat', 'Pleated trousers', 'Crimson knit'].map((name, index) => ({
       id: `w${index}`, name, category: ['outerwear', 'dress', 'outerwear', 'bottom', 'top'][index], color: ['Burgundy', 'Ivory', 'Charcoal', 'Black', 'Crimson'][index], image_url: photo[index % 2], count: index % 3,
     })),
@@ -164,7 +174,8 @@ function sampleGame() {
     leaderboardThemes: ['Night out', 'Office', 'Color story', 'Street style'],
     topPicks: ['e0', 'e2', 'e4'],
     tasteMatch: { unlocked: false, votes: 17, match_percent: 72 },
-    weekActivity: [day(0), day(1), day(2)].map((date, index) => ({ date, image: photo[index % 2] })),
+    weekActivity: [day(0), day(1), day(2)].map((date, index) => ({ id: `m${index}`, date, image: photo[index % 2] })),
+    mirrors: [day(0), day(1), day(2)].map((date, index) => ({ id: `m${index}`, date, image: photo[index % 2] })),
     challenges: [
       { id: 'c0', title: 'Office, But Make It Fun', theme: 'Office', type: 'theme', status: 'open', featured: true, prize: '+50 AURA', entries: '4 looks', time: '3 days left' },
       { id: 'c1', title: 'Denim after dark', theme: 'Night out', type: 'duel', status: 'open', prize: '+40 AURA', entries: '1 of 2', time: 'Open' },

@@ -16,7 +16,7 @@ from ..ai.removebg import CutoutUnavailable, RemoveBg
 from ..ai.tidy_image import TidyImageError, generate as generate_tidy_image
 from ..config import Settings
 from .. import guide
-from ..deps import Player, current_player, get_db, get_gemini, get_http, get_removebg, get_settings, get_weather
+from ..deps import Player, current_player, get_db, get_gemini, get_http, get_removebg, get_settings, get_weather, service_db
 from ..images import for_ai
 from ..matchmaking import add_rankings
 from ..state import load_store
@@ -260,6 +260,35 @@ async def update_profile(
         await discard_image(db, uploaded, player.token)
         raise
     return {"username": username, "avatar_path": uploaded}
+
+
+# -- today's fit ---------------------------------------------------------------
+
+
+@router.post("/mirror")
+async def post_mirror(
+    photo: UploadFile | None = File(None),
+    player: Player = Depends(current_player),
+    db: Supabase = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    service: tuple[Supabase, str] = Depends(service_db),
+) -> dict:
+    """Today's fit: a mirror photo that keeps the daily streak and joins the profile gallery.
+
+    No AI check (owner decision): any photo counts once it is decoded, resized and
+    EXIF-stripped. The user id comes from the validated token, never the request.
+    """
+    data = await read_upload(photo, settings)
+    if data is None:
+        raise HTTPException(422, "Add a mirror photo of today's outfit.")
+    path = await store_image(db, await prepare(data, settings), player.id, "worn", player.token)
+    service_client, service_key = service
+    try:
+        streak = await service_client.rpc("aura_record_mirror", service_key, {"p_user_id": player.id, "p_image_path": path})
+    except SupabaseError:
+        await discard_image(db, path, player.token)
+        raise
+    return {"path": path, "streak": streak}
 
 
 # -- erase account -------------------------------------------------------------

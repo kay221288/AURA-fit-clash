@@ -71,10 +71,11 @@ def test_ranks():
     ]
 
 
-def test_first_session_reaches_level_two():
-    """Ten votes, one entry and the day-one streak bonus are a level."""
-    first_day = 10 * rules.VOTE_REWARD + rules.ENTRY_REWARD + rules.streak_reward(1)
-    assert first_day >= rules.level_cost(1)
+def test_the_tutorial_reaches_level_two_but_not_the_duel_level():
+    """A piece, a vote, an entry and its mirror shot: level 2 on day one, duels later."""
+    tutorial = (rules.STARTER_REWARDS["piece"] + rules.STARTER_REWARDS["vote"] + rules.VOTE_REWARD
+                + rules.STARTER_REWARDS["look"] + rules.ENTRY_REWARD + rules.streak_reward(1))
+    assert rules.level_for(tutorial)["level"] == 2 < rules.DUEL_MIN_LEVEL
 
 
 def entries():
@@ -144,6 +145,14 @@ def test_taste_crowd_tie_goes_to_smallest_winner_id():
     assert rules.taste_match(votes, "me")["match_percent"] == 0
     votes[-4] = vote("me", "s", "a")
     assert rules.taste_match(votes, "me")["match_percent"] == 100
+
+
+def test_streak_shows_zero_once_a_day_is_missed():
+    today = date(2026, 5, 10)
+    assert rules.streak_now(today, 4, today) == 4
+    assert rules.streak_now(date(2026, 5, 9), 4, today) == 4  # today's photo is still to come
+    assert rules.streak_now(date(2026, 5, 8), 4, today) == 0
+    assert rules.streak_now(None, 4, today) == 0
 
 
 def test_streaks():

@@ -35,7 +35,8 @@ MIN_ENTRIES_TO_WIN = 2
 VOTING_MIN_ENTRIES = 2
 VOTABLE_STATUSES = ("open", "voting")
 # Creating a duel: the player's level, and how many players the creator may let in.
-DUEL_MIN_LEVEL = 2
+# Level 3 (110 AURA): level 2 came on day one, too soon to start duels (owner, 2026-11-22).
+DUEL_MIN_LEVEL = 3
 DUEL_MIN_PLAYERS = 2
 DUEL_MAX_PLAYERS = 10
 # How long a duel runs, chosen by its creator. The clock starts when the last challenger enters.
@@ -58,18 +59,18 @@ CRITIQUE_REWARD = 1
 CRITIQUE_DAILY_CAP = 10
 ENTRY_REWARD = 10
 ENTRY_DAILY_CAP = 3
-STREAK_STEP = 5  # first activity of the day pays STREAK_STEP x streak day ...
+STREAK_STEP = 5  # the day's first mirror photo pays STREAK_STEP x streak day ...
 STREAK_MAX_DAYS = 7  # ... growing until a week, then holding at 35
 TASTE_UNLOCK_REWARD = 25
 # Paid once each, for a player's first vote, first wardrobe piece and first look
-# entered (ledger kind ``starter``, refs ``starter:vote|piece|look``). With the
-# day-one streak bonus, the first two steps alone reach level 2.
+# entered (ledger kind ``starter``, refs ``starter:vote|piece|look``). The first
+# tutorial (a piece, a vote, an entry with its mirror shot) reaches level 2.
 STARTER_REWARDS = {"vote": 10, "piece": 15, "look": 25}
 WIN_BASE = 30
 WIN_PER_ENTRY = 5  # bigger fields pay more: a 1v1 is 40, ten or more looks is 80
 WIN_ENTRY_CAP = 10
 
-LEVEL_STEP = 50  # level n -> n+1 costs 50n - 20 (30, 80, 130 ...): a first session reaches level 2 ...
+LEVEL_STEP = 50  # level n -> n+1 costs 50n - 20 (30, 80, 130 ...): the tutorial reaches level 2 ...
 LEVEL_OFFSET = 20
 LEVEL_COST_MAX = 400  # ... and later levels hold at 400
 RANKS = ((1, "Style Seeker"), (3, "Trendsetter"), (6, "Tastemaker"), (10, "Style Icon"), (15, "Fashion Legend"))
@@ -191,7 +192,9 @@ def taste_match(votes: Sequence[Mapping[str, Any]], voter: str) -> dict[str, Any
 
 
 def streak_after(prev_day: date | None, current_streak: int | None, today: date) -> int:
-    """Daily streak after activity on ``today``.
+    """Daily streak after a mirror photo on ``today`` (``aura_record_mirror``).
+
+    Only a mirror photo moves the streak: a "Today's fit" upload or a clash entry's shot.
 
     Yesterday continues the streak (+1), today again keeps it, anything else
     (including no previous day) restarts at 1.
@@ -201,3 +204,10 @@ def streak_after(prev_day: date | None, current_streak: int | None, today: date)
     if prev_day is not None and prev_day == today:
         return current_streak if current_streak is not None else 1
     return 1
+
+
+def streak_now(last_mirror_day: date | None, streak: int | None, today: date) -> int:
+    """The streak to show: it is lost once a whole day passes without a mirror photo."""
+    if last_mirror_day is None or last_mirror_day < today - timedelta(days=1):
+        return 0
+    return max(streak or 0, 0)
