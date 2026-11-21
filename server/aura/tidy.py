@@ -96,13 +96,13 @@ async def run_tidy_check(
 ) -> TidyResult:
     """Run Tidy Check on an already validated photo (see ``images.prepare_upload``)."""
     if gemini is None or not gemini.enabled:
-        return TidyResult(SKIPPED, "Saved. Tidy Check is off on this server.")
+        return TidyResult(SKIPPED, "Saved. Photo check is off on this server.")
     try:
         # the player is waiting on Save; an overloaded Gemini must not hold the upload
         verdict = await asyncio.wait_for(gemini.tidy_check(await asyncio.to_thread(for_ai, photo)), TIDY_TIMEOUT_S)
     except (GeminiUnavailable, asyncio.TimeoutError) as exc:
         log.warning("Tidy Check skipped: %s", exc)
-        return TidyResult(SKIPPED, "Saved. Tidy Check is busy right now, so this photo was not checked.")
+        return TidyResult(SKIPPED, "Saved. Photo check is busy right now, so this photo was not checked.")
 
     if not verdict.is_clothing:
         return TidyResult(
@@ -115,7 +115,7 @@ async def run_tidy_check(
 
     note = _category_note(category, verdict.category)
     if not verdict.messy:
-        return TidyResult(CLEAN, "Tidy Check passed." + note, verdict.category, verdict.description)
+        return TidyResult(CLEAN, "Photo check passed." + note, verdict.category, verdict.description)
 
     match = await find_catalog_match(photo, category, catalog_dir, threshold)
     if match is not None:
@@ -133,7 +133,7 @@ async def run_tidy_check(
     reason = verdict.reasons[0] if verdict.reasons else "the photo is hard to read"
     return TidyResult(
         FLAGGED,
-        f"Saved, but Tidy Check flagged this photo: {reason}. A plain background works best." + note,
+        f"Saved, but Photo check flagged this photo: {reason}. A plain background works best." + note,
         verdict.category,
         verdict.description,
         reasons=verdict.reasons,

@@ -177,8 +177,8 @@ function sampleGame() {
     weekActivity: [day(0), day(1), day(2)].map((date, index) => ({ id: `m${index}`, date, image: photo[index % 2] })),
     mirrors: [day(0), day(1), day(2)].map((date, index) => ({ id: `m${index}`, date, image: photo[index % 2] })),
     challenges: [
-      { id: 'c0', title: 'Office, But Make It Fun', theme: 'Office', type: 'theme', status: 'open', featured: true, prize: '+50 AURA', entries: '4 looks', time: '3 days left' },
-      { id: 'c1', title: 'Denim after dark', theme: 'Night out', type: 'duel', status: 'open', prize: '+40 AURA', entries: '1 of 2', time: 'Open' },
+      { id: 'c0', title: 'Office, But Make It Fun', theme: 'Office', type: 'theme', status: 'open', featured: true, prize: '+50 AURA', entries: '4 of 24 looks', time: 'Ends in 3 days' },
+      { id: 'c1', title: 'Night out', theme: 'Night out', type: 'duel', status: 'open', prize: '+40 AURA', entries: '1 of 2 looks', time: 'Runs 24h once full' },
     ],
     lobby: { c0: { canEnter: true, watch: true, label: 'Enter a look', looks: 4, needed: 0 }, c1: { canEnter: true, label: 'Take the duel', looks: 1, needed: 1 } },
     settledResults: [{ id: 'settled-1', challenge: 'One Statement Piece', winner: entries[0].name, winnerImage: entries[0].image, winnerOutfit: entries[0].outfit, winnerPieces: entries[0].pieces, mine: false, reward: 40 }],

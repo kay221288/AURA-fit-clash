@@ -100,8 +100,9 @@ def duration_hours(value: str | None) -> int | None:
 
 
 def clash_length(hours: int) -> str:
-    """A duel's length as a short label: "1h clash", "24h clash", "3-day clash"."""
-    return f"{hours}h clash" if hours <= 24 else f"{hours // 24}-day clash"
+    """A waiting duel's length; its clock starts once it is full: "Runs 1h once full", "Runs 3 days once full"."""
+    length = f"{hours}h" if hours <= 24 else f"{hours // 24} days"
+    return f"Runs {length} once full"
 
 
 def time_left(ends_at: str | None, now: datetime) -> str:
@@ -314,6 +315,7 @@ def shape_store(
                 "name": usernames.get(entry.get("user_id")) or "AURA member",
                 "outfit": entry.get("outfit_name") or (outfit or {}).get("name") or "Community look",
                 "theme": challenge.get("theme") or "Community",
+                "entered": epoch_ms(entry.get("created_at")),
                 "image": _image(entry.get("display_photo_path"), signed),  # the mirror photo voters judge
                 "pieces": pieces,
                 "elo": entry.get("elo_rating") or DEFAULT_ELO,
@@ -342,6 +344,10 @@ def shape_store(
                 "winnerPieces": winner.get("pieces") or [],
                 "loser": loser.get("name") or "AURA member",
                 "loserPieces": loser.get("pieces") or [],
+                # Which clash and looks: the same two players can meet again in another one.
+                "theme": winner.get("theme") or loser.get("theme") or "",
+                "winnerOutfit": winner.get("outfit") or "",
+                "loserOutfit": loser.get("outfit") or "",
                 "date": epoch_ms(vote.get("created_at")),
                 "visibleUntil": epoch_ms(vote.get("history_visible_until")),
                 "feedback": tags[0] if tags else None,
@@ -362,7 +368,7 @@ def shape_store(
                 "theme": challenge.get("theme"),
                 # A win pays more the more looks a challenge has, so the prize grows.
                 "prize": challenge.get("prize") or f"+{rules.win_reward(max(rules.MIN_ENTRIES_TO_WIN, count))} AURA",
-                "entries": f"{count} / {capacity}",
+                "entries": f"{count} of {capacity} {'look' if capacity == 1 else 'looks'}",
                 "entry_count": count,
                 "max_entries": capacity,
                 # A duel waiting for challengers has no end yet: show its length; the clock starts when it fills.
