@@ -34,13 +34,18 @@ function saveTutorial(next) {
 }
 
 // A fit check that passed counts before the next refresh lands; one still running holds the step.
+// Pieces saving in the background after the add sheet closes (S.saving in app.js).
+const savingNow = () => (S.saving || []).some((job) => job.status === 'saving');
+const savedOne = () => (S.saving || []).some((job) => job.status === 'done');
+const saveFailed = () => (S.saving || []).some((job) => job.status === 'failed');
+
 const fitJob = () => (S.fitJobs || []).find((job) => ['checking', 'entered'].includes(job.status));
 
 function tutorialSteps() {
   const server = S.store?.tutorial?.steps || [];
   return ORDER.map((key) => {
     const row = server.find((step) => step.key === key) || { key, done: false };
-    const done = row.done || (key === 'enter' && fitJob()?.status === 'entered') || (key === 'vote' && (S.tutorial.clash || 0) >= CLASH_ROUNDS);
+    const done = row.done || (key === 'piece' && savedOne()) || (key === 'enter' && fitJob()?.status === 'entered') || (key === 'vote' && (S.tutorial.clash || 0) >= CLASH_ROUNDS);
     const ready = key === 'vote' ? true : row.ready; // the tutorial clash is always there to judge
     return { ...STEPS[key], ...row, ready, done, skipped: !done && S.tutorial.skip.includes(key) };
   });
@@ -75,12 +80,15 @@ const sameView = (view) => S.view === view || (view === 'Challenges' && S.view =
 function coachPlan(step) {
   if (!step || S.modal) return null;
   if (step.key === 'enter' && fitJob()?.status === 'checking') return null;
+  // the pieces are on their way: no spotlight on Add a piece while they save
+  if (step.key === 'piece' && savingNow()) return null;
   if (!sameView(step.view)) {
     const nav = step.view === 'Challenges' ? 'Explore' : step.view;
     const where = window.matchMedia('(max-width: 920px)').matches ? '.mobile-tabbar' : '.side-nav';
     const button = `${where} [data-view="${nav}"]`;
     return { holes: button, point: button };
   }
+  if (step.key === 'piece' && saveFailed()) return { holes: '.wardrobe-card.is-failed .saving-actions, .wardrobe-page .page-actions [data-modal="add-item"]', point: '.wardrobe-card.is-failed [data-action="retry-save"]' };
   if (step.key === 'piece') return { holes: '.wardrobe-page .page-actions [data-modal="add-item"]', point: '.wardrobe-page .page-actions [data-modal="add-item"]' };
   if (step.key === 'outfit') return { holes: '.builder-canvas, .builder-pieces', point: (S.builder?.items || []).length ? '[data-action="save-outfit"]' : '.picker-piece' };
   if (step.key === 'enter') {
@@ -102,7 +110,7 @@ function coachDock() {
   const stuck = here && ((step.key === 'enter' && !step.enter && !step.create) || (step.key === 'vote' && !step.ready));
   const round = Math.min((S.tutorial.clash || 0) + 1, CLASH_ROUNDS);
   const voteLine = S.tutorialPick ? 'Say why you picked it.' : `Double-tap or drag the look you’d wear. ${round} of ${CLASH_ROUNDS}.`;
-  const line = checking ? 'Checking your fit…' : stuck ? 'Nothing open yet.' : !here ? `Tap ${{ piece: 'Wardrobe', outfit: 'Builder', enter: 'Explore', vote: 'Battle' }[step.key]} to go there.` : step.key === 'vote' ? voteLine : step.line;
+  const line = checking ? 'Checking your fit…' : step.key === 'piece' && savingNow() ? 'Saving your clothes…' : step.key === 'piece' && saveFailed() ? 'Tap Retry, or add another piece.' : stuck ? 'Nothing open yet.' : !here ? `Tap ${{ piece: 'Wardrobe', outfit: 'Builder', enter: 'Explore', vote: 'Battle' }[step.key]} to go there.` : step.key === 'vote' ? voteLine : step.line;
   const action = checking ? '' : stuck
     ? `<button class="button outline coach-cta" id="coach-next" data-action="tutorial-skip-step" data-id="${step.key}">${steps.filter((row) => !row.done && !row.skipped).length === 1 ? 'Finish' : 'Next step'} ${I('Arrow', 14)}</button>`
     : '';
