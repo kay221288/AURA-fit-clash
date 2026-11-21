@@ -6,7 +6,7 @@ import { supabase } from './supabase.js';
 async function accessToken() {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
-  if (!token) throw new Error('Sign in again to continue.');
+  if (!token) throw Object.assign(new Error('Sign in again to continue.'), { status: 401 });
   return token;
 }
 

@@ -184,7 +184,20 @@ async function boot() {
     if (S.user && !hadUser) refresh().then(subscribe).catch(showError);
     else if (!S.user && hadUser) { S.store = null; S.modal = ''; S.opener = null; shownModal = ''; renderAuth(); }
   });
-  if (S.user) { await refresh(); subscribe(); } else renderAuth();
+  if (S.user) {
+    try { await refresh(); } catch (error) { if (await sessionLost(error)) return; throw error; }
+    subscribe();
+  } else renderAuth();
+}
+
+// A saved sign-in the server no longer accepts (signed out elsewhere, expired, account erased):
+// forget it on this device and show the sign-in page instead of a dead end.
+async function sessionLost(error) {
+  if (error?.status !== 401 || isDemo || !supabase) return false;
+  S.user = null; S.store = null; S.modal = ''; S.opener = null; shownModal = '';
+  await supabase.auth.signOut({ scope: 'local' }).catch(() => { });
+  renderAuth();
+  return true;
 }
 
 // -- routing ------------------------------------------------------------------
@@ -1182,7 +1195,7 @@ async function shareChallenge(id) {
   }
   try { await navigator.clipboard.writeText(url); toast('Link copied. Send it to a friend.'); } catch { toast(`Share this link: ${url}`); }
 }
-function showError(error) { toast(error?.message || 'Something went wrong.'); }
+function showError(error) { sessionLost(error).then((lost) => { if (!lost) toast(error?.message || 'Something went wrong.'); }); }
 
 
 // Eased tween from `from` to `to`; calls paint(value) each frame. Reduced
