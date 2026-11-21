@@ -12,6 +12,7 @@ the same shape, so the views did not have to change. The main differences:
 from __future__ import annotations
 
 import asyncio
+import re
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from datetime import date, datetime, timedelta, timezone
@@ -78,6 +79,20 @@ def parse_time(value: str | None) -> datetime | None:
 def epoch_ms(value: str | None) -> int:
     parsed = parse_time(value)
     return int(parsed.timestamp() * 1000) if parsed else 0
+
+
+def duration_hours(value: str | None) -> int | None:
+    """Whole hours in a Postgres interval as PostgREST sends it ("24:00:00", "3 days", "1 day 06:00:00")."""
+    match = re.fullmatch(r"\s*(?:(\d+) days?)?\s*(?:(\d+):(\d{2}):(\d{2}))?\s*", value or "")
+    if not value or not match or not any(match.groups()):
+        return None
+    days, hours = int(match.group(1) or 0), int(match.group(2) or 0)
+    return days * 24 + hours
+
+
+def clash_length(hours: int) -> str:
+    """A duel's length as a short label: "1h clash", "24h clash", "3-day clash"."""
+    return f"{hours}h clash" if hours <= 24 else f"{hours // 24}-day clash"
 
 
 def time_left(ends_at: str | None, now: datetime) -> str:
@@ -333,7 +348,13 @@ def shape_store(
                 "entries": f"{count} / {capacity}",
                 "entry_count": count,
                 "max_entries": capacity,
-                "time": time_left(challenge.get("ends_at"), now) if challenge.get("ends_at") else "Ongoing",
+                # A duel waiting for challengers has no end yet: show its length; the clock starts when it fills.
+                "time": time_left(challenge.get("ends_at"), now)
+                if challenge.get("ends_at")
+                else clash_length(hours)
+                if (hours := duration_hours(challenge.get("duration")))
+                else "Ongoing",
+                "duration_hours": duration_hours(challenge.get("duration")),
                 # Voting is live from the second look on, even while entries are still open.
                 "live": challenge.get("status") == "voting"
                 or (challenge.get("status") == "open" and count >= rules.VOTING_MIN_ENTRIES),
@@ -352,12 +373,16 @@ def shape_store(
         winner = entry_by_id.get(challenge["winner_submission_id"]) or {}
         settled_results.append(
             {
+                "id": challenge["id"],
                 "challenge": challenge.get("title") or challenge.get("theme"),
                 "winner": winner.get("name") or "AURA member",
                 # The winning outfit is revealed once the battle is over.
                 "winnerImage": winner.get("image") or "",
                 "winnerOutfit": winner.get("outfit") or "",
                 "winnerPieces": winner.get("pieces") or [],
+                # The player's own win gets a celebration in the browser, once.
+                "mine": winner.get("user_id") == user["id"],
+                "reward": rules.win_reward(entry_counts[challenge["id"]]),
             }
         )
 

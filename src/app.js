@@ -19,7 +19,7 @@ import { CATEGORIES, MAX_PHOTOS, NOT_A_PHOTO, fillQueue, queuedForms, releasePie
 import { AI_PROVIDERS, aiKey, clearAiKey, saveAiKey } from './lib/aiKey.js';
 import { NAV_LABELS, S, VIEWS } from './state.js';
 import { e, I, sparkle, avatar } from './lib/ui.js';
-import { homePage } from './views/home.js';
+import { homePage, weatherChip } from './views/home.js';
 import { wardrobePage } from './views/wardrobe.js';
 import { builderPage } from './views/builder.js';
 import { challengesPage, countdown } from './views/challenges.js';
@@ -107,6 +107,9 @@ async function refresh(isBackground = false) {
       S.modal = 'taste';
     }
 
+    const win = unseenWin();
+    if (win) { S.win = win; S.modal = 'win'; }
+
     if (!isBackground || JSON.stringify(S.store) !== prevSnapshot) {
       // Leaderboard rows glide to their new ranks instead of jumping.
       if (S.view === 'Leaderboard' && !S.modal) await flip(() => root, '.leader-row', render); else render();
@@ -115,6 +118,20 @@ async function refresh(isBackground = false) {
   } finally {
     refreshInFlight = false;
   }
+}
+
+// A win plays its celebration once per device. All of the player's wins are marked seen together,
+// so someone returning to several wins gets one celebration, for the newest.
+const WINS_SEEN = 'aura-wins-seen';
+function unseenWin() {
+  const mine = (S.store.settledResults || []).filter((row) => row.mine && row.id);
+  if (!mine.length) return null;
+  let seen = [];
+  try { seen = JSON.parse(localStorage.getItem(WINS_SEEN) || '[]'); } catch { /* private mode: celebrate anyway */ }
+  const fresh = mine.filter((row) => !seen.includes(row.id));
+  if (!fresh.length) return null;
+  try { localStorage.setItem(WINS_SEEN, JSON.stringify([...new Set([...seen, ...mine.map((row) => row.id)])].slice(-200))); } catch { /* ignore */ }
+  return fresh[0];
 }
 
 const REWARD_LABELS = { vote: 'Vote', critique: 'Critique', entry: 'Look entered', streak: 'Daily streak', taste: 'Taste Match unlocked', starter: 'Starter quest', win: 'Challenge won', legacy: 'AURA' };
@@ -155,7 +172,7 @@ async function boot() {
   applyLocation();
   const preview = isDemo ? demoStore() : null; // reads ?seed before the URL is tidied
   history.replaceState(history.state, '', urlFor(S.view, S.modal, S.sheetId));
-  if (isDemo) { S.user = { id: 'demo-user', created_at: '2025-01-05T00:00:00.000Z' }; S.store = preview; render(); return; }
+  if (isDemo) { S.user = { id: 'demo-user', created_at: '2025-01-05T00:00:00.000Z' }; S.store = preview; const win = unseenWin(); if (win) { S.win = win; S.modal = 'win'; } render(); return; }
   if (!hasSupabaseConfig) { renderAuth(); return; }
   const { data: { session } } = await supabase.auth.getSession();
   S.user = session?.user || null;
@@ -289,7 +306,7 @@ function render() {
     ${sidebar(firstPaint)}
     <main class="main-area" id="main-content"><header class="topbar">
       <button class="mobile-menu" data-action="mobile-nav" aria-label="Menu" aria-expanded="${S.mobileOpen}" aria-controls="side-menu">${I('Menu', 22)}</button>
-      <span class="mobile-brand">AURA <i>Fit &amp; Clash</i></span><div class="topbar-spacer"></div>
+      <span class="mobile-brand">AURA <i>Fit &amp; Clash</i></span>${weatherChip()}<div class="topbar-spacer"></div>
       <label class="search-box">${I('Search', 17)}<input id="theme-search" type="search" placeholder="Search challenges…" aria-label="Search challenges" value="${e(S.query)}"></label><button class="search-jump" data-action="search" aria-label="Search challenges">${I('Search', 19)}</button>
       <button class="spark-button" aria-label="Play a round" title="Play a round" data-view="Battle">${sparkle()}</button>
       <span class="avatar-wrap"><button class="avatar-button" data-action="profile" aria-label="Open profile, level ${S.store.level?.level || 1}">${avatar(S.store.avatarPath, S.store.name)}</button><span class="level-pip" aria-hidden="true">${S.store.level?.level || 1}</span></span>
@@ -297,7 +314,7 @@ function render() {
     ${fitNotices()}${S.modal ? renderModal() : ''}<div id="toast-region" aria-live="polite" data-keep></div>
   </div>`);
   afterRender();
-  if (S.view === 'Home') autoWeather();
+  autoWeather();
 }
 
 // -- Home weather: asked for once with a button; later visits load it quietly if the browser still allows it.
@@ -315,7 +332,7 @@ async function autoWeather() {
 }
 
 function loadWeather() {
-  const set = (status, data = null) => { S.weather = { status, data }; if (S.view === 'Home') render(); };
+  const set = (status, data = null) => { S.weather = { status, data }; render(); };
   if (!navigator.geolocation) { set('error'); return; }
   set('loading');
   navigator.geolocation.getCurrentPosition(async ({ coords }) => {
@@ -376,7 +393,7 @@ function sidebar(firstPaint = false) {
 // Lifetime AURA as a level: the ring fills toward the next level.
 function auraMeter() {
   const level = S.store.level || { level: 1, into: 0, cost: 30, rank: 'Style Seeker' };
-  return `<div class="aura-meter-side"><span class="meter-label">AURA · Level</span><div class="meter-ring" role="img" aria-label="Level ${level.level}, ${level.into} of ${level.cost} AURA to the next level" data-aura="${S.store.aura || 0}" data-level="${level.level}" style="--aura-pct:${S.auraShown ?? 0}"><span data-count="${level.level}">${S.countersShown ? level.level : 0}</span></div><small>${level.into} / ${level.cost}</small><p>${e(level.rank)}</p></div>`;
+  return `<button class="aura-meter-side" data-modal="ranks" aria-label="AURA level ${level.level}, ${e(level.rank)}. See AURA ranks"><span class="meter-label">AURA · Level</span><div class="meter-ring" role="img" aria-label="Level ${level.level}, ${level.into} of ${level.cost} AURA to the next level" data-aura="${S.store.aura || 0}" data-level="${level.level}" style="--aura-pct:${S.auraShown ?? 0}"><span data-count="${level.level}">${S.countersShown ? level.level : 0}</span></div><small>${level.into} / ${level.cost}</small><p>${e(level.rank)}</p></button>`;
 }
 
 function mobileTabs() {
@@ -405,7 +422,7 @@ function renderAuth() {
   const login = S.authMode === 'login';
   const field = (name, label, type, complete, hint) => `<label class="auth-field">${label}<input name="${name}" type="${type}" required autocomplete="${complete}" placeholder="${hint}" aria-describedby="err-${name}"><small class="field-error" id="err-${name}"></small></label>`;
   const tab = (mode, label) => `<button type="button" role="tab" id="tab-${mode}" aria-controls="auth-panel" aria-selected="${S.authMode === mode}" tabindex="${S.authMode === mode ? 0 : -1}" class="${S.authMode === mode ? 'active' : ''}" data-auth-mode="${mode}">${label}</button>`;
-  paint(`<main class="auth-shell"><section class="auth-screen"><div class="auth-art"><div class="auth-portrait-placeholder" aria-hidden="true"><picture><source srcset="${heroPhotoAvif}" type="image/avif"><img class="auth-photo editorial" src="${heroPhoto}" alt="" width="1000" height="1400" fetchpriority="high" decoding="async"></picture><span>${sparkle()}</span></div><div class="auth-art-copy"><h1 aria-label="Discover. Style. Battle."><span class="word-mask" aria-hidden="true"><span class="word" style="--i:0">Discover.</span></span><br><span class="word-mask" aria-hidden="true"><em class="word is-slow" style="--i:1">Style.</em></span> <span class="word-mask" aria-hidden="true"><span class="word" style="--i:2">Battle.</span></span></h1><p>A DIGITAL WARDROBE<br>AND FASHION COMMUNITY</p></div></div><div class="auth-card"><h2>Your style starts here.</h2><p>Sign in to build your wardrobe, enter a challenge, and vote with the community.</p><div class="auth-tabs" role="tablist" aria-label="Account">${tab('signup', 'Create account')}${tab('login', 'Sign in')}<span class="tab-ink" aria-hidden="true"></span></div><div id="auth-panel" role="tabpanel" aria-labelledby="tab-${S.authMode}"><form id="auth-form" class="form-stack" novalidate>${!login ? field('display_name', 'Your name', 'text', 'name', 'How should we call you?') : ''}${field('email', 'Email', 'email', 'email', 'you@example.com')}${field('password', 'Password', 'password', login ? 'current-password' : 'new-password', 'At least 8 characters')}<div class="auth-error" id="auth-error" role="alert" hidden></div><button class="button primary auth-submit" type="submit">${login ? 'Sign in to AURA' : 'Create my AURA account'} ${I('Arrow', 15)}</button></form></div><div class="auth-demo-note">Your wardrobe and vote history stay connected to your account on every device.</div></div></section></main>`);
+  paint(`<main class="auth-shell"><section class="auth-screen"><div class="auth-art"><div class="auth-portrait-placeholder" aria-hidden="true"><picture><source srcset="${heroPhotoAvif}" type="image/avif"><img class="auth-photo editorial" src="${heroPhoto}" alt="" width="1000" height="1400" fetchpriority="high" decoding="async"></picture><span>${sparkle()}</span></div><div class="auth-art-copy"><h1 aria-label="Discover. Style. Battle."><span class="word-mask" aria-hidden="true"><span class="word" style="--i:0">Discover.</span></span><br><span class="word-mask" aria-hidden="true"><em class="word is-slow" style="--i:1">Style.</em></span> <span class="word-mask" aria-hidden="true"><span class="word" style="--i:2">Battle.</span></span></h1><p>A DIGITAL WARDROBE<br>AND FASHION COMMUNITY</p></div></div><div class="auth-card"><h2>Step onto the runway.</h2><div class="auth-tabs" role="tablist" aria-label="Account">${tab('signup', 'Create account')}${tab('login', 'Sign in')}<span class="tab-ink" aria-hidden="true"></span></div><div id="auth-panel" role="tabpanel" aria-labelledby="tab-${S.authMode}"><form id="auth-form" class="form-stack" novalidate>${!login ? field('display_name', 'Your name', 'text', 'name', 'How should we call you?') : ''}${field('email', 'Email', 'email', 'email', 'you@example.com')}${field('password', 'Password', 'password', login ? 'current-password' : 'new-password', 'At least 8 characters')}<div class="auth-error" id="auth-error" role="alert" hidden></div><button class="button primary auth-submit" type="submit">${login ? 'Sign in to AURA' : 'Create my AURA account'} ${I('Arrow', 15)}</button></form></div></div></section></main>`);
   placeTabInk();
 }
 
@@ -712,7 +729,7 @@ async function createChallenge(event) {
   event.preventDefault(); if (!liveOnly()) return;
   const formNode = event.target; const form = new FormData(formNode);
   await submitting(formNode, async () => {
-    await api('/challenges', { method: 'POST', json: { title: String(form.get('title') || '').trim(), theme: String(form.get('theme') || ''), max_players: Number(form.get('max_players') || 2) } });
+    await api('/challenges', { method: 'POST', json: { title: String(form.get('title') || '').trim(), theme: String(form.get('theme') || ''), max_players: Number(form.get('max_players') || 2), hours: Number(form.get('hours') || 24) } });
     dismissSheet(); await refresh(); toast('Your duel is open.');
   });
 }
@@ -927,7 +944,7 @@ async function castVote(direction) {
 root.addEventListener('pointerdown', (event) => {
   const stage = event.target.closest('.duel-stage');
   if (!stage || stage.classList.contains('waiting') || S.voteBusy || !event.target.closest('.duel-card') || event.target.closest('button')) return;
-  S.touch = { x: event.clientX, y: event.clientY, time: performance.now(), stage };
+  S.touch = { x: event.clientX, y: event.clientY, time: performance.now(), stage, card: event.target.closest('.duel-card') };
   stage.setPointerCapture(event.pointerId); stage.classList.add('is-dragging');
 });
 root.addEventListener('pointermove', (event) => {
@@ -938,12 +955,21 @@ root.addEventListener('pointermove', (event) => {
   stage.dataset.drag = Math.abs(S.drag) < 6 ? 'none' : S.drag > 0 ? 'right' : 'left';
 });
 const finishSwipe = (event) => {
-  if (!S.touch) return; const { stage } = S.touch;
+  if (!S.touch) return; const { stage, card } = S.touch;
   const dx = event.clientX - S.touch.x; const duration = performance.now() - S.touch.time; const flick = Math.abs(dx) > 55 && duration < 190;
   S.touch = null; S.drag = 0; stage.classList.remove('is-dragging');
   if (Math.abs(dx) > 110 || flick) { castVote(dx < 0 ? -1 : 1); return; }
+  if (Math.abs(dx) < 8 && doubleTap(card)) return;
   stage.dataset.drag = 'none'; stage.style.removeProperty('--drag-x'); stage.style.removeProperty('--drag-p');
 };
+// Two taps on the same card within 320ms pick it (works for mouse and touch alike, unlike dblclick on phones).
+let lastTap = null;
+function doubleTap(card) {
+  if (!card) { lastTap = null; return false; }
+  const now = performance.now();
+  if (lastTap && lastTap.card === card && now - lastTap.time < 320) { lastTap = null; castVote(card.dataset.side === 'back' ? -1 : 1); return true; }
+  lastTap = { card, time: now }; return false;
+}
 root.addEventListener('pointerup', finishSwipe); root.addEventListener('pointercancel', finishSwipe);
 
 window.addEventListener('keydown', (event) => {
