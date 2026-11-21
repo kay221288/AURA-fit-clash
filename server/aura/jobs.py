@@ -29,6 +29,7 @@ from datetime import datetime, time, timedelta, timezone
 import httpx
 
 from .ai.gemini import Gemini, GeminiUnavailable, ThemeIdea
+from .ai.groq import Groq
 from .config import Settings, get_settings
 from .supabase import Supabase, SupabaseError
 
@@ -194,7 +195,10 @@ async def job_loop(app_state) -> None:
 async def _cli_tick(settings: Settings) -> TickReport:
     async with httpx.AsyncClient(timeout=20) as http:
         db = Supabase(settings, http)
-        gemini = Gemini(settings.gemini_api_key, settings.gemini_model, http) if settings.has_gemini else None
+        backup = Groq(settings.groq_api_key, settings.groq_model, http) if settings.groq_api_key else None
+        gemini = (
+            Gemini(settings.gemini_api_key, settings.gemini_model, http, backup=backup) if settings.has_gemini else None
+        )
         return await run_tick(db, settings, gemini)
 
 

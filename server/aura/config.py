@@ -78,6 +78,8 @@ class Settings:
     service_role_key: str = ""
     gemini_api_key: str = ""
     gemini_model: str = "gemini-flash-latest"
+    groq_api_key: str = ""
+    groq_model: str = "meta-llama/llama-4-scout-17b-16e-instruct"
     removebg_api_key: str = ""
     bucket: str = "aura-media"
     max_upload_bytes: int = 8 * 1024 * 1024
@@ -121,6 +123,8 @@ def settings_from_env() -> Settings:
         service_role_key=_first("SUPABASE_SERVICE_ROLE_KEY"),
         gemini_api_key=_first("GEMINI_API_KEY", "GOOGLE_API_KEY"),
         gemini_model=_first("GEMINI_MODEL") or "gemini-flash-latest",
+        groq_api_key=_first("GROQ_API_KEY"),
+        groq_model=_first("GROQ_MODEL") or "meta-llama/llama-4-scout-17b-16e-instruct",
         removebg_api_key=_first("REMOVEBG_API_KEY"),
         catalog_dir=Path(catalog) if catalog else REPO_ROOT / "catalog",
         practice_dir=Path(practice) if practice else REPO_ROOT / "practice",

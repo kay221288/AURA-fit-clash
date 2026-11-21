@@ -22,6 +22,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import __version__
 from .ai.gemini import Gemini
+from .ai.groq import Groq
 from .ai.removebg import RemoveBg
 from .config import Settings, get_settings
 from .jobs import job_loop
@@ -106,7 +107,10 @@ def create_app(settings: Settings | None = None, *, start_jobs: bool | None = No
         http = httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=5.0))
         app.state.http = http
         app.state.db = Supabase(settings, http) if settings.configured else None
-        app.state.gemini = Gemini(settings.gemini_api_key, settings.gemini_model, http) if settings.has_gemini else None
+        backup = Groq(settings.groq_api_key, settings.groq_model, http) if settings.groq_api_key else None
+        app.state.gemini = (
+            Gemini(settings.gemini_api_key, settings.gemini_model, http, backup=backup) if settings.has_gemini else None
+        )
         app.state.removebg = RemoveBg(settings.removebg_api_key, http) if settings.removebg_api_key else None
         app.state.weather = WeatherService(http)
         task = None
