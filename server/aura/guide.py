@@ -124,7 +124,43 @@ def crowd_split(raw: Any) -> dict[str, Any] | None:
     return {"picked": picked, "total": total, "percent": round(100 * picked / total), "verdict": verdict}
 
 
+TUTORIAL_STEPS = ("piece", "outfit", "enter", "vote")
+
+
+def tutorial(store: Mapping[str, Any]) -> dict[str, Any]:
+    """The first-run tutorial: wardrobe, a saved fit, a clash entry, a vote, in that order.
+
+    Each step is done from what the player has, never from a flag, so a player who
+    did a step before the tutorial existed (or in another tab) finds it ticked.
+    ``enter`` names the clash to join: one already holding a look first, so the
+    player's entry starts a duel. ``create`` is set when nothing is open but the
+    player may start a duel. Whether the tutorial is on or skipped lives in the browser.
+    """
+    starter = {quest["key"]: quest["done"] for quest in store.get("starter", [])}
+    lobby = store.get("lobby") or {}
+    open_now = [row for row in store.get("challenges") or [] if (lobby.get(row.get("id")) or {}).get("canEnter")]
+    open_now.sort(key=lambda row: -((lobby.get(row.get("id")) or {}).get("looks") or 0))
+    level = (store.get("level") or {}).get("level") or 1
+    done = {
+        "piece": bool(store.get("wardrobe")),
+        "outfit": bool(store.get("outfits")),
+        "enter": starter.get("look", False) or any((row or {}).get("entered") for row in lobby.values()),
+        "vote": starter.get("vote", False) or bool(store.get("votes")) or bool(store.get("practiceVotes")),
+    }
+    steps = [{"key": key, "done": done[key]} for key in TUTORIAL_STEPS]
+    steps[2]["enter"] = open_now[0]["id"] if open_now else None
+    steps[2]["create"] = not open_now and level >= rules.DUEL_MIN_LEVEL
+    steps[3]["ready"] = bool(store.get("matchups") or store.get("practice"))
+    current = next((step["key"] for step in steps if not step["done"]), None)
+    # Nothing to enter and too new to start a duel: vote first (a real duel vote pays enough
+    # for the duel level), then come back to the clash.
+    if current == "enter" and not steps[2]["enter"] and not steps[2]["create"] and not done["vote"] and steps[3]["ready"]:
+        current = "vote"
+    return {"steps": steps, "current": current}
+
+
 def attach(store: dict[str, Any]) -> dict[str, Any]:
-    """Add ``nextMove`` to a store that already has matchups and lobby."""
+    """Add ``nextMove`` and ``tutorial`` to a store that already has matchups and lobby."""
     store["nextMove"] = next_move(store)
+    store["tutorial"] = tutorial(store)
     return store

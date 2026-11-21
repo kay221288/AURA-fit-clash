@@ -190,3 +190,42 @@ def test_judge_message_counts_practice_pairs_with_real_duels():
         today={"votes": 0, "voteCap": 15, "entries": 0, "entryCap": 3},
     )
     assert "3 duels are waiting" in guide.next_move(shaped)["body"]
+
+
+# -- tutorial -------------------------------------------------------------------
+
+
+def test_tutorial_runs_wardrobe_fit_clash_vote_in_order():
+    fresh = guide.tutorial(store(**OPEN))
+    assert [step["key"] for step in fresh["steps"]] == ["piece", "outfit", "enter", "vote"]
+    assert fresh["current"] == "piece" and fresh["steps"][2]["enter"] == "c1"
+    built = guide.tutorial(store(**OPEN, wardrobe=[{"id": "w1"}]))
+    assert built["current"] == "outfit"
+    fitted = guide.tutorial(store(**OPEN, wardrobe=[{"id": "w1"}], outfits=[{"id": "o1"}]))
+    assert fitted["current"] == "enter"
+
+
+def test_tutorial_steps_come_from_what_the_player_has():
+    done = guide.tutorial(store(starter=ALL_DONE, wardrobe=[{"id": "w1"}], outfits=[{"id": "o1"}]))
+    assert all(step["done"] for step in done["steps"]) and done["current"] is None
+    practiced = guide.tutorial(store(practiceVotes=["p1"]))
+    assert practiced["steps"][3]["done"]
+
+
+def test_tutorial_enters_the_clash_with_a_look_waiting_first():
+    lobby = {"c1": {"canEnter": True, "looks": 0}, "c2": {"canEnter": True, "looks": 1}}
+    challenges = [{"id": "c1"}, {"id": "c2"}]
+    assert guide.tutorial(store(challenges=challenges, lobby=lobby))["steps"][2]["enter"] == "c2"
+
+
+def test_tutorial_votes_first_when_no_clash_is_open_and_a_duel_is_too_soon():
+    ready = {"wardrobe": [{"id": "w1"}], "outfits": [{"id": "o1"}], "practice": [{"pairKey": "p"}]}
+    early = guide.tutorial(store(**ready))
+    assert early["steps"][2]["enter"] is None and not early["steps"][2]["create"]
+    assert early["current"] == "vote"
+    leveled = guide.tutorial(store(**ready, level={"level": rules.DUEL_MIN_LEVEL}))
+    assert leveled["steps"][2]["create"] and leveled["current"] == "enter"
+
+
+def test_attach_adds_tutorial():
+    assert guide.attach(store())["tutorial"]["current"] == "piece"
