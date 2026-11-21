@@ -186,7 +186,7 @@ body { font-size: 14px; }
   100% { opacity: 0; transform: rotate(var(--a)) translateY(calc(var(--d) * -1)) rotate(260deg); }
 }
 
-/* AURA ranks: opened from the level meter in the sidebar */
+/* AURA level: opened from the level meter in the sidebar */
 button.aura-meter-side { width: 100%; padding: 14px 0 6px; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; border-radius: var(--r-md); transition: background .2s; }
 button.aura-meter-side:hover { background: #ffffff0d; }
 .ranks-modal { width: min(92vw, 380px); padding: 0; border: 0; background: none; box-shadow: none; }

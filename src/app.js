@@ -306,7 +306,7 @@ function render() {
     ${sidebar(firstPaint)}
     <main class="main-area" id="main-content"><header class="topbar">
       <button class="mobile-menu" data-action="mobile-nav" aria-label="Menu" aria-expanded="${S.mobileOpen}" aria-controls="side-menu">${I('Menu', 22)}</button>
-      <span class="mobile-brand">AURA <i>Fit &amp; Clash</i></span>${weatherChip()}<div class="topbar-spacer"></div>
+      <span class="mobile-brand">AURA <i>Fit &amp; Clash</i></span>${['Home', 'Wardrobe', 'Outfit Builder'].includes(S.view) ? weatherChip() : ''}<div class="topbar-spacer"></div>
       <label class="search-box">${I('Search', 17)}<input id="theme-search" type="search" placeholder="Search challenges…" aria-label="Search challenges" value="${e(S.query)}"></label><button class="search-jump" data-action="search" aria-label="Search challenges">${I('Search', 19)}</button>
       <button class="spark-button" aria-label="Play a round" title="Play a round" data-view="Battle">${sparkle()}</button>
       <span class="avatar-wrap"><button class="avatar-button" data-action="profile" aria-label="Open profile, level ${S.store.level?.level || 1}">${avatar(S.store.avatarPath, S.store.name)}</button><span class="level-pip" aria-hidden="true">${S.store.level?.level || 1}</span></span>
@@ -314,7 +314,7 @@ function render() {
     ${fitNotices()}${S.modal ? renderModal() : ''}<div id="toast-region" aria-live="polite" data-keep></div>
   </div>`);
   afterRender();
-  autoWeather();
+  if (['Home', 'Wardrobe', 'Outfit Builder'].includes(S.view)) autoWeather();
 }
 
 // -- Home weather: asked for once with a button; later visits load it quietly if the browser still allows it.
@@ -393,7 +393,7 @@ function sidebar(firstPaint = false) {
 // Lifetime AURA as a level: the ring fills toward the next level.
 function auraMeter() {
   const level = S.store.level || { level: 1, into: 0, cost: 30, rank: 'Style Seeker' };
-  return `<button class="aura-meter-side" data-modal="ranks" aria-label="AURA level ${level.level}, ${e(level.rank)}. See AURA ranks"><span class="meter-label">AURA · Level</span><div class="meter-ring" role="img" aria-label="Level ${level.level}, ${level.into} of ${level.cost} AURA to the next level" data-aura="${S.store.aura || 0}" data-level="${level.level}" style="--aura-pct:${S.auraShown ?? 0}"><span data-count="${level.level}">${S.countersShown ? level.level : 0}</span></div><small>${level.into} / ${level.cost}</small><p>${e(level.rank)}</p></button>`;
+  return `<button class="aura-meter-side" data-modal="ranks" aria-label="AURA level ${level.level}, ${e(level.rank)}. See all AURA levels"><span class="meter-label">AURA · Level</span><div class="meter-ring" role="img" aria-label="Level ${level.level}, ${level.into} of ${level.cost} AURA to the next level" data-aura="${S.store.aura || 0}" data-level="${level.level}" style="--aura-pct:${S.auraShown ?? 0}"><span data-count="${level.level}">${S.countersShown ? level.level : 0}</span></div><small>${level.into} / ${level.cost}</small><p>${e(level.rank)}</p></button>`;
 }
 
 function mobileTabs() {

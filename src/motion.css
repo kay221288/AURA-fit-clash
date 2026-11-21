@@ -537,13 +537,13 @@ button.queue-thumb:disabled { opacity: 1; cursor: default; }
 .item-photo[src*=".png"], .wardrobe-photo[src*=".png"], .picker-visual > img[src*=".png"], .selected-piece > img[src*=".png"], .item-photo[src*=".webp"], .wardrobe-photo[src*=".webp"], .picker-visual > img[src*=".webp"], .selected-piece > img[src*=".webp"] { object-fit: contain; }
 
 /* ============================ Top bar: today's weather chip ============================ */
-.weather-chip { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; margin-left: 4px; border: 1px solid #e1cec5; border-radius: var(--r-pill); background: #fbf4f0; color: var(--ink); font: 500 13px/1 var(--font-ui); white-space: nowrap; }
+.weather-chip { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; margin-left: 4px; border: 0; border-radius: var(--r-pill); background: none; color: var(--ink); font: 500 13px/1 var(--font-ui); white-space: nowrap; }
 button.weather-chip { cursor: pointer; }
-button.weather-chip:hover { border-color: var(--crimson); }
+button.weather-chip:hover { background: #fbf4f0; }
 .weather-chip .weather-icon { width: 20px; height: 20px; flex: none; fill: none; stroke: var(--crimson); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .weather-chip b { font-weight: 700; font-variant-numeric: tabular-nums; }
 .weather-chip .w-label { color: #4a3b36; }
-.weather-chip .w-rain, .weather-chip .w-place { display: inline-flex; align-items: center; gap: 3px; padding-left: 8px; border-left: 1px solid #e1cec5; color: #4a3b36; }
+.weather-chip .w-rain, .weather-chip .w-place { display: inline-flex; align-items: center; gap: 3px; padding-left: 8px; color: #4a3b36; }
 .weather-drop { width: 13px; height: 13px; fill: #c9a3ad; }
 .weather-chip[aria-busy="true"] .weather-icon { animation: weather-breathe 1.6s ease-in-out infinite; }
 @keyframes weather-breathe { 50% { opacity: .35; } }
@@ -572,7 +572,7 @@ button.weather-chip:hover { border-color: var(--crimson); }
 .saving-actions .button { flex: 1; min-height: 44px; }
 /* the weather chip sits beside the brand on phones; the brand drops its tagline to make room */
 @media (max-width: 430px) {
-  .mobile-brand i { display: none; }
+  .topbar:has(.weather-chip) .mobile-brand i { display: none; }
   .topbar { column-gap: 6px; padding-inline: 14px; }
   .weather-chip { padding: 0 8px; gap: 4px; margin-left: 0; font-size: 12px; }
   .weather-chip .weather-icon { width: 18px; height: 18px; }

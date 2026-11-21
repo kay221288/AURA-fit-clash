@@ -50,7 +50,8 @@ function championsSection() {
   if (!top.length) return `${head}<div class="empty-state champions-empty">${sparkle()}<strong>No champions yet.</strong><span>A look joins the podium after ${S.store.rankedMatches} matches. Vote in Battle to get them there.</span><button class="button primary" data-view="Battle">Judge duels ${I('Arrow', 15)}</button></div>`;
   const BADGE = ['CHAMPION', 'RUNNER-UP', 'THIRD'];
   const card = (entry, index) => {
-    const photo = firstPhoto(entry);
+    // the mirror selfie voters judged; a piece photo only if the look has none
+    const photo = entry.image ? { image_url: entry.image } : firstPhoto(entry);
     return `<article class="champion champion-${index + 1} deal" id="look-${e(entry.id)}" style="--i:${index}"><button class="card-hit" data-modal="look" data-id="${e(entry.id)}" data-cursor="VIEW" aria-label="Inspect ${e(entry.outfit)} by ${e(entry.name)}, number ${index + 1}, rating ${entry.elo}"></button>
       <span class="champion-badge">#${index + 1}${index === 0 ? ` ${sparkle()}` : ' ·'} ${BADGE[index]}</span>
       <p class="champion-elo"><b>${entry.elo.toLocaleString('en-US')}</b> RATING</p>
@@ -67,7 +68,7 @@ function ranksPanel() {
   const ranks = S.store.ranks || []; if (!ranks.length) return '';
   const level = S.store.level?.level || 1;
   const win = (S.store.earn || []).find((row) => row.label === 'Win a challenge');
-  return `<aside class="tier-panel" aria-labelledby="tier-title"><div class="tier-head"><i aria-hidden="true"></i><h2 id="tier-title">AURA ranks</h2><span>YOU · LV ${level}</span></div><ol class="tier-list">${ranks.map((rank, index) => {
+  return `<aside class="tier-panel" aria-labelledby="tier-title"><div class="tier-head"><i aria-hidden="true"></i><h2 id="tier-title">AURA level</h2><span>YOU · LV ${level}</span></div><ol class="tier-list">${ranks.map((rank, index) => {
     const next = ranks[index + 1]; const reached = level >= rank.level; const yours = reached && (!next || level < next.level);
     return `<li class="tier ${yours ? 'is-you' : reached ? 'is-reached' : ''}" ${yours ? 'aria-current="true"' : ''}><i aria-hidden="true"></i><span><strong>${e(rank.name)}${yours ? ` ${sparkle()}` : ''}</strong><small>${yours ? 'Your rank' : reached ? 'Reached' : 'Not yet'}</small></span><b>LV ${rank.level}${next ? `–${next.level - 1}` : '+'}</b></li>`;
   }).join('')}</ol><p class="tier-note">Level up with AURA from votes, critiques and entries.${win ? ` A challenge win pays ${e(win.amount)}.` : ''}</p></aside>`;
