@@ -88,3 +88,35 @@
   .duel-side { width: 72px; height: 92px; }
 }
 @media (prefers-reduced-motion: reduce) { .streak-dots li.is-lit { animation: none; } .duel-row:hover { transform: none; } }
+
+/* compact stats: rating, AURA and streak read at a glance */
+.profile-cards { gap: 10px; padding-top: 16px; }
+.profile-cards .stat-card { gap: 6px; padding: 12px 14px; border-radius: var(--r-md); }
+.profile-cards .stat-label { font-size: 11px; }
+.profile-cards .stat-big { font-size: 28px; }
+.profile-cards .stat-big small { font-size: 11px; }
+.profile-cards .stat-foot { font-size: 11px; }
+.profile-cards .stat-tier, .profile-cards .stat-chip { font-size: 11px; padding-block: 2px; }
+.profile-cards .meter-track { height: 6px; }
+.profile-cards .streak-dots { margin: 0; }
+.profile-cards .streak-dots li { width: 22px; height: 22px; }
+.profile-cards .streak-dots li svg { width: 11px; height: 11px; }
+@media (max-width: 700px) {
+  .profile-cards { grid-template-columns: 1fr 1fr; }
+  .profile-cards .stat-card:last-child { grid-column: 1 / -1; }
+  .profile-cards .stat-big { font-size: 24px; }
+}
+.stat-label .label-short, .stat-phone { display: none; }
+
+/* phones: rating, AURA and streak as one row of small tiles */
+@media (max-width: 700px) {
+  .profile-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding-top: 14px; }
+  .profile-cards .stat-card, .profile-cards .stat-card:last-child { grid-column: auto; gap: 4px; padding: 10px; border-radius: var(--r-sm); justify-content: space-between; }
+  .profile-cards .stat-label { font-size: 10px; letter-spacing: var(--track-caps); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .profile-cards .label-long, .profile-cards .stat-tier, .profile-cards .stat-foot, .profile-cards .streak-dots { display: none; }
+  .profile-cards .label-short { display: inline; }
+  .profile-cards .stat-phone { display: block; }
+  .profile-cards .stat-big { font-size: 22px; white-space: nowrap; }
+  .profile-cards .stat-big small { font-size: 10px; }
+  .profile-cards .meter-track { height: 4px; }
+}

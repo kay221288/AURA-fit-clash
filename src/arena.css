@@ -200,3 +200,12 @@ button.aura-meter-side:hover { background: #ffffff0d; }
 .length-chips span { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border: 1px solid #e1cec5; border-radius: var(--r-pill); background: #fbf4f0; font-size: 13px; font-weight: 600; transition: background .2s, color .2s, border-color .2s; }
 .length-chips input:checked + span { background: var(--crimson); border-color: var(--crimson); color: #fff; }
 .length-chips input:focus-visible + span { outline: 2px solid var(--crimson); outline-offset: 2px; }
+
+/* Home: the top bar floats over the hero, so the weather chip gets the same frosted pill as
+   the search box, and the hero copy no longer sits under the chip. */
+@media (min-width: 921px) {
+  .weather-chip { background: rgba(248, 239, 233, .94); box-shadow: 0 6px 18px -10px rgba(20, 10, 10, .45); }
+  button.weather-chip:hover { background: #fbf4f0; }
+  /* the hero's masthead repeats the sidebar logo and sat right under the chip: the headline leads instead */
+  .main-area:has(.topbar .weather-chip) .hero-mast { visibility: hidden; }
+}

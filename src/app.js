@@ -2,7 +2,8 @@ import QRCode from 'qrcode';
 import { Idiomorph } from 'idiomorph';
 import { readLocation, urlFor } from './lib/router.js';
 import { enterDialog, leaveDialog, trapTab } from './lib/a11y.js';
-import { coachDock, coachTarget, currentStep, readTutorial, saveTutorial, tutorialOn } from './views/tutorial.js';
+import { hideVeil, showVeil } from './lib/coachVeil.js';
+import { coachDock, coachPlan, currentStep, readTutorial, saveTutorial, tutorialOn } from './views/tutorial.js';
 import { crownBeat, develop, flip, fly, flyAura, forecast, pointerEffects, reduced, touchTilt } from './lib/motion.js';
 import { hasSupabaseConfig, supabase } from './lib/supabase.js';
 import { api, apiBlob, loadAuraState, subscribeToAura } from './lib/api.js';
@@ -308,7 +309,7 @@ function render() {
     ${sidebar(firstPaint)}
     <main class="main-area" id="main-content"><header class="topbar">
       <button class="mobile-menu" data-action="mobile-nav" aria-label="Menu" aria-expanded="${S.mobileOpen}" aria-controls="side-menu">${I('Menu', 22)}</button>
-      <span class="mobile-brand">AURA <i>Fit &amp; Clash</i></span>${['Home', 'Wardrobe', 'Outfit Builder'].includes(S.view) ? weatherChip() : ''}<div class="topbar-spacer"></div>
+      <span class="mobile-brand">AURA <i>Fit &amp; Clash</i></span>${S.view === 'Home' ? weatherChip() : ''}<div class="topbar-spacer"></div>
       <label class="search-box">${I('Search', 17)}<input id="theme-search" type="search" placeholder="Search challenges…" aria-label="Search challenges" value="${e(S.query)}"></label><button class="search-jump" data-action="search" aria-label="Search challenges">${I('Search', 19)}</button>
       <button class="spark-button" aria-label="Play a round" title="Play a round" data-view="Battle">${sparkle()}</button>
       <span class="avatar-wrap"><button class="avatar-button" data-action="profile" aria-label="Open profile, level ${S.store.level?.level || 1}">${avatar(S.store.avatarPath, S.store.name)}</button><span class="level-pip" aria-hidden="true">${S.store.level?.level || 1}</span></span>
@@ -316,7 +317,7 @@ function render() {
     ${fitNotices()}${S.modal ? renderModal() : ''}<div id="toast-region" aria-live="polite" data-keep></div>
   </div>`);
   afterRender();
-  if (['Home', 'Wardrobe', 'Outfit Builder'].includes(S.view)) autoWeather();
+  if (S.view === 'Home') autoWeather();
 }
 
 // -- Home weather: asked for once with a button; later visits load it quietly if the browser still allows it.
@@ -429,14 +430,19 @@ function afterRender() {
 let coachSeen = '';
 function coachAfterRender() {
   const step = tutorialOn() ? currentStep() : null;
+  if (!step) hideVeil();
   if (tutorialOn() && !step && !S.modal) {
     saveTutorial({ ...S.tutorial, mode: 'done' });
     // after a vote, the pick's crowd reveal plays first
     setTimeout(() => { if (!S.modal && S.store) openSheet('tutorial-done', null); }, S.view === 'Battle' && S.lastPick ? 2200 : 400);
     return;
   }
-  const selector = coachTarget(step);
-  const target = selector ? root.querySelector(selector) : null;
+  const plan = coachPlan(step);
+  const holes = plan?.holes ? [...root.querySelectorAll(plan.holes)] : [];
+  const target = plan?.point ? root.querySelector(plan.point) : null;
+  // Only what the step needs stays lit and clickable. A wanted target that isn't on screen yet
+  // (still rendering) lifts the veil rather than shutting the player in.
+  if (plan && (holes.length || !plan.holes)) showVeil(holes, target); else hideVeil();
   // data-js-* survives morphs, so the ring's pulse keeps going across re-renders
   root.querySelectorAll('[data-js-coach]').forEach((node) => { if (node !== target) delete node.dataset.jsCoach; });
   if (!target || target.dataset.jsCoach) return;
@@ -475,6 +481,7 @@ function renderPage() {
 }
 
 function renderAuth() {
+  hideVeil();
   if (!hasSupabaseConfig && !isDemo) {
     paint(`<main class="auth-shell"><section class="auth-screen setup-screen"><div class="auth-card"><h2>Connect Supabase to start.</h2><p>Copy <code>.env.example</code> to <code>.env.local</code>, add your project URL and publishable key, then restart the dev server.</p><div class="auth-demo-note">Previewing the interface only? Run with <code>VITE_DEMO=1</code>.</div></div></section></main>`);
     return;

@@ -267,3 +267,8 @@
 .vote-pick:focus-visible { position: absolute; z-index: 8; left: 12px; right: 12px; bottom: 66px; width: auto; background: #1d1412; }
 .duel-card { cursor: pointer; }
 @media (pointer: coarse) { .arena-hint .hint-keys { display: none; } }
+
+/* the theme the duel answers, centred over the stage */
+.duel-head { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 0 auto 14px; padding: 0 16px; text-align: center; }
+.duel-head span { font-size: 11px; font-weight: 700; letter-spacing: var(--track-caps-wide); text-transform: uppercase; color: #cdb9b1; }
+.duel-head strong { font: italic 500 clamp(24px, 3vw, 34px)/1.1 var(--font-display); letter-spacing: var(--track-display); color: var(--glow-pink); }
