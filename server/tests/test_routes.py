@@ -892,3 +892,66 @@ def test_practice_vote_without_service_key_is_503(settings, supabase, practice_l
     with TestClient(create_app(replace(settings, service_role_key=""), start_jobs=False)) as client:
         response = client.post("/api/practice-votes", headers=AUTH, json={"left": "met-01", "right": "met-02", "winner": "met-01"})
     assert response.status_code == 503
+
+
+# -- POST /api/account/erase -------------------------------------------------------
+
+
+@pytest.fixture
+def erase_mocks(supabase):
+    class Mocks:
+        pass
+
+    m = Mocks()
+    m.listing = supabase.post(url__regex=rf"{re.escape(STORAGE)}/object/list/aura-media").mock(
+        side_effect=lambda req: httpx.Response(
+            200, json=[{"name": "a.jpg", "id": "1"}, {"name": "folder", "id": None}]
+        )
+    )
+    m.remove = supabase.delete(f"{STORAGE}/object/aura-media").mock(return_value=httpx.Response(200, json=[]))
+    m.outfits = supabase.patch(f"{REST}/outfits").mock(return_value=httpx.Response(200, json=[]))
+    m.royalties = supabase.delete(f"{REST}/royalties").mock(return_value=httpx.Response(200, json=[]))
+    m.user = supabase.delete(f"{SUPABASE}/auth/v1/admin/users/{USER_ID}").mock(return_value=httpx.Response(200, json={}))
+    return m
+
+
+def test_erase_requires_confirm_word(client, erase_mocks):
+    response = client.post("/api/account/erase", json={"confirm": "nope"}, headers=AUTH)
+    assert response.status_code == 422 and response.json()["detail"] == "Type ERASE to confirm."
+    assert erase_mocks.user.call_count == 0
+
+
+def test_erase_unavailable_without_service_key(settings, supabase):
+    with TestClient(create_app(replace(settings, service_role_key=""), start_jobs=False)) as c:
+        response = c.post("/api/account/erase", json={"confirm": "ERASE"}, headers=AUTH)
+    assert response.status_code == 503
+
+
+def test_erase_happy_path_ignores_body_user(client, erase_mocks):
+    response = client.post(
+        "/api/account/erase", json={"confirm": " erase ", "user_id": OTHER_USER}, headers=AUTH
+    )
+    assert response.status_code == 200 and response.json() == {"erased": True}
+    prefixes = [json.loads(c.request.content)["prefix"] for c in erase_mocks.listing.calls]
+    assert prefixes == [f"{USER_ID}/wardrobe", f"{USER_ID}/avatar", f"{USER_ID}/worn"]
+    removed = [json.loads(c.request.content)["prefixes"] for c in erase_mocks.remove.calls]
+    assert removed == [[f"{p}/a.jpg"] for p in prefixes]
+    assert erase_mocks.outfits.calls.last.request.url.params["original_creator_id"] == f"eq.{USER_ID}"
+    assert body_of(erase_mocks.outfits) == {"original_creator_id": None}
+    assert erase_mocks.royalties.calls.last.request.url.params["earner_id"] == f"eq.{USER_ID}"
+    assert erase_mocks.user.call_count == 1
+    assert erase_mocks.user.calls.last.request.headers["apikey"] == "service"
+
+
+def test_erase_delete_user_failure_is_502(client, supabase, erase_mocks):
+    erase_mocks.user.mock(return_value=httpx.Response(500, json={"message": "boom"}))
+    response = client.post("/api/account/erase", json={"confirm": "ERASE"}, headers=AUTH)
+    assert response.status_code == 502
+    assert response.json()["detail"] == "We couldn't erase your account. Try again."
+
+
+def test_erase_storage_failure_still_erases(client, erase_mocks):
+    erase_mocks.listing.mock(return_value=httpx.Response(500, json={"message": "down"}))
+    response = client.post("/api/account/erase", json={"confirm": "ERASE"}, headers=AUTH)
+    assert response.status_code == 200
+    assert erase_mocks.remove.call_count == 0 and erase_mocks.user.call_count == 1

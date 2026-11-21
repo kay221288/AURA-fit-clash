@@ -114,6 +114,9 @@ def object_path(path: str) -> str:
     return "/".join(quote(part, safe="") for part in path.split("/"))
 
 
+LIST_PAGE = 1000
+
+
 class Supabase:
     def __init__(self, settings: Settings, http: httpx.AsyncClient) -> None:
         self.settings = settings
@@ -256,6 +259,28 @@ class Supabase:
             token,
             json={"prefixes": prefixes},
         )
+
+    async def list_objects(self, prefix: str, token: str) -> list[str]:
+        """Full paths of every file under a storage prefix (folder placeholders skipped)."""
+        found: list[str] = []
+        offset = 0
+        while True:
+            response = await self._send(
+                "POST",
+                f"{self.storage}/object/list/{self.settings.bucket}",
+                token,
+                json={"prefix": prefix, "limit": LIST_PAGE, "offset": offset},
+            )
+            entries = response.json()
+            entries = entries if isinstance(entries, list) else []
+            found += [f"{prefix}/{entry['name']}" for entry in entries if entry.get("id") and entry.get("name")]
+            if len(entries) < LIST_PAGE:
+                return found
+            offset += LIST_PAGE
+
+    async def delete_user(self, user_id: str) -> None:
+        """Delete an auth user with the service key; their profile and data cascade."""
+        await self._send("DELETE", f"{self.auth}/admin/users/{user_id}", self.settings.service_role_key)
 
     async def sign_many(self, paths: Iterable[str], token: str) -> dict[str, str]:
         """Sign many private object paths in one request.
