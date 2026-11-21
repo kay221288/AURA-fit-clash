@@ -2,7 +2,8 @@ import { S } from '../state.js';
 import { e, I, sparkle } from '../lib/ui.js';
 
 // The first-run tutorial, in the order a new player needs things: clothes, a fit, a clash, a vote.
-// Which steps are done comes from the server (aura/guide.py tutorial); on/skipped lives in the browser.
+// Which steps are done comes from the server (aura/guide.py tutorial); on/done lives in the browser.
+// Every player who hasn't finished it starts on the welcome (welcome.js); there is no skip.
 const STEPS = {
   piece: { word: 'Wardrobe', icon: 'Wardrobe', view: 'Wardrobe', title: 'Add your clothes', line: 'Snap the pieces you own.' },
   outfit: { word: 'Build', icon: 'Outfit Builder', view: 'Outfit Builder', title: 'Build a fit', line: 'Pick your pieces, then save the look.' },
@@ -119,13 +120,8 @@ function coachDock() {
   return `<aside class="coach-dock" id="coach-dock" ${S.modal ? 'inert data-covered' : ''} aria-label="Tutorial, step ${index + 1} of ${ORDER.length}" aria-live="polite"><ol class="coach-track">${track}</ol><div class="coach-copy"><strong>${e(step.title)}</strong><span>${e(line)}</span></div>${action}</aside>`;
 }
 
-function tutorialIntroBody() {
-  const list = ORDER.map((key, index) => `<li style="--i:${index}"><span class="howto-art" aria-hidden="true">${I(STEPS[key].icon, 26)}<b>${index + 1}</b></span><div><strong>${STEPS[key].word}</strong><p>${STEPS[key].line}</p></div></li>`).join('');
-  return `<span class="fit-eyebrow">TUTORIAL</span><h2 id="tutorial-title">Your first <em>clash.</em></h2><ol class="howto-steps">${list}</ol><button class="button primary" data-action="tutorial-start" autofocus>Start ${I('Arrow', 16)}</button><button class="link-button sheet-aside" data-action="tutorial-skip">Skip tutorial</button>`;
-}
-
 function tutorialDoneBody() {
   return `<span class="fit-eyebrow">TUTORIAL</span><h2 id="tutorial-done-title">You're in the game.</h2><p class="reward-gain">${sparkle()} Wardrobe · Fit · Clash · Vote</p><button class="button primary" data-action="close-modal">Keep playing ${I('Arrow', 16)}</button>`;
 }
 
-export { CLASH_ROUNDS, tutorialCommentScene, tutorialPair, STEPS, coachDock, coachPlan, currentStep, readTutorial, saveTutorial, tutorialDoneBody, tutorialIntroBody, tutorialOn };
+export { CLASH_ROUNDS, TUTORIAL_CLASH, tutorialCommentScene, tutorialPair, STEPS, coachDock, coachPlan, currentStep, readTutorial, saveTutorial, tutorialDoneBody, tutorialOn };
