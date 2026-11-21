@@ -278,3 +278,20 @@
 .erase-link { color: #8a5a5f; font-weight: 500; }
 .button.danger { color: #fff; background: #a3122f; box-shadow: var(--shadow-1); }
 .button.danger:hover { background: #8a0f28; }
+
+/* ============================ Tutorial spotlight: dark veil, lit holes, bobbing arrow ============================ */
+.coach-veil { position: fixed; inset: 0; z-index: 40; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity var(--dur-move) var(--ease-out), visibility 0s linear var(--dur-move); }
+.coach-veil.is-on { opacity: 1; visibility: visible; transition: opacity var(--dur-move) var(--ease-out); }
+.coach-veil > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.coach-veil > svg path { fill: #0b0707d9; pointer-events: visiblePainted; cursor: not-allowed; }
+.coach-veil:not(.is-on) > svg path { pointer-events: none; }
+.coach-arrow:not(.is-on) { display: none; }
+.coach-arrow { position: fixed; z-index: 50; width: 44px; height: 46px; display: grid; place-items: center; color: #ffd9e0; filter: drop-shadow(0 0 10px #e8708fb3); animation: coach-bob 1s ease-in-out infinite alternate; pointer-events: none; }
+.coach-arrow svg { width: 40px; height: 40px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.coach-arrow.is-up svg { transform: rotate(180deg); }
+.coach-arrow.is-nudge { animation: coach-nudge .45s ease-out, coach-bob 1s ease-in-out .45s infinite alternate; }
+@keyframes coach-bob { from { transform: translateY(-6px); } to { transform: translateY(4px); } }
+@keyframes coach-nudge { 30% { transform: translateY(10px) scale(1.2); color: #fff; } }
+.has-coach-veil .coach-dock { z-index: 45; }
+@media (prefers-reduced-motion: reduce) { .coach-arrow, .coach-arrow.is-nudge { animation: none; } }
+@media (max-width: 920px) { :root[data-coach-low] .coach-dock { bottom: auto; top: calc(70px + env(safe-area-inset-top)); } }

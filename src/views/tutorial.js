@@ -15,9 +15,9 @@ const ORDER = ['piece', 'outfit', 'enter', 'vote'];
 // Picks and comments stay in this browser; nothing reaches real players or the leaderboard.
 const sample = (n, name, outfit) => ({ id: `tutorial-${n}`, name, outfit, image: `/tutorial/look-${n}.webp`, elo: 1000, sample: true });
 const TUTORIAL_CLASH = [
-  [sample(1, 'Mira', 'Denim day'), sample(2, 'June', 'Lace at night')],
-  [sample(3, 'Theo', 'Camel coat'), sample(4, 'Kofi', 'Plaid and stripes')],
-  [sample(5, 'Dane', 'Utility vest'), sample(6, 'Ama', 'All white')],
+  { theme: 'Street style', looks: [sample(1, 'Mira', 'Denim day'), sample(2, 'June', 'Lace at night')] },
+  { theme: 'Layer it up', looks: [sample(3, 'Theo', 'Camel coat'), sample(4, 'Kofi', 'Plaid and stripes')] },
+  { theme: 'Utility', looks: [sample(5, 'Dane', 'Utility vest'), sample(6, 'Ama', 'All white')] },
 ];
 const CLASH_ROUNDS = TUTORIAL_CLASH.length;
 const COMMENT_CHIPS = ['Color', 'Fit', 'Theme', 'Vibe'];
@@ -56,7 +56,7 @@ const tutorialOn = () => S.tutorial.mode === 'on' && Boolean(S.store?.tutorial);
 function tutorialPair() {
   if (!tutorialOn() || S.tutorialPick || currentStep()?.key !== 'vote') return null;
   const round = S.tutorial.clash || 0; const pair = TUTORIAL_CLASH[round];
-  return pair ? { left: pair[0], right: pair[1], pairKey: `tutorial-${round}`, tutorial: true, round } : null;
+  return pair ? { left: pair.looks[0], right: pair.looks[1], theme: pair.theme, pairKey: `tutorial-${round}`, tutorial: true, round } : null;
 }
 
 // After a pick: the chosen look and a comment on why. Chips fill the box; Send moves on.
@@ -69,11 +69,25 @@ function tutorialCommentScene(board) {
 const sameView = (view) => S.view === view || (view === 'Challenges' && S.view === 'Explore');
 
 // The element the ring points at on the step's page, or null.
-function coachTarget(step) {
-  if (!step || !sameView(step.view) || S.modal) return null;
-  if (step.key === 'piece') return '.wardrobe-page [data-modal="add-item"]';
-  if (step.key === 'outfit') return (S.builder?.items || []).length ? '[data-action="save-outfit"]' : '.picker-piece';
-  if (step.key === 'enter') return step.enter ? `[data-action="enter-challenge"][data-id="${CSS.escape(step.enter)}"]` : step.create ? '.lobby-toolbar [data-modal="new-challenge"], .arena-actions [data-modal="new-challenge"]' : null;
+// What the spotlight lights: `holes` the player may use, `point` the one the arrow aims at.
+// Off the step's page, the light is on that page's menu button. null: no spotlight (a sheet
+// is open, or a fit check is running), so the player is never shut in with nothing to tap.
+function coachPlan(step) {
+  if (!step || S.modal) return null;
+  if (step.key === 'enter' && fitJob()?.status === 'checking') return null;
+  if (!sameView(step.view)) {
+    const nav = step.view === 'Challenges' ? 'Explore' : step.view;
+    const where = window.matchMedia('(max-width: 920px)').matches ? '.mobile-tabbar' : '.side-nav';
+    const button = `${where} [data-view="${nav}"]`;
+    return { holes: button, point: button };
+  }
+  if (step.key === 'piece') return { holes: '.wardrobe-page .page-actions [data-modal="add-item"]', point: '.wardrobe-page .page-actions [data-modal="add-item"]' };
+  if (step.key === 'outfit') return { holes: '.builder-canvas, .builder-pieces', point: (S.builder?.items || []).length ? '[data-action="save-outfit"]' : '.picker-piece' };
+  if (step.key === 'enter') {
+    const button = step.enter ? `[data-action="enter-challenge"][data-id="${CSS.escape(step.enter)}"]` : step.create ? '.lobby-toolbar [data-modal="new-challenge"], .arena-actions [data-modal="new-challenge"]' : '';
+    return { holes: button, point: button };
+  }
+  if (step.key === 'vote') return S.tutorialPick ? { holes: '.is-comment .scene-copy', point: '#tutorial-comment' } : { holes: '.duel-stage, .duel-head', point: '' };
   return null;
 }
 
@@ -88,13 +102,13 @@ function coachDock() {
   const stuck = here && ((step.key === 'enter' && !step.enter && !step.create) || (step.key === 'vote' && !step.ready));
   const round = Math.min((S.tutorial.clash || 0) + 1, CLASH_ROUNDS);
   const voteLine = S.tutorialPick ? 'Say why you picked it.' : `Double-tap or drag the look you’d wear. ${round} of ${CLASH_ROUNDS}.`;
-  const line = checking ? 'Checking your fit…' : stuck ? 'Nothing open yet.' : step.key === 'vote' ? voteLine : step.line;
+  const line = checking ? 'Checking your fit…' : stuck ? 'Nothing open yet.' : !here ? `Tap ${{ piece: 'Wardrobe', outfit: 'Builder', enter: 'Explore', vote: 'Battle' }[step.key]} to go there.` : step.key === 'vote' ? voteLine : step.line;
   const action = checking ? '' : stuck
     ? `<button class="button outline coach-cta" id="coach-next" data-action="tutorial-skip-step" data-id="${step.key}">${steps.filter((row) => !row.done && !row.skipped).length === 1 ? 'Finish' : 'Next step'} ${I('Arrow', 14)}</button>`
-    : here ? '' : `<button class="button primary coach-cta" id="coach-go" data-action="tutorial-go">Go to ${e(step.word)} ${I('Arrow', 14)}</button>`;
+    : '';
   const track = steps.map((row, at) => `<li class="${row.done ? 'is-done' : at === index ? 'is-now' : ''}" aria-label="${e(row.word)}${row.done ? ', done' : at === index ? ', now' : ''}">${row.done ? I('Check', 12) : at + 1}</li>`).join('');
   // While a sheet is open the dock stays put but out of reach: visibility, not display, so its entrance doesn't replay.
-  return `<aside class="coach-dock" id="coach-dock" ${S.modal ? 'inert data-covered' : ''} aria-label="Tutorial, step ${index + 1} of ${ORDER.length}" aria-live="polite"><ol class="coach-track">${track}</ol><div class="coach-copy"><strong>${e(step.title)}</strong><span>${e(line)}</span></div>${action}<button class="coach-skip" id="coach-skip" data-action="tutorial-skip" aria-label="Skip the tutorial" title="Skip the tutorial">${I('Close', 16)}</button></aside>`;
+  return `<aside class="coach-dock" id="coach-dock" ${S.modal ? 'inert data-covered' : ''} aria-label="Tutorial, step ${index + 1} of ${ORDER.length}" aria-live="polite"><ol class="coach-track">${track}</ol><div class="coach-copy"><strong>${e(step.title)}</strong><span>${e(line)}</span></div>${action}</aside>`;
 }
 
 function tutorialIntroBody() {
@@ -106,4 +120,4 @@ function tutorialDoneBody() {
   return `<span class="fit-eyebrow">TUTORIAL</span><h2 id="tutorial-done-title">You're in the game.</h2><p class="reward-gain">${sparkle()} Wardrobe · Fit · Clash · Vote</p><button class="button primary" data-action="close-modal">Keep playing ${I('Arrow', 16)}</button>`;
 }
 
-export { CLASH_ROUNDS, tutorialCommentScene, tutorialPair, STEPS, coachDock, coachTarget, currentStep, readTutorial, saveTutorial, tutorialDoneBody, tutorialIntroBody, tutorialOn };
+export { CLASH_ROUNDS, tutorialCommentScene, tutorialPair, STEPS, coachDock, coachPlan, currentStep, readTutorial, saveTutorial, tutorialDoneBody, tutorialIntroBody, tutorialOn };

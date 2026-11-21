@@ -577,3 +577,8 @@ button.weather-chip:hover { background: #fbf4f0; }
   .weather-chip { padding: 0 8px; gap: 4px; margin-left: 0; font-size: 12px; }
   .weather-chip .weather-icon { width: 18px; height: 18px; }
 }
+
+/* Save look sits in the look itself, full width, so it is the obvious next tap */
+.save-wrap.in-look { align-items: stretch; margin: 14px 0 4px; }
+.save-wrap.in-look .button { width: 100%; min-height: 50px; font-size: 13px; }
+.save-wrap.in-look .save-hint { max-width: none; text-align: center; }

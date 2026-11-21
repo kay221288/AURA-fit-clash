@@ -50,9 +50,16 @@ const ghostFrame = (label, side) => `<div class="ghost-frame ghost-${side}" aria
 
 function liveStage(pair) {
   const lane = (entry, side, action, number, cls) => `<div class="duel-lane lane-${side}">${outfitBoard(entry, side === 'left' ? 'back' : 'front')}<button class="vote-pick ${cls}" data-action="${action}" aria-label="Pick look ${number}, ${e(entry.name)}">${side === 'left' ? `<kbd aria-hidden="true">${I('Arrow', 15, 'flip')}</kbd>` : ''}<span>Pick look ${number}</span>${side === 'right' ? `<kbd aria-hidden="true">${I('Arrow', 15)}</kbd>` : ''}</button></div>`;
-  const practice = pair.tutorial ? `<p class="practice-kicker"><strong>Tutorial clash</strong> Sample looks · ${pair.round + 1} of 3</p>`
-    : pair.practice ? '<p class="practice-kicker"><strong>Practice runway</strong> AI-made looks. Picks still earn AURA.</p>' : '';
+  const practice = duelHead(pair);
   return `${practice}<div class="duel-stage ${S.dealIn ? 'deal-in' : ''}" id="duel-${e(pair.pairKey)}" data-drag="none">${lane(pair.left, 'left', 'vote-left', '01', 'vote-no')}<div class="vs-burst" aria-hidden="true"><i class="vs-glow"></i><span>VS</span></div>${lane(pair.right, 'right', 'vote-right', '02', 'vote-yes')}</div>${S.lastPick || pair.tutorial ? '' : '<p class="arena-hint"><span>Double-tap or drag a look to pick it</span><span class="hint-keys">or press <kbd>←</kbd> <kbd>→</kbd></span></p>'}`;
+}
+
+// The theme the two looks answer, centred above the stage, with what kind of duel it is.
+function duelHead(pair) {
+  const challenge = pair.tutorial || pair.practice ? null : (S.store.challenges || []).find((row) => row.id === pair.left.challenge_id);
+  const theme = pair.tutorial ? pair.theme : pair.practice ? pair.left.outfit : challenge?.theme;
+  const kind = pair.tutorial ? `Tutorial clash · ${pair.round + 1} of 3` : pair.practice ? 'Practice runway · AI-made looks' : challenge?.title && challenge.title.toLowerCase() !== String(theme || '').toLowerCase() ? challenge.title : 'Theme';
+  return theme ? `<header class="duel-head"><span>${e(kind)}</span><strong>${e(theme)}</strong></header>` : '';
 }
 
 // How far along the duel is, and when entries close.
