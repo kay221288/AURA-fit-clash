@@ -32,7 +32,7 @@ function arenaHero(open) {
   if (!live) return `<section class="arena-hero is-empty"><div class="arena-copy"><span class="arena-pill">COMMUNITY ARENA</span><h1>The runway is <em>quiet.</em></h1><p>${duelLocked() ? 'New themes open every week.' : 'Nothing open. Start a duel.'}</p><div class="arena-actions">${duelLocked() ? `<button class="button primary" data-modal="add-item">${I('Plus', 16)} Add a piece</button>` : `<button class="button primary" data-modal="new-challenge">${I('Plus', 16)} Create a duel</button>`}</div></div></section>`;
   const entered = (S.store.entries || []).filter((entry) => entry.challenge_id === live.id);
   const looks = entered.filter(firstPhoto).slice(0, 2);
-  const subtitle = live.title !== live.theme ? live.theme : (live.type === 'duel' ? 'One-on-one duel' : 'Weekly theme');
+  const subtitle = (live.title || '').toLowerCase() !== (live.theme || '').toLowerCase() ? live.theme : (live.type === 'duel' ? 'One-on-one duel' : 'Weekly theme');
   const ends = live.ends_at && Date.parse(live.ends_at) > Date.now();
   const card = (entry, side) => `<figure class="arena-look arena-look-${side}"><img src="${e(firstPhoto(entry).image_url)}" alt="" loading="lazy"><figcaption>Look ${e(entry.number)}</figcaption></figure>`;
   return `<section class="arena-hero"><div class="arena-copy">

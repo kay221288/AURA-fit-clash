@@ -36,7 +36,7 @@ CATEGORY_ICONS = {
 }
 
 PROFILE_COLUMNS = (
-    "id,username,aura_points,daily_streak,last_activity_on,avatar_path,avatar_url,style_xp,stylist_rank"
+    "id,username,aura_points,daily_streak,last_activity_on,last_mirror_on,avatar_path,avatar_url,style_xp,stylist_rank"
 )
 # Players may not read each other's worn photo path or verification result,
 # so submissions are always selected with an explicit column list.
@@ -45,6 +45,7 @@ SUBMISSION_COLUMNS = (
     "display_photo_path"
 )
 REWARD_COLUMNS = "kind,amount,ref,created_at"
+MIRROR_GALLERY_SIZE = 60  # newest mirror photos on the profile
 VOTE_COLUMNS = "id,pair_key,winner_submission_id,loser_submission_id,history_visible_until,created_at"
 
 
@@ -63,6 +64,14 @@ def icon_for(category: str | None) -> str:
 def week_start(today: date) -> date:
     """Monday of the ISO week containing ``today``."""
     return today - timedelta(days=today.weekday())
+
+
+def parse_day(value: str | None) -> date | None:
+    """A ``YYYY-MM-DD`` column as a date, or None."""
+    try:
+        return date.fromisoformat(value[:10]) if value else None
+    except ValueError:
+        return None
 
 
 def parse_time(value: str | None) -> datetime | None:
@@ -114,6 +123,14 @@ def time_left(ends_at: str | None, now: datetime) -> str:
     return "Ending soon"
 
 
+def challenge_title(challenge: Mapping[str, Any]) -> str:
+    """What a challenge is called. A duel has no name of its own, only its theme."""
+    theme = challenge.get("theme") or ""
+    if challenge.get("challenge_type") == "duel" and theme:
+        return theme[:1].upper() + theme[1:]
+    return challenge.get("title") or theme
+
+
 def entry_number(entry_id: str) -> str:
     return f"#{str(entry_id)[:3].upper()}"
 
@@ -124,8 +141,8 @@ def earn_table() -> list[dict[str, str]]:
         {"label": "Vote in a battle", "amount": f"+{rules.VOTE_REWARD}", "note": f"first {rules.VOTE_DAILY_CAP} a day"},
         {"label": "Leave a critique", "amount": f"+{rules.CRITIQUE_REWARD}", "note": f"first {rules.CRITIQUE_DAILY_CAP} a day"},
         {"label": "Enter a look", "amount": f"+{rules.ENTRY_REWARD}", "note": f"first {rules.ENTRY_DAILY_CAP} a day"},
-        {"label": "Show up daily", "amount": f"+{rules.streak_reward(1)}–{rules.streak_reward(rules.STREAK_MAX_DAYS)}",
-         "note": "grows each streak day for a week"},
+        {"label": "Post today's fit", "amount": f"+{rules.streak_reward(1)}–{rules.streak_reward(rules.STREAK_MAX_DAYS)}",
+         "note": "a mirror photo a day; grows each streak day for a week"},
         {"label": "Unlock Taste Match", "amount": f"+{rules.TASTE_UNLOCK_REWARD}", "note": f"after {rules.TASTE_UNLOCK_VOTES} votes, once"},
         {"label": "Finish the starter quests", "amount": f"+{sum(rules.STARTER_REWARDS.values())}",
          "note": "first vote, first piece and first look, once each"},
@@ -171,9 +188,9 @@ def collect_image_paths(raw: Mapping[str, Any]) -> set[str]:
         for piece in entry.get("entry_items") or []:
             if isinstance(piece, dict) and is_storage_path(piece.get("image_path")):
                 paths.add(piece["image_path"])
-    for day in raw.get("activity", []):
-        if is_storage_path(day.get("activity_image_url")):
-            paths.add(day["activity_image_url"])
+    for photo in raw.get("mirrors", []):
+        if is_storage_path(photo.get("image_path")):
+            paths.add(photo["image_path"])
     return paths
 
 
@@ -341,7 +358,7 @@ def shape_store(
         challenges.append(
             {
                 "id": challenge["id"],
-                "title": challenge.get("title") or challenge.get("theme"),
+                "title": challenge_title(challenge),
                 "theme": challenge.get("theme"),
                 # A win pays more the more looks a challenge has, so the prize grows.
                 "prize": challenge.get("prize") or f"+{rules.win_reward(max(rules.MIN_ENTRIES_TO_WIN, count))} AURA",
@@ -360,6 +377,7 @@ def shape_store(
                 or (challenge.get("status") == "open" and count >= rules.VOTING_MIN_ENTRIES),
                 "status": challenge.get("status"),
                 "type": challenge.get("challenge_type"),
+                "mine": bool(challenge.get("created_by")) and challenge.get("created_by") == user["id"],
                 "ends_at": challenge.get("ends_at"),
                 "entries_close_at": challenge.get("entries_close_at"),
                 "featured": challenge["id"] == featured,
@@ -374,7 +392,7 @@ def shape_store(
         settled_results.append(
             {
                 "id": challenge["id"],
-                "challenge": challenge.get("title") or challenge.get("theme"),
+                "challenge": challenge_title(challenge),
                 "winner": winner.get("name") or "AURA member",
                 # The winning outfit is revealed once the battle is over.
                 "winnerImage": winner.get("image") or "",
@@ -393,6 +411,18 @@ def shape_store(
     level = rules.level_for(aura_points)
     today_rewards = raw.get("rewards", [])
     taste = raw.get("taste") or {"unlocked": False, "votes": 0, "match_percent": None}
+    today = now.date()
+    last_mirror = parse_day(profile.get("last_mirror_on"))
+    mirrors = [
+        {"id": row.get("id"), "date": row.get("taken_on"), "image": _image(row.get("image_path"), signed)}
+        for row in raw.get("mirrors", [])
+        if _image(row.get("image_path"), signed)
+    ]
+    monday = week_start(today).isoformat()
+    week: dict[str, dict[str, Any]] = {}
+    for photo in mirrors:  # newest first, so the first of each day is its latest
+        if photo["date"] and monday <= photo["date"] <= today.isoformat():
+            week.setdefault(photo["date"], photo)
 
     return {
         "name": profile.get("username") or metadata.get("display_name") or email.split("@")[0],
@@ -416,8 +446,9 @@ def shape_store(
             {"kind": row.get("kind"), "amount": row.get("amount") or 0, "ref": row.get("ref")}
             for row in sorted(today_rewards, key=lambda row: row.get("created_at") or "", reverse=True)[:8]
         ],
-        "streak": profile.get("daily_streak") or 0,
-        "lastActivity": profile.get("last_activity_on"),
+        # Only mirror photos keep the streak, and a missed day shows it lost (rules.streak_now).
+        "streak": rules.streak_now(last_mirror, profile.get("daily_streak"), today),
+        "mirrorToday": last_mirror == today,
         "avatarPath": _image(profile.get("avatar_path") or profile.get("avatar_url"), signed),
         "practiceVotes": [row["pair_key"] for row in raw.get("practice_votes", []) if row.get("pair_key")],
         "wardrobe": wardrobe,
@@ -428,10 +459,9 @@ def shape_store(
         "voteHistory": history,
         "settledResults": settled_results,
         "tasteMatch": taste,
-        "weekActivity": [
-            {"date": day.get("activity_on"), "image": _image(day.get("activity_image_url"), signed)}
-            for day in raw.get("activity", [])
-        ],
+        # This week's strip: one mirror photo a day, the latest of each day.
+        "weekActivity": list(week.values()),
+        "mirrors": mirrors,
     }
 
 
@@ -448,7 +478,6 @@ async def optional_select(db: Supabase, *args: Any, **kwargs: Any) -> list[dict[
 
 async def fetch_raw(db: Supabase, token: str, user_id: str, today: date) -> dict[str, Any]:
     """Fetch every row the store needs, in parallel, as the signed-in player."""
-    monday = week_start(today).isoformat()
     (
         profiles,
         items,
@@ -459,7 +488,7 @@ async def fetch_raw(db: Supabase, token: str, user_id: str, today: date) -> dict
         votes,
         critiques,
         taste,
-        activity,
+        mirrors,
         rewards,
         starter,
         practice_votes,
@@ -473,12 +502,14 @@ async def fetch_raw(db: Supabase, token: str, user_id: str, today: date) -> dict
         db.select("aura_duel_votes", token, VOTE_COLUMNS, {"voter_id": user_id}),
         db.select("aura_vote_critiques", token, "vote_id,tags,body", {"user_id": user_id}),
         db.rpc("aura_taste_match", token),
-        db.select(
-            "aura_daily_activity",
+        optional_select(
+            db,
+            "aura_mirror_photos",
             token,
-            "activity_on,activity_image_url",
+            "id,image_path,taken_on",
             {"user_id": user_id},
-            extra={"and": f"(activity_on.gte.{monday},activity_on.lte.{today.isoformat()})"},
+            order="created_at.desc",
+            extra={"limit": str(MIRROR_GALLERY_SIZE)},
         ),
         db.select("aura_rewards", token, REWARD_COLUMNS, {"user_id": user_id, "reward_day": today.isoformat()}),
         db.select("aura_rewards", token, "ref", {"user_id": user_id, "kind": "starter"}),
@@ -496,7 +527,7 @@ async def fetch_raw(db: Supabase, token: str, user_id: str, today: date) -> dict
         "votes": votes,
         "critiques": critiques,
         "taste": taste,
-        "activity": activity,
+        "mirrors": mirrors,
         "rewards": rewards,
         "starter": starter,
         "practice_votes": practice_votes,

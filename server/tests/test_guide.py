@@ -21,6 +21,7 @@ def store(**over):
         "today": {"votes": 0, "voteCap": 15, "entries": 0, "entryCap": 3},
         "level": {"level": 1},
         "streak": 0,
+        "mirrorToday": True,
     }
     return {**base, **over}
 
@@ -44,9 +45,10 @@ def test_a_quest_is_done_when_paid_or_already_done_before_the_bonus_existed():
     assert [row["done"] for row in quests(voted=True, look=True)] == [True, False, True]
 
 
-def test_starter_total_reaches_level_two_with_the_first_two_steps_and_day_one_streak():
-    first_session = rules.STARTER_REWARDS["vote"] + rules.VOTE_REWARD + rules.streak_reward(1) + rules.STARTER_REWARDS["piece"]
-    assert rules.level_for(first_session)["level"] >= rules.DUEL_MIN_LEVEL
+def test_vote_and_piece_alone_stop_short_of_level_two():
+    # Only a mirror photo pays the streak bonus now, so the entry is what levels a new player up.
+    first_two = rules.STARTER_REWARDS["vote"] + rules.VOTE_REWARD + rules.STARTER_REWARDS["piece"]
+    assert rules.level_for(first_two)["level"] == 1
 
 
 # -- next move -----------------------------------------------------------------
@@ -95,8 +97,10 @@ def test_quiet_game_offers_a_duel_only_from_the_duel_level():
 
 
 def test_return_move_names_tomorrows_streak_bonus():
-    move = guide.next_move(store(starter=ALL_DONE, wardrobe=[{}], streak=2))
+    move = guide.next_move(store(starter=ALL_DONE, wardrobe=[{}], streak=2, mirrorToday=True))
     assert "day 3" in move["body"] and f"+{rules.streak_reward(3)} AURA" in move["body"]
+    owed = guide.next_move(store(starter=ALL_DONE, wardrobe=[{}], streak=2, mirrorToday=False))
+    assert owed["key"] == "mirror" and owed["modal"] == "daily-fit"
 
 
 def test_every_move_has_exactly_one_target():
@@ -195,36 +199,49 @@ def test_judge_message_counts_practice_pairs_with_real_duels():
 # -- tutorial -------------------------------------------------------------------
 
 
-def test_tutorial_runs_wardrobe_fit_clash_vote_in_order():
+def test_tutorial_runs_wardrobe_fit_vote_clash_in_order():
     fresh = guide.tutorial(store(**OPEN))
-    assert [step["key"] for step in fresh["steps"]] == ["piece", "outfit", "enter", "vote"]
-    assert fresh["current"] == "piece" and fresh["steps"][2]["enter"] == "c1"
+    assert [step["key"] for step in fresh["steps"]] == ["piece", "outfit", "vote", "enter"]
+    assert fresh["current"] == "piece" and fresh["steps"][3]["enter"] == "c1"
     built = guide.tutorial(store(**OPEN, wardrobe=[{"id": "w1"}]))
     assert built["current"] == "outfit"
     fitted = guide.tutorial(store(**OPEN, wardrobe=[{"id": "w1"}], outfits=[{"id": "o1"}]))
-    assert fitted["current"] == "enter"
+    assert fitted["current"] == "vote"
+    voted = guide.tutorial(store(**OPEN, wardrobe=[{"id": "w1"}], outfits=[{"id": "o1"}], practiceVotes=["p1"]))
+    assert voted["current"] == "enter"
 
 
 def test_tutorial_steps_come_from_what_the_player_has():
     done = guide.tutorial(store(starter=ALL_DONE, wardrobe=[{"id": "w1"}], outfits=[{"id": "o1"}]))
     assert all(step["done"] for step in done["steps"]) and done["current"] is None
     practiced = guide.tutorial(store(practiceVotes=["p1"]))
-    assert practiced["steps"][3]["done"]
+    assert practiced["steps"][2]["done"]
 
 
 def test_tutorial_enters_the_clash_with_a_look_waiting_first():
     lobby = {"c1": {"canEnter": True, "looks": 0}, "c2": {"canEnter": True, "looks": 1}}
     challenges = [{"id": "c1"}, {"id": "c2"}]
-    assert guide.tutorial(store(challenges=challenges, lobby=lobby))["steps"][2]["enter"] == "c2"
+    assert guide.tutorial(store(challenges=challenges, lobby=lobby))["steps"][3]["enter"] == "c2"
 
 
-def test_tutorial_votes_first_when_no_clash_is_open_and_a_duel_is_too_soon():
-    ready = {"wardrobe": [{"id": "w1"}], "outfits": [{"id": "o1"}], "practice": [{"pairKey": "p"}]}
+def test_tutorial_offers_a_new_duel_only_from_the_duel_level():
+    ready = {"wardrobe": [{"id": "w1"}], "outfits": [{"id": "o1"}], "practiceVotes": ["p1"]}
     early = guide.tutorial(store(**ready))
-    assert early["steps"][2]["enter"] is None and not early["steps"][2]["create"]
-    assert early["current"] == "vote"
+    assert early["current"] == "enter" and early["steps"][3]["enter"] is None and not early["steps"][3]["create"]
     leveled = guide.tutorial(store(**ready, level={"level": rules.DUEL_MIN_LEVEL}))
-    assert leveled["steps"][2]["create"] and leveled["current"] == "enter"
+    assert leveled["steps"][3]["create"]
+
+
+def test_duel_tutorial_unlocks_at_the_duel_level_and_reads_the_players_duels():
+    assert not guide.duel_tutorial(store())["unlocked"]
+    fresh = guide.duel_tutorial(store(level={"level": rules.DUEL_MIN_LEVEL}))
+    assert fresh["unlocked"] and fresh["current"] == "create"
+    made = store(level={"level": rules.DUEL_MIN_LEVEL}, challenges=[{"id": "d1", "mine": True}, {"id": "c1"}],
+                 lobby={"d1": {"canEnter": True}, "c1": {"canEnter": True}})
+    step = guide.duel_tutorial(made)
+    assert step["current"] == "own" and step["steps"][1]["enter"] == "d1"
+    made["lobby"]["d1"]["entered"] = True
+    assert guide.duel_tutorial(made)["current"] is None
 
 
 def test_attach_adds_tutorial():

@@ -6,11 +6,11 @@ import { e, I, sparkle } from '../lib/ui.js';
 // Every player who hasn't finished it starts on the welcome (welcome.js); there is no skip.
 const STEPS = {
   piece: { word: 'Wardrobe', icon: 'Wardrobe', view: 'Wardrobe', title: 'Add your clothes', line: 'Snap the pieces you own.' },
-  outfit: { word: 'Build', icon: 'Outfit Builder', view: 'Outfit Builder', title: 'Build a fit', line: 'Pick your pieces, then save the look.' },
+  outfit: { word: 'Build', icon: 'Outfit Builder', view: 'Outfit Builder', title: 'Build a fit', line: 'Name it, pick your pieces, save.' },
   enter: { word: 'Clash', icon: 'Crown', view: 'Challenges', title: 'Enter a clash', line: 'Wear your fit and add a mirror shot.' },
   vote: { word: 'Vote', icon: 'Duel', view: 'Battle', title: 'Vote', line: "Pick the look you'd wear." },
 };
-const ORDER = ['piece', 'outfit', 'enter', 'vote'];
+const ORDER = ['piece', 'outfit', 'vote', 'enter'];
 
 // The tutorial's own clash: three sample duels (public/tutorial, Pexels photos), judged only here.
 // Picks and comments stay in this browser; nothing reaches real players or the leaderboard.
@@ -80,7 +80,7 @@ const sameView = (view) => S.view === view || (view === 'Challenges' && S.view =
 // is open, or a fit check is running), so the player is never shut in with nothing to tap.
 function coachPlan(step) {
   if (!step || S.modal) return null;
-  if (step.key === 'enter' && fitJob()?.status === 'checking') return null;
+  if (['enter', 'own'].includes(step.key) && fitJob()?.status === 'checking') return null;
   // the pieces are on their way: no spotlight on Add a piece while they save
   if (step.key === 'piece' && savingNow()) return null;
   if (!sameView(step.view)) {
@@ -91,7 +91,15 @@ function coachPlan(step) {
   }
   if (step.key === 'piece' && saveFailed()) return { holes: '.wardrobe-card.is-failed .saving-actions, .wardrobe-page .page-actions [data-modal="add-item"]', point: '.wardrobe-card.is-failed [data-action="retry-save"]' };
   if (step.key === 'piece') return { holes: '.wardrobe-page .page-actions [data-modal="add-item"]', point: '.wardrobe-page .page-actions [data-modal="add-item"]' };
-  if (step.key === 'outfit') return { holes: '.builder-canvas, .builder-pieces', point: (S.builder?.items || []).length ? '[data-action="save-outfit"]' : '.picker-piece' };
+  if (step.key === 'outfit') {
+    const named = Boolean((S.builder?.name || '').trim()); const picked = (S.builder?.items || []).length;
+    return { holes: '.builder-canvas, .builder-pieces', point: !named ? '#outfit-name' : !picked ? '.picker-piece' : '[data-action="save-outfit"]' };
+  }
+  if (step.key === 'create') return { holes: '.lobby-toolbar [data-modal="new-challenge"], .arena-actions [data-modal="new-challenge"]', point: '.lobby-toolbar [data-modal="new-challenge"], .arena-actions [data-modal="new-challenge"]' };
+  if (step.key === 'own') {
+    const button = step.enter ? `[data-action="enter-challenge"][data-id="${CSS.escape(step.enter)}"]` : '';
+    return { holes: button, point: button };
+  }
   if (step.key === 'enter') {
     const button = step.enter ? `[data-action="enter-challenge"][data-id="${CSS.escape(step.enter)}"]` : step.create ? '.lobby-toolbar [data-modal="new-challenge"], .arena-actions [data-modal="new-challenge"]' : '';
     return { holes: button, point: button };
@@ -100,8 +108,58 @@ function coachPlan(step) {
   return null;
 }
 
+// The second tutorial, once a player reaches the duel level: start a clash, then enter it.
+// Which steps are done comes from the server (aura/guide.py duel_tutorial); on/done lives here.
+const DUEL_STEPS = {
+  create: { word: 'Create', view: 'Challenges', title: 'Start your own clash', line: 'Tap Create a duel. Pick a theme, players and length.' },
+  own: { word: 'Enter', view: 'Challenges', title: 'Enter your clash', line: 'Your look and a mirror shot.' },
+};
+const DUEL_ORDER = ['create', 'own'];
+const duelKey = () => `aura-duel-tutorial:${S.user?.id || 'guest'}`;
+function readDuelTutorial() {
+  try { return localStorage.getItem(duelKey()) || ''; } catch { return ''; }
+}
+function saveDuelTutorial(mode) {
+  S.duelTutorial = mode;
+  try { localStorage.setItem(duelKey(), mode); } catch { /* private mode: it lasts this visit */ }
+}
+const duelTutorialOn = () => S.duelTutorial === 'on' && !tutorialOn() && Boolean(S.store?.duelTutorial?.unlocked);
+function duelSteps() {
+  const server = S.store?.duelTutorial?.steps || [];
+  return DUEL_ORDER.map((key) => {
+    const row = server.find((step) => step.key === key) || { key, done: false };
+    return { ...DUEL_STEPS[key], ...row, done: row.done || (key === 'own' && fitJob()?.status === 'entered') };
+  });
+}
+const duelStep = () => (duelTutorialOn() ? duelSteps().find((step) => !step.done) || null : null);
+
+function dock(steps, step, line, action) {
+  const index = steps.findIndex((row) => row.key === step.key);
+  const track = steps.map((row, at) => `<li class="${row.done ? 'is-done' : at === index ? 'is-now' : ''}" aria-label="${e(row.word)}${row.done ? ', done' : at === index ? ', now' : ''}">${row.done ? I('Check', 12) : at + 1}</li>`).join('');
+  // While a sheet is open the dock stays put but out of reach: visibility, not display, so its entrance doesn't replay.
+  return `<aside class="coach-dock" id="coach-dock" ${S.modal ? 'inert data-covered' : ''} aria-label="Tutorial, step ${index + 1} of ${steps.length}" aria-live="polite"><ol class="coach-track">${track}</ol><div class="coach-copy"><strong>${e(step.title)}</strong><span>${e(line)}</span></div>${action}</aside>`;
+}
+
+function duelDock() {
+  const step = duelStep(); if (!step) return '';
+  const here = sameView(step.view);
+  const checking = step.key === 'own' && fitJob()?.status === 'checking';
+  const stuck = here && step.key === 'own' && !step.enter && !checking;
+  const line = checking ? 'Checking your fit…' : !here ? 'Tap Explore to go there.' : stuck ? 'Your clash is full.' : step.line;
+  const action = stuck ? `<button class="button outline coach-cta" id="coach-next" data-action="duel-tutorial-finish">Finish ${I('Arrow', 14)}</button>` : '';
+  return dock(duelSteps(), step, line, action);
+}
+
+function duelUnlockBody() {
+  return `<span class="fit-eyebrow">LEVEL ${S.store.duelMinLevel || 3}</span><h2 id="duel-unlock-title">Start your own clash.</h2><p class="reward-gain">${sparkle()} Theme · Players · Length</p><button class="button primary" data-action="duel-tutorial-start">Show me ${I('Arrow', 16)}</button>`;
+}
+function duelDoneBody() {
+  return `<span class="fit-eyebrow">YOUR CLASH</span><h2 id="duel-done-title">It’s live.</h2><p class="reward-gain">${sparkle()} Create · Enter · Win</p><button class="button primary" data-action="close-modal">Keep playing ${I('Arrow', 16)}</button>`;
+}
+
 // One bar at the foot of the page: where you are in four steps, what to do, one button.
 function coachDock() {
+  if (duelTutorialOn()) return duelDock();
   if (!tutorialOn()) return '';
   const steps = tutorialSteps(); const step = currentStep();
   if (!step) return '';
@@ -115,13 +173,11 @@ function coachDock() {
   const action = checking ? '' : stuck
     ? `<button class="button outline coach-cta" id="coach-next" data-action="tutorial-skip-step" data-id="${step.key}">${steps.filter((row) => !row.done && !row.skipped).length === 1 ? 'Finish' : 'Next step'} ${I('Arrow', 14)}</button>`
     : '';
-  const track = steps.map((row, at) => `<li class="${row.done ? 'is-done' : at === index ? 'is-now' : ''}" aria-label="${e(row.word)}${row.done ? ', done' : at === index ? ', now' : ''}">${row.done ? I('Check', 12) : at + 1}</li>`).join('');
-  // While a sheet is open the dock stays put but out of reach: visibility, not display, so its entrance doesn't replay.
-  return `<aside class="coach-dock" id="coach-dock" ${S.modal ? 'inert data-covered' : ''} aria-label="Tutorial, step ${index + 1} of ${ORDER.length}" aria-live="polite"><ol class="coach-track">${track}</ol><div class="coach-copy"><strong>${e(step.title)}</strong><span>${e(line)}</span></div>${action}</aside>`;
+  return dock(steps, step, line, action);
 }
 
 function tutorialDoneBody() {
-  return `<span class="fit-eyebrow">TUTORIAL</span><h2 id="tutorial-done-title">You're in the game.</h2><p class="reward-gain">${sparkle()} Wardrobe · Fit · Clash · Vote</p><button class="button primary" data-action="close-modal">Keep playing ${I('Arrow', 16)}</button>`;
+  return `<span class="fit-eyebrow">TUTORIAL</span><h2 id="tutorial-done-title">You're in the game.</h2><p class="reward-gain">${sparkle()} Wardrobe · Fit · Vote · Clash</p><button class="button primary" data-action="close-modal">Keep playing ${I('Arrow', 16)}</button>`;
 }
 
-export { CLASH_ROUNDS, TUTORIAL_CLASH, tutorialCommentScene, tutorialPair, STEPS, coachDock, coachPlan, currentStep, readTutorial, saveTutorial, tutorialDoneBody, tutorialOn };
+export { CLASH_ROUNDS, TUTORIAL_CLASH, tutorialCommentScene, tutorialPair, STEPS, coachDock, coachPlan, currentStep, readTutorial, saveTutorial, tutorialDoneBody, tutorialOn, duelDoneBody, duelStep, duelTutorialOn, duelUnlockBody, readDuelTutorial, saveDuelTutorial };

@@ -211,7 +211,7 @@ def test_time_left_without_end_is_ongoing():
 
 
 def test_aura_is_lifetime_xp_with_a_level_ring():
-    store = shape({"profile": {"aura_points": 340, "daily_streak": 4}})
+    store = shape({"profile": {"aura_points": 340, "daily_streak": 4, "last_mirror_on": "2026-11-14"}})
     # 30 + 80 + 130 = 240 for levels 1-3, so level 4 with 100 of 180
     assert store["level"] == {"level": 4, "into": 100, "cost": 180, "rank": "Trendsetter"}
     assert (store["aura"], store["auraPoints"], store["streak"]) == (56, 340, 4)
@@ -239,15 +239,29 @@ def test_name_fallback_order():
     assert shape({}, user={"id": "u1", "email": "ana@example.com"})["name"] == "ana"
 
 
-def test_avatar_and_week_activity_are_signed():
+def test_streak_is_lost_after_a_day_without_a_mirror_photo():
+    yesterday = shape({"profile": {"daily_streak": 3, "last_mirror_on": "2026-11-13"}})
+    assert yesterday["streak"] == 3 and not yesterday["mirrorToday"]
+    assert shape({"profile": {"daily_streak": 3, "last_mirror_on": "2026-11-12"}})["streak"] == 0
+    assert shape({"profile": {"daily_streak": 3}})["streak"] == 0
+    assert shape({"profile": {"daily_streak": 1, "last_mirror_on": "2026-11-14"}})["mirrorToday"]
+
+
+def test_avatar_mirror_gallery_and_week_strip_are_signed():
     raw = {
         "profile": {"avatar_path": "u1/avatar/a.jpg"},
-        "activity": [{"activity_on": "2026-11-12", "activity_image_url": "u1/worn/w.jpg"}],
+        "mirrors": [  # newest first, as fetched
+            {"id": "m3", "image_path": "u1/worn/c.jpg", "taken_on": "2026-11-12"},
+            {"id": "m2", "image_path": "u1/worn/b.jpg", "taken_on": "2026-11-12"},
+            {"id": "m1", "image_path": "u1/worn/a.jpg", "taken_on": "2026-11-02"},
+            {"id": "m0", "image_path": "u1/worn/gone.jpg", "taken_on": "2026-11-01"},
+        ],
     }
-    signed = {"u1/avatar/a.jpg": "https://s/a", "u1/worn/w.jpg": "https://s/w"}
+    signed = {"u1/avatar/a.jpg": "https://s/a", "u1/worn/a.jpg": "https://s/1", "u1/worn/b.jpg": "https://s/2", "u1/worn/c.jpg": "https://s/3"}
     store = shape(raw, signed=signed)
     assert store["avatarPath"] == "https://s/a"
-    assert store["weekActivity"] == [{"date": "2026-11-12", "image": "https://s/w"}]
+    assert [photo["image"] for photo in store["mirrors"]] == ["https://s/3", "https://s/2", "https://s/1"]  # unsigned ones drop
+    assert store["weekActivity"] == [{"id": "m3", "date": "2026-11-12", "image": "https://s/3"}]  # this week, latest a day
     assert shape({})["tasteMatch"] == {"unlocked": False, "votes": 0, "match_percent": None}
 
 
@@ -260,7 +274,7 @@ def test_collect_image_paths_only_private_paths():
         "items": [{"image_url": "u1/wardrobe/i.jpg"}, {"image_url": "/catalog/c.png"}, {"image_url": None}],
         "outfits": [{"image_url": "u1/outfits/o.jpg"}],
         "submissions": [{"entry_items": [{"image_path": "u2/w/p.jpg"}, {"image_path": None}, "junk"]}, {}],
-        "activity": [{"activity_image_url": "u1/worn/w.jpg"}],
+        "mirrors": [{"image_path": "u1/worn/w.jpg"}],
     }
     assert collect_image_paths(raw) == {
         "u1/avatar/a.jpg", "u1/wardrobe/i.jpg", "u1/outfits/o.jpg", "u2/w/p.jpg", "u1/worn/w.jpg",
@@ -300,7 +314,7 @@ async def test_load_store_end_to_end(settings):
         rows("submissions", [{"id": "s1", "user_id": "u2", "clash_id": "c1"}])
         votes = rows("aura_duel_votes", [])
         rows("aura_vote_critiques", [])
-        activity = rows("aura_daily_activity", [])
+        mirrors = rows("aura_mirror_photos", [])
         rows("aura_rewards", [])
         rows("aura_practice_votes", [{"pair_key": "met-01:met-02"}])
         mock.post(f"{URL}/rest/v1/rpc/aura_public_vote_totals").mock(
@@ -322,9 +336,10 @@ async def test_load_store_end_to_end(settings):
     assert store["entries"][0]["name"] == "Bea" and store["entries"][0]["votes"] == 2
     assert store["tasteMatch"]["match_percent"] == 80
     assert sign.call_count == 1
-    # Votes are read as this voter; the activity window is this ISO week.
+    # Votes are read as this voter; the mirror gallery is the newest of their own photos.
     assert votes.calls.last.request.url.params["voter_id"] == "eq.u1"
-    assert "activity_on.gte.2026-11-09" in activity.calls.last.request.url.params["and"]
+    assert mirrors.calls.last.request.url.params["user_id"] == "eq.u1"
+    assert mirrors.calls.last.request.url.params["order"] == "created_at.desc"
     assert profiles.call_count == 2  # own profile, then the authors
     assert store["practiceVotes"] == ["met-01:met-02"]
 

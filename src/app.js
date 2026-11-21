@@ -3,7 +3,7 @@ import { Idiomorph } from 'idiomorph';
 import { readLocation, urlFor } from './lib/router.js';
 import { enterDialog, leaveDialog, trapTab } from './lib/a11y.js';
 import { hideVeil, showVeil } from './lib/coachVeil.js';
-import { coachDock, coachPlan, currentStep, readTutorial, saveTutorial, tutorialOn } from './views/tutorial.js';
+import { coachDock, coachPlan, currentStep, duelStep, duelTutorialOn, readDuelTutorial, readTutorial, saveDuelTutorial, saveTutorial, tutorialOn } from './views/tutorial.js';
 import { crownBeat, develop, flip, fly, flyAura, forecast, pointerEffects, reduced, touchTilt } from './lib/motion.js';
 import { hasSupabaseConfig, supabase } from './lib/supabase.js';
 import { api, apiBlob, loadAuraState, subscribeToAura } from './lib/api.js';
@@ -309,7 +309,7 @@ function openWelcome() {
 
 function render() {
   if (!S.user || !S.store) { renderAuth(); return; }
-  if (S.tutorialFor !== S.user.id) { S.tutorial = readTutorial(); S.tutorialFor = S.user.id; S.welcomePick = ''; openWelcome(); }
+  if (S.tutorialFor !== S.user.id) { S.tutorial = readTutorial(); S.duelTutorial = readDuelTutorial(); S.duelOffered = false; S.tutorialFor = S.user.id; S.welcomePick = ''; openWelcome(); }
   const firstPaint = !S.countersShown;
   // A new id per page means the page's nodes are new, so its entrance plays once; re-renders morph in place.
   paint(`<div class="app-shell">
@@ -436,14 +436,22 @@ function afterRender() {
 // The tutorial rings the one thing to tap on the step's page, and ends with a finish sheet.
 let coachSeen = '';
 function coachAfterRender() {
-  const step = tutorialOn() ? currentStep() : null;
+  const duel = duelTutorialOn();
+  const step = tutorialOn() ? currentStep() : duel ? duelStep() : null;
   if (!step) hideVeil();
   if (tutorialOn() && !step && !S.modal) {
     saveTutorial({ ...S.tutorial, mode: 'done' });
+    S.duelOffered = true; // one celebration at a time: the clash tutorial waits for the next visit
     // after a vote, the pick's crowd reveal plays first
     setTimeout(() => { if (!S.modal && S.store) openSheet('tutorial-done', null); }, S.view === 'Battle' && S.lastPick ? 2200 : 400);
     return;
   }
+  if (duel && !step && !S.modal) {
+    saveDuelTutorial('done');
+    setTimeout(() => { if (!S.modal && S.store) openSheet('duel-done', null); }, 400);
+    return;
+  }
+  offerDuelTutorial();
   const plan = coachPlan(step);
   const holes = plan?.holes ? [...root.querySelectorAll(plan.holes)] : [];
   const target = plan?.point ? root.querySelector(plan.point) : null;
@@ -456,6 +464,16 @@ function coachAfterRender() {
   target.dataset.jsCoach = '1';
   const where = `${step.key}:${S.view}`;
   if (coachSeen !== where) { coachSeen = where; target.scrollIntoView({ block: 'center', behavior: reduced() ? 'auto' : 'smooth' }); }
+}
+
+// From the duel level, a player who finished the first tutorial is shown how to start a clash,
+// once a visit until they do. One who already made and entered a duel has nothing to learn.
+function offerDuelTutorial() {
+  const duel = S.store?.duelTutorial;
+  if (S.duelOffered || S.modal || S.tutorial.mode !== 'done' || S.duelTutorial || !duel?.unlocked) return;
+  S.duelOffered = true;
+  if (!duel.current) { saveDuelTutorial('done'); return; }
+  setTimeout(() => { if (!S.modal && S.store) openSheet('duel-unlock', null); }, 600);
 }
 
 function sidebar(firstPaint = false) {
@@ -566,7 +584,7 @@ async function authSubmit(event) {
 }
 
 // Events are delegated from #root once, so morphing never needs to rebind.
-const SUBMITS = { 'auth-form': (event) => authSubmit(event), 'add-item-form': (event) => addWardrobeItem(event), 'new-challenge-form': (event) => createChallenge(event), 'enter-challenge-form': (event) => enterChallenge(event), 'profile-form': (event) => updateProfile(event), 'ai-tidy-form': (event) => saveAiTidy(event), 'weather-city-form': (event) => setWeatherCity(event), 'tutorial-comment-form': (event) => sendTutorialComment(event), 'erase-form': (event) => eraseAccount(event) };
+const SUBMITS = { 'auth-form': (event) => authSubmit(event), 'add-item-form': (event) => addWardrobeItem(event), 'new-challenge-form': (event) => createChallenge(event), 'enter-challenge-form': (event) => enterChallenge(event), 'profile-form': (event) => updateProfile(event), 'ai-tidy-form': (event) => saveAiTidy(event), 'weather-city-form': (event) => setWeatherCity(event), 'tutorial-comment-form': (event) => sendTutorialComment(event), 'erase-form': (event) => eraseAccount(event), 'daily-fit-form': (event) => postMirror(event) };
 
 // Erasing deletes the account on the server, then drops the local session (the old token no longer works).
 async function eraseAccount(event) {
@@ -662,7 +680,11 @@ root.addEventListener('input', (event) => {
     clearTimeout(S.searchTimer);
     S.searchTimer = setTimeout(() => { if (S.view === 'Challenges') render(); else go('Challenges', { keepQuery: true }); }, 220);
   }
-  else if (id === 'outfit-name') { S.builder = S.builder || { name: '', items: [] }; S.builder.name = value; }
+  else if (id === 'outfit-name') {
+    S.builder = S.builder || { name: '', items: [] };
+    const named = Boolean(S.builder.name.trim()); S.builder.name = value;
+    if (named !== Boolean(value.trim()) && tutorialOn()) coachAfterRender(); // the arrow moves on once the look has a name
+  }
 });
 
 // Auth tabs follow the ARIA tabs pattern: arrow keys move between them.
@@ -701,6 +723,12 @@ async function actionClick(event, node) {
     if (box) { const tag = node.dataset.tag; box.value = box.value.trim() ? `${box.value.trim()}, ${tag.toLowerCase()}` : tag; box.focus(); }
   }
   else if (action === 'tutorial-go') { const step = currentStep(); if (step) go(step.view).then(() => root.querySelector('[data-js-coach]')?.focus({ preventScroll: true })); }
+  else if (action === 'duel-tutorial-start') {
+    saveDuelTutorial('on'); S.modal = '';
+    if (location.search) history.replaceState(null, '', urlFor(S.view));
+    const step = duelStep(); if (step) go(step.view); else render();
+  }
+  else if (action === 'duel-tutorial-finish') { saveDuelTutorial('done'); render(); }
   else if (action === 'tutorial-skip-step') { saveTutorial({ ...S.tutorial, skip: [...S.tutorial.skip, id] }); render(); }
   else if (action === 'weather-locate') {
     // A first tap asks for the location; after a refusal or failure, the city sheet offers both ways.
@@ -831,7 +859,9 @@ function dismissSave(key) {
 
 async function saveOutfit() {
   if (!liveOnly()) return;
-  const name = root.querySelector('#outfit-name')?.value?.trim() || ''; const pieces = S.builder?.items || [];
+  const field = root.querySelector('#outfit-name'); const name = field?.value?.trim() || ''; const pieces = S.builder?.items || [];
+  // The tutorial's fit gets a name: it is what voters see on the runway.
+  if (!name && tutorialOn() && currentStep()?.key === 'outfit') { field?.focus(); if (field) shake(field); toast('Name your look first.'); return; }
   if (!pieces.length) { toast('Choose at least one piece from your wardrobe.'); return; }
   try { await api('/outfits', { method: 'POST', json: { name, item_ids: pieces } }); }
   catch (error) { toast(error.message); return; }
@@ -842,7 +872,7 @@ async function createChallenge(event) {
   event.preventDefault(); if (!liveOnly()) return;
   const formNode = event.target; const form = new FormData(formNode);
   await submitting(formNode, async () => {
-    const made = await api('/challenges', { method: 'POST', json: { title: String(form.get('title') || '').trim(), theme: String(form.get('theme') || ''), max_players: Number(form.get('max_players') || 2), hours: Number(form.get('hours') || 24) } });
+    const made = await api('/challenges', { method: 'POST', json: { theme: String(form.get('theme') || ''), max_players: Number(form.get('max_players') || 2), hours: Number(form.get('hours') || 24) } });
     const id = (Array.isArray(made?.challenge) ? made.challenge[0] : made?.challenge)?.id;
     // Wait for the create sheet's history entry to go, or its popstate would close the entry sheet opened next.
     const gone = S.sheetPushed && history.state?.sheet ? new Promise((done) => window.addEventListener('popstate', done, { once: true })) : null;
@@ -943,6 +973,28 @@ function saveAiTidy(event) {
   if (!AI_PROVIDERS[provider] || !key) { toast('Paste your API key first.'); return; }
   if (!saveAiKey(provider, key)) { toast("This browser won't keep the key (private mode?)."); return; }
   aiTidyOff = false; dismissSheet(); toast(`AI tidy photos are on with ${AI_PROVIDERS[provider]}. New pieces get one.`);
+}
+
+// Today's fit: a mirror photo keeps the streak and joins the profile gallery. The preview fakes it locally.
+async function postMirror(event) {
+  event.preventDefault();
+  const formNode = event.target; const file = formNode.querySelector('[name=worn_photo]')?.files?.[0];
+  if (!file) { toast('Add a mirror photo of today’s outfit.'); return; }
+  const kept = S.store.mirrorToday; const before = S.store.streak || 0;
+  if (isDemo) {
+    const date = new Date().toISOString().slice(0, 10); const photo = { id: `demo-${Date.now()}`, date, image: URL.createObjectURL(file) };
+    const streak = kept ? before : before + 1; const reward = 5 * Math.min(Math.max(streak, 1), 7);
+    let store = { ...S.store, mirrors: [photo, ...(S.store.mirrors || [])], mirrorToday: true, streak, weekActivity: kept ? S.store.weekActivity : [...(S.store.weekActivity || []), photo] };
+    if (!kept) { store = demoGrant(store, 'streak', reward, `streak:${date}`); store.today = { ...store.today, streakPaid: true, streakReward: reward }; }
+    S.store = store; dismissSheet(); render(); if (!kept) rewardToast(`+${reward} AURA · Day ${streak}`);
+    return;
+  }
+  await submitting(formNode, async () => {
+    const form = new FormData(); form.set('photo', file, file.name || 'mirror.jpg');
+    const made = await api('/mirror', { method: 'POST', form });
+    dismissSheet(); await refresh();
+    if (!kept) rewardToast(`Day ${Number(made?.streak) || before + 1}`);
+  });
 }
 
 async function updateProfile(event) {
@@ -1179,6 +1231,22 @@ window.addEventListener('keydown', (event) => {
   if (S.modal) closeSheet();
   else if (S.mobileOpen) { S.mobileOpen = false; render(); root.querySelector('[data-action="mobile-nav"]')?.focus(); }
 });
+
+// Press and hold a profile stat card to read what it means; a mouse gets it on hover (profile.css).
+let hintTimer = 0;
+root.addEventListener('pointerdown', (event) => {
+  const card = event.target.closest?.('.stat-card[data-hint]');
+  if (!card || event.pointerType === 'mouse') return;
+  clearTimeout(hintTimer);
+  hintTimer = setTimeout(() => card.classList.add('is-hinting'), 350);
+});
+const endHint = () => {
+  clearTimeout(hintTimer);
+  root.querySelectorAll('.stat-card.is-hinting').forEach((card) => setTimeout(() => card.classList.remove('is-hinting'), 1500));
+};
+root.addEventListener('pointerup', endHint);
+root.addEventListener('pointercancel', endHint);
+root.addEventListener('contextmenu', (event) => { if (event.target.closest?.('.stat-card[data-hint]')) event.preventDefault(); });
 
 pointerEffects(root);
 touchTilt(root);
