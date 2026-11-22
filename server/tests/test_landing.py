@@ -77,7 +77,7 @@ def test_missing_manifest_renders_plain_page(tmp_path):
     assert load_assets(tmp_path, False) == Assets()
     html = page()
     assert "<script" not in html
-    assert 'rel="stylesheet"' not in html
+    assert 'rel="stylesheet" href="/' not in html
 
 
 def test_shared_label_follows_heading_and_hint():
@@ -92,3 +92,10 @@ def test_ticker_uses_svg_stars_and_accessible_text():
     assert html.count('class="rep"') == 2 * landing.TICKER_REPEATS
     assert ">style it, clash it, crown it<" in html
     assert '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 17.5' in html
+
+
+def test_font_stylesheet_is_linked_from_head():
+    html = page()
+    head = html[: html.index("</head>")]
+    assert 'rel="preconnect" href="https://fonts.gstatic.com" crossorigin' in head
+    assert "family=DM+Sans" in head

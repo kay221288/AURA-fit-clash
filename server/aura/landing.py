@@ -16,6 +16,8 @@ from .config import Settings
 from .supabase import Supabase
 
 ENTRY = "src/landing/landing.js"
+# Linked from the head (not @import in CSS) so the font request starts with the page.
+FONT_CSS = "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap"
 THEME_COLOR = "#5e0b24"
 SITE = "AURA Fit & Clash"
 DESCRIPTION = "Two looks, one vote. Snap your clothes, build a look, win the vote."
@@ -136,6 +138,9 @@ def _head(origin: str, assets: Assets, title: str | None) -> str:
         *(f'<meta name="{k}" content="{_e(v)}">' for k, v in meta.items()),
         *(f'<meta property="{k}" content="{_e(v)}">' for k, v in og.items()),
         '<link rel="icon" href="/favicon.svg" type="image/svg+xml">',
+        '<link rel="preconnect" href="https://fonts.googleapis.com">',
+        '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>',
+        f'<link rel="stylesheet" href="{_e(FONT_CSS)}">',
         '<link rel="preload" href="/fonts/playfair-display.woff2" as="font" type="font/woff2" crossorigin>',
         *(f'<link rel="preload" href="{_e(look.src)}" as="image" fetchpriority="high">' for look in first),
         *(f'<link rel="stylesheet" href="{_e(href)}">' for href in assets.styles),
