@@ -391,6 +391,35 @@ def test_outfit_dedupes_ids_and_defaults_name(client, supabase):
     assert body_of(rpc) == {"p_name": "Untitled look", "p_item_ids": [ITEM_ID, ITEM2_ID]}
 
 
+OUTFIT_ID = "55555555-5555-4555-8555-555555555555"
+
+
+def test_remove_outfit_soft_deletes_through_the_rpc_as_the_player(client, supabase):
+    rpc = supabase.post(f"{REST}/rpc/aura_remove_outfit").mock(
+        return_value=httpx.Response(200, json={"id": OUTFIT_ID, "removed_at": "2026-11-22T10:00:00Z"})
+    )
+    delete = supabase.delete(f"{REST}/outfits").mock(return_value=httpx.Response(200, json=[]))
+    response = client.delete(f"/api/outfits/{OUTFIT_ID.upper()}", headers=AUTH)
+    assert response.status_code == 200 and response.json() == {"removed": OUTFIT_ID}
+    assert body_of(rpc) == {"p_outfit_id": OUTFIT_ID}
+    assert rpc.calls.last.request.headers["authorization"] == "Bearer player-jwt"
+    # Never a hard delete: that would cascade to the look's clash entries.
+    assert delete.call_count == 0
+
+
+def test_remove_outfit_that_is_not_yours_is_404(client, supabase):
+    # A composite return with no matching row comes back as all-null fields.
+    supabase.post(f"{REST}/rpc/aura_remove_outfit").mock(
+        return_value=httpx.Response(200, json={"id": None, "user_id": None, "removed_at": None})
+    )
+    assert client.delete(f"/api/outfits/{OUTFIT_ID}", headers=AUTH).status_code == 404
+
+
+def test_remove_outfit_rejects_invalid_id(client):
+    response = client.delete("/api/outfits/nope", headers=AUTH)
+    assert response.status_code == 422 and "not valid" in response.json()["detail"]
+
+
 def test_nul_characters_never_reach_the_database(client, supabase):
     """Postgres text cannot hold NUL, so the save would fail with a raw database error."""
     rpc = supabase.post(f"{REST}/rpc/aura_save_outfit").mock(return_value=httpx.Response(200, json={"id": "o1"}))
@@ -551,6 +580,21 @@ def test_entry_with_outfit_sends_outfit_id_not_items(client, supabase, entry_env
     assert response.status_code == 200 and response.json()["verification"]["status"] == "pass"
     args = body_of(entry_env.submit)
     assert args["p_outfit_id"] == outfit_id and args["p_item_ids"] is None
+
+
+def test_entry_with_an_erased_look_is_refused_before_upload(client, supabase, entry_env, jpeg):
+    outfit_id = "55555555-5555-4555-8555-555555555555"
+    supabase.get(f"{REST}/outfits").mock(
+        return_value=httpx.Response(
+            200, json=[{"id": outfit_id, "item_ids": [ITEM_ID], "removed_at": "2026-11-22T10:00:00Z"}]
+        )
+    )
+    response = client.post(
+        "/api/entries", headers=AUTH, data={"challenge_id": CHALLENGE_ID, "outfit_id": outfit_id},
+        files={"worn_photo": photo(jpeg)},
+    )
+    assert response.status_code == 422 and "erased" in response.json()["detail"]
+    assert entry_env.upload.call_count == 0 and entry_env.submit.call_count == 0
 
 
 def test_entry_database_error_removes_worn_photo(client, supabase, entry_env, jpeg):

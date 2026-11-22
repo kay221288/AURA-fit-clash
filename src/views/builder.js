@@ -15,7 +15,7 @@ function savedLooks(photo) {
   const outfits = S.store.outfits || [];
   const byId = new Map(S.store.wardrobe.map((item) => [item.id, item]));
   const body = outfits.length
-    ? `<div class="saved-looks">${outfits.map((outfit) => { const pieces = (outfit.pieces || []).map((id) => byId.get(id)).filter(Boolean); return `<article class="saved-look"><div class="saved-look-pieces">${pieces.slice(0, 4).map((item) => `<span class="${e(item.icon)}">${photo(item)}</span>`).join('')}</div><strong>${e(outfit.name || 'Untitled look')}</strong><small>${plural(pieces.length, 'piece')}</small></article>`; }).join('')}</div>`
+    ? `<div class="saved-looks">${outfits.map((outfit) => { const pieces = (outfit.pieces || []).map((id) => byId.get(id)).filter(Boolean); const name = outfit.name || 'Untitled look'; return `<article class="saved-look" id="outfit-${e(outfit.id)}"><button class="card-hit" data-modal="outfit" data-id="${e(outfit.id)}" data-cursor="VIEW" aria-label="View ${e(name)}"></button><div class="saved-look-pieces" data-grow>${pieces.slice(0, 4).map((item) => `<span class="${e(item.icon)}">${photo(item)}</span>`).join('')}</div><strong>${e(name)}</strong><small>${plural(pieces.length, 'piece')}</small></article>`; }).join('')}</div>`
     : `<p class="saved-looks-empty">No saved looks yet.</p>`;
   return `<section class="saved-looks-section" aria-labelledby="saved-looks-title"><div class="subsection-head"><h2 id="saved-looks-title">Your saved looks</h2>${outfits.length ? `<button class="text-link" data-view="Explore">ENTER A CHALLENGE ${I('Arrow', 14)}</button>` : ''}</div>${body}</section>`;
 }

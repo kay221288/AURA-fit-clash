@@ -239,6 +239,18 @@ async def save_outfit(
     return {"outfit": outfit}
 
 
+@router.delete("/outfits/{outfit_id}")
+async def remove_outfit(
+    outfit_id: str, player: Player = Depends(current_player), db: Supabase = Depends(get_db)
+) -> dict:
+    """Erase a saved look. It is hidden, not deleted, so its clash entries and votes stay."""
+    outfit_id = parse_uuid(outfit_id, "look")
+    outfit = await db.rpc("aura_remove_outfit", player.token, {"p_outfit_id": outfit_id})
+    if not isinstance(outfit, dict) or not outfit.get("id"):
+        raise HTTPException(404, "That look is not in your saved looks.")
+    return {"removed": outfit_id}
+
+
 @router.post("/profile")
 async def update_profile(
     username: str = Form(...),

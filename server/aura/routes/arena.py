@@ -96,9 +96,13 @@ async def _check_can_enter(db: Supabase, player: Player, challenge_id: str) -> N
 async def _entry_items(db: Supabase, player: Player, outfit_id: str | None, item_ids: list[str]) -> list[dict]:
     """The wardrobe pieces in this entry, read as the player so RLS applies."""
     if outfit_id:
-        outfits = await db.select("outfits", player.token, "id,item_ids", {"id": outfit_id, "user_id": player.id})
+        outfits = await db.select(
+            "outfits", player.token, "id,item_ids,removed_at", {"id": outfit_id, "user_id": player.id}
+        )
         if not outfits:
             raise HTTPException(422, "Choose an outfit you built from your own wardrobe.")
+        if outfits[0].get("removed_at"):
+            raise HTTPException(422, "That look was erased. Build it again to enter.")
         item_ids = parse_uuid_list(outfits[0].get("item_ids") or [], "piece")
     if not item_ids:
         raise HTTPException(422, "Choose at least one piece from your wardrobe.")

@@ -24,6 +24,21 @@ const sheet = (kind, labelId, body, behind = '') => `<div class="modal-backdrop"
 // `shown` is the number in the middle when it differs from the fill (a level).
 const ring = (from, to, label, suffix = '', shown = to, shownFrom = from) => `<div class="reward-ring" style="--from:${from};--to:${to}" role="img" aria-label="${e(label)}"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="ring-track" cx="60" cy="60" r="52"/><circle class="ring-fill" cx="60" cy="60" r="52" pathLength="100"/></svg><strong data-tween="${shown}" data-from="${shownFrom}">${shown}</strong><small>${suffix}</small></div>`;
 
+// A saved look in full: every piece (the Builder card shows four), then enter it or erase it.
+// Erase asks once, inline, so the sheet keeps its place.
+function outfitSheetBody() {
+  const outfit = (S.store.outfits || []).find((row) => row.id === S.sheetId);
+  if (!outfit) return '<div class="detail-body"><h2 id="outfit-title">That look is no longer saved.</h2></div>';
+  const byId = new Map(S.store.wardrobe.map((item) => [item.id, item]));
+  const pieces = (outfit.pieces || []).map((id) => byId.get(id)).filter(Boolean);
+  const name = outfit.name || 'Untitled look';
+  const tiles = pieces.map((item) => `<figure class="outfit-piece ${e(item.icon)}"><span>${item.image_url ? `<img src="${e(item.image_url)}" alt="" loading="lazy" decoding="async">` : ''}</span><figcaption>${e(item.name)}</figcaption></figure>`).join('');
+  const actions = S.eraseOutfit === outfit.id
+    ? `<div class="erase-confirm" role="group" aria-labelledby="erase-outfit-question"><p id="erase-outfit-question">Erase <em>${e(name)}</em>? Clash entries stay.</p><div class="confirm-actions"><button class="button outline" data-action="erase-outfit-keep">Keep</button><button class="button danger" data-action="erase-outfit" data-id="${e(outfit.id)}">Erase</button></div></div>`
+    : `<div class="outfit-actions"><button class="button primary" data-view="Explore">Enter a challenge ${I('Arrow', 15)}</button><button class="text-link erase-link" data-action="erase-outfit-ask">Erase look</button></div>`;
+  return `<div class="detail-photo grow-target outfit-pieces pieces-${Math.min(pieces.length, 3)}">${tiles}</div><div class="detail-body"><span class="detail-eyebrow">Saved look</span><h2 id="outfit-title">${e(name)}</h2><dl class="detail-facts"><div><dt>Pieces</dt><dd>${plural(pieces.length, 'piece')}</dd></div></dl>${actions}</div>`;
+}
+
 function renderModal() {
   if (S.modal === 'reward' && S.reward) {
     const { from, to, gain, won, levelUp, level, sources = [] } = S.reward;
@@ -72,6 +87,7 @@ function renderModal() {
     const pieces = (look.pieces || []).slice(0, 4);
     return sheet('detail-sheet', 'look-title', `<div class="detail-photo grow-target"><div class="cover cover-collage collage-${Math.max(1, pieces.filter((piece) => piece.image_url).length)} cover-sheet">${pieces.filter((piece) => piece.image_url).map((piece) => `<img src="${e(piece.image_url)}" alt="${e(piece.name)}, ${e(piece.category || 'piece')}" loading="lazy" decoding="async">`).join('') || `<span class="cover-poster"><strong>${e(look.outfit)}</strong></span>`}</div></div><div class="detail-body"><span class="detail-eyebrow">${e(look.theme)}</span><h2 id="look-title">${e(look.outfit)}</h2><dl class="detail-facts"><div><dt>Styled by</dt><dd>${e(look.name)}</dd></div><div><dt>Rating</dt><dd>${look.matches >= S.store.rankedMatches ? `${look.elo} points` : `${plural(S.store.rankedMatches - look.matches, 'match', 'matches')} to rank`}</dd></div><div><dt>Pieces</dt><dd>${pieces.map((piece) => e(piece.name)).join(', ') || '—'}</dd></div></dl></div>`);
   }
+  if (S.modal === 'outfit') return sheet('detail-sheet outfit-sheet', 'outfit-title', outfitSheetBody());
   if (S.modal === 'piece') {
     const item = S.store.wardrobe.find((piece) => piece.id === S.sheetId);
     if (!item) return sheet('detail-sheet', 'piece-title', `<div class="detail-body"><h2 id="piece-title">That piece is no longer in your wardrobe.</h2></div>`);

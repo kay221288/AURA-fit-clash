@@ -74,7 +74,12 @@ function stabilizeImages(nextData, prevStore) {
 
 // Pieces being removed stay hidden even if a refresh lands before the delete does.
 const removing = new Set();
-const withoutRemoving = (store) => (removing.size ? { ...store, wardrobe: store.wardrobe.filter((item) => !removing.has(item.id)) } : store);
+const erasing = new Set(); // saved looks on their way out
+const withoutRemoving = (store) => (removing.size || erasing.size ? {
+  ...store,
+  wardrobe: store.wardrobe.filter((item) => !removing.has(item.id)),
+  outfits: (store.outfits || []).filter((outfit) => !erasing.has(outfit.id)),
+} : store);
 async function refresh(isBackground = false) {
   if (isDemo || !S.user || !supabase || refreshInFlight) return;
   if (isBackground && (S.modal || S.voteBusy || document.activeElement?.matches('input, textarea, select'))) return;
@@ -214,7 +219,7 @@ async function sessionLost(error) {
 // -- routing ------------------------------------------------------------------
 
 // Sheets a person opens get a URL, so back closes them and refresh reopens them.
-const URL_SHEETS = new Set(['add-item', 'new-challenge', 'enter-challenge', 'edit-profile', 'piece', 'look', 'challenge']);
+const URL_SHEETS = new Set(['add-item', 'new-challenge', 'enter-challenge', 'edit-profile', 'piece', 'look', 'challenge', 'outfit']);
 // Detail sheets grow out of the card that opened them (a shared-element View Transition).
 const growSource = (kind, id) => (kind && id ? root.querySelector(`#${kind}-${CSS.escape(id)} [data-grow]`) : null);
 
@@ -271,6 +276,7 @@ function openSheet(name, trigger, id = '') {
   if (name === 'how-to') { try { localStorage.setItem(HOW_TO_SEEN, '1'); } catch { /* private mode: it shows again next visit */ } }
   if (name === 'enter-challenge') S.challengeId = id;
   if (name === 'add-item') S.addQueue = false;
+  S.eraseOutfit = '';
   if (URL_SHEETS.has(name)) { history.pushState({ sheet: true }, '', urlFor(S.view, name, id)); S.sheetPushed = true; }
   grow(growSource(name, id), () => { S.modal = name; S.sheetId = id; render(); });
 }
@@ -428,6 +434,7 @@ function markEntrancesDone() {
 }
 
 function afterRender() {
+  keepToast();
   placeTabInk();
   markEntrancesDone();
   const strip = root.querySelector('.week-strip');
@@ -801,6 +808,9 @@ async function actionClick(event, node) {
   else if (action === 'dismiss-fit') dismissFit(id);
   else if (action === 'critique-tag') tagPick(node.dataset.tag);
   else if (action === 'remove-item') removeItem(id);
+  else if (action === 'erase-outfit-ask') { S.eraseOutfit = S.sheetId; render(); root.querySelector('[data-action="erase-outfit-keep"]')?.focus(); }
+  else if (action === 'erase-outfit-keep') { S.eraseOutfit = ''; render(); root.querySelector('.erase-link')?.focus(); }
+  else if (action === 'erase-outfit') eraseOutfit(id);
   else if (action === 'retry-save') retrySave(id);
   else if (action === 'dismiss-save') dismissSave(id);
   else if (action === 'ai-tidy-clear') { clearAiKey(); dismissSheet(); toast('AI tidy photos are off. Your key is removed from this device.'); }
@@ -1098,6 +1108,28 @@ async function removeItem(id) {
 }
 
 
+// Erasing a saved look hides it (a soft delete on the server), so its clash entries stay.
+// Optimistic like removeItem: the sheet closes and the card goes at once; a failure puts it back.
+async function eraseOutfit(id) {
+  const outfit = (S.store.outfits || []).find((row) => row.id === id); if (!outfit || erasing.has(id)) return;
+  const name = outfit.name || 'Untitled look';
+  const worn = (store, step) => store.wardrobe.map((item) => (outfit.pieces || []).includes(item.id) ? { ...item, count: Math.max(0, (item.count || 0) + step) } : item);
+  erasing.add(id); S.eraseOutfit = '';
+  S.store = { ...withoutRemoving(S.store), wardrobe: worn(S.store, -1) };
+  closeSheet(); toast(`Erased ${name}.`);
+  if (isDemo) { erasing.delete(id); return; }
+  try { await api(`/outfits/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
+  catch (error) {
+    if (error.status !== 404) {
+      erasing.delete(id); toast(`${name} could not be erased: ${error.message}`);
+      S.store = { ...S.store, outfits: [...S.store.outfits, outfit].sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0)), wardrobe: worn(S.store, 1) };
+      render(); refresh().catch(showError); return;
+    }
+  }
+  erasing.delete(id);
+  if (!erasing.size && !removing.size) refresh(true).catch(showError);
+}
+
 // The vote lands in three beats: the chosen card is stamped and lifts while the
 // other falls back (CSS on [data-result]), sparks fly off the winner, then the
 // next pair is dealt in. The request runs during the stamp, so it adds no wait.
@@ -1221,8 +1253,17 @@ function rewardToast(message) {
   setTimeout(() => { if (region.isConnected) region.innerHTML = ''; }, 3000);
 }
 
+// A toast fired as a sheet closes can lose its region to the closing render, so afterRender puts it back.
+let liveToast = null;
 function toast(message) {
-  const region = root.querySelector('#toast-region'); if (!region) return; region.innerHTML = `<div class="toast" role="status">${I('Check', 17)}${e(message)}<i class="toast-timer" aria-hidden="true"></i></div>`; setTimeout(() => { if (region.isConnected) region.innerHTML = ''; }, 3000);
+  const region = root.querySelector('#toast-region'); if (!region) return;
+  const shown = { html: `<div class="toast" role="status">${I('Check', 17)}${e(message)}<i class="toast-timer" aria-hidden="true"></i></div>` };
+  liveToast = shown; region.innerHTML = shown.html;
+  setTimeout(() => { if (liveToast !== shown) return; liveToast = null; const now = root.querySelector('#toast-region'); if (now) now.innerHTML = ''; }, 3000);
+}
+function keepToast() {
+  const region = root.querySelector('#toast-region');
+  if (liveToast && region && !region.childNodes.length) region.innerHTML = liveToast.html;
 }
 async function shareChallenge(id) {
   const url = new URL(urlFor('Challenges', 'challenge', id), location.origin).href;
