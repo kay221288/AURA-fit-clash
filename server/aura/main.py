@@ -17,7 +17,7 @@ import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
@@ -26,6 +26,7 @@ from .ai.groq import Groq
 from .ai.removebg import RemoveBg
 from .config import Settings, get_settings
 from .jobs import job_loop
+from .landing import find_challenge, load_assets, render_page
 from .routes import arena, player, system
 from .security import BodySizeLimit, CatchErrors, RateLimit, RateLimiter, SecurityHeaders
 from .weather import WeatherService
@@ -65,7 +66,15 @@ def install_error_handlers(app: FastAPI) -> None:
 
 
 
-def install_site(app: FastAPI, static_dir: Path, catalog_dir: Path, practice_dir: Path | None = None) -> None:
+def request_origin(request: Request) -> str:
+    proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip() or request.url.scheme
+    host = request.headers.get("host") or request.url.netloc
+    return f"{proto}://{host}"
+
+
+def install_site(
+    app: FastAPI, settings: Settings, static_dir: Path, catalog_dir: Path, practice_dir: Path | None = None
+) -> None:
     """Serve catalog and practice images and the built website, after the API routes."""
     catalog_images = catalog_dir / "images"
     if catalog_images.is_dir():
@@ -76,6 +85,14 @@ def install_site(app: FastAPI, static_dir: Path, catalog_dir: Path, practice_dir
 
     index = static_dir / "index.html"
     root = static_dir.resolve()
+
+    @app.get("/about", include_in_schema=False)
+    @app.get("/about/", include_in_schema=False)
+    async def about(request: Request, c: str | None = None) -> HTMLResponse:
+        challenge = await find_challenge(getattr(request.app.state, "db", None), settings, c)
+        dev = request.headers.get("x-aura-dev") == "1"
+        page = render_page(origin=request_origin(request), assets=load_assets(static_dir, dev), challenge=challenge)
+        return HTMLResponse(page, headers=NO_CACHE)
 
     @app.get("/{path:path}", include_in_schema=False)
     async def site(path: str):
@@ -152,7 +169,7 @@ def create_app(settings: Settings | None = None, *, start_jobs: bool | None = No
     app.include_router(system.router)
     app.include_router(player.router)
     app.include_router(arena.router)
-    install_site(app, settings.static_dir, settings.catalog_dir, settings.practice_dir)
+    install_site(app, settings, settings.static_dir, settings.catalog_dir, settings.practice_dir)
     return app
 
 

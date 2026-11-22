@@ -7,8 +7,13 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from functools import lru_cache
 from html import escape
 from pathlib import Path
+from uuid import UUID
+
+from .config import Settings
+from .supabase import Supabase
 
 ENTRY = "src/landing/landing.js"
 THEME_COLOR = "#5e0b24"
@@ -70,14 +75,39 @@ def load_assets(static_dir: Path, dev: bool) -> Assets:
     """Vite dev-server URLs, or the built files named in the manifest."""
     if dev:
         return Assets(scripts=("/@vite/client", "/" + ENTRY))
+    manifest = static_dir / ".vite" / "manifest.json"
     try:
-        entry = json.loads((static_dir / ".vite" / "manifest.json").read_text())[ENTRY]
+        return _read_manifest(manifest, manifest.stat().st_mtime_ns)
+    except OSError:
+        return Assets()
+
+
+@lru_cache(maxsize=8)
+def _read_manifest(manifest: Path, mtime_ns: int) -> Assets:
+    """Cached per file version, so a rebuild is picked up without re-reading on every request."""
+    try:
+        entry = json.loads(manifest.read_text())[ENTRY]
         return Assets(
             scripts=("/" + entry["file"],),
             styles=tuple("/" + css for css in entry.get("css", ())),
         )
     except (OSError, ValueError, KeyError, TypeError):
         return Assets()
+
+
+async def find_challenge(db: Supabase | None, settings: Settings, raw_id: str | None) -> dict | None:
+    """The shared challenge's id and title, or None; a lookup never breaks the page."""
+    if db is None or not settings.has_service_role or not raw_id:
+        return None
+    try:
+        challenge_id = str(UUID(raw_id))
+        rows = await db.select("challenges", settings.service_role_key, "id,title", {"id": challenge_id})
+        title = rows[0].get("title") if rows else None
+        if isinstance(title, str) and title.strip():
+            return {"id": challenge_id, "title": title}
+    except Exception:
+        pass
+    return None
 
 
 def _e(value: object) -> str:

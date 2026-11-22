@@ -1026,3 +1026,59 @@ def test_mirror_photo_is_removed_when_recording_fails(client, supabase, upload, 
     supabase.post(f"{REST}/rpc/aura_record_mirror").mock(return_value=httpx.Response(400, json={"message": "No.", "code": "P0001"}))
     assert client.post("/api/mirror", headers=AUTH, files={"photo": photo(jpeg)}).status_code == 400
     assert body_of(storage_remove) == {"prefixes": uploaded_paths(upload)}
+
+
+# -- the /about landing page ---------------------------------------------------------
+
+CID = "7f0e9c1a-3b5d-4e6f-8a1b-2c3d4e5f6a7b"
+
+
+def _challenge_calls(supabase):
+    return [c for c in supabase.calls if c.request.url.path.endswith("/rest/v1/challenges")]
+
+
+@pytest.mark.parametrize("path", ["/about", "/about/"])
+def test_about_renders_generic_page(client, path):
+    response = client.get(path)
+    assert response.status_code == 200 and response.headers["content-type"].startswith("text/html")
+    assert response.headers["cache-control"] == "no-cache"
+    assert "Which look wins?" in response.text
+
+
+def test_about_with_shared_challenge(client, supabase):
+    route = supabase.get(f"{REST}/challenges").mock(
+        return_value=httpx.Response(200, json=[{"id": CID, "title": "Denim Day"}])
+    )
+    response = client.get(f"/about?c={CID}")
+    assert "Shared with you: Denim Day" in response.text and f'data-challenge="{CID}"' in response.text
+    request = route.calls.last.request
+    assert request.headers["apikey"] == "service" and request.url.params["id"] == f"eq.{CID}"
+
+
+def test_about_ignores_bad_or_unknown_challenge(client, supabase):
+    response = client.get("/about?c=abc")
+    assert response.status_code == 200 and "data-challenge" not in response.text
+    assert _challenge_calls(supabase) == []
+    supabase.get(f"{REST}/challenges").mock(return_value=httpx.Response(200, json=[]))
+    response = client.get("/about?c=11111111-2222-4333-8444-555555555555")
+    assert response.status_code == 200 and "data-challenge" not in response.text
+
+
+def test_about_survives_supabase_error(client, supabase):
+    supabase.get(f"{REST}/challenges").mock(return_value=httpx.Response(500, json={"message": "boom"}))
+    response = client.get(f"/about?c={CID}")
+    assert response.status_code == 200 and "data-challenge" not in response.text
+
+
+def test_about_og_uses_forwarded_proto(client):
+    response = client.get("/about", headers={"x-forwarded-proto": "https", "host": "aura.example"})
+    assert "https://aura.example/media/og-landing.jpg" in response.text
+
+
+def test_about_dev_header_loads_vite(client):
+    assert "/@vite/client" in client.get("/about", headers={"x-aura-dev": "1"}).text
+
+
+def test_app_routes_still_get_index(built, client):
+    response = client.get("/explore")
+    assert response.status_code == 200 and "AURA" in response.text
