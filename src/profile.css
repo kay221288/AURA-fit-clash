@@ -32,6 +32,9 @@
 .stat-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; font-size: 12px; opacity: .9; }
 .stat-foot > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stat-chip { flex: none; padding: 4px 10px; border-radius: var(--r-sm); border: 1px solid #ffffff2e; background: #ffffff10; color: inherit; font-size: 12px; font-weight: 600; }
+/* the chip stays small; its tap area reaches 44px */
+button.stat-chip { position: relative; }
+button.stat-chip::after { content: ""; position: absolute; inset: -12px -6px; }
 .stat-card:not(.is-dark) .stat-chip { border-color: #ecd9dc; background: #fff4f2; color: #5e0b24; }
 .stat-card .meter-track { height: 8px; border-radius: var(--r-pill); background: #f1e1e3; }
 .stat-card .meter-track i { display: block; height: 100%; border-radius: inherit; background: var(--crimson); }
