@@ -419,7 +419,7 @@ input::placeholder, textarea::placeholder { color: #6b5a53; opacity: 1; }
 .quest-reward { grid-area: reward; padding: 3px 8px; border: 1px solid #d9a7af; border-radius: var(--r-pill); color: var(--crimson); font-size: 12px; font-weight: 700; white-space: nowrap; }
 .quest-bar { grid-area: bar; position: relative; height: 5px; border-radius: var(--r-pill); background: #e8d6cc; overflow: hidden; }
 .quest-bar i { position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, var(--crimson-bright), var(--glow-pink)); transform-origin: left; transform: scaleX(var(--fill, 0)); transition: transform 900ms var(--ease-out); animation: meter-fill 1000ms var(--ease-out) 300ms backwards; }
-.quest-count { grid-area: count; font-size: 12px; font-weight: 600; color: #5f4d46; font-variant-numeric: tabular-nums; }
+.quest-count { grid-area: count; font-size: 12px; font-weight: 600; color: #5f4d46; font-variant-numeric: lining-nums tabular-nums; }
 /* a cleared quest turns gold, and one gleam crosses it (the leaderboard reference's metallic gleam) */
 .quest-card.is-done { border-color: var(--gold-line); background: #f7ebd8; overflow: hidden; }
 .quest-card.is-done .quest-icon { color: #3b2a12; background: var(--gold-light); }
@@ -541,7 +541,7 @@ button.queue-thumb:disabled { opacity: 1; cursor: default; }
 button.weather-chip { cursor: pointer; }
 button.weather-chip:hover { background: #fbf4f0; }
 .weather-chip .weather-icon { width: 20px; height: 20px; flex: none; fill: none; stroke: var(--crimson); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.weather-chip b { font-weight: 700; font-variant-numeric: tabular-nums; }
+.weather-chip b { font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
 .weather-chip .w-label { color: #4a3b36; }
 .weather-chip .w-rain, .weather-chip .w-place { display: inline-flex; align-items: center; gap: 3px; padding-left: 8px; color: #4a3b36; }
 .weather-drop { width: 13px; height: 13px; fill: #c9a3ad; }

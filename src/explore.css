@@ -9,7 +9,7 @@
 .arena-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .arena-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 13px; border: 1px solid #ffffff38; border-radius: var(--r-pill); font-size: 12px; font-weight: 700; letter-spacing: var(--track-caps); }
 .arena-pill.is-live { border-color: #e5385566; background: #2a0a1299; letter-spacing: var(--track-caps); }
-.arena-pill.is-live b { font-variant-numeric: tabular-nums; letter-spacing: var(--track-ui); }
+.arena-pill.is-live b { font-variant-numeric: lining-nums tabular-nums; letter-spacing: var(--track-ui); }
 .arena-stat { font-size: 13px; color: #e7cfc8; }
 .arena-hero h1 { margin: 22px 0 14px; font: 600 clamp(36px, 4.6vw, 60px)/1.02 var(--font-display); letter-spacing: var(--track-display); }
 .arena-hero h1 em { display: block; font-style: italic; font-weight: 500; color: #f4b9c4; }
