@@ -171,8 +171,13 @@ def _hero(title: str | None) -> str:
     )
 
 
+# Each half of the loop repeats the phrase so it outruns the widest screen.
+TICKER_REPEATS = 3
+
+
 def _ticker() -> str:
-    copy = "".join(f"{word}{STAR}" for word in TICKER_WORDS)
+    phrase = '<span class="rep">' + "".join(f"{word}{STAR}" for word in TICKER_WORDS) + "</span>"
+    copy = phrase * TICKER_REPEATS
     return (
         '<section class="lp-ticker">'
         '<button class="ticker-toggle" type="button" aria-pressed="false">Pause</button>'

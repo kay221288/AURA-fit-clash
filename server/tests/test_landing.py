@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 
+from aura import landing
 from aura.landing import Assets, LOOKS, load_assets, render_page
 
 UUID = "c1d2e3f4-0000-4000-8000-000000000001"
@@ -87,6 +88,7 @@ def test_shared_label_follows_heading_and_hint():
 def test_ticker_uses_svg_stars_and_accessible_text():
     html = page()
     assert "☆" not in html
-    assert html.count('class="star"') == 6
+    assert html.count('class="star"') == 3 * 2 * landing.TICKER_REPEATS
+    assert html.count('class="rep"') == 2 * landing.TICKER_REPEATS
     assert ">style it, clash it, crown it<" in html
     assert '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 17.5' in html

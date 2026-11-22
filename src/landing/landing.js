@@ -4,7 +4,8 @@ import './landing.css';
 
 const $ = (selector, scope = document) => scope.querySelector(selector);
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const wait = (ms) => new Promise((done) => { setTimeout(done, reduced() ? 0 : ms); });
+const hold = (ms) => new Promise((done) => { setTimeout(done, ms); });
+const wait = (ms) => hold(reduced() ? 0 : ms); // motion beats vanish under reduced motion; the crowned hold stays
 const watch = (node, onChange, options) => {
   if (!node) return;
   if (!('IntersectionObserver' in window)) { onChange(true); return; }
@@ -13,7 +14,6 @@ const watch = (node, onChange, options) => {
 
 // A shared challenge survives sign-up (and email verification) on this device; the app opens it once.
 try { if (document.body.dataset.challenge) localStorage.setItem('aura:shared-challenge', document.body.dataset.challenge); } catch { /* private mode */ }
-document.documentElement.classList.add('js');
 
 function duel() {
   const box = $('.lp-duel');
@@ -47,7 +47,7 @@ function duel() {
     const last = round === pairs.length;
     result.textContent = last ? "That's the game." : `Crowned. ${round} of ${pairs.length}.`;
     preload(round);
-    await wait(520);
+    await hold(520);
     if (last) {
       hero.classList.add('done'); cta.hidden = false; again.hidden = false;
       if (event.detail === 0) cta.focus(); // keyboard players land on the next step
@@ -66,9 +66,9 @@ function duel() {
   }));
 
   again.addEventListener('click', async () => {
-    round = 0; reset(); await show(0);
+    locked = true; round = 0; reset(); await show(0);
     hero.classList.remove('done'); cta.hidden = true; again.hidden = true; result.textContent = '';
-    picks[0].focus();
+    locked = false; picks[0].focus();
   });
   preload(1);
 }
@@ -79,6 +79,7 @@ function ticker() {
   if (!band || !toggle) return;
   toggle.addEventListener('click', () => {
     const paused = band.classList.toggle('paused');
+    band.classList.toggle('playing', !paused);
     toggle.setAttribute('aria-pressed', String(paused));
     toggle.textContent = paused ? 'Play' : 'Pause';
   });
@@ -102,7 +103,6 @@ function sticky() {
   watch($('.lp-final'), (seen) => { finalSeen = seen; update(); });
 }
 
-duel();
-ticker();
-mosaic();
-sticky();
+// One broken part never takes the others down; the reveal arms only once everything ran.
+[duel, ticker, mosaic, sticky].forEach((init) => { try { init(); } catch (error) { console.error(error); } });
+document.documentElement.classList.add('js');
