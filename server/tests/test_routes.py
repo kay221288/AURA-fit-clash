@@ -1082,3 +1082,8 @@ def test_about_dev_header_loads_vite(client):
 def test_app_routes_still_get_index(built, client):
     response = client.get("/explore")
     assert response.status_code == 200 and "AURA" in response.text
+
+
+def test_about_ignores_unknown_forwarded_proto(client):
+    response = client.get("/about", headers={"x-forwarded-proto": "javascript", "host": "aura.example"})
+    assert "javascript://" not in response.text and "http://aura.example/about" in response.text

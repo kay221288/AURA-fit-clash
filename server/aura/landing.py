@@ -43,14 +43,12 @@ LOOKS: tuple[Look, ...] = tuple(
 )
 PAIRS = ((0, 1), (2, 3), (4, 5))
 
+# One 2x2 lead tile plus eight squares fills whole rows at both 3 and 6 columns.
 MOSAIC = (
     "/media/hero.webp",
-    "/media/hero-inset.webp",
     *(look.src for look in LOOKS),
-    "/media/bolt.png",
-    "/media/hat.png",
-    "/media/grey.png",
-    "/media/burg.png",
+    "/media/bolt.webp",
+    "/media/hat.webp",
 )
 TICKER_WORDS = ("style it", "clash it", "crown it")
 TICKER_TEXT = ", ".join(TICKER_WORDS)
@@ -205,7 +203,7 @@ def render_page(*, origin: str, assets: Assets, challenge: dict | None) -> str:
         f"{_head(origin.rstrip('/'), assets, title)}\n"
         f'<body class="landing"{attr}>\n'
         '<a class="skip" href="#main">Skip to content</a>\n'
-        '<header class="lp-header"><span class="lp-wordmark">[ AURA FIT &amp; CLASH ]</span>'
+        '<header class="lp-header"><span class="lp-wordmark">[ AURA <span class="lp-long">FIT &amp; CLASH </span>]</span>'
         '<a href="/home?auth=login">Sign in</a>'
         '<a class="lp-pill" href="/home">Start playing</a></header>\n'
         f'<main id="main">{_hero(title)}{_ticker()}{_body_sections()}</main>\n'

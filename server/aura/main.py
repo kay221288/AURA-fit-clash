@@ -67,7 +67,9 @@ def install_error_handlers(app: FastAPI) -> None:
 
 
 def request_origin(request: Request) -> str:
-    proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip() or request.url.scheme
+    proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
+    if proto not in ("http", "https"):
+        proto = request.url.scheme
     host = request.headers.get("host") or request.url.netloc
     return f"{proto}://{host}"
 
