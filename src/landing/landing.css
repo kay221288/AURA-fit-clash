@@ -84,6 +84,9 @@ a { color: inherit; text-underline-offset: .2em; text-decoration-thickness: 1px;
 /* ---- ticker ---- */
 .lp-ticker { position: relative; display: flex; align-items: center; overflow: hidden; background: var(--ink); color: var(--bone); border-block: 1px solid var(--crimson); }
 .ticker-toggle { position: relative; z-index: 1; flex: none; min-height: 44px; margin: var(--space-2); padding: 0 var(--space-4); border: 1px solid var(--muted); border-radius: var(--r-pill); background: var(--ink); color: var(--bone); cursor: pointer; }
+.ticker-toggle { box-shadow: 0 0 0 var(--space-3) var(--ink); }
+/* letters dissolve into the ink beside the pill instead of being sliced */
+.ticker-toggle::after { content: ""; position: absolute; inset-block: calc(-1 * var(--space-6)); left: calc(100% + var(--space-3)); width: var(--space-7); background: linear-gradient(90deg, var(--ink), transparent); pointer-events: none; }
 .ticker-track { display: flex; flex: none; width: max-content; animation: tick 60s linear infinite; }
 .ticker-track > span { display: flex; align-items: center; gap: var(--space-5); padding-right: var(--space-5); font: italic 500 clamp(1.75rem, 6vw, 3rem)/1.4 var(--font-display); white-space: nowrap; }
 .ticker-track span[aria-hidden], .rep { display: flex; align-items: center; gap: var(--space-5); }
@@ -102,7 +105,7 @@ a { color: inherit; text-underline-offset: .2em; text-decoration-thickness: 1px;
 .lp-mosaic li { aspect-ratio: 1; overflow: hidden; background: var(--tile); }
 .lp-mosaic li:first-child { grid-column: span 2; grid-row: span 2; }
 .lp-mosaic img { width: 100%; height: 100%; object-fit: cover; }
-.lp-mosaic img[src*="/media/bolt"], .lp-mosaic img[src*="/media/hat"] { object-fit: contain; padding: 12%; }
+.lp-mosaic img[src*="/media/bolt"], .lp-mosaic img[src*="/media/hat"] { object-fit: contain; padding: 4%; }
 .js .lp-mosaic li { clip-path: inset(0 0 100% 0); transition: clip-path .52s var(--ease-expo) calc(var(--i, 0) * 40ms); }
 .js .lp-mosaic.in li { clip-path: inset(0); }
 
@@ -132,7 +135,9 @@ footer { padding: var(--space-5) var(--space-4) calc(var(--space-9) + env(safe-a
   .lp-header, .lp-hero, .lp-loop, .lp-manifesto, .lp-final, footer { padding-inline: var(--space-8); }
   .lp-hero { grid-template-columns: 1fr minmax(0, 600px); column-gap: var(--space-8); align-content: center; min-height: calc(100dvh - 76px); padding-block: var(--space-5) var(--space-8); }
   .pick { aspect-ratio: 3 / 4; }
-  .lp-hero > * { grid-column: 1; }
+  /* headline holds the left column; the round (cards, hint, verdict, CTA) reads down the right */
+  .lp-hero > * { grid-column: 2; }
+  .lp-hero h1 { grid-column: 1; grid-row: 1 / span 6; align-self: center; }
   .lp-duel { grid-column: 2; grid-row: 1 / span 6; align-self: center; }
   .lp-loop { padding-block: var(--space-9) var(--space-8); }
   .lp-mosaic ul { grid-template-columns: repeat(6, 1fr); }

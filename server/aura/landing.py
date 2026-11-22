@@ -46,10 +46,13 @@ LOOKS: tuple[Look, ...] = tuple(
 PAIRS = ((0, 1), (2, 3), (4, 5))
 
 # One 2x2 lead tile plus eight squares fills whole rows at both 3 and 6 columns.
+# It opens on images the duel never shows; the opening pair's looks sit last or not at all.
 MOSAIC = (
     "/media/hero.webp",
-    *(look.src for look in LOOKS),
+    "/media/hero-inset.webp",
+    *(look.src for look in LOOKS[2:]),
     "/media/bolt.webp",
+    LOOKS[1].src,
     "/media/hat.webp",
 )
 TICKER_WORDS = ("style it", "clash it", "crown it")

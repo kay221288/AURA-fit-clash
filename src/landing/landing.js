@@ -47,7 +47,7 @@ function duel() {
     const last = round === pairs.length;
     result.textContent = last ? "That's the game." : `Crowned. ${round} of ${pairs.length}.`;
     preload(round);
-    await hold(520);
+    await hold(last ? 520 : 1100); // the crown lands (520ms), then rests before the deal
     if (last) {
       hero.classList.add('done'); cta.hidden = false; again.hidden = false;
       if (event.detail === 0) cta.focus(); // keyboard players land on the next step
@@ -58,6 +58,7 @@ function duel() {
     await wait(160);
     reset();
     await show(round);
+    result.textContent = '';
     box.classList.remove('out');
     box.classList.add('in');
     await wait(280);
