@@ -386,5 +386,6 @@
 .pw-toggle[aria-pressed="true"] { color: var(--crimson); }
 .pw-toggle:hover { color: var(--crimson); }
 .auth-forgot { align-self: flex-end; margin-top: -6px; min-height: 44px; font-size: 13px; color: var(--crimson); }
+.auth-about { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; margin-top: 8px; font-size: 13px; color: var(--crimson); }
 
 .hero-desc { text-wrap: balance; }

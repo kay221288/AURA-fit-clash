@@ -25,3 +25,8 @@ Sample looks for the first-run tutorial's practice clash. They are not players' 
 | look-4.webp | https://www.pexels.com/photo/16637480/ |
 | look-5.webp | https://www.pexels.com/photo/a-man-wearing-black-vest-standing-on-the-road-14437345/ |
 | look-6.webp | https://www.pexels.com/photo/stylish-man-in-white-button-down-shirt-and-white-cargo-pants-13424793/ |
+
+## Landing page (`/about`)
+
+- `og-landing.jpg`: a 1200×630 screenshot of the `/about` hero, showing tutorial sample looks 1 and 2 (Pexels, credited above).
+- `bolt.webp` and `hat.webp`: smaller WebP copies of `bolt.png` and `hat.png` (AURA artwork), used in the landing image grid.

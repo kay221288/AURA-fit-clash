@@ -186,6 +186,7 @@ async function boot() {
   if (RECOVERING) S.pendingSheet = 'new-password';
   applyLocation();
   const preview = isDemo ? demoStore() : null; // reads ?seed before the URL is tidied
+  if (new URLSearchParams(location.search).get('auth') === 'login') S.authMode = 'login'; // the landing page's Sign in link
   history.replaceState(history.state, '', urlFor(S.view, S.modal, S.sheetId));
   if (isDemo) { S.user = { id: 'demo-user', created_at: '2025-01-05T00:00:00.000Z' }; S.store = preview; const win = unseenWin(); if (win) { S.win = win; S.modal = 'win'; } render(); return; }
   if (!hasSupabaseConfig) { renderAuth(); return; }
@@ -462,6 +463,15 @@ function afterRender() {
     if (!seen && S.tutorial.mode === 'done') setTimeout(() => { if (S.view === 'Home' && !S.modal && S.store) openSheet('how-to', root.querySelector('.move-help')); }, 900);
   }
   coachAfterRender();
+  openSharedChallenge();
+}
+
+// A challenge shared through the landing page opens once, after sign-in and the welcome/tutorial are out of the way.
+function openSharedChallenge() {
+  if (!S.user || !S.store || S.modal || S.tutorial?.mode === 'on' || S.finishPending || S.pendingSheet) return;
+  let id = null;
+  try { id = localStorage.getItem('aura:shared-challenge'); if (id) localStorage.removeItem('aura:shared-challenge'); } catch { return; /* private mode */ }
+  if (id && (S.store.challenges || []).some((challenge) => challenge.id === id)) openSheet('challenge', null, id);
 }
 
 // The tutorial rings the one thing to tap on the step's page, and ends with a finish sheet.
@@ -474,12 +484,14 @@ function coachAfterRender() {
     saveTutorial({ ...S.tutorial, mode: 'done' });
     S.duelOffered = true; // one celebration at a time: the clash tutorial waits for the next visit
     // after a vote, the pick's crowd reveal plays first
-    setTimeout(() => { if (!S.modal && S.store) openSheet('tutorial-done', null); }, S.view === 'Battle' && S.lastPick ? 2200 : 400);
+    S.finishPending = true; // the shared challenge waits for the finish sheet
+    setTimeout(() => { S.finishPending = false; if (!S.modal && S.store) openSheet('tutorial-done', null); }, S.view === 'Battle' && S.lastPick ? 2200 : 400);
     return;
   }
   if (duel && !step && !S.modal) {
     saveDuelTutorial('done');
-    setTimeout(() => { if (!S.modal && S.store) openSheet('duel-done', null); }, 400);
+    S.finishPending = true;
+    setTimeout(() => { S.finishPending = false; if (!S.modal && S.store) openSheet('duel-done', null); }, 400);
     return;
   }
   offerDuelTutorial();
@@ -504,7 +516,8 @@ function offerDuelTutorial() {
   if (S.duelOffered || S.modal || S.tutorial.mode !== 'done' || S.duelTutorial || !duel?.unlocked) return;
   S.duelOffered = true;
   if (!duel.current) { saveDuelTutorial('done'); return; }
-  setTimeout(() => { if (!S.modal && S.store) openSheet('duel-unlock', null); }, 600);
+  S.finishPending = true;
+  setTimeout(() => { S.finishPending = false; if (!S.modal && S.store) openSheet('duel-unlock', null); }, 600);
 }
 
 function sidebar(firstPaint = false) {
@@ -545,7 +558,7 @@ function renderAuth() {
   const login = S.authMode === 'login';
   const field = (name, label, type, complete, hint) => `<label class="auth-field">${label}${type === 'password' ? '<span class="pw-wrap">' : ''}<input name="${name}" type="${type}" required autocomplete="${complete}" placeholder="${hint}" aria-describedby="err-${name}">${type === 'password' ? `<button type="button" class="pw-toggle" data-action="toggle-password" aria-pressed="false" aria-label="Show password">${I('Eye', 18)}</button></span>` : ''}<small class="field-error" id="err-${name}"></small></label>`;
   const tab = (mode, label) => `<button type="button" role="tab" id="tab-${mode}" aria-controls="auth-panel" aria-selected="${S.authMode === mode}" tabindex="${S.authMode === mode ? 0 : -1}" class="${S.authMode === mode ? 'active' : ''}" data-auth-mode="${mode}">${label}</button>`;
-  paint(`<main class="auth-shell"><section class="auth-screen"><div class="auth-art"><div class="auth-portrait-placeholder" aria-hidden="true"><picture><source srcset="${heroPhotoAvif}" type="image/avif"><img class="auth-photo editorial" src="${heroPhoto}" alt="" width="1000" height="1400" fetchpriority="high" decoding="async"></picture><span>${sparkle()}</span></div><div class="auth-art-copy"><p role="heading" aria-level="1">BUILD A LOOK FROM CLOTHES YOU OWN.<br>ENTER A STYLE CHALLENGE. WIN THE VOTE.</p></div></div><div class="auth-card"><h2>${login ? 'Welcome back.' : 'Start your wardrobe.'}</h2><div class="auth-tabs" role="tablist" aria-label="Account">${tab('signup', 'Create account')}${tab('login', 'Sign in')}<span class="tab-ink" aria-hidden="true"></span></div><div id="auth-panel" role="tabpanel" aria-labelledby="tab-${S.authMode}"><form id="auth-form" class="form-stack" novalidate>${!login ? field('display_name', 'Your name', 'text', 'name', 'How should we call you?') : ''}${field('email', 'Email', 'email', 'email', 'you@example.com')}${field('password', 'Password', 'password', login ? 'current-password' : 'new-password', 'At least 8 characters')}${login ? '<button type="button" class="link-button auth-forgot" data-action="auth-forgot">Forgot password?</button>' : ''}<div class="auth-error" id="auth-error" role="alert" hidden></div><button class="button primary auth-submit" type="submit">${login ? 'Sign in to AURA' : 'Create my AURA account'} ${I('Arrow', 15)}</button></form></div></div></section></main>`);
+  paint(`<main class="auth-shell"><section class="auth-screen"><div class="auth-art"><div class="auth-portrait-placeholder" aria-hidden="true"><picture><source srcset="${heroPhotoAvif}" type="image/avif"><img class="auth-photo editorial" src="${heroPhoto}" alt="" width="1000" height="1400" fetchpriority="high" decoding="async"></picture><span>${sparkle()}</span></div><div class="auth-art-copy"><p role="heading" aria-level="1">BUILD A LOOK FROM CLOTHES YOU OWN.<br>ENTER A STYLE CHALLENGE. WIN THE VOTE.</p></div></div><div class="auth-card"><h2>${login ? 'Welcome back.' : 'Start your wardrobe.'}</h2><div class="auth-tabs" role="tablist" aria-label="Account">${tab('signup', 'Create account')}${tab('login', 'Sign in')}<span class="tab-ink" aria-hidden="true"></span></div><div id="auth-panel" role="tabpanel" aria-labelledby="tab-${S.authMode}"><form id="auth-form" class="form-stack" novalidate>${!login ? field('display_name', 'Your name', 'text', 'name', 'How should we call you?') : ''}${field('email', 'Email', 'email', 'email', 'you@example.com')}${field('password', 'Password', 'password', login ? 'current-password' : 'new-password', 'At least 8 characters')}${login ? '<button type="button" class="link-button auth-forgot" data-action="auth-forgot">Forgot password?</button>' : ''}<div class="auth-error" id="auth-error" role="alert" hidden></div><button class="button primary auth-submit" type="submit">${login ? 'Sign in to AURA' : 'Create my AURA account'} ${I('Arrow', 15)}</button></form><a class="link-button auth-about" href="/about">What's AURA?</a></div></div></section></main>`);
   placeTabInk();
 }
 
@@ -1266,7 +1279,7 @@ function keepToast() {
   if (liveToast && region && !region.childNodes.length) region.innerHTML = liveToast.html;
 }
 async function shareChallenge(id) {
-  const url = new URL(urlFor('Challenges', 'challenge', id), location.origin).href;
+  const url = new URL('/about?c=' + encodeURIComponent(id), location.origin).href;
   const title = (S.store.challenges || []).find((challenge) => challenge.id === id)?.title || 'A duel on AURA';
   if (navigator.share) {
     try { await navigator.share({ title, url }); return; } catch (error) { if (error?.name === 'AbortError') return; } // refused (e.g. desktop): copy instead

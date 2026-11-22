@@ -5,9 +5,18 @@ import { defineConfig } from 'vite';
 // built site itself, so no proxy is needed.
 const api = process.env.AURA_API_URL || 'http://127.0.0.1:8000';
 
+// The /about page is rendered by Python; in dev Vite forwards it and the header tells
+// the server to load the landing script from Vite instead of the built manifest.
+const about = '^/about/?(\\?.*)?$';
+
 export default defineConfig({
+  build: {
+    manifest: true,
+    rollupOptions: { input: { main: 'index.html', landing: 'src/landing/landing.js' } },
+  },
   server: {
     proxy: {
+      [about]: { target: api, changeOrigin: true, headers: { 'x-aura-dev': '1' } },
       '/api': { target: api, changeOrigin: true },
       '/catalog': { target: api, changeOrigin: true },
       '/practice': { target: api, changeOrigin: true },
@@ -15,6 +24,7 @@ export default defineConfig({
   },
   preview: {
     proxy: {
+      [about]: { target: api, changeOrigin: true },
       '/api': { target: api, changeOrigin: true },
       '/catalog': { target: api, changeOrigin: true },
       '/practice': { target: api, changeOrigin: true },
