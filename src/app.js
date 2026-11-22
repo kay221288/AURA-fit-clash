@@ -522,7 +522,7 @@ function offerDuelTutorial() {
 
 function sidebar(firstPaint = false) {
   const nav = VIEWS.map((label) => `<button class="nav-item ${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 23)}<span>${NAV_LABELS[label] || label}</span></button>`).join('');
-  return `<aside id="side-menu" class="sidebar ${S.mobileOpen ? 'is-open' : ''} ${firstPaint ? 'is-first' : ''}"><button class="brand-mark" data-view="Home"><span>AURA:</span><em>Fit &amp; Clash</em></button><div class="streak-orbit ${S.store.streak ? 'is-hot' : ''}"><span class="orbit-spark">${I('Flame', 22)}</span><strong data-count="${S.store.streak || 0}">${S.store.streak || 0}</strong><small>Day streak</small></div><nav class="side-nav" aria-label="Main navigation">${nav}</nav>${auraMeter()}<div class="sidebar-bottom"><button data-modal="how-to">${I('Help', 17)} How to play</button><button data-modal="sign-out">${I('Profile', 17)} Sign out</button></div></aside>`;
+  return `<aside id="side-menu" class="sidebar ${S.mobileOpen ? 'is-open' : ''} ${firstPaint ? 'is-first' : ''}"><button class="brand-mark" data-view="Home"><span>AURA:</span><em>Fit &amp; Clash</em></button>${streakStar(S.store.streak || 0, !!S.store.mirrorToday)}<nav class="side-nav" aria-label="Main navigation">${nav}</nav>${auraMeter()}<div class="sidebar-bottom"><button data-modal="how-to">${I('Help', 17)} How to play</button><button data-modal="sign-out">${I('Profile', 17)} Sign out</button></div></aside>`;
 }
 
 // Lifetime AURA as a level: the ring fills toward the next level.
@@ -1302,8 +1302,50 @@ function tween(from, to, duration, paint) {
   requestAnimationFrame(step);
 }
 
+// The sidebar streak: a four-point star that opens Today's fit. It sleeps at 0, dims its centre while today
+// is still to post, glows once today is kept, and turns gold on milestone days.
+const STAR_PATH = 'M50 2C53.5 40 64 54 98 60C64 66 53.5 80 50 118C46.5 80 36 66 2 60C36 54 46.5 40 50 2Z';
+const starMilestone = (n) => n === 7 || n === 30 || (n >= 100 && n % 100 === 0);
+function streakStar(streak, today) {
+  const state = !streak ? 'sleep' : today ? 'kept' : 'waiting';
+  const label = { sleep: 'Start a streak: post today’s fit', waiting: `${streak} day streak. Post today’s fit to keep it`, kept: `${streak} day streak. Today’s fit posted` }[state];
+  return `<button type="button" class="streak-orbit is-${state}${streak && starMilestone(streak) ? ' is-milestone' : ''}" data-modal="daily-fit" aria-label="${label}"><span class="streak-star" aria-hidden="true"><svg viewBox="0 0 100 120"><defs><radialGradient id="streak-fill" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#2c1a1e"/><stop offset="1" stop-color="#130c0d"/></radialGradient></defs><path class="star-body" d="${STAR_PATH}"/><path class="star-inner" d="${STAR_PATH}" transform="translate(50 60) scale(.84) translate(-50 -60)"/><path class="star-shine" d="${STAR_PATH}" pathLength="100"/></svg><strong data-count="${streak}">${streak}</strong><i class="twinkle t1">${sparkle()}</i><i class="twinkle t2">${sparkle()}</i></span><small aria-hidden="true">Day Streak</small></button>`;
+}
+
+// One short play of the star (shine twice round the outline, each sparkle twinkles twice, the glow swells once),
+// then it rests. Runs on first paint, on hover or focus, and with a settling pop when the streak goes up.
+let starPlaying = false;
+function playStar({ pop = false } = {}) {
+  const orbit = root.querySelector('.streak-orbit');
+  if (!orbit || starPlaying || reduced()) return;
+  const svg = orbit.querySelector('svg');
+  const rest = getComputedStyle(svg).filter;
+  const glow = rest === 'none' ? '' : `${rest} `;
+  const anims = [
+    orbit.querySelector('.star-shine').animate([{ strokeDashoffset: 0, opacity: 0 }, { opacity: 1, offset: .15 }, { opacity: 1, offset: .85 }, { strokeDashoffset: -100, opacity: 0 }], { duration: 1800, iterations: 2, easing: 'cubic-bezier(.45, 0, .55, 1)' }),
+    svg.animate([{ filter: rest }, { filter: `${glow}brightness(1.5)`, offset: .45 }, { filter: rest }], { duration: 1600, easing: 'ease-in-out' }),
+    ...[...orbit.querySelectorAll('.twinkle')].map((spark, index) => {
+      const still = getComputedStyle(spark).opacity;
+      return spark.animate([{ transform: 'scale(1) rotate(0deg)', opacity: still }, { transform: 'scale(.4) rotate(36deg)', opacity: .2, offset: .4 }, { transform: 'scale(1) rotate(90deg)', opacity: 1, offset: .8 }, { transform: 'scale(1) rotate(90deg)', opacity: still }], { duration: 1200, iterations: 2, delay: index * 600, easing: 'ease-in-out' });
+    }),
+  ];
+  // no overshoot: only the crown overshoots (DESIGN.md)
+  if (pop) anims.push(orbit.querySelector('.streak-star').animate([{ transform: 'scale(.94)', filter: 'brightness(1.5)' }, { transform: 'scale(1)', filter: 'brightness(1)' }], { duration: 600, easing: 'cubic-bezier(.22, 1, .36, 1)' }));
+  starPlaying = true;
+  Promise.all(anims.map((anim) => anim.finished.catch(() => {}))).then(() => { starPlaying = false; });
+}
+const starHover = (event) => { const orbit = event.target.closest?.('.streak-orbit'); if (orbit && !orbit.contains(event.relatedTarget)) playStar(); };
+document.addEventListener('pointerover', starHover);
+document.addEventListener('focusin', starHover);
+
 // The sidebar AURA ring fills whenever the value changes; totals count up on first paint.
 function animateDashboard() {
+  const streak = Number(S.store.streak || 0);
+  if (root.querySelector('.streak-orbit')) {
+    if (S.streakShown == null) playStar();
+    else if (streak > S.streakShown) playStar({ pop: true });
+    S.streakShown = streak;
+  }
   const ring = root.querySelector('.meter-ring');
   const aura = Number(ring?.dataset.aura || 0);
   const level = Number(ring?.dataset.level || 1);
