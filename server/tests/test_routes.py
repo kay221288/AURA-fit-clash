@@ -1108,16 +1108,24 @@ def test_about_og_uses_forwarded_proto(client):
     assert "https://aura.example/media/og-landing.jpg" in response.text
 
 
-def test_about_dev_header_loads_vite(client):
-    assert "/@vite/client" in client.get("/about", headers={"x-aura-dev": "1"}).text
-
-
-def test_about_dev_header_ignored_when_built(settings, client):
+def _built(settings):
     manifest = settings.static_dir / ".vite"
-    manifest.mkdir(parents=True)
+    manifest.mkdir(parents=True, exist_ok=True)
     (manifest / "manifest.json").write_text(
         '{"src/landing/landing.js": {"file": "assets/l.js", "css": ["assets/l.css"]}}'
     )
+
+
+def test_about_dev_header_loads_vite_for_local_proxy(settings, app):
+    # The Vite dev proxy connects from loopback; a stale dist/ must not win over it.
+    _built(settings)
+    with TestClient(app, client=("127.0.0.1", 50000)) as local:
+        text = local.get("/about", headers={"x-aura-dev": "1"}).text
+    assert "/@vite/client" in text and "/assets/l.js" not in text
+
+
+def test_about_dev_header_ignored_from_remote_client(settings, client):
+    _built(settings)
     text = client.get("/about", headers={"x-aura-dev": "1"}).text
     assert "/@vite/client" not in text and "/assets/l.js" in text
 
