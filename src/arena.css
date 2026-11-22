@@ -43,7 +43,7 @@ body { font-size: 14px; }
 
 /* ---------- sidebar: lacquered ink, one foil accent ---------- */
 .side-nav { gap: 4px; }
-.nav-item { position: relative; min-height: 52px; border-radius: var(--r-md); font-size: 14px; gap: 14px; color: #cdbdb6; transition: background .2s, color .2s, border-color .2s; }
+.nav-item { position: relative; min-height: 46px; border-radius: var(--r-md); font-size: 14px; gap: 14px; color: #cdbdb6; transition: background .2s, color .2s, border-color .2s; }
 .nav-item::after { display: none; }
 .nav-item:hover { color: #fff; background: rgba(255, 255, 255, .05); border-color: transparent; box-shadow: none; }
 .nav-item.active {
@@ -54,14 +54,37 @@ body { font-size: 14px; }
 }
 .nav-item.active::before { content: ""; position: absolute; right: 16px; top: 50%; width: 6px; height: 6px; background: var(--gold-light); transform: translateY(-50%) rotate(45deg); }
 
+/* Day Streak: a four-point star that opens Today's fit. At rest it is still; motion plays once from app.js (playStar). */
 .streak-orbit {
-  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 12px; align-items: center;
-  margin: 4px 6px 16px; padding: 16px 8px; border-top: 1px solid #3d2c29; border-bottom: 1px solid #3d2c29; color: #f9eeea;
+  --streak-ink: #e8a3b4; --streak-glow: #e8708f;
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); width: calc(100% - 12px);
+  margin: 0 6px var(--space-2); padding: 10px var(--space-2) var(--space-2); background: none; border: 0; border-top: 1px solid #3d2c29; border-bottom: 1px solid #3d2c29;
+  color: #f9eeea; font: inherit; cursor: pointer;
 }
-.orbit-spark { grid-row: span 2; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; border: 1px solid rgba(236, 211, 162, .35); color: #8f7b74; }
-.streak-orbit.is-hot .orbit-spark { color: #f0b77c; background: radial-gradient(circle at 50% 72%, rgba(240, 140, 90, .28), transparent 70%); }
-.streak-orbit strong { font: 600 28px/1 var(--font-display); font-variant-numeric: lining-nums tabular-nums; align-self: end; }
-.streak-orbit small { font: italic 14px var(--font-display); color: #d9c8c1; align-self: start; margin-top: 2px; }
+.streak-orbit.is-milestone { --streak-ink: var(--gold-light); --streak-glow: var(--gold-light); }
+.streak-star { position: relative; display: grid; place-items: center; width: 76px; height: 90px; }
+.streak-star svg { grid-area: 1 / 1; width: 100%; height: 100%; overflow: visible; opacity: .5; transition: opacity .2s ease-out; }
+.star-body { fill: url(#streak-fill); stroke: rgba(233, 214, 204, .35); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.star-inner { fill: none; stroke: rgba(233, 214, 204, .18); stroke-width: .75; vector-effect: non-scaling-stroke; }
+.star-shine { fill: none; stroke: #fff4f6; stroke-width: 2; stroke-linecap: round; vector-effect: non-scaling-stroke; stroke-dasharray: 7 93; opacity: 0; }
+.streak-star strong { grid-area: 1 / 1; position: relative; font: 600 26px/1 var(--font-display); font-variant-numeric: lining-nums tabular-nums; text-box: trim-both cap alphabetic; color: #fbf1ec; transition: opacity .2s ease-out; }
+@supports not (text-box: trim-both cap alphabetic) { .streak-star strong { translate: 0 -2px; } }
+.streak-orbit small { font: italic 16px/1.1 var(--font-display); color: #e9d6cc; letter-spacing: var(--track-ui); white-space: nowrap; }
+.twinkle { position: absolute; display: block; line-height: 0; color: var(--streak-ink); opacity: .25; }
+.twinkle .sparkle { width: 100%; height: 100%; }
+.twinkle.t1 { width: 12px; height: 12px; right: -18px; top: 18px; }
+.twinkle.t2 { width: 9px; height: 9px; left: -16px; bottom: 26px; color: var(--gold-light); }
+/* waiting: the outline is lit, the centre dims until today's fit is posted */
+.streak-orbit.is-waiting .star-body, .streak-orbit.is-kept .star-body { stroke: var(--streak-ink); }
+.streak-orbit.is-waiting .star-inner, .streak-orbit.is-kept .star-inner { stroke: color-mix(in srgb, var(--streak-ink) 40%, transparent); }
+.streak-orbit.is-waiting .streak-star strong { opacity: .6; }
+.streak-orbit.is-waiting .twinkle { opacity: .35; }
+/* kept: today is done, so the star glows */
+.streak-orbit.is-kept .streak-star svg { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--streak-glow) 75%, transparent)) drop-shadow(0 0 18px color-mix(in srgb, var(--streak-glow) 45%, transparent)); }
+.streak-orbit.is-kept .streak-star strong { text-shadow: 0 0 10px #f6c3d040; }
+.streak-orbit.is-kept .twinkle { opacity: .6; }
+.streak-orbit:hover .streak-star svg { opacity: .8; }
+.streak-orbit:hover .streak-star strong { opacity: 1; }
 
 .aura-meter-side { margin: auto auto 0; padding-top: 14px; display: flex; align-items: center; flex-direction: column; }
 .meter-label { font: 600 26px/1 var(--font-display); letter-spacing: var(--track-display); color: var(--gold-light); margin-bottom: 10px; text-shadow: 0 0 18px #e8708f40; }
@@ -129,7 +152,6 @@ body { font-size: 14px; }
 
 /* ranking thumbnails show the look, not the photo's corner */
 .leader-avatar img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; }
-.streak-orbit small { white-space: nowrap; }
 
 /* ---------- AURA rewards ---------- */
 .reward-toast { border-color: var(--gold-line); background: #1d1412; font-weight: 600; letter-spacing: var(--track-ui); }
