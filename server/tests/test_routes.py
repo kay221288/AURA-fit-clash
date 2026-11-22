@@ -1030,11 +1030,13 @@ def test_mirror_photo_is_removed_when_recording_fails(client, supabase, upload, 
 
 # -- the /about landing page ---------------------------------------------------------
 
+from aura.landing import CHALLENGE_TABLE  # noqa: E402
+
 CID = "7f0e9c1a-3b5d-4e6f-8a1b-2c3d4e5f6a7b"
 
 
 def _challenge_calls(supabase):
-    return [c for c in supabase.calls if c.request.url.path.endswith("/rest/v1/challenges")]
+    return [c for c in supabase.calls if c.request.url.path.endswith(f"/rest/v1/{CHALLENGE_TABLE}")]
 
 
 @pytest.mark.parametrize("path", ["/about", "/about/"])
@@ -1046,7 +1048,7 @@ def test_about_renders_generic_page(client, path):
 
 
 def test_about_with_shared_challenge(client, supabase):
-    route = supabase.get(f"{REST}/challenges").mock(
+    route = supabase.get(f"{REST}/{CHALLENGE_TABLE}").mock(
         return_value=httpx.Response(200, json=[{"id": CID, "title": "Denim Day"}])
     )
     response = client.get(f"/about?c={CID}")
@@ -1055,17 +1057,48 @@ def test_about_with_shared_challenge(client, supabase):
     assert request.headers["apikey"] == "service" and request.url.params["id"] == f"eq.{CID}"
 
 
+def test_about_duel_uses_capitalised_theme(client, supabase):
+    supabase.get(f"{REST}/{CHALLENGE_TABLE}").mock(
+        return_value=httpx.Response(
+            200, json=[{"id": CID, "title": None, "theme": "denim day", "challenge_type": "duel"}]
+        )
+    )
+    assert "Shared with you: Denim day" in client.get(f"/about?c={CID}").text
+
+
+def test_about_without_service_key_is_generic(settings, supabase):
+    from dataclasses import replace
+
+    from fastapi.testclient import TestClient
+
+    from aura.main import create_app
+
+    with TestClient(create_app(replace(settings, service_role_key=""), start_jobs=False)) as bare:
+        response = bare.get(f"/about?c={CID}")
+    assert response.status_code == 200 and "data-challenge" not in response.text
+    assert _challenge_calls(supabase) == []
+
+
+def test_about_og_url_follows_challenge(client, supabase):
+    supabase.get(f"{REST}/{CHALLENGE_TABLE}").mock(
+        return_value=httpx.Response(200, json=[{"id": CID, "title": "Denim Day"}])
+    )
+    text = client.get(f"/about?c={CID}", headers={"host": "aura.example"}).text
+    assert f'content="http://aura.example/about?c={CID}"' in text
+    assert 'content="http://aura.example/about"' in client.get("/about", headers={"host": "aura.example"}).text
+
+
 def test_about_ignores_bad_or_unknown_challenge(client, supabase):
     response = client.get("/about?c=abc")
     assert response.status_code == 200 and "data-challenge" not in response.text
     assert _challenge_calls(supabase) == []
-    supabase.get(f"{REST}/challenges").mock(return_value=httpx.Response(200, json=[]))
+    supabase.get(f"{REST}/{CHALLENGE_TABLE}").mock(return_value=httpx.Response(200, json=[]))
     response = client.get("/about?c=11111111-2222-4333-8444-555555555555")
     assert response.status_code == 200 and "data-challenge" not in response.text
 
 
 def test_about_survives_supabase_error(client, supabase):
-    supabase.get(f"{REST}/challenges").mock(return_value=httpx.Response(500, json={"message": "boom"}))
+    supabase.get(f"{REST}/{CHALLENGE_TABLE}").mock(return_value=httpx.Response(500, json={"message": "boom"}))
     response = client.get(f"/about?c={CID}")
     assert response.status_code == 200 and "data-challenge" not in response.text
 
@@ -1077,6 +1110,16 @@ def test_about_og_uses_forwarded_proto(client):
 
 def test_about_dev_header_loads_vite(client):
     assert "/@vite/client" in client.get("/about", headers={"x-aura-dev": "1"}).text
+
+
+def test_about_dev_header_ignored_when_built(settings, client):
+    manifest = settings.static_dir / ".vite"
+    manifest.mkdir(parents=True)
+    (manifest / "manifest.json").write_text(
+        '{"src/landing/landing.js": {"file": "assets/l.js", "css": ["assets/l.css"]}}'
+    )
+    text = client.get("/about", headers={"x-aura-dev": "1"}).text
+    assert "/@vite/client" not in text and "/assets/l.js" in text
 
 
 def test_app_routes_still_get_index(built, client):

@@ -26,7 +26,7 @@ from .ai.groq import Groq
 from .ai.removebg import RemoveBg
 from .config import Settings, get_settings
 from .jobs import job_loop
-from .landing import find_challenge, load_assets, render_page
+from .landing import Assets, find_challenge, load_assets, render_page
 from .routes import arena, player, system
 from .security import BodySizeLimit, CatchErrors, RateLimit, RateLimiter, SecurityHeaders
 from .weather import WeatherService
@@ -92,8 +92,11 @@ def install_site(
     @app.get("/about/", include_in_schema=False)
     async def about(request: Request, c: str | None = None) -> HTMLResponse:
         challenge = await find_challenge(getattr(request.app.state, "db", None), settings, c)
-        dev = request.headers.get("x-aura-dev") == "1"
-        page = render_page(origin=request_origin(request), assets=load_assets(static_dir, dev), challenge=challenge)
+        assets = load_assets(static_dir, dev=False)
+        # The dev header only counts while the site is unbuilt, so nobody can swap the scripts on a live page.
+        if request.headers.get("x-aura-dev") == "1" and assets == Assets():
+            assets = load_assets(static_dir, dev=True)
+        page = render_page(origin=request_origin(request), assets=assets, challenge=challenge)
         return HTMLResponse(page, headers=NO_CACHE)
 
     @app.get("/{path:path}", include_in_schema=False)

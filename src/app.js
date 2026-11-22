@@ -468,7 +468,7 @@ function afterRender() {
 
 // A challenge shared through the landing page opens once, after sign-in and the welcome/tutorial are out of the way.
 function openSharedChallenge() {
-  if (!S.user || !S.store || S.modal || S.tutorial?.mode === 'on') return;
+  if (!S.user || !S.store || S.modal || S.tutorial?.mode === 'on' || S.finishPending || S.pendingSheet) return;
   let id = null;
   try { id = localStorage.getItem('aura:shared-challenge'); if (id) localStorage.removeItem('aura:shared-challenge'); } catch { return; /* private mode */ }
   if (id && (S.store.challenges || []).some((challenge) => challenge.id === id)) openSheet('challenge', null, id);
@@ -484,12 +484,14 @@ function coachAfterRender() {
     saveTutorial({ ...S.tutorial, mode: 'done' });
     S.duelOffered = true; // one celebration at a time: the clash tutorial waits for the next visit
     // after a vote, the pick's crowd reveal plays first
-    setTimeout(() => { if (!S.modal && S.store) openSheet('tutorial-done', null); }, S.view === 'Battle' && S.lastPick ? 2200 : 400);
+    S.finishPending = true; // the shared challenge waits for the finish sheet
+    setTimeout(() => { S.finishPending = false; if (!S.modal && S.store) openSheet('tutorial-done', null); }, S.view === 'Battle' && S.lastPick ? 2200 : 400);
     return;
   }
   if (duel && !step && !S.modal) {
     saveDuelTutorial('done');
-    setTimeout(() => { if (!S.modal && S.store) openSheet('duel-done', null); }, 400);
+    S.finishPending = true;
+    setTimeout(() => { S.finishPending = false; if (!S.modal && S.store) openSheet('duel-done', null); }, 400);
     return;
   }
   offerDuelTutorial();
@@ -514,7 +516,8 @@ function offerDuelTutorial() {
   if (S.duelOffered || S.modal || S.tutorial.mode !== 'done' || S.duelTutorial || !duel?.unlocked) return;
   S.duelOffered = true;
   if (!duel.current) { saveDuelTutorial('done'); return; }
-  setTimeout(() => { if (!S.modal && S.store) openSheet('duel-unlock', null); }, 600);
+  S.finishPending = true;
+  setTimeout(() => { S.finishPending = false; if (!S.modal && S.store) openSheet('duel-unlock', null); }, 600);
 }
 
 function sidebar(firstPaint = false) {

@@ -6,6 +6,7 @@ attributes below, so treat the markup as a contract.
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import dataclass
 from functools import lru_cache
 from html import escape
@@ -13,8 +14,11 @@ from pathlib import Path
 from uuid import UUID
 
 from .config import Settings
+from .state import challenge_title
 from .supabase import Supabase
 
+log = logging.getLogger(__name__)
+CHALLENGE_TABLE = "clashes"
 ENTRY = "src/landing/landing.js"
 # Linked from the head (not @import in CSS) so the font request starts with the page.
 FONT_CSS = "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap"
@@ -104,12 +108,14 @@ async def find_challenge(db: Supabase | None, settings: Settings, raw_id: str | 
         return None
     try:
         challenge_id = str(UUID(raw_id))
-        rows = await db.select("challenges", settings.service_role_key, "id,title", {"id": challenge_id})
-        title = rows[0].get("title") if rows else None
+        rows = await db.select(
+            CHALLENGE_TABLE, settings.service_role_key, "id,title,theme,challenge_type", {"id": challenge_id}
+        )
+        title = challenge_title(rows[0]) if rows else None
         if isinstance(title, str) and title.strip():
             return {"id": challenge_id, "title": title}
-    except Exception:
-        pass
+    except Exception as error:
+        log.warning("Shared challenge lookup failed: %s", error)
     return None
 
 
@@ -117,7 +123,7 @@ def _e(value: object) -> str:
     return escape(str(value), quote=True)
 
 
-def _head(origin: str, assets: Assets, title: str | None) -> str:
+def _head(origin: str, assets: Assets, title: str | None, url: str) -> str:
     og_title = f"{title} · {SITE}" if title else f"Which look wins? · {SITE}"
     first = [LOOKS[i] for i in PAIRS[0]]
     meta = {
@@ -129,7 +135,7 @@ def _head(origin: str, assets: Assets, title: str | None) -> str:
         "og:type": "website",
         "og:title": og_title,
         "og:description": DESCRIPTION,
-        "og:url": f"{origin}/about",
+        "og:url": url,
         "og:image": f"{origin}/media/og-landing.jpg",
         "og:image:width": "1200",
         "og:image:height": "630",
@@ -210,10 +216,12 @@ def _body_sections() -> str:
 def render_page(*, origin: str, assets: Assets, challenge: dict | None) -> str:
     """The full HTML document; `challenge` ({id, title}) personalises a shared link."""
     title = challenge["title"] if challenge else None
+    base = origin.rstrip("/")
+    url = f"{base}/about?c={challenge['id']}" if challenge else f"{base}/about"
     attr = f' data-challenge="{_e(challenge["id"])}"' if challenge else ""
     return (
         '<!doctype html>\n<html lang="en">\n'
-        f"{_head(origin.rstrip('/'), assets, title)}\n"
+        f"{_head(base, assets, title, url)}\n"
         f'<body class="landing"{attr}>\n'
         '<a class="skip" href="#main">Skip to content</a>\n'
         '<header class="lp-header"><span class="lp-wordmark">[ AURA <span class="lp-long">FIT &amp; CLASH </span>]</span>'
