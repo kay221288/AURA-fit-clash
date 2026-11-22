@@ -52,8 +52,12 @@ function tutorialSteps() {
   });
 }
 // The server may put a step first (vote before a clash nobody can enter yet); otherwise loop order.
+// On Battle, the practice clash comes first whatever step is next: a new player who opens Battle
+// early gets the sample duel to judge, not an empty runway under the veil.
 function currentStep() {
   const steps = tutorialSteps();
+  const vote = S.view === 'Battle' && steps.find((step) => step.key === 'vote' && !step.done && !step.skipped);
+  if (vote) return vote;
   const first = steps.find((step) => step.key === S.store?.tutorial?.current && !step.done && !step.skipped);
   return first || steps.find((step) => !step.done && !step.skipped) || null;
 }

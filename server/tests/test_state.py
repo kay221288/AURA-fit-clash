@@ -56,6 +56,23 @@ def test_wardrobe_counts_use_in_outfits_and_title_cases_category():
     assert store["outfits"][1]["savedAt"] == 0
 
 
+def test_erased_looks_leave_saved_list_and_counts_but_entries_keep_their_name():
+    raw = {
+        "items": [{"id": "i1", "name": "Tee", "category": "top"}],
+        "outfits": [
+            {"id": "o1", "name": "Kept", "item_ids": ["i1"]},
+            {"id": "o2", "name": "Gone", "item_ids": ["i1"], "removed_at": iso(-timedelta(minutes=5))},
+        ],
+        "clashes": [{"id": "c1", "status": "voting", "theme": "denim", "title": "Denim Day", "ends_at": iso(timedelta(hours=5))}],
+        "submissions": [{"id": "e1", "user_id": "u1", "clash_id": "c1", "outfit_id": "o2"}],
+    }
+    store = shape(raw)
+    assert [outfit["id"] for outfit in store["outfits"]] == ["o1"]
+    assert store["wardrobe"][0]["count"] == 1
+    (entry,) = store["entries"]
+    assert entry["outfit"] == "Gone"
+
+
 def test_catalog_urls_pass_through_and_private_paths_are_signed():
     raw = {
         "items": [

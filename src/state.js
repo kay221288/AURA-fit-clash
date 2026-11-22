@@ -37,6 +37,7 @@ export const S = {
   tagTimer: null,
   tutorial: { mode: '', skip: [], clash: 0 }, // first-run tutorial: mode '' (not asked) | on | off (skipped) | done
   tutorialFor: '',     // the user id S.tutorial was read for
+  eraseOutfit: '',     // the saved look whose Erase is waiting for a confirm
   tutorialPick: null,  // { round, winner }: a tutorial-clash pick waiting for its comment
   weather: { status: 'idle', data: null }, // idle | loading | ready | denied | error
 

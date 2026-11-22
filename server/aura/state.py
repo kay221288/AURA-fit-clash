@@ -260,8 +260,10 @@ def shape_store(
     usernames: Mapping[str, str] = raw.get("usernames", {})
     now_ms = int(now.timestamp() * 1000)
 
+    # Erased looks leave the saved list and the "worn in" counts, but entries still name them.
+    saved_outfits = [outfit for outfit in outfits if not outfit.get("removed_at")]
     used_counts: Counter[str] = Counter()
-    for outfit in outfits:
+    for outfit in saved_outfits:
         for item_id in outfit.get("item_ids") or []:
             used_counts[item_id] += 1
 
@@ -286,7 +288,7 @@ def shape_store(
             "savedAt": epoch_ms(outfit.get("created_at")),
             "image": _image(outfit.get("image_url"), signed),
         }
-        for outfit in outfits
+        for outfit in saved_outfits
     ]
 
     outfit_by_id = {outfit["id"]: outfit for outfit in outfits}
