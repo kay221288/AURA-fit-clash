@@ -26,6 +26,7 @@ def store(**over):
     return {**base, **over}
 
 
+TWO = [{"id": "w1"}, {"id": "w2"}]
 OPEN = {"challenges": [{"id": "c1", "title": "Denim after dark", "prize": "+40 AURA"}], "lobby": {"c1": {"canEnter": True}}}
 ALL_DONE = quests(paid=["starter:vote", "starter:piece", "starter:look"])
 
@@ -66,15 +67,15 @@ def test_new_player_with_no_duel_adds_a_piece():
 
 def test_first_look_needs_a_piece_and_an_open_challenge():
     done_two = quests(paid=["starter:vote", "starter:piece"])
-    move = guide.next_move(store(starter=done_two, wardrobe=[{"id": "i1"}], **OPEN))
+    move = guide.next_move(store(starter=done_two, wardrobe=TWO, **OPEN))
     assert (move["key"], move["enter"], move["reward"]) == ("first-look", "c1", "+25 AURA")
     assert "Denim after dark" in move["body"]
     # nothing to enter: fall through to what is possible instead of a dead button
-    assert guide.next_move(store(starter=done_two, wardrobe=[{"id": "i1"}]))["key"] == "return"
+    assert guide.next_move(store(starter=done_two, wardrobe=TWO))["key"] == "return"
 
 
 def test_after_the_starters_paid_votes_come_first():
-    move = guide.next_move(store(starter=ALL_DONE, matchups=[{}, {}], wardrobe=[{}], **OPEN))
+    move = guide.next_move(store(starter=ALL_DONE, matchups=[{}, {}], wardrobe=TWO, **OPEN))
     assert move["key"] == "judge" and "2 duels are" in move["body"] and "15 of your votes" in move["body"]
     one = guide.next_move(store(starter=ALL_DONE, matchups=[{}]))
     assert "1 duel is" in one["body"]
@@ -82,32 +83,32 @@ def test_after_the_starters_paid_votes_come_first():
 
 def test_then_entering_then_free_judging():
     capped = {"votes": 15, "voteCap": 15, "entries": 0, "entryCap": 3}
-    enter = guide.next_move(store(starter=ALL_DONE, matchups=[{}], wardrobe=[{}], today=capped, **OPEN))
+    enter = guide.next_move(store(starter=ALL_DONE, matchups=[{}], wardrobe=TWO, today=capped, **OPEN))
     assert (enter["key"], enter["enter"]) == ("enter", "c1") and "+40 AURA" in enter["body"]
     spent = {"votes": 15, "voteCap": 15, "entries": 3, "entryCap": 3}
-    free = guide.next_move(store(starter=ALL_DONE, matchups=[{}], wardrobe=[{}], today=spent, **OPEN))
+    free = guide.next_move(store(starter=ALL_DONE, matchups=[{}], wardrobe=TWO, today=spent, **OPEN))
     assert free["key"] == "judge-free" and free["reward"] == ""
 
 
 def test_quiet_game_offers_a_duel_only_from_the_duel_level():
-    quiet = store(starter=ALL_DONE, wardrobe=[{}])
+    quiet = store(starter=ALL_DONE, wardrobe=TWO)
     assert guide.next_move(quiet)["key"] == "return"
     create = guide.next_move({**quiet, "level": {"level": rules.DUEL_MIN_LEVEL}})
     assert (create["key"], create["modal"]) == ("create", "new-challenge")
 
 
 def test_return_move_names_tomorrows_streak_bonus():
-    move = guide.next_move(store(starter=ALL_DONE, wardrobe=[{}], streak=2, mirrorToday=True))
+    move = guide.next_move(store(starter=ALL_DONE, wardrobe=TWO, streak=2, mirrorToday=True))
     assert "day 3" in move["body"] and f"+{rules.streak_reward(3)} AURA" in move["body"]
-    owed = guide.next_move(store(starter=ALL_DONE, wardrobe=[{}], streak=2, mirrorToday=False))
+    owed = guide.next_move(store(starter=ALL_DONE, wardrobe=TWO, streak=2, mirrorToday=False))
     assert owed["key"] == "mirror" and owed["modal"] == "daily-fit"
 
 
 def test_every_move_has_exactly_one_target():
     stores = [
         store(matchups=[{}]), store(), store(starter=ALL_DONE, matchups=[{}]),
-        store(starter=ALL_DONE, wardrobe=[{}], **OPEN), store(starter=ALL_DONE, wardrobe=[{}]),
-        store(starter=ALL_DONE), store(starter=ALL_DONE, wardrobe=[{}], level={"level": 5}),
+        store(starter=ALL_DONE, wardrobe=TWO, **OPEN), store(starter=ALL_DONE, wardrobe=TWO),
+        store(starter=ALL_DONE), store(starter=ALL_DONE, wardrobe=TWO, level={"level": 5}),
     ]
     for case in stores:
         move = guide.next_move(case)
@@ -150,7 +151,7 @@ def test_first_look_goes_to_the_challenge_with_a_look_waiting_for_a_rival():
     waiting = {"id": "waiting", "title": "One look in", "status": "open", "entry_count": 1, "max_entries": 8}
     shaped = store(
         starter=quests(paid=["starter:vote", "starter:piece"]),
-        wardrobe=[{"id": "i1"}],
+        wardrobe=TWO,
         userId="me",
         votes=[],
         entries=[{"id": "e1", "user_id": "rival", "challenge_id": "waiting", "challenge_status": "open"}],
@@ -169,7 +170,7 @@ def test_first_look_goes_to_the_featured_challenge_over_an_empty_duel():
     hero = {"id": "hero", "title": "Weekly theme", "status": "open", "entry_count": 0, "max_entries": 8, "featured": True}
     shaped = store(
         starter=quests(paid=["starter:vote", "starter:piece"]),
-        wardrobe=[{"id": "i1"}],
+        wardrobe=TWO,
         userId="me",
         votes=[],
         entries=[],
@@ -196,6 +197,13 @@ def test_judge_message_counts_practice_pairs_with_real_duels():
     assert "3 duels are waiting" in guide.next_move(shaped)["body"]
 
 
+def test_one_piece_is_not_enough_to_build_a_first_look():
+    done_two = quests(paid=["starter:vote", "starter:piece"])
+    move = guide.next_move(store(starter=done_two, wardrobe=[{"id": "w1"}], **OPEN))
+    assert move["key"] != "first-look" and move.get("enter") != "c1"
+    assert move["key"] == "build"
+
+
 # -- tutorial -------------------------------------------------------------------
 
 
@@ -203,19 +211,34 @@ def test_tutorial_runs_wardrobe_fit_vote_clash_in_order():
     fresh = guide.tutorial(store(**OPEN))
     assert [step["key"] for step in fresh["steps"]] == ["piece", "outfit", "vote", "enter"]
     assert fresh["current"] == "piece" and fresh["steps"][3]["enter"] == "c1"
-    built = guide.tutorial(store(**OPEN, wardrobe=[{"id": "w1"}]))
+    built = guide.tutorial(store(**OPEN, wardrobe=TWO))
     assert built["current"] == "outfit"
-    fitted = guide.tutorial(store(**OPEN, wardrobe=[{"id": "w1"}], outfits=[{"id": "o1"}]))
+    fitted = guide.tutorial(store(**OPEN, wardrobe=TWO, outfits=[{"id": "o1", "pieces": ["w1", "w2"]}]))
     assert fitted["current"] == "vote"
-    voted = guide.tutorial(store(**OPEN, wardrobe=[{"id": "w1"}], outfits=[{"id": "o1"}], practiceVotes=["p1"]))
+    voted = guide.tutorial(store(**OPEN, wardrobe=TWO, outfits=[{"id": "o1", "pieces": ["w1", "w2"]}], practiceVotes=["p1"]))
     assert voted["current"] == "enter"
 
 
 def test_tutorial_steps_come_from_what_the_player_has():
-    done = guide.tutorial(store(starter=ALL_DONE, wardrobe=[{"id": "w1"}], outfits=[{"id": "o1"}]))
+    done = guide.tutorial(store(starter=ALL_DONE, wardrobe=TWO, outfits=[{"id": "o1", "pieces": ["w1", "w2"]}]))
     assert all(step["done"] for step in done["steps"]) and done["current"] is None
     practiced = guide.tutorial(store(practiceVotes=["p1"]))
     assert practiced["steps"][2]["done"]
+
+
+def test_tutorial_piece_step_needs_two_pieces():
+    one = guide.tutorial(store(wardrobe=[{"id": "w1"}]))
+    assert not one["steps"][0]["done"] and one["current"] == "piece"
+    two = guide.tutorial(store(wardrobe=TWO))
+    assert two["steps"][0]["done"] and two["current"] == "outfit"
+
+
+def test_tutorial_fit_step_needs_a_look_with_two_pieces():
+    # a one-piece look saved before the rule can't enter a clash, so it doesn't finish the step
+    old = guide.tutorial(store(wardrobe=TWO, outfits=[{"id": "o0", "pieces": ["w1"]}]))
+    assert not old["steps"][1]["done"] and old["current"] == "outfit"
+    new = guide.tutorial(store(wardrobe=TWO, outfits=[{"id": "o0", "pieces": ["w1"]}, {"id": "o1", "pieces": ["w1", "w2"]}]))
+    assert new["steps"][1]["done"]
 
 
 def test_tutorial_enters_the_clash_with_a_look_waiting_first():
@@ -225,7 +248,7 @@ def test_tutorial_enters_the_clash_with_a_look_waiting_first():
 
 
 def test_tutorial_offers_a_new_duel_only_from_the_duel_level():
-    ready = {"wardrobe": [{"id": "w1"}], "outfits": [{"id": "o1"}], "practiceVotes": ["p1"]}
+    ready = {"wardrobe": TWO, "outfits": [{"id": "o1", "pieces": ["w1", "w2"]}], "practiceVotes": ["p1"]}
     early = guide.tutorial(store(**ready))
     assert early["current"] == "enter" and early["steps"][3]["enter"] is None and not early["steps"][3]["create"]
     leveled = guide.tutorial(store(**ready, level={"level": rules.DUEL_MIN_LEVEL}))

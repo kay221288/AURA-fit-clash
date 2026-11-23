@@ -37,6 +37,9 @@ VOTABLE_STATUSES = ("open", "voting")
 # Creating a duel: the player's level, and how many players the creator may let in.
 # Level 3 (110 AURA): level 2 came on day one, too soon to start duels (owner, 2026-11-22).
 DUEL_MIN_LEVEL = 3
+# A fit (saved look or clash entry) needs this many different wardrobe pieces (owner, 2026-11-23).
+# aura_save_outfit and aura_submit_verified_entry enforce it.
+MIN_OUTFIT_PIECES = 2
 DUEL_MIN_PLAYERS = 2
 DUEL_MAX_PLAYERS = 10
 # How long a duel runs, chosen by its creator. The clock starts when the last challenger enters.
