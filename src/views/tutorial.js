@@ -1,16 +1,18 @@
 import { S } from '../state.js';
 import { e, I, sparkle } from '../lib/ui.js';
 
-// The first-run tutorial, in the order a new player needs things: clothes, a fit, a clash, a vote.
-// Which steps are done comes from the server (aura/guide.py tutorial); on/done lives in the browser.
+// The first-run tutorial, in the order a new player needs things: clothes, a fit, a vote, a clash,
+// then the streak star. Which of the first four are done comes from the server (aura/guide.py
+// tutorial); the star step is done once the player taps the star. On/done lives in the browser.
 // Every player who hasn't finished it starts on the welcome (welcome.js); there is no skip.
 const STEPS = {
   piece: { word: 'Wardrobe', icon: 'Wardrobe', view: 'Wardrobe', title: 'Add your clothes', line: 'Snap the pieces you own.' },
   outfit: { word: 'Build', icon: 'Outfit Builder', view: 'Outfit Builder', title: 'Build a fit', line: 'Name it, pick your pieces, save.' },
   enter: { word: 'Clash', icon: 'Crown', view: 'Challenges', title: 'Enter a clash', line: 'Wear your fit and add a mirror shot.' },
   vote: { word: 'Vote', icon: 'Duel', view: 'Battle', title: 'Vote', line: "Pick the look you'd wear." },
+  streak: { word: 'Streak', icon: 'Flame', view: '', title: 'Keep your streak', line: 'Tap the star.' }, // the star is on every page
 };
-const ORDER = ['piece', 'outfit', 'vote', 'enter'];
+const ORDER = ['piece', 'outfit', 'vote', 'enter', 'streak'];
 
 // The tutorial's own clash: three sample duels (public/tutorial, team-supplied photos), judged only here.
 // Picks and comments stay in this browser; nothing reaches real players or the leaderboard.
@@ -26,8 +28,8 @@ const COMMENT_CHIPS = ['Color', 'Fit', 'Theme', 'Vibe'];
 const tutorialKey = () => `aura-tutorial:${S.user?.id || 'guest'}`;
 
 function readTutorial() {
-  try { const saved = JSON.parse(localStorage.getItem(tutorialKey()) || 'null'); if (saved?.mode) return { mode: saved.mode, skip: saved.skip || [], clash: saved.clash || 0 }; } catch { /* private mode or bad JSON */ }
-  return { mode: '', skip: [], clash: 0 };
+  try { const saved = JSON.parse(localStorage.getItem(tutorialKey()) || 'null'); if (saved?.mode) return { mode: saved.mode, skip: saved.skip || [], clash: saved.clash || 0, star: Boolean(saved.star) }; } catch { /* private mode or bad JSON */ }
+  return { mode: '', skip: [], clash: 0, star: false };
 }
 function saveTutorial(next) {
   S.tutorial = next;
@@ -46,8 +48,8 @@ function tutorialSteps() {
   const server = S.store?.tutorial?.steps || [];
   return ORDER.map((key) => {
     const row = server.find((step) => step.key === key) || { key, done: false };
-    const done = row.done || (key === 'piece' && savedOne()) || (key === 'enter' && fitJob()?.status === 'entered') || (key === 'vote' && (S.tutorial.clash || 0) >= CLASH_ROUNDS);
-    const ready = key === 'vote' ? true : row.ready; // the tutorial clash is always there to judge
+    const done = row.done || (key === 'piece' && savedOne()) || (key === 'enter' && fitJob()?.status === 'entered') || (key === 'vote' && (S.tutorial.clash || 0) >= CLASH_ROUNDS) || (key === 'streak' && S.tutorial.star);
+    const ready = ['vote', 'streak'].includes(key) ? true : row.ready; // the tutorial clash and the star are always there
     return { ...STEPS[key], ...row, ready, done, skipped: !done && S.tutorial.skip.includes(key) };
   });
 }
@@ -76,7 +78,9 @@ function tutorialCommentScene(board) {
   return `<div class="arena-scene is-waiting is-comment"><div class="duel-lane lane-left">${board(pick.winner, 'back')}</div><div class="scene-copy"><h2>Why ${e(pick.winner.name)}’s look?</h2><form class="comment-form" id="tutorial-comment-form"><div class="comment-chips" role="group" aria-label="Quick reasons">${chips}</div><label class="sr-only" for="tutorial-comment">Your comment</label><textarea id="tutorial-comment" name="comment" rows="2" maxlength="140" required placeholder="e.g. The coat makes it"></textarea><button class="button primary" type="submit">Send ${I('Arrow', 15)}</button></form></div></div>`;
 }
 
-const sameView = (view) => S.view === view || (view === 'Challenges' && S.view === 'Explore');
+const sameView = (view) => !view || S.view === view || (view === 'Challenges' && S.view === 'Explore');
+// On a phone the star sits in the menu drawer, so the menu button comes first.
+const starHidden = () => window.matchMedia('(max-width: 920px)').matches && !S.mobileOpen;
 
 // The element the ring points at on the step's page, or null.
 // What the spotlight lights: `holes` the player may use, `point` the one the arrow aims at.
@@ -108,6 +112,7 @@ function coachPlan(step) {
     const button = step.enter ? `[data-action="enter-challenge"][data-id="${CSS.escape(step.enter)}"]` : step.create ? '.lobby-toolbar [data-modal="new-challenge"], .arena-actions [data-modal="new-challenge"]' : '';
     return { holes: button, point: button };
   }
+  if (step.key === 'streak') return starHidden() ? { holes: '.mobile-menu', point: '.mobile-menu' } : { holes: '.streak-orbit', point: '.streak-orbit' };
   if (step.key === 'vote') return S.tutorialPick ? { holes: '.is-comment .scene-copy', point: '#tutorial-comment' } : { holes: '.duel-stage, .duel-head', point: '' };
   return null;
 }
@@ -161,7 +166,7 @@ function duelDoneBody() {
   return `<span class="fit-eyebrow">YOUR CLASH</span><h2 id="duel-done-title">It’s live.</h2><p class="reward-gain">${sparkle()} Create · Enter · Win</p><button class="button primary" data-action="close-modal">Keep playing ${I('Arrow', 16)}</button>`;
 }
 
-// One bar at the foot of the page: where you are in four steps, what to do, one button.
+// One bar at the foot of the page: where you are in five steps, what to do, one button.
 function coachDock() {
   if (duelTutorialOn()) return duelDock();
   if (!tutorialOn()) return '';
@@ -173,7 +178,7 @@ function coachDock() {
   const stuck = here && ((step.key === 'enter' && !step.enter && !step.create) || (step.key === 'vote' && !step.ready));
   const round = Math.min((S.tutorial.clash || 0) + 1, CLASH_ROUNDS);
   const voteLine = S.tutorialPick ? 'Say why you picked it.' : `Double-tap or drag the look you’d wear. ${round} of ${CLASH_ROUNDS}.`;
-  const line = checking ? 'Checking your fit…' : step.key === 'piece' && savingNow() ? 'Saving your clothes…' : step.key === 'piece' && saveFailed() ? 'Tap Retry, or add another piece.' : stuck ? 'Nothing open yet.' : !here ? `Tap ${{ piece: 'Wardrobe', outfit: 'Builder', enter: 'Explore', vote: 'Battle' }[step.key]} to go there.` : step.key === 'vote' ? voteLine : step.line;
+  const line = checking ? 'Checking your fit…' : step.key === 'piece' && savingNow() ? 'Saving your clothes…' : step.key === 'piece' && saveFailed() ? 'Tap Retry, or add another piece.' : stuck ? 'Nothing open yet.' : step.key === 'streak' && starHidden() ? 'Open the menu.' : !here ? `Tap ${{ piece: 'Wardrobe', outfit: 'Builder', enter: 'Explore', vote: 'Battle' }[step.key]} to go there.` : step.key === 'vote' ? voteLine : step.line;
   const action = checking ? '' : stuck
     ? `<button class="button outline coach-cta" id="coach-next" data-action="tutorial-skip-step" data-id="${step.key}">${steps.filter((row) => !row.done && !row.skipped).length === 1 ? 'Finish' : 'Next step'} ${I('Arrow', 14)}</button>`
     : '';
@@ -181,7 +186,7 @@ function coachDock() {
 }
 
 function tutorialDoneBody() {
-  return `<span class="fit-eyebrow">TUTORIAL</span><h2 id="tutorial-done-title">You're in the game.</h2><p class="reward-gain">${sparkle()} Wardrobe · Fit · Vote · Clash</p><button class="button primary" data-action="close-modal">Keep playing ${I('Arrow', 16)}</button>`;
+  return `<span class="fit-eyebrow">TUTORIAL</span><h2 id="tutorial-done-title">You're in the game.</h2><p class="reward-gain">${sparkle()} Wardrobe · Fit · Vote · Clash · Streak</p><button class="button primary" data-action="close-modal">Keep playing ${I('Arrow', 16)}</button>`;
 }
 
 export { CLASH_ROUNDS, TUTORIAL_CLASH, tutorialCommentScene, tutorialPair, STEPS, coachDock, coachPlan, currentStep, readTutorial, saveTutorial, tutorialDoneBody, tutorialOn, duelDoneBody, duelStep, duelTutorialOn, duelUnlockBody, readDuelTutorial, saveDuelTutorial };
