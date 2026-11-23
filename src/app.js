@@ -175,6 +175,11 @@ function subscribe() {
 // The featured challenge's countdown ticks each second without a full render.
 setInterval(() => root.querySelectorAll('[data-ends]').forEach((node) => { node.textContent = countdown(node.dataset.ends); }), 1000);
 
+// Hidden for now: the /about landing page and the Forgot password link. VITE_LANDING=1 and
+// VITE_PASSWORD_RESET=1 bring them back. A reset link already emailed still works.
+const SHOW_LANDING = import.meta.env.VITE_LANDING === '1';
+const SHOW_PASSWORD_RESET = import.meta.env.VITE_PASSWORD_RESET === '1';
+
 // A password-reset email links back here with type=recovery; read it before the URL is tidied.
 const RECOVERING = typeof location !== 'undefined' && /type=recovery/.test(location.hash);
 function openPendingSheet() {
@@ -558,7 +563,7 @@ function renderAuth() {
   const login = S.authMode === 'login';
   const field = (name, label, type, complete, hint) => `<label class="auth-field">${label}${type === 'password' ? '<span class="pw-wrap">' : ''}<input name="${name}" type="${type}" required autocomplete="${complete}" placeholder="${hint}" aria-describedby="err-${name}">${type === 'password' ? `<button type="button" class="pw-toggle" data-action="toggle-password" aria-pressed="false" aria-label="Show password">${I('Eye', 18)}</button></span>` : ''}<small class="field-error" id="err-${name}"></small></label>`;
   const tab = (mode, label) => `<button type="button" role="tab" id="tab-${mode}" aria-controls="auth-panel" aria-selected="${S.authMode === mode}" tabindex="${S.authMode === mode ? 0 : -1}" class="${S.authMode === mode ? 'active' : ''}" data-auth-mode="${mode}">${label}</button>`;
-  paint(`<main class="auth-shell"><section class="auth-screen"><div class="auth-art"><div class="auth-portrait-placeholder" aria-hidden="true"><picture><source srcset="${heroPhotoAvif}" type="image/avif"><img class="auth-photo editorial" src="${heroPhoto}" alt="" width="1000" height="1400" fetchpriority="high" decoding="async"></picture><span>${sparkle()}</span></div><div class="auth-art-copy"><p role="heading" aria-level="1">BUILD A LOOK FROM CLOTHES YOU OWN.<br>ENTER A STYLE CHALLENGE. WIN THE VOTE.</p></div></div><div class="auth-card"><h2>${login ? 'Welcome back.' : 'Start your wardrobe.'}</h2><div class="auth-tabs" role="tablist" aria-label="Account">${tab('signup', 'Create account')}${tab('login', 'Sign in')}<span class="tab-ink" aria-hidden="true"></span></div><div id="auth-panel" role="tabpanel" aria-labelledby="tab-${S.authMode}"><form id="auth-form" class="form-stack" novalidate>${!login ? field('display_name', 'Your name', 'text', 'name', 'How should we call you?') : ''}${field('email', 'Email', 'email', 'email', 'you@example.com')}${field('password', 'Password', 'password', login ? 'current-password' : 'new-password', 'At least 8 characters')}${login ? '<button type="button" class="link-button auth-forgot" data-action="auth-forgot">Forgot password?</button>' : ''}<div class="auth-error" id="auth-error" role="alert" hidden></div><button class="button primary auth-submit" type="submit">${login ? 'Sign in to AURA' : 'Create my AURA account'} ${I('Arrow', 15)}</button></form><a class="link-button auth-about" href="/about">What's AURA?</a></div></div></section></main>`);
+  paint(`<main class="auth-shell"><section class="auth-screen"><div class="auth-art"><div class="auth-portrait-placeholder" aria-hidden="true"><picture><source srcset="${heroPhotoAvif}" type="image/avif"><img class="auth-photo editorial" src="${heroPhoto}" alt="" width="1000" height="1400" fetchpriority="high" decoding="async"></picture><span>${sparkle()}</span></div><div class="auth-art-copy"><p role="heading" aria-level="1">BUILD A LOOK FROM CLOTHES YOU OWN.<br>ENTER A STYLE CHALLENGE. WIN THE VOTE.</p></div></div><div class="auth-card"><h2>${login ? 'Welcome back.' : 'Start your wardrobe.'}</h2><div class="auth-tabs" role="tablist" aria-label="Account">${tab('signup', 'Create account')}${tab('login', 'Sign in')}<span class="tab-ink" aria-hidden="true"></span></div><div id="auth-panel" role="tabpanel" aria-labelledby="tab-${S.authMode}"><form id="auth-form" class="form-stack" novalidate>${!login ? field('display_name', 'Your name', 'text', 'name', 'How should we call you?') : ''}${field('email', 'Email', 'email', 'email', 'you@example.com')}${field('password', 'Password', 'password', login ? 'current-password' : 'new-password', 'At least 8 characters')}${login && SHOW_PASSWORD_RESET ? '<button type="button" class="link-button auth-forgot" data-action="auth-forgot">Forgot password?</button>' : ''}<div class="auth-error" id="auth-error" role="alert" hidden></div><button class="button primary auth-submit" type="submit">${login ? 'Sign in to AURA' : 'Create my AURA account'} ${I('Arrow', 15)}</button></form>${SHOW_LANDING ? '<a class="link-button auth-about" href="/about">What\'s AURA?</a>' : ''}</div></div></section></main>`);
   placeTabInk();
 }
 
@@ -680,7 +685,7 @@ root.addEventListener('click', (event) => {
     const input = node.parentElement.querySelector('input'); const show = input.type === 'password';
     input.type = show ? 'text' : 'password'; node.setAttribute('aria-pressed', String(show)); node.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
   }
-  else if (node.dataset.action === 'auth-forgot') sendPasswordReset();
+  else if (node.dataset.action === 'auth-forgot' && SHOW_PASSWORD_RESET) sendPasswordReset();
   else if (node.dataset.view) go(node.dataset.view);
   else if (node.dataset.modal) openSheet(node.dataset.modal, node, node.dataset.id || '');
   else if (node.dataset.filter) {
@@ -1279,7 +1284,7 @@ function keepToast() {
   if (liveToast && region && !region.childNodes.length) region.innerHTML = liveToast.html;
 }
 async function shareChallenge(id) {
-  const url = new URL('/about?c=' + encodeURIComponent(id), location.origin).href;
+  const url = new URL(SHOW_LANDING ? '/about?c=' + encodeURIComponent(id) : '/', location.origin).href;
   const title = (S.store.challenges || []).find((challenge) => challenge.id === id)?.title || 'A duel on AURA';
   if (navigator.share) {
     try { await navigator.share({ title, url }); return; } catch (error) { if (error?.name === 'AbortError') return; } // refused (e.g. desktop): copy instead

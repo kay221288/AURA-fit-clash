@@ -17,7 +17,7 @@ import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
@@ -93,7 +93,9 @@ def install_site(
 
     @app.get("/about", include_in_schema=False)
     @app.get("/about/", include_in_schema=False)
-    async def about(request: Request, c: str | None = None) -> HTMLResponse:
+    async def about(request: Request, c: str | None = None) -> Response:
+        if not settings.landing:
+            return RedirectResponse("/", status_code=302, headers=NO_CACHE)
         challenge = await find_challenge(getattr(request.app.state, "db", None), settings, c)
         # Only the Vite dev proxy, connecting from this machine, gets the dev scripts;
         # a remote client can't swap them on a live page, and a stale dist/ can't hide them in dev.

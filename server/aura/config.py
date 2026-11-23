@@ -94,6 +94,8 @@ class Settings:
     job_secret: str = ""
     cors_origins: tuple[str, ...] = ()
     api_docs: bool = False
+    # The /about landing page is hidden for now; VITE_LANDING=1 brings it back (the app reads the same flag).
+    landing: bool = False
 
     @property
     def configured(self) -> bool:
@@ -136,6 +138,7 @@ def settings_from_env() -> Settings:
         job_secret=_first("AURA_JOB_SECRET"),
         cors_origins=origins,
         api_docs=_flag("AURA_API_DOCS", False),
+        landing=_flag("VITE_LANDING", False),
     )
 
 
