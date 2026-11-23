@@ -32,9 +32,9 @@ export const S = {
   drag: 0,
   builder: null,
   fitJobs: [],         // background Fit Authenticator checks: { key, challengeId, title, form, labels, photo, status, v, message }
-  lastPick: null,      // { voteId, name, split, canTag, tag }: what the last vote did, shown under the duel
+  lastPick: null,      // { voteId, name, split, noted, tags }: what the last vote did, shown under the duel
   combo: 0,            // picks in a row that agree with the crowd
-  tagTimer: null,
+  commentPick: null,   // { voteId, winner, tags, body }: a real pick waiting for its comment (Send or Skip)
   tutorial: { mode: '', skip: [], clash: 0 }, // first-run tutorial: mode '' (not asked) | on | off (skipped) | done
   tutorialFor: '',     // the user id S.tutorial was read for
   eraseOutfit: '',     // the saved look whose Erase is waiting for a confirm

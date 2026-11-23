@@ -204,7 +204,7 @@ async function boot() {
     if (event === 'PASSWORD_RECOVERY') S.pendingSheet = 'new-password';
     if (S.user && !hadUser) refresh().then(() => { subscribe(); openPendingSheet(); }).catch(showError);
     else if (event === 'PASSWORD_RECOVERY') openPendingSheet();
-    else if (!S.user && hadUser) { S.store = null; S.modal = ''; S.opener = null; shownModal = ''; renderAuth(); }
+    else if (!S.user && hadUser) { S.store = null; S.commentPick = null; S.lastPick = null; S.modal = ''; S.opener = null; shownModal = ''; renderAuth(); }
   });
   if (S.user) {
     try { await refresh(); } catch (error) { if (await sessionLost(error)) return; throw error; }
@@ -611,6 +611,8 @@ root.addEventListener('focusout', (event) => {
   const input = event.target; const rule = input.closest?.('#auth-form') && AUTH_RULES[input.name];
   if (rule && input.value) fieldError(input, rule(input.value));
 });
+// The comment draft lives in state, so a refresh while the box isn't focused keeps what was typed.
+root.addEventListener('input', (event) => { if (event.target.id === 'vote-comment' && S.commentPick) S.commentPick.body = event.target.value; });
 root.addEventListener('input', (event) => { if (event.target.getAttribute?.('aria-invalid') === 'true') fieldError(event.target, AUTH_RULES[event.target.name]?.(event.target.value) || ''); });
 
 // Forgot password: Supabase emails a link back to this site, which opens the new-password sheet.
@@ -655,7 +657,7 @@ async function authSubmit(event) {
 }
 
 // Events are delegated from #root once, so morphing never needs to rebind.
-const SUBMITS = { 'auth-form': (event) => authSubmit(event), 'add-item-form': (event) => addWardrobeItem(event), 'new-challenge-form': (event) => createChallenge(event), 'enter-challenge-form': (event) => enterChallenge(event), 'profile-form': (event) => updateProfile(event), 'ai-tidy-form': (event) => saveAiTidy(event), 'weather-city-form': (event) => setWeatherCity(event), 'tutorial-comment-form': (event) => sendTutorialComment(event), 'erase-form': (event) => eraseAccount(event), 'daily-fit-form': (event) => postMirror(event), 'new-password-form': (event) => setNewPassword(event) };
+const SUBMITS = { 'auth-form': (event) => authSubmit(event), 'add-item-form': (event) => addWardrobeItem(event), 'new-challenge-form': (event) => createChallenge(event), 'enter-challenge-form': (event) => enterChallenge(event), 'profile-form': (event) => updateProfile(event), 'ai-tidy-form': (event) => saveAiTidy(event), 'weather-city-form': (event) => setWeatherCity(event), 'tutorial-comment-form': (event) => sendTutorialComment(event), 'vote-comment-form': (event) => sendVoteComment(event), 'erase-form': (event) => eraseAccount(event), 'daily-fit-form': (event) => postMirror(event), 'new-password-form': (event) => setNewPassword(event) };
 
 // Erasing deletes the account on the server, then drops the local session (the old token no longer works).
 async function eraseAccount(event) {
@@ -825,7 +827,12 @@ async function actionClick(event, node) {
   else if (action === 'watch-challenge') { S.focusChallenge = id; leaveTo('Battle'); }
   else if (action === 'fit-retry') { const job = S.fitJobs.find((row) => row.key === id); if (job) { if (S.modal) closeSheet(); runFitCheck(job); } }
   else if (action === 'dismiss-fit') dismissFit(id);
-  else if (action === 'critique-tag') tagPick(node.dataset.tag);
+  else if (action === 'comment-tag' && S.commentPick) {
+    const tags = S.commentPick.tags; const tag = node.dataset.tag;
+    S.commentPick.tags = tags.includes(tag) ? tags.filter((item) => item !== tag) : [...tags, tag];
+    render();
+  }
+  else if (action === 'comment-skip') { S.commentPick = null; S.dealIn = true; render(); }
   else if (action === 'remove-item') removeItem(id);
   else if (action === 'erase-outfit-ask') { S.eraseOutfit = S.sheetId; render(); root.querySelector('[data-action="erase-outfit-keep"]')?.focus(); }
   else if (action === 'erase-outfit-keep') { S.eraseOutfit = ''; render(); root.querySelector('.erase-link')?.focus(); }
@@ -1085,28 +1092,36 @@ async function updateProfile(event) {
   });
 }
 
-// One tap on a tag under the duel is the whole critique. It is sent behind the next duel.
-async function tagPick(tag) {
-  const pick = S.lastPick; if (!pick?.canTag || !tag) return;
-  pick.canTag = false; pick.tag = tag; clearTimeout(S.tagTimer);
+// The comment on a real pick: the chosen tags and a few words. The next duel deals in while it
+// sends; if it fails, the comment comes back so nothing typed is lost.
+async function sendVoteComment(event) {
+  event.preventDefault();
+  const pick = S.commentPick; if (!pick) return;
+  const body = String(new FormData(event.target).get('comment') || '').trim();
+  if (!body && !pick.tags.length) { root.querySelector('#vote-comment')?.focus(); return; }
+  S.commentPick = null; S.dealIn = true;
+  const last = S.lastPick?.voteId === pick.voteId ? S.lastPick : null;
+  if (last) { last.noted = true; last.tags = pick.tags; }
   if (isDemo) { S.store = demoGrant(S.store, 'critique', 1, `critique:${pick.voteId}`); render(); rewardToast('+1 AURA · Critique'); return; }
   render();
-  try { await api('/critiques', { method: 'POST', json: { vote_id: pick.voteId, tags: [tag] } }); }
-  catch (error) { pick.tag = ''; pick.canTag = true; render(); toast(error.message); return; }
+  try { await api('/critiques', { method: 'POST', json: { vote_id: pick.voteId, tags: pick.tags, body: body || null } }); }
+  catch (error) {
+    if (last) last.noted = false;
+    if (!S.commentPick && S.lastPick?.voteId === pick.voteId) S.commentPick = { ...pick, body }; // no newer vote: offer it again
+    render(); toast(error.message); return;
+  }
   refresh(true); // skipped while a vote is in flight; that vote's own refresh picks the reward up
 }
 
-// What the pick did: the crowd split, the combo, and a short window to tag why.
+// Keyboard voters land on the first reason; the text box isn't focused, so a phone keyboard doesn't pop up.
+const focusComment = () => { if (S.commentPick && !S.modal) root.querySelector('[data-action="comment-tag"]')?.focus({ preventScroll: true }); };
+
+// What the pick did: the crowd split and the combo. A pick on a real look then asks why;
+// critiques go on a player's entry, so practice looks don't take them.
 function notePick(voteId, winner, split) {
   if (split?.verdict === 'with') S.combo += 1; else if (split?.verdict === 'against') S.combo = 0;
-  // critique tags go on a player's entry, so practice looks don't take them
-  S.lastPick = { voteId, name: winner.name, split: split || null, canTag: !winner.practice, tag: '' };
-  clearTimeout(S.tagTimer);
-  S.tagTimer = setTimeout(() => {
-    if (S.lastPick?.voteId !== voteId || !S.lastPick.canTag) return;
-    S.lastPick.canTag = false;
-    if (S.view === 'Battle' && !S.modal && !S.voteBusy) render();
-  }, 9000);
+  S.lastPick = { voteId, name: winner.name, split: split || null, noted: false, tags: [] };
+  S.commentPick = winner.practice ? null : { voteId, winner, tags: [], body: '' };
 }
 
 // Where earned AURA lands: the sidebar ring on desktop, the level pip by the avatar on phones.
@@ -1155,7 +1170,7 @@ async function eraseOutfit(id) {
 async function castVote(direction) {
   // A second vote during the crown beat fast-forwards it, so the animation never holds the player up.
   if (S.voteBusy) { S.beat?.skip(); return; }
-  if (S.tutorialPick) return; // a comment is owed on the tutorial pick first
+  if (S.tutorialPick || S.commentPick) return; // the last pick's comment (or Skip) comes first
   const pair = getMatchup(); if (!pair) { toast('No open matchups yet. Join a challenge in Explore.'); return; }
   S.voteBusy = true;
   const side = direction < 0 ? 'left' : 'right';
@@ -1196,7 +1211,7 @@ async function castVote(direction) {
     await stamp;
     S.voteBusy = false; S.sessionPicks += 1; S.dealIn = true;
     notePick(voteId, winner, demoSplit(forecast(winner.elo, loser.elo), S.sessionPicks));
-    render();
+    render(); focusComment();
     if (S.store.auraPoints > prevAura) flyAura(origin, auraTarget());
     if (note) rewardToast(note);
     return;
@@ -1217,6 +1232,7 @@ async function castVote(direction) {
   S.store = { ...S.store, [judged]: [...(S.store[judged] || []), pair.pairKey] };
   await refresh().catch(showError);
   if (root.querySelector('.duel-stage[data-result]')) render();
+  focusComment();
   if (S.store.auraPoints > before) flyAura(origin, auraTarget());
 }
 

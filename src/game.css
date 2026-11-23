@@ -297,6 +297,9 @@
 .comment-chips button:hover { background: #ffffff14; }
 .comment-form textarea { width: 100%; min-height: 64px; padding: 10px 12px; border: 1px solid #9d6869; border-radius: var(--r-md); background: #ffffff10; color: inherit; resize: vertical; }
 .comment-form .button { align-self: flex-start; }
+.comment-chips button[aria-pressed="true"] { background: var(--crimson); border-color: var(--crimson); color: #fff; }
+.comment-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.comment-actions .comment-reward { color: var(--gold-light, #ecd3a2); font-size: 12px; font-weight: 700; }
 
 /* ============================ Erase account ============================ */
 .profile-signout { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }

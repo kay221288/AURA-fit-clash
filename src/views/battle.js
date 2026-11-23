@@ -90,15 +90,22 @@ function scene(mode, own) {
   return `<div class="arena-scene is-${mode}">${ghostFrame('Look 01', 'left')}${words}${ghostFrame('Look 02', 'right')}</div>`;
 }
 
-const TAGS = ['Color', 'Fit', 'Theme'];
+const TAGS = ['Color', 'Fit', 'Theme']; // the critique tags the database accepts
 
-// What your last pick did: your run of picks that agree with the crowd,
-// and three one-tap tags for why. It sits where the hint was, so the next duel is never covered.
+// After a pick on a real look: the chosen look, then why. Chips are the tags, the box is the note;
+// either one sends. The next duel waits for Send or Skip.
+function commentScene() {
+  const pick = S.commentPick; if (!pick) return '';
+  const chips = TAGS.map((tag) => { const key = tag.toLowerCase(); return `<button type="button" data-action="comment-tag" data-tag="${key}" aria-pressed="${pick.tags.includes(key)}">${tag}</button>`; }).join('');
+  return `<div class="arena-scene is-waiting is-comment"><div class="duel-lane lane-left">${outfitBoard(pick.winner, 'back')}</div><div class="scene-copy"><h2>Why ${e(pick.winner.name)}’s look?</h2><form class="comment-form" id="vote-comment-form"><div class="comment-chips" role="group" aria-label="Quick reasons">${chips}</div><label class="sr-only" for="vote-comment">Your comment</label><textarea id="vote-comment" name="comment" rows="2" maxlength="300" placeholder="e.g. The coat makes it">${e(pick.body)}</textarea><div class="comment-actions"><button class="button primary" type="submit">Send ${I('Arrow', 15)}</button><button class="button ghost" type="button" data-action="comment-skip">Skip</button><small class="comment-reward">+${S.store.today?.critiqueReward || 1} AURA</small></div></form></div></div>`;
+}
+
+// What your last pick did: your run of picks that agree with the crowd, and the comment you sent.
+// It sits where the hint was, so the next duel is never covered.
 function pickRow() {
   const last = S.lastPick; if (!last) return '';
   const combo = S.combo >= 2 ? `<span class="combo-badge ${[3, 5, 10].includes(S.combo) ? 'is-milestone' : ''}" aria-label="${S.combo} picks in a row with the crowd"><b>×${S.combo}</b><small>in sync</small></span>` : '';
-  const tags = last.tag ? `<span class="pick-tags is-sent">${I('Check', 14)} Noted: ${e(last.tag)}</span>`
-    : last.canTag ? `<span class="pick-tags"><span>Why ${e(last.name)}’s look?</span>${TAGS.map((tag) => `<button data-action="critique-tag" data-tag="${tag.toLowerCase()}">${tag}</button>`).join('')}<small>+${S.store.today?.critiqueReward || 1}</small></span>` : '';
+  const tags = last.noted ? `<span class="pick-tags is-sent">${I('Check', 14)} Noted${last.tags.length ? `: ${e(last.tags.join(', '))}` : ''}</span>` : '';
   return combo || tags ? `<div class="pick-row" id="pick-${e(last.voteId)}" role="status">${combo}${tags}</div>` : '';
 }
 
@@ -112,7 +119,7 @@ function battlePage() {
 
   return `<div class="page battle-page">
     <h1 class="sr-only">Fit Clash Battle</h1>
-    <section class="arena is-${S.tutorialPick ? 'waiting' : mode}" aria-label="Duel">${S.tutorialPick ? tutorialCommentScene(outfitBoard) : `${pair ? liveStage(pair) : scene(mode, own)}${pair?.tutorial ? '' : pickRow()}`}</section>
+    <section class="arena is-${S.tutorialPick || S.commentPick ? 'waiting' : mode}" aria-label="Duel">${S.tutorialPick ? tutorialCommentScene(outfitBoard) : S.commentPick ? commentScene() : `${pair ? liveStage(pair) : scene(mode, own)}${pair?.tutorial ? '' : pickRow()}`}</section>
   </div>`;
 }
 
