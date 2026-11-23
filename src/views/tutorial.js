@@ -12,13 +12,13 @@ const STEPS = {
 };
 const ORDER = ['piece', 'outfit', 'vote', 'enter'];
 
-// The tutorial's own clash: three sample duels (public/tutorial, Pexels photos), judged only here.
+// The tutorial's own clash: three sample duels (public/tutorial, team-supplied photos), judged only here.
 // Picks and comments stay in this browser; nothing reaches real players or the leaderboard.
 const sample = (n, name, outfit) => ({ id: `tutorial-${n}`, name, outfit, image: `/tutorial/look-${n}.webp`, elo: 1000, sample: true });
 const TUTORIAL_CLASH = [
-  { theme: 'Street style', looks: [sample(1, 'Mira', 'Denim day'), sample(2, 'June', 'Lace at night')] },
-  { theme: 'Layer it up', looks: [sample(3, 'Theo', 'Camel coat'), sample(4, 'Kofi', 'Plaid and stripes')] },
-  { theme: 'Utility', looks: [sample(5, 'Dane', 'Utility vest'), sample(6, 'Ama', 'All white')] },
+  { theme: 'Mirror check', looks: [sample(1, 'June', 'Black tailoring'), sample(2, 'Mira', 'Red peplum')] },
+  { theme: 'Layer it up', looks: [sample(3, 'Theo', 'Burgundy knit'), sample(4, 'Dane', 'Navy over blue')] },
+  { theme: 'City walk', looks: [sample(5, 'Rin', 'Leather and buckles'), sample(6, 'Ama', 'Pinstripe and cream')] },
 ];
 const CLASH_ROUNDS = TUTORIAL_CLASH.length;
 const COMMENT_CHIPS = ['Color', 'Fit', 'Theme', 'Vibe'];
