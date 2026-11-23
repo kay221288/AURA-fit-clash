@@ -282,6 +282,7 @@ function openSheet(name, trigger, id = '') {
   if (name === 'how-to') { try { localStorage.setItem(HOW_TO_SEEN, '1'); } catch { /* private mode: it shows again next visit */ } }
   if (name === 'enter-challenge') S.challengeId = id;
   if (name === 'add-item') S.addQueue = false;
+  if (name === 'daily-fit' && tutorialOn() && !S.tutorial.star) saveTutorial({ ...S.tutorial, star: true }); // the tutorial's last step
   S.eraseOutfit = '';
   if (URL_SHEETS.has(name)) { history.pushState({ sheet: true }, '', urlFor(S.view, name, id)); S.sheetPushed = true; }
   grow(growSource(name, id), () => { S.modal = name; S.sheetId = id; render(); });
@@ -788,16 +789,16 @@ async function actionClick(event, node) {
   else if (action === 'welcome-pick') { if (!S.welcomePick) { S.welcomePick = id; render(); root.querySelector('.welcome-go')?.focus({ preventScroll: true }); } }
   else if (action === 'tutorial-start') {
     try { localStorage.setItem(HOW_TO_SEEN, '1'); } catch { /* private mode */ }
-    saveTutorial({ mode: 'on', skip: [], clash: 0 });
+    saveTutorial({ mode: 'on', skip: [], clash: 0, star: false });
     const step = currentStep(); S.modal = ''; S.welcomePick = '';
     if (location.search) history.replaceState(null, '', urlFor(S.view)); // a sheet opened from How to play
-    if (step) go(step.view); else render();
+    if (step?.view) go(step.view); else render();
   }
   else if (action === 'tutorial-chip') {
     const box = root.querySelector('#tutorial-comment');
     if (box) { const tag = node.dataset.tag; box.value = box.value.trim() ? `${box.value.trim()}, ${tag.toLowerCase()}` : tag; box.focus(); }
   }
-  else if (action === 'tutorial-go') { const step = currentStep(); if (step) go(step.view).then(() => root.querySelector('[data-js-coach]')?.focus({ preventScroll: true })); }
+  else if (action === 'tutorial-go') { const step = currentStep(); if (step) (step.view ? go(step.view) : Promise.resolve()).then(() => root.querySelector('[data-js-coach]')?.focus({ preventScroll: true })); }
   else if (action === 'duel-tutorial-start') {
     saveDuelTutorial('on'); S.modal = '';
     if (location.search) history.replaceState(null, '', urlFor(S.view));
