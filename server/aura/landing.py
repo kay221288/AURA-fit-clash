@@ -37,12 +37,12 @@ LOOKS: tuple[Look, ...] = tuple(
     Look(f"/tutorial/look-{n}.webp", f"Sample look: {alt}")
     for n, alt in enumerate(
         (
-            "white long-sleeve top, high-waisted jeans, black sandals",
-            "lace blouse, blush tiered skirt, pearl necklace",
-            "camel overcoat, flat cap, brown brogues",
-            "black-and-white plaid shirt, striped track pants",
-            "green utility vest, white tee, cream cargo pants",
-            "cream baseball shirt, cream cargo pants, tan boots",
+            "black cardigan over a white collar, wide black trousers, black shoulder bag",
+            "red peplum top, wide dark jeans, pointed black heels",
+            "burgundy sweater over a striped shirt, cream pleated trousers",
+            "navy knit over a blue shirt, wide grey trousers, striped tote",
+            "burgundy leather jacket, black pleated mini skirt, buckled knee boots",
+            "navy pinstripe tie-side top, wide cream trousers, white bag",
         ),
         start=1,
     )

@@ -30,6 +30,7 @@ def settings(tmp_path) -> Settings:
         static_dir=tmp_path / "dist",
         run_jobs=False,
         themes_per_week=2,
+        landing=True,
     )
 
 

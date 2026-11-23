@@ -13,20 +13,20 @@ from the artwork supplied for AURA.
 | hero.jpg | https://www.pexels.com/photo/face-of-blonde-woman-16121518/ |
 | hero-inset.jpg | https://www.pexels.com/photo/7618394/ |
 
-## Tutorial clash looks (`public/tutorial/`, Pexels License)
+## Tutorial clash looks (`public/tutorial/`)
 
-Sample looks for the first-run tutorial's practice clash. They are not players' entries.
+Sample looks for the first-run tutorial's practice clash, supplied by the team on 23 Nov 2026 (originals in this folder). They are not players' entries. Add each photo's source here before a public launch.
 
-| File | Source |
-| --- | --- |
-| look-1.webp | https://www.pexels.com/photo/stylish-woman-in-sunglasses-and-trendy-casual-outfit-5314599/ |
-| look-2.webp | https://www.pexels.com/photo/stylish-woman-standing-on-the-street-9668804/ |
-| look-3.webp | https://www.pexels.com/photo/stylish-man-standing-with-crossed-legs-on-street-and-looking-away-6207218/ |
-| look-4.webp | https://www.pexels.com/photo/16637480/ |
-| look-5.webp | https://www.pexels.com/photo/a-man-wearing-black-vest-standing-on-the-road-14437345/ |
-| look-6.webp | https://www.pexels.com/photo/stylish-man-in-white-button-down-shirt-and-white-cargo-pants-13424793/ |
+| File | Original | Source |
+| --- | --- | --- |
+| look-1.webp | 43b7e677acc4ca1e0fc5c0f755981af1.jpg | to add |
+| look-2.webp | a1110795a647a489fd6d067280aee391.jpg | to add |
+| look-3.webp | 1e11d207c1905296d0c4705cc6e01cf7.jpg | to add |
+| look-4.webp | daaeca03f29b06bf1a802fad86c7c108.jpg | to add |
+| look-5.webp | 9dc2f4987248fe6389de23af71f28265.jpg | to add |
+| look-6.webp | ed95ab5e060e3ad3cfd0c4d278372c80.jpg | to add |
 
 ## Landing page (`/about`)
 
-- `og-landing.jpg`: a 1200×630 screenshot of the `/about` hero, showing tutorial sample looks 1 and 2 (Pexels, credited above).
+- `og-landing.jpg`: a 1200×630 screenshot of the `/about` hero, showing the earlier tutorial sample looks 1 and 2 (Pexels); retake it when the landing page returns.
 - `bolt.webp` and `hat.webp`: smaller WebP copies of `bolt.png` and `hat.png` (AURA artwork), used in the landing image grid.

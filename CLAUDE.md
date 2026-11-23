@@ -18,7 +18,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   - `aura-catalog build|export-onnx|search|stats`
 - Supabase: the repo is linked to project `frtkzjjhbwjwldkbrvyn`, which is production with real users. Use `supabase db query --remote --read-only "..."` to inspect it. Ask before `supabase db push` or any write.
 
-Config lives in `.env.local`, which both Vite and `server/aura/config.py` read. `VITE_*` values reach the browser. `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY` and `AURA_JOB_SECRET` are server-only and must never get a `VITE_` prefix.
+Config lives in `.env.local`, which both Vite and `server/aura/config.py` read. The `/about` landing page and the Forgot password link are hidden unless `VITE_LANDING=1` and `VITE_PASSWORD_RESET=1` are set (both are read at build time, so rebuild after changing them). `VITE_*` values reach the browser. `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY` and `AURA_JOB_SECRET` are server-only and must never get a `VITE_` prefix.
 
 ## Architecture
 

@@ -1039,6 +1039,20 @@ def _challenge_calls(supabase):
     return [c for c in supabase.calls if c.request.url.path.endswith(f"/rest/v1/{CHALLENGE_TABLE}")]
 
 
+@pytest.mark.parametrize("path", ["/about", f"/about/?c={CID}"])
+def test_about_hidden_redirects_to_app(settings, supabase, path):
+    from dataclasses import replace
+
+    from fastapi.testclient import TestClient
+
+    from aura.main import create_app
+
+    with TestClient(create_app(replace(settings, landing=False), start_jobs=False)) as hidden:
+        response = hidden.get(path, follow_redirects=False)
+    assert response.status_code == 302 and response.headers["location"] == "/"
+    assert _challenge_calls(supabase) == []
+
+
 @pytest.mark.parametrize("path", ["/about", "/about/"])
 def test_about_renders_generic_page(client, path):
     response = client.get(path)
