@@ -219,6 +219,17 @@
 .file-field input[type=file]::file-selector-button { margin-right: 12px; padding: 9px 16px; border: 1px solid #9d6869; border-radius: var(--r-pill); background: rgba(247, 234, 228, .5); color: #572333; font: inherit; font-weight: 600; cursor: pointer; }
 
 .picker-piece small { color: #5f4f49; }
+/* Builder: the wardrobe in category sections, then Add chips for the categories still empty. */
+.picker-section + .picker-section { margin-top: 18px; padding-top: 16px; border-top: 1px solid #e2d0c8; }
+.picker-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 16px; }
+.picker-section-head h3 { margin: 0; font: 600 12px var(--font-ui); letter-spacing: var(--track-caps); text-transform: uppercase; color: #6d2f40; }
+.picker-section-head span { font-size: 12px; color: #796963; font-variant-numeric: lining-nums tabular-nums; }
+.picker-section-head b { color: var(--crimson); }
+.picker-section .piece-picker { margin-top: 10px; }
+.picker-add { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 18px; padding-top: 16px; border-top: 1px dashed #d8c2b8; }
+.picker-add-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; padding: 0 13px; border: 1px dashed #b99a8f; border-radius: var(--r-pill); background: transparent; color: #6d2f40; font-size: 12px; font-weight: 600; }
+.picker-add-chip:hover { background: #f1e1da; border-style: solid; }
+.picker-add-chip:focus-visible { outline: 2px solid var(--crimson); outline-offset: 2px; }
 @media (max-width: 700px) {
   .explore-search { min-height: 44px; min-width: 44px; }
   .wardrobe-row .wardrobe-tile, .wardrobe-row .add-tile { height: 136px; }

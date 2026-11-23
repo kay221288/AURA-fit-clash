@@ -104,8 +104,8 @@ async def _entry_items(db: Supabase, player: Player, outfit_id: str | None, item
         if outfits[0].get("removed_at"):
             raise HTTPException(422, "That look was erased. Build it again to enter.")
         item_ids = parse_uuid_list(outfits[0].get("item_ids") or [], "piece")
-    if not item_ids:
-        raise HTTPException(422, "Choose at least one piece from your wardrobe.")
+    if len(item_ids) < rules.MIN_OUTFIT_PIECES:
+        raise HTTPException(422, f"A fit needs at least {rules.MIN_OUTFIT_PIECES} pieces from your wardrobe.")
     items = await db.select(
         "items", player.token, "id,name,category,color,image_url,photo_url", {"id": item_ids, "user_id": player.id}
     )

@@ -39,7 +39,9 @@ function saveTutorial(next) {
 // A fit check that passed counts before the next refresh lands; one still running holds the step.
 // Pieces saving in the background after the add sheet closes (S.saving in app.js).
 const savingNow = () => (S.saving || []).some((job) => job.status === 'saving');
-const savedOne = () => (S.saving || []).some((job) => job.status === 'done');
+// Pieces in the wardrobe plus ones saved in the background but not yet refreshed in (no overlap: app.js drops a
+// finished save once its piece arrives). The step needs enough for a fit.
+const enoughPieces = () => (S.store?.wardrobe || []).length + (S.saving || []).filter((job) => job.status === 'done').length >= (S.store?.minPieces || 2);
 const saveFailed = () => (S.saving || []).some((job) => job.status === 'failed');
 
 const fitJob = () => (S.fitJobs || []).find((job) => ['checking', 'entered'].includes(job.status));
@@ -48,7 +50,7 @@ function tutorialSteps() {
   const server = S.store?.tutorial?.steps || [];
   return ORDER.map((key) => {
     const row = server.find((step) => step.key === key) || { key, done: false };
-    const done = row.done || (key === 'piece' && savedOne()) || (key === 'enter' && fitJob()?.status === 'entered') || (key === 'vote' && (S.tutorial.clash || 0) >= CLASH_ROUNDS) || (key === 'streak' && S.tutorial.star);
+    const done = row.done || (key === 'piece' && enoughPieces()) || (key === 'enter' && fitJob()?.status === 'entered') || (key === 'vote' && (S.tutorial.clash || 0) >= CLASH_ROUNDS) || (key === 'streak' && S.tutorial.star);
     const ready = ['vote', 'streak'].includes(key) ? true : row.ready; // the tutorial clash and the star are always there
     return { ...STEPS[key], ...row, ready, done, skipped: !done && S.tutorial.skip.includes(key) };
   });
@@ -101,7 +103,7 @@ function coachPlan(step) {
   if (step.key === 'piece') return { holes: '.wardrobe-page .page-actions [data-modal="add-item"]', point: '.wardrobe-page .page-actions [data-modal="add-item"]' };
   if (step.key === 'outfit') {
     const named = Boolean((S.builder?.name || '').trim()); const picked = (S.builder?.items || []).length;
-    return { holes: '.builder-canvas, .builder-pieces', point: !named ? '#outfit-name' : !picked ? '.picker-piece' : '[data-action="save-outfit"]' };
+    return { holes: '.builder-canvas, .builder-pieces', point: !named ? '#outfit-name' : picked < (S.store.minPieces || 2) ? '.picker-piece:not(.picked)' : '[data-action="save-outfit"]' };
   }
   if (step.key === 'create') return { holes: '.lobby-toolbar [data-modal="new-challenge"], .arena-actions [data-modal="new-challenge"]', point: '.lobby-toolbar [data-modal="new-challenge"], .arena-actions [data-modal="new-challenge"]' };
   if (step.key === 'own') {

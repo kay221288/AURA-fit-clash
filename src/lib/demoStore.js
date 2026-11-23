@@ -29,6 +29,7 @@ export function demoStore() {
     mirrorToday: false,
     mirrors: [],
     duelMinLevel: 3,
+    minPieces: 2,
     avatarPath: '',
     wardrobe: [],
     outfits: [],
@@ -120,8 +121,8 @@ function withGuide(store) {
   const entered = mine || Object.values(store.lobby || {}).some((row) => row?.entered);
   const openNow = (store.challenges || []).filter((row) => store.lobby?.[row.id]?.canEnter).sort((a, b) => (store.lobby[b.id].looks || 0) - (store.lobby[a.id].looks || 0));
   const steps = [
-    { key: 'piece', done: (store.wardrobe || []).length > 0 },
-    { key: 'outfit', done: (store.outfits || []).length > 0 },
+    { key: 'piece', done: (store.wardrobe || []).length >= (store.minPieces || 2) },
+    { key: 'outfit', done: (store.outfits || []).some((row) => (row.pieces || []).length >= (store.minPieces || 2)) },
     { key: 'vote', done: starter[0].done, ready: true },
     { key: 'enter', done: starter[2].done || entered, enter: openNow[0]?.id || null, create: !openNow.length && (store.level?.level || 1) >= (store.duelMinLevel || 3) },
   ];

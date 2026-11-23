@@ -9,6 +9,7 @@ import httpx
 import pytest
 import respx
 
+from aura import rules
 from aura.state import (
     collect_image_paths,
     duration_hours,
@@ -347,6 +348,7 @@ async def test_load_store_end_to_end(settings):
             store = await load_store(Supabase(settings, http), "tok", USER, NOW)
 
     assert store["name"] == "Ana"
+    assert store["minPieces"] == rules.MIN_OUTFIT_PIECES
     # one piece in the wardrobe, no votes, no looks of their own
     assert [(quest["key"], quest["done"]) for quest in store["starter"]] == [("vote", False), ("piece", True), ("look", False)]
     assert store["wardrobe"][0]["image_url"] == f"{URL}/storage/v1/object/sign/aura-media/t?token=1"

@@ -55,6 +55,7 @@ def next_move(store: Mapping[str, Any]) -> dict[str, Any]:
     todo = {quest["key"]: quest for quest in store.get("starter", []) if not quest["done"]}
     duels = len(store.get("matchups") or []) + len(store.get("practice") or [])
     wardrobe = len(store.get("wardrobe") or [])
+    can_build = wardrobe >= rules.MIN_OUTFIT_PIECES  # enough pieces for a fit
     lobby = store.get("lobby") or {}
     enterable = next(
         (row for row in store.get("challenges") or [] if (lobby.get(row.get("id")) or {}).get("canEnter")), None
@@ -70,7 +71,7 @@ def next_move(store: Mapping[str, Any]) -> dict[str, Any]:
     if "piece" in todo:
         quest = todo["piece"]
         return _move("first-piece", quest["label"], quest["note"], "Add a piece", f"+{quest['reward']} AURA", modal="add-item")
-    if "look" in todo and enterable and wardrobe:
+    if "look" in todo and enterable and can_build:
         quest = todo["look"]
         body = f"{quest['note']} Open now: {enterable.get('title') or enterable.get('theme')}."
         return _move("first-look", quest["label"], body, "Enter a look", f"+{quest['reward']} AURA", enter=enterable["id"])
@@ -78,7 +79,7 @@ def next_move(store: Mapping[str, Any]) -> dict[str, Any]:
         many = "duel is" if duels == 1 else "duels are"
         body = f"{duels} {many} waiting for a judge. {paid_votes_left} of your votes still pay today."
         return _move("judge", "Judge duels", body, "Judge now", f"+{rules.VOTE_REWARD} AURA each", view="Battle")
-    if enterable and wardrobe and entries_left:
+    if enterable and can_build and entries_left:
         title = enterable.get("title") or enterable.get("theme") or "an open challenge"
         prize = enterable.get("prize") or ""
         body = f"Entries are open. The most-picked look wins{f' {prize}' if prize else ''}."
@@ -86,10 +87,10 @@ def next_move(store: Mapping[str, Any]) -> dict[str, Any]:
     if duels:
         body = "You've collected today's vote AURA. Your picks still decide who wins."
         return _move("judge-free", "Keep judging", body, "Judge now", view="Battle")
-    if level >= rules.DUEL_MIN_LEVEL and wardrobe:
+    if level >= rules.DUEL_MIN_LEVEL and can_build:
         body = "No duel is open. Start one, enter your look, and the community votes."
         return _move("create", "Start a duel", body, "Create a duel", modal="new-challenge")
-    if not wardrobe:
+    if not can_build:
         return _move("build", "Build your wardrobe", "Add the clothes you own, so you're ready when a challenge opens.",
                      "Add a piece", modal="add-item")
     streak = store.get("streak") or 0
@@ -145,8 +146,9 @@ def tutorial(store: Mapping[str, Any]) -> dict[str, Any]:
     open_now.sort(key=lambda row: -((lobby.get(row.get("id")) or {}).get("looks") or 0))
     level = (store.get("level") or {}).get("level") or 1
     done = {
-        "piece": bool(store.get("wardrobe")),
-        "outfit": bool(store.get("outfits")),
+        "piece": len(store.get("wardrobe") or []) >= rules.MIN_OUTFIT_PIECES,  # enough to build a fit
+        # a look saved before fits needed two pieces can't enter, so it doesn't count
+        "outfit": any(len(row.get("pieces") or []) >= rules.MIN_OUTFIT_PIECES for row in store.get("outfits") or []),
         "vote": starter.get("vote", False) or bool(store.get("votes")) or bool(store.get("practiceVotes")),
         "enter": starter.get("look", False) or any((row or {}).get("entered") for row in lobby.values()),
     }

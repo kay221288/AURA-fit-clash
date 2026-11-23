@@ -948,7 +948,8 @@ async function saveOutfit() {
   const field = root.querySelector('#outfit-name'); const name = field?.value?.trim() || ''; const pieces = S.builder?.items || [];
   // Every look gets a name: it is what voters and your profile show, so two looks never read "Untitled".
   if (!name) { field?.focus(); if (field) shake(field); toast('Name your look first.'); return; }
-  if (!pieces.length) { toast('Choose at least one piece from your wardrobe.'); return; }
+  const min = S.store.minPieces || 2;
+  if (pieces.length < min) { toast(`A fit needs at least ${min} pieces.`); return; }
   try { await api('/outfits', { method: 'POST', json: { name, item_ids: pieces } }); }
   catch (error) { toast(error.message); return; }
   S.builder = { name: '', items: [] }; await refresh(); toast('Look saved from pieces you own.');
@@ -976,7 +977,7 @@ function enterChallenge(event) {
   event.preventDefault();
   const formNode = event.target; const form = withoutEmptyFiles(new FormData(formNode));
   if (!form.get('outfit_id')) form.delete('outfit_id');
-  if (!form.get('outfit_id') && !form.getAll('item_ids').length) { toast('Choose at least one piece from your wardrobe.'); return; }
+  if (!form.get('outfit_id') && form.getAll('item_ids').length < (S.store.minPieces || 2)) { toast(`A fit needs at least ${S.store.minPieces || 2} pieces.`); return; }
   if (!form.get('worn_photo')) { toast('Add a photo of yourself wearing this look.'); return; }
   form.set('challenge_id', S.challengeId);
   const outfit = S.store.outfits.find((row) => row.id === form.get('outfit_id'));

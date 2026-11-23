@@ -15,7 +15,7 @@ from ..ai.gemini import CATEGORIES, Gemini, GeminiUnavailable
 from ..ai.removebg import CutoutUnavailable, RemoveBg
 from ..ai.tidy_image import TidyImageError, generate as generate_tidy_image
 from ..config import Settings
-from .. import guide
+from .. import guide, rules
 from ..deps import Player, current_player, get_db, get_gemini, get_http, get_removebg, get_settings, get_weather, service_db
 from ..images import for_ai
 from ..matchmaking import add_rankings
@@ -231,8 +231,8 @@ async def save_outfit(
     body: OutfitIn, player: Player = Depends(current_player), db: Supabase = Depends(get_db)
 ) -> dict:
     ids = parse_uuid_list(body.item_ids, "piece")
-    if not ids:
-        raise HTTPException(422, "Choose at least one piece from your wardrobe.")
+    if len(ids) < rules.MIN_OUTFIT_PIECES:
+        raise HTTPException(422, f"A fit needs at least {rules.MIN_OUTFIT_PIECES} pieces from your wardrobe.")
     outfit = await db.rpc(
         "aura_save_outfit", player.token, {"p_name": clean_text(body.name, 80) or "Untitled look", "p_item_ids": ids}
     )

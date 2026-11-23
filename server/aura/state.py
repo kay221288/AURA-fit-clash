@@ -450,6 +450,7 @@ def shape_store(
         "ranks": [{"level": floor, "name": name} for floor, name in rules.RANKS],
         "rankedMatches": LEADERBOARD_MIN_MATCHES,
         "duelMinLevel": rules.DUEL_MIN_LEVEL,
+        "minPieces": rules.MIN_OUTFIT_PIECES,
         "recentRewards": [
             {"kind": row.get("kind"), "amount": row.get("amount") or 0, "ref": row.get("ref")}
             for row in sorted(today_rewards, key=lambda row: row.get("created_at") or "", reverse=True)[:8]
