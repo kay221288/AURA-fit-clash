@@ -80,7 +80,6 @@ function tutorialCommentScene(board) {
 
 const sameView = (view) => !view || S.view === view || (view === 'Challenges' && S.view === 'Explore');
 // On a phone the star sits in the menu drawer, so the menu button comes first.
-const starHidden = () => window.matchMedia('(max-width: 920px)').matches && !S.mobileOpen;
 
 // The element the ring points at on the step's page, or null.
 // What the spotlight lights: `holes` the player may use, `point` the one the arrow aims at.
@@ -108,7 +107,7 @@ function coachPlan(step) {
     const button = step.enter ? `[data-action="enter-challenge"][data-id="${CSS.escape(step.enter)}"]` : step.create ? '.lobby-toolbar [data-modal="new-challenge"], .arena-actions [data-modal="new-challenge"]' : '';
     return { holes: button, point: button };
   }
-  if (step.key === 'streak') return starHidden() ? { holes: '.mobile-menu', point: '.mobile-menu' } : { holes: '.streak-orbit', point: '.streak-orbit' };
+  if (step.key === 'streak') return { holes: '.streak-orbit', point: '.streak-orbit' }; // the sidebar's, or the bottom bar's on phones
   if (step.key === 'vote') return S.tutorialPick ? { holes: '.is-comment .scene-copy', point: '#tutorial-comment' } : { holes: '.duel-stage, .duel-head', point: '' };
   return null;
 }
@@ -176,7 +175,7 @@ function coachDock() {
   const stuck = locked || (here && ((step.key === 'enter' && !step.enter && !step.create) || (['vote', 'lesson', 'piece'].includes(step.key) && !step.ready)));
   const round = Math.min((S.tutorial.clash || 0) + 1, CLASH_ROUNDS);
   const voteLine = S.tutorialPick ? 'Say why you picked it.' : `Double-tap or drag the look you’d wear. ${round} of ${CLASH_ROUNDS}.`;
-  const line = checking ? 'Checking your fit…' : locked ? `Clash opens at level ${S.store.clashMinLevel || 2}.` : stuck ? 'Nothing open yet.' : step.key === 'streak' && starHidden() ? 'Open the menu.' : !here ? `Tap ${{ lesson: 'Learn', piece: 'Wardrobe', enter: 'Clash', vote: 'Clash' }[step.key]} to go there.` : step.key === 'vote' ? voteLine : step.line;
+  const line = checking ? 'Checking your fit…' : locked ? `Clash opens at level ${S.store.clashMinLevel || 2}.` : stuck ? 'Nothing open yet.' : !here ? `Tap ${{ lesson: 'Learn', piece: 'Wardrobe', enter: 'Clash', vote: 'Clash' }[step.key]} to go there.` : step.key === 'vote' ? voteLine : step.line;
   const action = checking ? '' : stuck
     ? `<button class="button outline coach-cta" id="coach-next" data-action="tutorial-skip-step" data-id="${step.key}">${steps.filter((row) => !row.done && !row.skipped).length === 1 ? 'Finish' : 'Next step'} ${I('Arrow', 14)}</button>`
     : '';

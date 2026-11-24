@@ -362,11 +362,6 @@ img[data-js-dev="in"] { filter: none; transform: none; opacity: 1; }
 input::placeholder, textarea::placeholder { color: #6b5a53; opacity: 1; }
 .auth-tabs button { color: #6b5a53; }
 .history-summary strong small { color: #5c4b45; }
-/* the closed slide-out menu leaves the tab order (visibility flips after the slide finishes) */
-@media (max-width: 920px) {
-  .sidebar { visibility: hidden; transition: transform .22s ease, visibility 0s linear .22s; }
-  .sidebar.is-open { visibility: visible; transition: transform .22s ease, visibility 0s; }
-}
 /* keyboard focus never scrolls under the fixed bottom bar */
 @media (max-width: 700px) { html { scroll-padding-bottom: calc(84px + env(safe-area-inset-bottom)); } }
 

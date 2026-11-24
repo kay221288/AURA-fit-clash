@@ -101,6 +101,22 @@ body { font-size: 14px; }
 .mobile-tabbar button.active .icon { color: var(--gold-light); filter: none; }
 .mobile-tabbar button { position: relative; }
 .mobile-tabbar button.active::after { content: ""; position: absolute; top: 3px; width: 5px; height: 5px; background: var(--gold-light); transform: rotate(45deg); }
+/* Phones: the streak star rides in the middle of the bottom bar, raised on its own dark disc. */
+.mobile-tabbar > button { flex: 1 1 0; }
+.tab-star { position: relative; flex: 0 0 76px; }
+.tab-star .streak-orbit { position: absolute; left: 50%; bottom: 12px; width: 70px; margin: 0; padding: 0; border: 0; transform: translateX(-50%); }
+.tab-star .streak-orbit::before { content: ""; position: absolute; left: 50%; top: 50%; width: 74px; height: 74px; border-radius: 50%; background: rgba(22, 15, 15, .97); border-top: 1px solid #755057; transform: translate(-50%, -50%); z-index: -1; }
+.tab-star .streak-star { width: 54px; height: 64px; }
+.tab-star .streak-star strong { font-size: 20px; }
+.tab-star .streak-orbit:focus-visible { outline: 0; }
+.tab-star .streak-orbit:focus-visible::before { box-shadow: 0 0 0 3px var(--gold-light); }
+.tab-star .streak-orbit small { display: none; }
+.tab-star .twinkle.t1 { right: -12px; top: 10px; }
+.tab-star .twinkle.t2 { left: -10px; bottom: 16px; }
+/* Clash before level 2: the slot stays, greyed, with a small lock */
+.mobile-tabbar .is-locked { opacity: .5; }
+.tab-lock { position: absolute; top: 4px; left: calc(50% + 5px); display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: #3a2a2c; color: #f3e4dd; }
+.tab-lock .icon { width: 10px; height: 10px; }
 
 
 /* ---------- ranking ---------- */

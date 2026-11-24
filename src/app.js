@@ -34,6 +34,10 @@ const root = document.querySelector('#root');
 // Pages without a tab of their own light the tab they belong to.
 const TAB_OF = { Challenges: 'Battle', Leaderboard: 'Battle', 'Vote History': 'Battle' };
 const isActiveView = (label) => S.view === label || TAB_OF[S.view] === label;
+// Phones get the bottom bar only (no sidebar); the streak star sits in its middle. One star in the DOM at a time.
+const PHONE = window.matchMedia('(max-width: 920px)');
+const isPhone = () => PHONE.matches;
+PHONE.addEventListener('change', () => { if (S.user && S.store) render(); });
 let refreshInFlight = false;
 let realtimeTimer = null;
 
@@ -275,7 +279,7 @@ function go(view, { keepQuery = false } = {}) {
   if (changed && S.view === 'Learn') { S.lesson = null; S.exam = null; }
   S.view = next;
   if (DEFAULT_FILTER[next]) S.filter = DEFAULT_FILTER[next];
-  S.mobileOpen = false; S.modal = ''; S.sheetPushed = false;
+  S.modal = ''; S.sheetPushed = false;
   if (!keepQuery) S.query = '';
   const url = urlFor(next);
   if (location.pathname + location.search !== url) history.pushState(null, '', url);
@@ -316,7 +320,6 @@ window.addEventListener('popstate', () => {
   if (S.dismissing) { S.dismissing = false; S.modal = ''; S.sheetId = ''; history.replaceState(null, '', urlFor(S.view)); render(); return; }
   const [before, kind, id] = [S.view, S.modal, S.sheetId];
   applyLocation();
-  S.mobileOpen = false;
   if (before === S.view && kind && !S.modal) renderClosing(kind, id);
   else if (before === S.view) render();
   else transition(() => { window.scrollTo(0, 0); render(); });
@@ -357,9 +360,9 @@ function render() {
   // A new id per page means the page's nodes are new, so its entrance plays once; re-renders morph in place.
   paint(`<div class="app-shell">
     <a class="skip-link" href="#main-content">Skip to content</a>
-    ${sidebar(firstPaint)}
+    ${isPhone() ? '' : sidebar(firstPaint)}
     <main class="main-area" id="main-content"><header class="topbar">
-      <button class="mobile-menu" data-action="mobile-nav" aria-label="Menu" aria-expanded="${S.mobileOpen}" aria-controls="side-menu">${I('Menu', 22)}</button>
+
       <span class="mobile-brand">AURA <i>Fit &amp; Clash</i></span><div class="topbar-spacer"></div>
       ${clashOpen() ? `<label class="search-box">${I('Search', 17)}<input id="theme-search" type="search" placeholder="Search challenges…" aria-label="Search challenges" value="${e(S.query)}"></label><button class="search-jump" data-action="search" aria-label="Search challenges">${I('Search', 19)}</button>
       <button class="spark-button" aria-label="Play a round" title="Play a round" data-view="Battle">${sparkle()}</button>` : ''}
@@ -458,7 +461,7 @@ function offerDuelTutorial() {
 
 function sidebar(firstPaint = false) {
   const nav = views().map((label) => `<button class="nav-item ${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 23)}<span>${NAV_LABELS[label] || label}</span></button>`).join('');
-  return `<aside id="side-menu" class="sidebar ${S.mobileOpen ? 'is-open' : ''} ${firstPaint ? 'is-first' : ''}"><button class="brand-mark" data-view="Learn"><span>AURA:</span><em>Fit &amp; Clash</em></button>${streakStar(S.store.streak || 0, !!S.store.mirrorToday)}<nav class="side-nav" aria-label="Main navigation">${nav}</nav>${auraMeter()}<div class="sidebar-bottom"><button data-modal="how-to">${I('Help', 17)} How to play</button><button data-modal="sign-out">${I('Profile', 17)} Sign out</button></div></aside>`;
+  return `<aside id="side-menu" class="sidebar ${firstPaint ? 'is-first' : ''}"><button class="brand-mark" data-view="Learn"><span>AURA:</span><em>Fit &amp; Clash</em></button>${streakStar(S.store.streak || 0, !!S.store.mirrorToday)}<nav class="side-nav" aria-label="Main navigation">${nav}</nav>${auraMeter()}<div class="sidebar-bottom"><button data-modal="how-to">${I('Help', 17)} How to play</button><button data-modal="sign-out">${I('Profile', 17)} Sign out</button></div></aside>`;
 }
 
 // Lifetime AURA as a level: the ring fills toward the next level.
@@ -467,8 +470,13 @@ function auraMeter() {
   return `<button class="aura-meter-side" data-modal="ranks" aria-label="AURA level ${level.level}, ${e(level.rank)}. See all AURA levels"><span class="meter-label">AURA</span><div class="meter-ring" role="img" aria-label="Level ${level.level}, ${level.into} of ${level.cost} AURA to the next level" data-aura="${S.store.aura || 0}" data-level="${level.level}" style="--aura-pct:${S.auraShown ?? 0}"><span data-count="${level.level}">${S.countersShown ? level.level : 0}</span></div><small>${level.into} / ${level.cost}</small><p>${e(level.rank)}</p></button>`;
 }
 
+// Phones: Learn · Clash · ★ · Wardrobe · Me. Clash holds its slot while locked, so the star stays centred.
 function mobileTabs() {
-  return `<nav class="mobile-tabbar" aria-label="Main navigation">${views().map((label) => `<button class="${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 21)}<span>${NAV_LABELS[label] || label}</span></button>`).join('')}</nav>`;
+  if (!isPhone()) return '';
+  const tab = (label) => `<button class="${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 21)}<span>${NAV_LABELS[label] || label}</span></button>`;
+  const clash = clashOpen() ? tab('Battle')
+    : `<button class="is-locked" data-action="clash-locked" aria-disabled="true" aria-label="Clash, opens at level ${S.store.clashMinLevel || 2}">${I('Battle', 21)}<i class="tab-lock" aria-hidden="true">${I('Lock', 10)}</i><span>Clash</span></button>`;
+  return `<nav class="mobile-tabbar" aria-label="Main navigation">${tab('Learn')}${clash}<div class="tab-star">${streakStar(S.store.streak || 0, !!S.store.mirrorToday)}</div>${tab('Wardrobe')}${tab('Profile')}</nav>`;
 }
 
 function renderPage() {
@@ -708,11 +716,7 @@ async function actionClick(event, node) {
     if (node.classList.contains('modal-backdrop') && event.target !== node) return;
     closeSheet();
   }
-  else if (action === 'mobile-nav') {
-    S.mobileOpen = !S.mobileOpen; render();
-    // the menu sits before the page in the DOM, so opening it moves focus in
-    if (S.mobileOpen) root.querySelector('.sidebar [aria-current="page"], .sidebar .nav-item')?.focus();
-  }
+  else if (action === 'clash-locked') toast(`Clash opens at level ${S.store.clashMinLevel || 2}.`);
   else if (action === 'profile') go('Profile');
   else if (action === 'welcome-pick') { if (!S.welcomePick) { S.welcomePick = id; render(); root.querySelector('.welcome-go')?.focus({ preventScroll: true }); } }
   else if (action === 'tutorial-start') {
@@ -1247,18 +1251,10 @@ function animateDashboard() {
   });
 }
 
-document.addEventListener('click', (event) => {
-  if (!S.mobileOpen) return;
-  if (event.target.closest('.sidebar') || event.target.closest('[data-action="mobile-nav"]')) return;
-  S.mobileOpen = false;
-  render();
-});
-
 window.addEventListener('keydown', (event) => {
   if (S.modal) trapTab(event, root.querySelector('[role="dialog"]'));
   if (event.key !== 'Escape' || S.modal === 'welcome') return; // the welcome has no way out but in
   if (S.modal) closeSheet();
-  else if (S.mobileOpen) { S.mobileOpen = false; render(); root.querySelector('[data-action="mobile-nav"]')?.focus(); }
 });
 
 // Press and hold a profile stat card to read what it means; a mouse gets it on hover (profile.css).
