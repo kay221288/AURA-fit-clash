@@ -21,3 +21,8 @@ supabase/.temp/
 catalog/images/
 catalog/*.npy
 catalog/*.onnx
+
+# Local tool output
+.playwright-mcp/
+.vite/
+.DS_Store

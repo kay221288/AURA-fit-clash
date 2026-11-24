@@ -28,7 +28,9 @@ COPY --from=web /app/dist ./dist
 COPY catalog ./catalog
 # AI-generated practice looks for new players.
 COPY practice ./practice
-ENV AURA_STATIC_DIR=/app/dist AURA_CATALOG_DIR=/app/catalog AURA_PRACTICE_DIR=/app/practice PORT=8000
+# Style School lessons (manifest and images).
+COPY lessons ./lessons
+ENV AURA_STATIC_DIR=/app/dist AURA_CATALOG_DIR=/app/catalog AURA_PRACTICE_DIR=/app/practice AURA_LESSONS_DIR=/app/lessons PORT=8000
 RUN useradd --create-home aura && chown -R aura /app
 USER aura
 EXPOSE 8000

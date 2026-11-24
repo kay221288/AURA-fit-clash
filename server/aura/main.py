@@ -27,7 +27,7 @@ from .ai.removebg import RemoveBg
 from .config import Settings, get_settings
 from .jobs import job_loop
 from .landing import find_challenge, load_assets, render_page
-from .routes import arena, player, system
+from .routes import arena, player, school, system
 from .security import BodySizeLimit, CatchErrors, RateLimit, RateLimiter, SecurityHeaders
 from .weather import WeatherService
 from .supabase import Supabase, SupabaseError
@@ -78,15 +78,19 @@ def request_origin(request: Request) -> str:
 
 
 def install_site(
-    app: FastAPI, settings: Settings, static_dir: Path, catalog_dir: Path, practice_dir: Path | None = None
+    app: FastAPI, settings: Settings, static_dir: Path, catalog_dir: Path, practice_dir: Path | None = None,
+    lessons_dir: Path | None = None,
 ) -> None:
-    """Serve catalog and practice images and the built website, after the API routes."""
+    """Serve catalog, practice and lesson images and the built website, after the API routes."""
     catalog_images = catalog_dir / "images"
     if catalog_images.is_dir():
         app.mount("/catalog", StaticFiles(directory=catalog_images), name="catalog")
     practice_images = practice_dir / "images" if practice_dir else None
     if practice_images and practice_images.is_dir():
         app.mount("/practice", StaticFiles(directory=practice_images), name="practice")
+    lesson_images = lessons_dir / "images" if lessons_dir else None
+    if lesson_images and lesson_images.is_dir():
+        app.mount("/lessons", StaticFiles(directory=lesson_images), name="lessons")
 
     index = static_dir / "index.html"
     root = static_dir.resolve()
@@ -180,7 +184,8 @@ def create_app(settings: Settings | None = None, *, start_jobs: bool | None = No
     app.include_router(system.router)
     app.include_router(player.router)
     app.include_router(arena.router)
-    install_site(app, settings, settings.static_dir, settings.catalog_dir, settings.practice_dir)
+    app.include_router(school.router)
+    install_site(app, settings, settings.static_dir, settings.catalog_dir, settings.practice_dir, settings.lessons_dir)
     return app
 
 

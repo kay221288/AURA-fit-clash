@@ -1,4 +1,3 @@
-import QRCode from 'qrcode';
 import { Idiomorph } from 'idiomorph';
 import { readLocation, urlFor } from './lib/router.js';
 import { enterDialog, leaveDialog, trapTab } from './lib/a11y.js';
@@ -16,22 +15,25 @@ import './media.css';
 import './arena.css';
 import './battle.css';
 import './game.css';
+import './school.css';
 import { heroPhoto, heroPhotoAvif } from './lib/media.js';
 import { CATEGORIES, MAX_PHOTOS, NOT_A_PHOTO, fillQueue, queuedForms, releasePiece, resetQueue, withRetry } from './lib/pieceQueue.js';
 import { AI_PROVIDERS, aiKey, clearAiKey, saveAiKey } from './lib/aiKey.js';
 import { NAV_LABELS, S, VIEWS } from './state.js';
 import { e, I, sparkle, avatar } from './lib/ui.js';
-import { homePage, weatherChip } from './views/home.js';
 import { wardrobePage } from './views/wardrobe.js';
-import { builderPage } from './views/builder.js';
 import { challengesPage, countdown } from './views/challenges.js';
 import { battlePage, getMatchup } from './views/battle.js';
 import { leaderboardPage, historyPage } from './views/ranked.js';
 import { profilePage } from './views/profile.js';
+import { learnPage } from './views/school.js';
+import { initSchool, loadLessons, schoolAction, schoolInput, schoolKey } from './lib/school.js';
 import { fitReport, renderModal } from './views/modals.js';
 
 const root = document.querySelector('#root');
-const isActiveView = (label) => S.view === label || (label === 'Explore' && S.view === 'Challenges');
+// Pages without a tab of their own light the tab they belong to.
+const TAB_OF = { Challenges: 'Battle', Leaderboard: 'Battle', 'Vote History': 'Battle', Wardrobe: 'Profile' };
+const isActiveView = (label) => S.view === label || TAB_OF[S.view] === label;
 let refreshInFlight = false;
 let realtimeTimer = null;
 
@@ -74,11 +76,9 @@ function stabilizeImages(nextData, prevStore) {
 
 // Pieces being removed stay hidden even if a refresh lands before the delete does.
 const removing = new Set();
-const erasing = new Set(); // saved looks on their way out
-const withoutRemoving = (store) => (removing.size || erasing.size ? {
+const withoutRemoving = (store) => (removing.size ? {
   ...store,
   wardrobe: store.wardrobe.filter((item) => !removing.has(item.id)),
-  outfits: (store.outfits || []).filter((outfit) => !erasing.has(outfit.id)),
 } : store);
 async function refresh(isBackground = false) {
   if (isDemo || !S.user || !supabase || refreshInFlight) return;
@@ -225,7 +225,7 @@ async function sessionLost(error) {
 // -- routing ------------------------------------------------------------------
 
 // Sheets a person opens get a URL, so back closes them and refresh reopens them.
-const URL_SHEETS = new Set(['add-item', 'new-challenge', 'enter-challenge', 'edit-profile', 'piece', 'look', 'challenge', 'outfit']);
+const URL_SHEETS = new Set(['add-item', 'new-challenge', 'enter-challenge', 'edit-profile', 'piece', 'look', 'challenge']);
 // Detail sheets grow out of the card that opened them (a shared-element View Transition).
 const growSource = (kind, id) => (kind && id ? root.querySelector(`#${kind}-${CSS.escape(id)} [data-grow]`) : null);
 
@@ -266,6 +266,7 @@ function grow(from, update) {
 function go(view, { keepQuery = false } = {}) {
   const next = view === 'Explore' ? 'Challenges' : view;
   const changed = next !== S.view;
+  if (changed && S.view === 'Learn') { S.lesson = null; S.exam = null; }
   S.view = next;
   if (DEFAULT_FILTER[next]) S.filter = DEFAULT_FILTER[next];
   S.mobileOpen = false; S.modal = ''; S.sheetPushed = false;
@@ -276,14 +277,11 @@ function go(view, { keepQuery = false } = {}) {
   return transition(() => { window.scrollTo(0, 0); render(); });
 }
 
-const HOW_TO_SEEN = 'aura-how-to-seen';
 function openSheet(name, trigger, id = '') {
   S.opener = trigger;
-  if (name === 'how-to') { try { localStorage.setItem(HOW_TO_SEEN, '1'); } catch { /* private mode: it shows again next visit */ } }
   if (name === 'enter-challenge') S.challengeId = id;
   if (name === 'add-item') S.addQueue = false;
   if (name === 'daily-fit' && tutorialOn() && !S.tutorial.star) saveTutorial({ ...S.tutorial, star: true }); // the tutorial's last step
-  S.eraseOutfit = '';
   if (URL_SHEETS.has(name)) { history.pushState({ sheet: true }, '', urlFor(S.view, name, id)); S.sheetPushed = true; }
   grow(growSource(name, id), () => { S.modal = name; S.sheetId = id; render(); });
 }
@@ -321,7 +319,7 @@ window.addEventListener('popstate', () => {
 // -- rendering ----------------------------------------------------------------
 
 // Morph instead of replacing innerHTML: unchanged nodes (and their loaded images) stay put.
-// Nodes marked data-keep (QR code, toasts) keep the content scripts put in them.
+// Nodes marked data-keep (toasts) keep the content scripts put in them.
 const MORPH = {
   morphStyle: 'innerHTML',
   ignoreActiveValue: true,
@@ -332,7 +330,7 @@ const MORPH = {
   },
 };
 const paint = (html) => { Idiomorph.morph(root, html, MORPH); develop(root); };
-const pageKey = () => (S.view || 'Home').toLowerCase().replace(/\s+/g, '-');
+const pageKey = () => (S.view || 'Learn').toLowerCase().replace(/\s+/g, '-');
 let shownModal = '';
 const tweened = new WeakSet(); // a tween plays once per node, not on every morph
 
@@ -354,7 +352,7 @@ function render() {
     ${sidebar(firstPaint)}
     <main class="main-area" id="main-content"><header class="topbar">
       <button class="mobile-menu" data-action="mobile-nav" aria-label="Menu" aria-expanded="${S.mobileOpen}" aria-controls="side-menu">${I('Menu', 22)}</button>
-      <span class="mobile-brand">AURA <i>Fit &amp; Clash</i></span>${S.view === 'Home' ? weatherChip() : ''}<div class="topbar-spacer"></div>
+      <span class="mobile-brand">AURA <i>Fit &amp; Clash</i></span><div class="topbar-spacer"></div>
       <label class="search-box">${I('Search', 17)}<input id="theme-search" type="search" placeholder="Search challenges…" aria-label="Search challenges" value="${e(S.query)}"></label><button class="search-jump" data-action="search" aria-label="Search challenges">${I('Search', 19)}</button>
       <button class="spark-button" aria-label="Play a round" title="Play a round" data-view="Battle">${sparkle()}</button>
       <span class="avatar-wrap"><button class="avatar-button" data-action="profile" aria-label="Open profile, level ${S.store.level?.level || 1}">${avatar(S.store.avatarPath, S.store.name)}</button><span class="level-pip" aria-hidden="true">${S.store.level?.level || 1}</span></span>
@@ -362,71 +360,6 @@ function render() {
     ${fitNotices()}${S.modal ? renderModal() : ''}<div id="toast-region" aria-live="polite" data-keep></div>
   </div>`);
   afterRender();
-  if (S.view === 'Home') autoWeather();
-}
-
-// -- Home weather: asked for once with a button; later visits load it quietly if the browser still allows it.
-const WEATHER_OK = 'aura-weather-ok';
-const DEMO_WEATHER = { temp: 22, high: 25, low: 16, rain: 20, code: 2, label: 'Partly cloudy', icon: 'partly', isDay: true, place: 'Demo city' };
-let weatherChecked = false;
-const remembered = () => { try { return localStorage.getItem(WEATHER_OK) === '1'; } catch { return false; } };
-const remember = (on) => { try { if (on) localStorage.setItem(WEATHER_OK, '1'); else localStorage.removeItem(WEATHER_OK); } catch { /* private mode */ } };
-
-// A typed city works when the browser can't (or won't) give a location.
-const WEATHER_CITY = 'aura-weather-city';
-const savedCity = () => { try { return localStorage.getItem(WEATHER_CITY) || ''; } catch { return ''; } };
-const saveCity = (city) => { try { if (city) localStorage.setItem(WEATHER_CITY, city); else localStorage.removeItem(WEATHER_CITY); } catch { /* private mode */ } };
-const setWeather = (status, data = null) => { S.weather = { status, data }; render(); };
-
-async function autoWeather() {
-  if (weatherChecked || S.weather.status !== 'idle') return;
-  weatherChecked = true;
-  if (savedCity()) { weatherFor(savedCity()).catch(() => { }); return; }
-  if (!remembered()) return;
-  const state = await navigator.permissions?.query({ name: 'geolocation' }).then((p) => p.state, () => 'prompt');
-  if (state === 'granted') loadWeather(); // never pops a permission prompt on page load
-}
-
-let weatherSeq = 0;
-function loadWeather() {
-  if (!navigator.geolocation) { setWeather('error'); return; }
-  const seq = ++weatherSeq;
-  const set = (status, data) => { if (seq === weatherSeq) setWeather(status, data); };
-  setWeather('loading');
-  // The geolocation timeout only runs once permission is given: an unanswered or silently blocked prompt never calls back.
-  const stuck = setTimeout(() => { if (seq === weatherSeq && S.weather.status === 'loading') { weatherSeq += 1; setWeather('error'); } }, 20000);
-  navigator.geolocation.getCurrentPosition(async ({ coords }) => {
-    clearTimeout(stuck);
-    try {
-      const data = isDemo ? DEMO_WEATHER : await api(`/weather?lat=${coords.latitude.toFixed(2)}&lon=${coords.longitude.toFixed(2)}`);
-      remember(true); saveCity(''); set('ready', data);
-    } catch { set('error'); }
-  }, (error) => {
-    clearTimeout(stuck);
-    if (error.code === error.PERMISSION_DENIED) { remember(false); set('denied'); } else set('error');
-  }, { enableHighAccuracy: false, maximumAge: 30 * 60 * 1000, timeout: 15000 });
-}
-
-// Weather for a typed city. Throws the server's message so the city sheet can show it.
-async function weatherFor(city) {
-  const seq = ++weatherSeq;
-  setWeather('loading');
-  try {
-    const data = isDemo ? { ...DEMO_WEATHER, place: city } : await api(`/weather?city=${encodeURIComponent(city)}`);
-    saveCity(city);
-    if (seq === weatherSeq) setWeather('ready', data);
-  } catch (error) {
-    if (seq === weatherSeq) setWeather('error');
-    throw error;
-  }
-}
-
-async function setWeatherCity(event) {
-  event.preventDefault();
-  const formNode = event.target;
-  const city = String(new FormData(formNode).get('city') || '').trim().slice(0, 80);
-  if (!city) return;
-  await submitting(formNode, async () => { await weatherFor(city); dismissSheet(); render(); });
 }
 
 // An entrance plays once per node: once it has finished, the node is marked so un-hiding it later
@@ -441,14 +374,10 @@ function markEntrancesDone() {
 }
 
 function afterRender() {
+  if (S.view === 'Learn') loadLessons();
   keepToast();
   placeTabInk();
   markEntrancesDone();
-  const strip = root.querySelector('.week-strip');
-  if (strip) {
-    const canScroll = strip.scrollWidth > strip.clientWidth + 1;
-    root.querySelectorAll('[data-action="week-left"], [data-action="week-right"]').forEach((button) => { button.disabled = !canScroll; });
-  }
   const closed = shownModal && !S.modal ? shownModal : '';
   shownModal = S.modal;
   if (S.modal) enterDialog(root.querySelector('[role="dialog"]'), S.opener);
@@ -461,13 +390,6 @@ function afterRender() {
   }
   root.querySelectorAll('[data-tween]').forEach((el) => !tweened.has(el) && tweened.add(el) && tween(Number(el.dataset.from || 0), Number(el.dataset.tween), 1200, (value) => { el.textContent = String(Math.round(value)); }));
   S.dealIn = false;
-  if (S.view === 'Home') renderQr();
-  // First visit with the tutorial already behind them: the game in three moves, once the Home entrance has played.
-  if (!S.howToAsked && S.view === 'Home' && !S.modal) {
-    S.howToAsked = true;
-    let seen = false; try { seen = localStorage.getItem(HOW_TO_SEEN) === '1'; } catch { seen = true; }
-    if (!seen && S.tutorial.mode === 'done') setTimeout(() => { if (S.view === 'Home' && !S.modal && S.store) openSheet('how-to', root.querySelector('.move-help')); }, 900);
-  }
   coachAfterRender();
   openSharedChallenge();
 }
@@ -528,7 +450,7 @@ function offerDuelTutorial() {
 
 function sidebar(firstPaint = false) {
   const nav = VIEWS.map((label) => `<button class="nav-item ${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 23)}<span>${NAV_LABELS[label] || label}</span></button>`).join('');
-  return `<aside id="side-menu" class="sidebar ${S.mobileOpen ? 'is-open' : ''} ${firstPaint ? 'is-first' : ''}"><button class="brand-mark" data-view="Home"><span>AURA:</span><em>Fit &amp; Clash</em></button>${streakStar(S.store.streak || 0, !!S.store.mirrorToday)}<nav class="side-nav" aria-label="Main navigation">${nav}</nav>${auraMeter()}<div class="sidebar-bottom"><button data-modal="how-to">${I('Help', 17)} How to play</button><button data-modal="sign-out">${I('Profile', 17)} Sign out</button></div></aside>`;
+  return `<aside id="side-menu" class="sidebar ${S.mobileOpen ? 'is-open' : ''} ${firstPaint ? 'is-first' : ''}"><button class="brand-mark" data-view="Learn"><span>AURA:</span><em>Fit &amp; Clash</em></button>${streakStar(S.store.streak || 0, !!S.store.mirrorToday)}<nav class="side-nav" aria-label="Main navigation">${nav}</nav>${auraMeter()}<div class="sidebar-bottom"><button data-modal="how-to">${I('Help', 17)} How to play</button><button data-modal="sign-out">${I('Profile', 17)} Sign out</button></div></aside>`;
 }
 
 // Lifetime AURA as a level: the ring fills toward the next level.
@@ -543,15 +465,14 @@ function mobileTabs() {
 
 function renderPage() {
   switch (S.view) {
-    case 'Home': return homePage();
+    case 'Learn': return learnPage();
     case 'Wardrobe': return wardrobePage();
-    case 'Outfit Builder': return builderPage();
     case 'Challenges': return challengesPage();
     case 'Battle': return battlePage();
     case 'Leaderboard': return leaderboardPage();
     case 'Vote History': return historyPage();
     case 'Profile': return profilePage();
-    default: return homePage();
+    default: return learnPage();
   }
 }
 
@@ -613,6 +534,8 @@ root.addEventListener('focusout', (event) => {
 });
 // The comment draft lives in state, so a refresh while the box isn't focused keeps what was typed.
 root.addEventListener('input', (event) => { if (event.target.id === 'vote-comment' && S.commentPick) S.commentPick.body = event.target.value; });
+root.addEventListener('input', schoolInput);
+initSchool({ render: () => render(), refresh: () => refresh(), showError: (error) => showError(error), rewardToast: (message) => rewardToast(message), focus: (selector) => requestAnimationFrame(() => root.querySelector(selector)?.focus({ preventScroll: true })) });
 root.addEventListener('input', (event) => { if (event.target.getAttribute?.('aria-invalid') === 'true') fieldError(event.target, AUTH_RULES[event.target.name]?.(event.target.value) || ''); });
 
 // Forgot password: Supabase emails a link back to this site, which opens the new-password sheet.
@@ -657,7 +580,7 @@ async function authSubmit(event) {
 }
 
 // Events are delegated from #root once, so morphing never needs to rebind.
-const SUBMITS = { 'auth-form': (event) => authSubmit(event), 'add-item-form': (event) => addWardrobeItem(event), 'new-challenge-form': (event) => createChallenge(event), 'enter-challenge-form': (event) => enterChallenge(event), 'profile-form': (event) => updateProfile(event), 'ai-tidy-form': (event) => saveAiTidy(event), 'weather-city-form': (event) => setWeatherCity(event), 'tutorial-comment-form': (event) => sendTutorialComment(event), 'vote-comment-form': (event) => sendVoteComment(event), 'erase-form': (event) => eraseAccount(event), 'daily-fit-form': (event) => postMirror(event), 'new-password-form': (event) => setNewPassword(event) };
+const SUBMITS = { 'auth-form': (event) => authSubmit(event), 'add-item-form': (event) => addWardrobeItem(event), 'new-challenge-form': (event) => createChallenge(event), 'enter-challenge-form': (event) => enterChallenge(event), 'profile-form': (event) => updateProfile(event), 'ai-tidy-form': (event) => saveAiTidy(event), 'tutorial-comment-form': (event) => sendTutorialComment(event), 'vote-comment-form': (event) => sendVoteComment(event), 'erase-form': (event) => eraseAccount(event), 'daily-fit-form': (event) => postMirror(event), 'new-password-form': (event) => setNewPassword(event) };
 
 // Erasing deletes the account on the server, then drops the local session (the old token no longer works).
 async function eraseAccount(event) {
@@ -716,14 +639,6 @@ root.addEventListener('change', (event) => {
   shot.querySelector('img') && URL.revokeObjectURL(shot.querySelector('img').src);
   shot.innerHTML = file ? `<img src="${URL.createObjectURL(file)}" alt="">` : '';
 });
-// A saved outfit brings its own name and pieces, so the sheet shows them instead of fields it would ignore.
-root.addEventListener('change', (event) => {
-  if (event.target.name !== 'outfit_id') return;
-  const form = event.target.form; const outfit = S.store.outfits.find((row) => row.id === event.target.value);
-  const name = form.querySelector('[name=outfit_name]');
-  if (name) { name.value = outfit?.name || ''; name.disabled = Boolean(outfit); }
-  form.querySelectorAll('[name=item_ids]').forEach((box) => { box.checked = Boolean(outfit?.pieces.includes(box.value)); box.disabled = Boolean(outfit); });
-});
 
 // Add piece: each photo becomes one review row per garment (see lib/pieceQueue.js).
 const detectPieces = async (file) => {
@@ -758,11 +673,6 @@ root.addEventListener('input', (event) => {
     clearTimeout(S.searchTimer);
     S.searchTimer = setTimeout(() => { if (S.view === 'Challenges') render(); else go('Challenges', { keepQuery: true }); }, 220);
   }
-  else if (id === 'outfit-name') {
-    S.builder = S.builder || { name: '', items: [] };
-    const named = Boolean(S.builder.name.trim()); S.builder.name = value;
-    if (named !== Boolean(value.trim()) && tutorialOn()) coachAfterRender(); // the arrow moves on once the look has a name
-  }
 });
 
 // Auth tabs follow the ARIA tabs pattern: arrow keys move between them.
@@ -778,6 +688,14 @@ root.addEventListener('keydown', (event) => {
 async function actionClick(event, node) {
   const action = node.dataset.action;
   const id = node.dataset.id;
+  if (/^(lesson|exam)-/.test(action) && schoolAction(action, id)) return; // Style School (src/lib/school.js)
+  if (action === 'self-check') { // Then vs Now: tags kept in this browser only
+    const key = `aura-selfcheck:${id}`; const tag = node.dataset.tag;
+    let tags = []; try { tags = JSON.parse(localStorage.getItem(key) || '[]'); } catch { /* bad JSON */ }
+    tags = tags.includes(tag) ? tags.filter((row) => row !== tag) : [...tags, tag];
+    try { localStorage.setItem(key, JSON.stringify(tags)); } catch { /* private mode */ }
+    render(); return;
+  }
   if (action === 'close-modal') {
     if (node.classList.contains('modal-backdrop') && event.target !== node) return;
     closeSheet();
@@ -790,7 +708,6 @@ async function actionClick(event, node) {
   else if (action === 'profile') go('Profile');
   else if (action === 'welcome-pick') { if (!S.welcomePick) { S.welcomePick = id; render(); root.querySelector('.welcome-go')?.focus({ preventScroll: true }); } }
   else if (action === 'tutorial-start') {
-    try { localStorage.setItem(HOW_TO_SEEN, '1'); } catch { /* private mode */ }
     saveTutorial({ mode: 'on', skip: [], clash: 0, star: false });
     const step = currentStep(); S.modal = ''; S.welcomePick = '';
     if (location.search) history.replaceState(null, '', urlFor(S.view)); // a sheet opened from How to play
@@ -808,11 +725,6 @@ async function actionClick(event, node) {
   }
   else if (action === 'duel-tutorial-finish') { saveDuelTutorial('done'); render(); }
   else if (action === 'tutorial-skip-step') { saveTutorial({ ...S.tutorial, skip: [...S.tutorial.skip, id] }); render(); }
-  else if (action === 'weather-locate') {
-    // A first tap asks for the location; after a refusal or failure, the city sheet offers both ways.
-    if (S.weather.status === 'idle' && !savedCity()) loadWeather(); else openSheet('weather-city', node);
-  }
-  else if (action === 'weather-here') { closeSheet(); saveCity(''); loadWeather(); }
   else if (action === 'search') go('Challenges', { keepQuery: true }).then(() => root.querySelector('#explore-search')?.focus());
   else if (action === 'sign-out') {
     if (isDemo) { closeSheet(); toast('Sign out is disabled in design preview mode.'); return; }
@@ -820,8 +732,6 @@ async function actionClick(event, node) {
   }
   else if (action === 'vote-left') castVote(-1, node);
   else if (action === 'vote-right') castVote(1, node);
-  else if (action === 'toggle-piece') togglePiece(id);
-  else if (action === 'save-outfit') saveOutfit();
   else if (action === 'enter-challenge') openSheet('enter-challenge', node, id);
   else if (action === 'share-challenge') shareChallenge(id);
   else if (action === 'watch-challenge') { S.focusChallenge = id; leaveTo('Battle'); }
@@ -834,13 +744,9 @@ async function actionClick(event, node) {
   }
   else if (action === 'comment-skip') { S.commentPick = null; S.dealIn = true; render(); }
   else if (action === 'remove-item') removeItem(id);
-  else if (action === 'erase-outfit-ask') { S.eraseOutfit = S.sheetId; render(); root.querySelector('[data-action="erase-outfit-keep"]')?.focus(); }
-  else if (action === 'erase-outfit-keep') { S.eraseOutfit = ''; render(); root.querySelector('.erase-link')?.focus(); }
-  else if (action === 'erase-outfit') eraseOutfit(id);
   else if (action === 'retry-save') retrySave(id);
   else if (action === 'dismiss-save') dismissSave(id);
   else if (action === 'ai-tidy-clear') { clearAiKey(); dismissSheet(); toast('AI tidy photos are off. Your key is removed from this device.'); }
-  else if (action === 'week-left' || action === 'week-right') { const strip = root.querySelector('.week-strip'); if (!strip) return; const step = strip.querySelector('.week-card')?.getBoundingClientRect().width || 90; strip.scrollBy({ left: action === 'week-left' ? -(step + 9) * 2 : (step + 9) * 2, behavior: 'smooth' }); }
 }
 
 // Leaving an open sheet goes back one history entry; navigate only once that has landed.
@@ -857,19 +763,6 @@ function dismissSheet() {
   if (S.sheetPushed && history.state?.sheet) { S.dismissing = true; history.back(); }
   else if (location.search) history.replaceState(null, '', urlFor(S.view));
   S.sheetPushed = false;
-}
-
-// A picked piece flies from the picker into the look; a removed one flies back.
-function togglePiece(id) {
-  S.builder = S.builder || { name: '', items: [] };
-  const adding = !S.builder.items.includes(id);
-  const from = root.querySelector(adding ? `#pick-${CSS.escape(id)} .picker-visual` : `#sel-${CSS.escape(id)}`);
-  const fromRect = from?.getBoundingClientRect();
-  const ghost = from?.cloneNode(true);
-  S.builder.items = adding ? [...S.builder.items, id] : S.builder.items.filter((item) => item !== id);
-  render();
-  const to = root.querySelector(adding ? `#sel-${CSS.escape(id)}` : `#pick-${CSS.escape(id)} .picker-visual`);
-  fly(ghost, fromRect, to, { hideTarget: adding });
 }
 
 const liveOnly = () => { if (!isDemo) return true; toast('Connect Supabase to save changes in design preview.'); return false; };
@@ -943,18 +836,6 @@ function dismissSave(key) {
   releasePiece(job.pieceId); S.saving = S.saving.filter((row) => row !== job); render();
 }
 
-async function saveOutfit() {
-  if (!liveOnly()) return;
-  const field = root.querySelector('#outfit-name'); const name = field?.value?.trim() || ''; const pieces = S.builder?.items || [];
-  // Every look gets a name: it is what voters and your profile show, so two looks never read "Untitled".
-  if (!name) { field?.focus(); if (field) shake(field); toast('Name your look first.'); return; }
-  const min = S.store.minPieces || 2;
-  if (pieces.length < min) { toast(`A fit needs at least ${min} pieces.`); return; }
-  try { await api('/outfits', { method: 'POST', json: { name, item_ids: pieces } }); }
-  catch (error) { toast(error.message); return; }
-  S.builder = { name: '', items: [] }; await refresh(); toast('Look saved from pieces you own.');
-}
-
 async function createChallenge(event) {
   event.preventDefault(); if (!liveOnly()) return;
   const formNode = event.target; const form = new FormData(formNode);
@@ -976,13 +857,9 @@ let fitSeq = 0;
 function enterChallenge(event) {
   event.preventDefault();
   const formNode = event.target; const form = withoutEmptyFiles(new FormData(formNode));
-  if (!form.get('outfit_id')) form.delete('outfit_id');
-  if (!form.get('outfit_id') && form.getAll('item_ids').length < (S.store.minPieces || 2)) { toast(`A fit needs at least ${S.store.minPieces || 2} pieces.`); return; }
   if (!form.get('worn_photo')) { toast('Add a photo of yourself wearing this look.'); return; }
   form.set('challenge_id', S.challengeId);
-  const outfit = S.store.outfits.find((row) => row.id === form.get('outfit_id'));
-  if (outfit) form.delete('item_ids');
-  const ids = outfit ? outfit.pieces || [] : form.getAll('item_ids');
+  const ids = form.getAll('item_ids');
   const labels = ids.map((id) => S.store.wardrobe.find((item) => item.id === id)?.name).filter(Boolean);
   const challenge = S.store.challenges.find((row) => row.id === S.challengeId);
   S.fitJobs.filter((row) => row.challengeId === S.challengeId).forEach((row) => dismissFit(row.key, false));
@@ -1139,31 +1016,9 @@ async function removeItem(id) {
   try { await api(`/items/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
   catch (error) { if (error.status !== 404) { toast(`${item.name} could not be removed: ${error.message}`); removing.delete(id); S.store = { ...S.store, wardrobe: [...S.store.wardrobe, item] }; render(); refresh().catch(showError); return; } }
   removing.delete(id);
-  if (!removing.size) refresh(true).catch(showError); // looks counts and outfits catch up quietly
+  if (!removing.size) refresh(true).catch(showError); // looks counts and catch up quietly
 }
 
-
-// Erasing a saved look hides it (a soft delete on the server), so its clash entries stay.
-// Optimistic like removeItem: the sheet closes and the card goes at once; a failure puts it back.
-async function eraseOutfit(id) {
-  const outfit = (S.store.outfits || []).find((row) => row.id === id); if (!outfit || erasing.has(id)) return;
-  const name = outfit.name || 'Untitled look';
-  const worn = (store, step) => store.wardrobe.map((item) => (outfit.pieces || []).includes(item.id) ? { ...item, count: Math.max(0, (item.count || 0) + step) } : item);
-  erasing.add(id); S.eraseOutfit = '';
-  S.store = { ...withoutRemoving(S.store), wardrobe: worn(S.store, -1) };
-  closeSheet(); toast(`Erased ${name}.`);
-  if (isDemo) { erasing.delete(id); return; }
-  try { await api(`/outfits/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
-  catch (error) {
-    if (error.status !== 404) {
-      erasing.delete(id); toast(`${name} could not be erased: ${error.message}`);
-      S.store = { ...S.store, outfits: [...S.store.outfits, outfit].sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0)), wardrobe: worn(S.store, 1) };
-      render(); refresh().catch(showError); return;
-    }
-  }
-  erasing.delete(id);
-  if (!erasing.size && !removing.size) refresh(true).catch(showError);
-}
 
 // The vote lands in three beats: the chosen card is stamped and lifts while the
 // other falls back (CSS on [data-result]), sparks fly off the winner, then the
@@ -1270,18 +1125,15 @@ function doubleTap(card) {
 root.addEventListener('pointerup', finishSwipe); root.addEventListener('pointercancel', finishSwipe);
 
 window.addEventListener('keydown', (event) => {
+  if (S.view === 'Learn' && schoolKey(event)) event.preventDefault();
+});
+
+window.addEventListener('keydown', (event) => {
   if (S.view !== 'Battle' || S.modal || event.altKey || event.ctrlKey || event.metaKey) return;
   if (event.target.matches('input,textarea,select')) return;
   if (event.key === 'ArrowLeft') { event.preventDefault(); castVote(-1); }
   if (event.key === 'ArrowRight') { event.preventDefault(); castVote(1); }
 });
-
-function renderQr() {
-  const box = root.querySelector('#aura-qr'); if (!box || box.dataset.done) return; box.dataset.done = '1';
-  const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname);
-  if (isLocal) { box.innerHTML = '<span class="qr-not-live">LINK<br>AFTER<br>DEPLOY</span>'; return; }
-  QRCode.toDataURL(location.origin, { margin: 0, width: 96, color: { dark: '#171211', light: '#f8eee9' } }).then((src) => { if (box.isConnected) box.innerHTML = `<img alt="QR code to open AURA Fit &amp; Clash" src="${src}">`; }).catch(() => { });
-}
 
 function rewardToast(message) {
   const region = root.querySelector('#toast-region'); if (!region) return;

@@ -1,0 +1,598 @@
+{
+  "units": [
+    {
+      "id": "u1",
+      "title": "Color",
+      "lessons": [
+        {
+          "id": "u1-l1",
+          "title": "Neutrals",
+          "card": {
+            "title": "Neutrals are the base",
+            "body": "Black, white, grey, navy, camel and denim go with almost anything.",
+            "swatches": [
+              "#1c1c1c",
+              "#f5f2ec",
+              "#8c8c8c",
+              "#1f2a44",
+              "#c19a6b",
+              "#4a6a8a"
+            ]
+          },
+          "questions": [
+            {
+              "id": "u1-l1-q1",
+              "type": "pick",
+              "prompt": "Which palette is all neutrals?",
+              "images": [
+                {
+                  "swatches": [
+                    "#1f2a44",
+                    "#c19a6b",
+                    "#f5f2ec"
+                  ]
+                },
+                {
+                  "swatches": [
+                    "#1f2a44",
+                    "#e67e22",
+                    "#f5f2ec"
+                  ]
+                }
+              ],
+              "options": [
+                "A",
+                "B"
+              ],
+              "answer": "A",
+              "rule": "color",
+              "why": "Navy, camel and white are all neutrals. Orange is a colour."
+            },
+            {
+              "id": "u1-l1-q2",
+              "type": "pick",
+              "prompt": "Which base suits a bright red top?",
+              "images": [
+                {
+                  "swatches": [
+                    "#1c1c1c",
+                    "#4a6a8a"
+                  ]
+                },
+                {
+                  "swatches": [
+                    "#7b3fa0",
+                    "#27ae60"
+                  ]
+                }
+              ],
+              "options": [
+                "A",
+                "B"
+              ],
+              "answer": "A",
+              "rule": "color",
+              "why": "Neutrals let one bright lead. Two more colours fight it."
+            },
+            {
+              "id": "u1-l1-q3",
+              "type": "term",
+              "prompt": "Camel is\u2026",
+              "images": [
+                {
+                  "swatches": [
+                    "#c19a6b"
+                  ]
+                }
+              ],
+              "options": [
+                "A neutral",
+                "An accent colour",
+                "A pastel"
+              ],
+              "answer": "A neutral",
+              "rule": "color",
+              "why": "Camel sits with black and navy as a base colour."
+            }
+          ],
+          "ready": true
+        },
+        {
+          "id": "u1-l2",
+          "title": "Monochrome & tonal",
+          "card": {
+            "title": "One colour, many shades",
+            "body": "Mix light, mid and dark. Vary the texture so it never goes flat.",
+            "swatches": [
+              "#1f3b5c",
+              "#3d6a99",
+              "#9cbbe0"
+            ]
+          },
+          "questions": [
+            {
+              "id": "u1-l2-q1",
+              "type": "pick",
+              "prompt": "Which is tonal (one colour in several shades)?",
+              "images": [
+                {
+                  "swatches": [
+                    "#1f3b5c",
+                    "#3d6a99",
+                    "#9cbbe0"
+                  ]
+                },
+                {
+                  "swatches": [
+                    "#1f3b5c",
+                    "#c0392b",
+                    "#f1c40f"
+                  ]
+                }
+              ],
+              "options": [
+                "A",
+                "B"
+              ],
+              "answer": "A",
+              "rule": "color",
+              "why": "Dark, mid and light blue: one colour, three shades."
+            },
+            {
+              "id": "u1-l2-q2",
+              "type": "pick",
+              "prompt": "Which tonal palette has more depth?",
+              "images": [
+                {
+                  "swatches": [
+                    "#3d6a99",
+                    "#3f6c9b",
+                    "#416e9d"
+                  ]
+                },
+                {
+                  "swatches": [
+                    "#1f3b5c",
+                    "#3d6a99",
+                    "#9cbbe0"
+                  ]
+                }
+              ],
+              "options": [
+                "A",
+                "B"
+              ],
+              "answer": "B",
+              "rule": "color",
+              "why": "Tonal works when the shades step clearly from dark to light."
+            },
+            {
+              "id": "u1-l2-q3",
+              "type": "term",
+              "prompt": "Head-to-toe in one colour is called\u2026",
+              "images": [
+                {
+                  "swatches": [
+                    "#2b2b2b",
+                    "#2b2b2b",
+                    "#2b2b2b"
+                  ]
+                }
+              ],
+              "options": [
+                "Monochrome",
+                "Colour blocking",
+                "Complementary"
+              ],
+              "answer": "Monochrome",
+              "rule": "color",
+              "why": "Mono = one. One colour from top to shoes."
+            }
+          ],
+          "ready": true
+        },
+        {
+          "id": "u1-l3",
+          "title": "Colour wheel pairs",
+          "card": {
+            "title": "Opposites or neighbours",
+            "body": "Opposites on the wheel (blue + orange) are bold. Neighbours (blue + green) are calm.",
+            "swatches": [
+              "#2e5cb8",
+              "#e67e22",
+              "#27ae60"
+            ]
+          },
+          "questions": [
+            {
+              "id": "u1-l3-q1",
+              "type": "pick",
+              "prompt": "Which pair is complementary (opposites on the wheel)?",
+              "images": [
+                {
+                  "swatches": [
+                    "#2e5cb8",
+                    "#e67e22"
+                  ]
+                },
+                {
+                  "swatches": [
+                    "#2e5cb8",
+                    "#27ae60"
+                  ]
+                }
+              ],
+              "options": [
+                "A",
+                "B"
+              ],
+              "answer": "A",
+              "rule": "color",
+              "why": "Blue and orange sit opposite: bold contrast."
+            },
+            {
+              "id": "u1-l3-q2",
+              "type": "pick",
+              "prompt": "Which pair is analogous (neighbours)?",
+              "images": [
+                {
+                  "swatches": [
+                    "#c0392b",
+                    "#27ae60"
+                  ]
+                },
+                {
+                  "swatches": [
+                    "#f1c40f",
+                    "#e67e22"
+                  ]
+                }
+              ],
+              "options": [
+                "A",
+                "B"
+              ],
+              "answer": "B",
+              "rule": "color",
+              "why": "Yellow and orange sit side by side: calm and easy."
+            },
+            {
+              "id": "u1-l3-q3",
+              "type": "term",
+              "prompt": "Purple and yellow are\u2026",
+              "images": [
+                {
+                  "swatches": [
+                    "#7b3fa0",
+                    "#f1c40f"
+                  ]
+                }
+              ],
+              "options": [
+                "Complementary",
+                "Analogous",
+                "Neutral"
+              ],
+              "answer": "Complementary",
+              "rule": "color",
+              "why": "They sit opposite each other on the wheel."
+            }
+          ],
+          "ready": true
+        },
+        {
+          "id": "u1-l4",
+          "title": "The 60-30-10 rule",
+          "card": {
+            "title": "60 \u00b7 30 \u00b7 10",
+            "body": "A base, a second colour, and one small accent.",
+            "swatches": [
+              "#1f2a44",
+              "#f5f2ec",
+              "#c0392b"
+            ]
+          },
+          "questions": [
+            {
+              "id": "u1-l4-q1",
+              "type": "pick",
+              "prompt": "Which follows 60-30-10?",
+              "images": [
+                {
+                  "swatches": [
+                    "#1f2a44",
+                    "#f5f2ec",
+                    "#c0392b"
+                  ],
+                  "weights": [
+                    60,
+                    30,
+                    10
+                  ]
+                },
+                {
+                  "swatches": [
+                    "#1f2a44",
+                    "#f5f2ec",
+                    "#c0392b"
+                  ],
+                  "weights": [
+                    34,
+                    33,
+                    33
+                  ]
+                }
+              ],
+              "options": [
+                "A",
+                "B"
+              ],
+              "answer": "A",
+              "rule": "color",
+              "why": "60% base, 30% second colour, 10% accent."
+            },
+            {
+              "id": "u1-l4-q2",
+              "type": "term",
+              "prompt": "The red here is the\u2026",
+              "images": [
+                {
+                  "swatches": [
+                    "#1f2a44",
+                    "#f5f2ec",
+                    "#c0392b"
+                  ],
+                  "weights": [
+                    60,
+                    30,
+                    10
+                  ]
+                }
+              ],
+              "options": [
+                "Base",
+                "Secondary",
+                "Accent"
+              ],
+              "answer": "Accent",
+              "rule": "color",
+              "why": "The smallest share is the accent: it pulls the eye."
+            },
+            {
+              "id": "u1-l4-q3",
+              "type": "pick",
+              "prompt": "Which has a clear accent?",
+              "images": [
+                {
+                  "swatches": [
+                    "#8c8c8c",
+                    "#f5f2ec",
+                    "#d4a017"
+                  ],
+                  "weights": [
+                    60,
+                    30,
+                    10
+                  ]
+                },
+                {
+                  "swatches": [
+                    "#8c8c8c",
+                    "#f5f2ec",
+                    "#b5b5b5"
+                  ],
+                  "weights": [
+                    60,
+                    30,
+                    10
+                  ]
+                }
+              ],
+              "options": [
+                "A",
+                "B"
+              ],
+              "answer": "A",
+              "rule": "color",
+              "why": "Mustard stands out against grey and white. Light grey blends in."
+            }
+          ],
+          "ready": true
+        },
+        {
+          "id": "u1-l5",
+          "title": "Warm vs cool & occasion",
+          "card": {
+            "title": "Warm or cool",
+            "body": "Warm: red, orange, yellow, camel. Cool: blue, green, purple, grey. Calm colours for interviews, bolder for parties.",
+            "swatches": [
+              "#b7410e",
+              "#d4a017",
+              "#2e5cb8",
+              "#7d8ca3"
+            ]
+          },
+          "questions": [
+            {
+              "id": "u1-l5-q1",
+              "type": "pick",
+              "prompt": "Which palette is all warm?",
+              "images": [
+                {
+                  "swatches": [
+                    "#b7410e",
+                    "#d4a017",
+                    "#c19a6b"
+                  ]
+                },
+                {
+                  "swatches": [
+                    "#b7410e",
+                    "#a8d8ea",
+                    "#c8a2c8"
+                  ]
+                }
+              ],
+              "options": [
+                "A",
+                "B"
+              ],
+              "answer": "A",
+              "rule": "color",
+              "why": "Rust, mustard and camel all lean warm."
+            },
+            {
+              "id": "u1-l5-q2",
+              "type": "term",
+              "prompt": "This colour is\u2026",
+              "images": [
+                {
+                  "swatches": [
+                    "#7d8ca3"
+                  ]
+                }
+              ],
+              "options": [
+                "Warm",
+                "Cool"
+              ],
+              "answer": "Cool",
+              "rule": "color",
+              "why": "Slate is grey with blue in it: cool."
+            }
+          ],
+          "ready": true
+        }
+      ],
+      "exam": {
+        "id": "u1-exam",
+        "title": "Color exam",
+        "issues": [
+          "No neutral anchor",
+          "Flat tonal (one shade only)",
+          "Opposites fighting 50/50",
+          "Too many accents",
+          "Wrong colour for the occasion"
+        ],
+        "items": [
+          {
+            "id": "u1-x1",
+            "prompt": "Judge this fit",
+            "image": {
+              "swatches": [
+                "#e67e22",
+                "#27ae60",
+                "#7b3fa0"
+              ],
+              "weights": [
+                40,
+                40,
+                20
+              ]
+            },
+            "issue": "No neutral anchor",
+            "fixes": [
+              "Swap one bright for navy or black",
+              "Add a fourth bright colour",
+              "Make all three neon"
+            ],
+            "fix": "Swap one bright for navy or black",
+            "why": "Three brights and no neutral: nothing calms them."
+          },
+          {
+            "id": "u1-x2",
+            "prompt": "Judge this fit",
+            "image": {
+              "swatches": [
+                "#8a8a8a",
+                "#8c8c8c",
+                "#8e8e8e"
+              ]
+            },
+            "issue": "Flat tonal (one shade only)",
+            "fixes": [
+              "Step one piece much lighter or darker",
+              "Add a red and a green",
+              "Make all three the exact same grey"
+            ],
+            "fix": "Step one piece much lighter or darker",
+            "why": "Tonal needs clear steps from dark to light."
+          },
+          {
+            "id": "u1-x3",
+            "prompt": "Judge this fit",
+            "image": {
+              "swatches": [
+                "#c0392b",
+                "#27ae60"
+              ],
+              "weights": [
+                50,
+                50
+              ]
+            },
+            "issue": "Opposites fighting 50/50",
+            "fixes": [
+              "Let one lead and shrink the other to an accent",
+              "Add a third bright colour",
+              "Keep them exactly even"
+            ],
+            "fix": "Let one lead and shrink the other to an accent",
+            "why": "Opposites at equal strength fight. Let one lead."
+          },
+          {
+            "id": "u1-x4",
+            "prompt": "Judge this fit",
+            "image": {
+              "swatches": [
+                "#1f2a44",
+                "#c0392b",
+                "#d4a017",
+                "#7b3fa0"
+              ],
+              "weights": [
+                55,
+                15,
+                15,
+                15
+              ]
+            },
+            "issue": "Too many accents",
+            "fixes": [
+              "Keep one accent, swap the rest to neutrals",
+              "Add one more accent",
+              "Make every accent bigger"
+            ],
+            "fix": "Keep one accent, swap the rest to neutrals",
+            "why": "An accent is about 10%. Three accents compete."
+          },
+          {
+            "id": "u1-x5",
+            "prompt": "Dress code: job interview",
+            "image": {
+              "swatches": [
+                "#ff2fa0",
+                "#f5f2ec",
+                "#c6ff00"
+              ],
+              "weights": [
+                60,
+                30,
+                10
+              ]
+            },
+            "issue": "Wrong colour for the occasion",
+            "fixes": [
+              "Swap the pink for navy or grey, keep one calm accent",
+              "Add neon sneakers",
+              "Add a second neon colour"
+            ],
+            "fix": "Swap the pink for navy or grey, keep one calm accent",
+            "why": "Neon reads like a party. Keep interview colours calm."
+          }
+        ],
+        "ready": true
+      }
+    }
+  ]
+}

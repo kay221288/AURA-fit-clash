@@ -1,6 +1,6 @@
 import { S } from '../state.js';
 import { e, I, sparkle, plural } from '../lib/ui.js';
-import { countdown } from './challenges.js';
+import { challengeCard, countdown, lobbyOf } from './challenges.js';
 import { duelLocked } from './modals.js';
 import { tutorialCommentScene, tutorialPair } from './tutorial.js';
 
@@ -82,15 +82,16 @@ function scene(mode, own) {
     waiting: own?.isLive ? ['Your look is in a live duel.', 'The crowd is judging it now.',
       `<button class="button primary" data-view="Explore">Explore challenges ${I('Arrow', 14)}</button>`]
       : ['Your look is on the runway.', waitingCopy(own), `<button class="button primary" data-action="share-challenge" data-id="${e(own?.challenge_id)}">Invite a challenger ${I('Arrow', 14)}</button><button class="button ghost" data-view="Explore">Explore challenges</button>`],
-    empty: ['The runway is empty.', 'Two looks make a duel.', `<button class="button primary" data-view="Explore">Find a challenge ${I('Arrow', 14)}</button>${duelLocked() ? '' : `<button class="button ghost" data-modal="new-challenge">${I('Plus', 14)} Create a duel</button>`}`],
-    done: ['Every duel judged.', `You made ${plural(S.sessionPicks, 'pick')} this session.`, (S.store.voteHistory || []).length ? `<button class="button primary" data-view="Vote History">See your picks ${I('Arrow', 14)}</button><button class="button ghost" data-view="Explore">Explore challenges</button>` : `<button class="button primary" data-view="Explore">Explore challenges ${I('Arrow', 14)}</button>`],
+    empty: ['Nothing to judge yet.', 'Enter a clash below, or take a lesson.', `<button class="button primary" data-view="Learn">Take a lesson ${I('Arrow', 14)}</button>`],
+    done: ['Every clash judged.', `You made ${plural(S.sessionPicks, 'pick')} this session.`, (S.store.voteHistory || []).length ? `<button class="button primary" data-view="Vote History">See your picks ${I('Arrow', 14)}</button><button class="button ghost" data-view="Explore">Explore challenges</button>` : `<button class="button primary" data-view="Explore">Explore challenges ${I('Arrow', 14)}</button>`],
   }[mode];
   const words = `<div class="scene-copy"><h2>${copy[0]}</h2><p>${copy[1]}</p><div class="scene-actions">${copy[2]}</div></div>`;
   if (mode === 'waiting') return `<div class="arena-scene is-waiting"><div class="duel-lane lane-left">${outfitBoard({ ...own, isOwn: true }, 'back')}</div>${words}</div>`;
   return `<div class="arena-scene is-${mode}">${ghostFrame('Look 01', 'left')}${words}${ghostFrame('Look 02', 'right')}</div>`;
 }
 
-const TAGS = ['Color', 'Fit', 'Theme']; // the critique tags the database accepts
+// The Style School rule tags; the database accepts these (and 'theme' on older critiques).
+const TAGS = ['Color', 'Proportion', 'Silhouette', 'Fit', 'Occasion'];
 
 // After a pick on a real look: the chosen look, then why. Chips are the tags, the box is the note;
 // either one sends. The next duel waits for Send or Skip.
@@ -109,6 +110,13 @@ function pickRow() {
   return combo || tags ? `<div class="pick-row" id="pick-${e(last.voteId)}" role="status">${combo}${tags}</div>` : '';
 }
 
+// Under the duel: the clashes a player can enter now (Explore folded into the Clash tab).
+function openClashes() {
+  const open = (S.store.challenges || []).filter((row) => row.status !== 'settled' && !lobbyOf(row.id).stalled);
+  const create = duelLocked() ? '' : `<button class="button ghost" data-modal="new-challenge">${I('Plus', 14)} Create a clash</button>`;
+  return `<section class="clash-lobby lobby-board" aria-labelledby="clash-lobby-title"><div class="lobby-board-head"><h2 id="clash-lobby-title">Open clashes</h2><div class="arena-actions">${create}${open.length > 4 ? `<button class="text-link" data-view="Challenges">See all ${I('Arrow', 14)}</button>` : ''}</div></div>${open.length ? `<div class="challenge-list">${open.slice(0, 4).map((row, index) => challengeCard(row, index)).join('')}</div>` : `<p class="clash-lobby-empty">${sparkle()}New themes open every week.</p>`}</section>`;
+}
+
 function battlePage() {
   const pair = getMatchup();
   // a look in a settled challenge is no longer on the runway
@@ -119,7 +127,8 @@ function battlePage() {
 
   return `<div class="page battle-page">
     <h1 class="sr-only">Fit Clash Battle</h1>
-    <section class="arena is-${S.tutorialPick || S.commentPick ? 'waiting' : mode}" aria-label="Duel">${S.tutorialPick ? tutorialCommentScene(outfitBoard) : S.commentPick ? commentScene() : `${pair ? liveStage(pair) : scene(mode, own)}${pair?.tutorial ? '' : pickRow()}`}</section>
+    <section class="arena is-${S.tutorialPick || S.commentPick ? 'waiting' : mode}" aria-label="Clash">${S.tutorialPick ? tutorialCommentScene(outfitBoard) : S.commentPick ? commentScene() : `${pair ? liveStage(pair) : scene(mode, own)}${pair?.tutorial ? '' : pickRow()}`}</section>
+    ${S.tutorialPick || S.commentPick ? '' : openClashes()}
   </div>`;
 }
 

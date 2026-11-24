@@ -74,14 +74,12 @@ body::after {
 .skip-link:focus-visible { transform: none; }
 
 /* ---- press feedback: every button sinks to .97 ---- */
-.button, .nav-item, .mobile-tabbar button, .filter-pills button, .wardrobe-tile, .add-tile,
-.week-card, .battle-promo, .challenge-card, .wardrobe-card{
+.button, .nav-item, .mobile-tabbar button, .filter-pills button, .challenge-card, .wardrobe-card {
   transition: transform var(--dur-fast) var(--ease-out);
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
 }
-.button:active, .nav-item:active, .mobile-tabbar button:active, .filter-pills button:active,
-.add-tile:active{ transform: scale(.97); }
+.button:active, .nav-item:active, .mobile-tabbar button:active, .filter-pills button:active { transform: scale(.97); }
 
 /* the primary gradient brightens under a light layer (opacity, not a repaint of the gradient) */
 .button { position: relative; isolation: isolate; }
@@ -102,8 +100,6 @@ body::after {
 .text-link:hover::after { transform: scaleX(1); }
 
 @media (hover: hover) and (pointer: fine) {
-  .wardrobe-tile:hover { transform: translateY(-4px); }
-  .week-card:hover { transform: translateY(-3px); }
   .spark-button .sparkle { transition: transform var(--dur-move) var(--ease-out); }
   .spark-button:hover .sparkle { transform: rotate(90deg); }
 }
@@ -113,10 +109,6 @@ body::after {
   .search-box:focus-within { border-color: #8b5b60; background: #fdf3ee; box-shadow: var(--shadow-1); }
 }
 
-/* cover collage pieces keep their set angles */
-.home-hero .hero-portrait-frame { transform: rotate(-2deg) skewX(-4deg); }
-.home-hero .hero-black-card { transform: rotate(7deg); }
-.home-hero .hero-inset-photo { transform: rotate(-6deg); }
 
 /* ---- develop: a photo's first appearance (JS sets data-js-dev; never replays) ---- */
 img[data-js-dev] { transition: filter 800ms var(--ease-out), transform 800ms var(--ease-out), opacity 800ms var(--ease-out); }
@@ -250,13 +242,7 @@ img[data-js-dev="in"] { filter: none; transform: none; opacity: 1; }
   .auth-art-copy p { color: #5d4c46; margin: 6px 0 0; }
 }
 
-/* ============================ Home ============================ */
 /* showpiece: the cover sets itself — words rise, the photo develops, the sparkle spins once */
-.hero-copy h1 { --word-delay: 120ms; }
-.hero-copy h1 .word-mask { display: block; }
-.hero-collage .hero-black-card, .hero-collage .hero-inset-photo, .hero-collage .hero-side-note, .hero-collage .hero-join {
-  animation: fade-in var(--dur-hero) var(--ease-out) 300ms backwards;
-}
 .spark-once { animation: spark-once 1100ms var(--ease-out) 500ms backwards; }
 @keyframes spark-once {
   0% { opacity: 0; transform: rotate(-180deg) scale(.3); }
@@ -267,23 +253,11 @@ img[data-js-dev="in"] { filter: none; transform: none; opacity: 1; }
 /* the week is dealt in from the left; today pulses once; done days pop their check */
 .deal-left { animation: deal-left var(--dur-move) var(--ease-out) calc(200ms + var(--i, 0) * var(--stagger)) backwards; }
 @keyframes deal-left { from { opacity: 0; transform: translateX(-28px) rotate(-2deg); } }
-.week-card.today { animation: deal-left var(--dur-move) var(--ease-out) calc(200ms + var(--i, 0) * var(--stagger)) backwards, pulse-once 600ms var(--ease-out) calc(750ms + var(--i, 0) * var(--stagger)); }
-.week-card.completed .day-check { animation: stamp 420ms var(--ease-stamp) calc(900ms + var(--i, 0) * var(--stagger)) backwards; }
-.week-card.is-empty { background: transparent; border: 1.5px dashed #b49d93; box-shadow: none; }
-.week-card.is-empty .week-photo { background: #f2e6e0; }
-.week-card.is-empty .week-photo::before, .week-card.is-empty .week-photo::after { display: none; }
-.week-card.is-empty .day-label { top: 50%; left: 50%; transform: translate(-50%, -50%); color: #6f5d56; font-size: 13px; letter-spacing: var(--track-caps); text-transform: uppercase; }
-.week-card.is-empty.today { border-style: solid; border-color: var(--crimson); }
 
 /* the battle banner: the two looks fan apart, the VS stamps in */
-.promo-look { transition: transform var(--dur-move) var(--ease-out); }
-.battle-promo:hover .promo-look-a, .battle-promo:focus-visible .promo-look-a, .battle-promo:active .promo-look-a { transform: translateX(-16px) rotate(11deg); }
-.battle-promo:hover .promo-look-b, .battle-promo:focus-visible .promo-look-b, .battle-promo:active .promo-look-b { transform: translateX(8px) rotate(-10deg); }
-.promo-versus { animation: stamp 520ms var(--ease-stamp) 700ms backwards; }
 @media (prefers-reduced-motion: reduce) {
   @keyframes deal-left { from { opacity: 0; } }
   @keyframes spark-once { from { opacity: 0; } }
-  .promo-look { transition: none; }
 }
 
 /* ============================ Wardrobe ============================ */
@@ -326,16 +300,12 @@ img[data-js-dev="in"] { filter: none; transform: none; opacity: 1; }
 [data-js-done] { animation: none !important; }
 .detail-sheet .modal-close { background: #f8ede7eb; border-radius: 50%; color: #2a1d1a; box-shadow: var(--shadow-1); }
 
-/* ============================ Outfit Builder ============================ */
-.save-wrap { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-.save-hint { font-size: 12px; color: #6a5750; max-width: 220px; text-align: right; }
+/* ============================ Counters and fly-ins ============================ */
 .count-roll { display: inline-block; overflow: hidden; vertical-align: bottom; height: 1.25em; }
 .count-roll b { display: inline-block; font-weight: inherit; animation: count-roll var(--dur-move) var(--ease-out); }
 @keyframes count-roll { from { transform: translateY(100%); opacity: 0; } }
 .fly-ghost { overflow: hidden; border-radius: var(--r-md); box-shadow: var(--shadow-2); }
 .fly-ghost img { width: 100%; height: 100%; object-fit: cover; }
-.picker-piece[aria-pressed="true"] .picker-visual span { animation: stamp 360ms var(--ease-stamp); }
-@media (max-width: 700px) { .save-wrap { align-items: flex-start; } .save-hint { text-align: left; } }
 @media (prefers-reduced-motion: reduce) { @keyframes count-roll { from { opacity: 0; } } }
 
 /* ============================ Explore ============================ */
@@ -391,12 +361,7 @@ img[data-js-dev="in"] { filter: none; transform: none; opacity: 1; }
 /* placeholders at 4.5:1 or better on every field background (the UA grey was 3.3–4.3:1) */
 input::placeholder, textarea::placeholder { color: #6b5a53; opacity: 1; }
 .auth-tabs button { color: #6b5a53; }
-.canvas-top { color: #5f4740; }
-.empty-composition span { color: #5f4d46; }
 .history-summary strong small { color: #5c4b45; }
-/* day names stay readable over the photos */
-.week-card.completed .day-label { padding: 2px 6px; border-radius: var(--r-xs); background: #f8ede7e6; color: #2a1d1a; }
-.week-strip:focus-visible { outline: 3px solid var(--glow-pink); outline-offset: 3px; }
 /* the closed slide-out menu leaves the tab order (visibility flips after the slide finishes) */
 @media (max-width: 920px) {
   .sidebar { visibility: hidden; transition: transform .22s ease, visibility 0s linear .22s; }
@@ -404,38 +369,6 @@ input::placeholder, textarea::placeholder { color: #6b5a53; opacity: 1; }
 }
 /* keyboard focus never scrolls under the fixed bottom bar */
 @media (max-width: 700px) { html { scroll-padding-bottom: calc(84px + env(safe-area-inset-bottom)); } }
-
-/* ============================ Home: today's AURA quests ============================ */
-.quests-section { margin-top: 22px; }
-.quests-earned { color: var(--crimson); font-size: 12px; font-weight: 600; letter-spacing: var(--track-ui); white-space: nowrap; }
-.quests-earned b { font: 600 16px var(--font-display); }
-.quest-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 11px; padding-top: 10px; }
-.quest-card { position: relative; display: grid; grid-template-columns: 38px minmax(0, 1fr) auto auto; grid-template-areas: "icon copy copy copy" "bar bar count reward"; align-items: center; gap: 12px 10px; padding: 14px; border: 1px solid #dcc8bf; border-radius: var(--r-md); background: #f8ede7; color: var(--ink); text-align: left; transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), border-color var(--dur-fast); }
-.quest-card:hover { transform: translateY(-2px); border-color: #b9878c; box-shadow: var(--shadow-1); }
-.quest-icon { grid-area: icon; width: 38px; height: 38px; border-radius: var(--r-sm); display: grid; place-items: center; color: #f8e9e2; background: var(--crimson); }
-.quest-copy { grid-area: copy; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.quest-copy strong { font-size: 13px; }
-.quest-copy small { font-size: 12px; color: #5f4d46; }
-.quest-reward { grid-area: reward; padding: 3px 8px; border: 1px solid #d9a7af; border-radius: var(--r-pill); color: var(--crimson); font-size: 12px; font-weight: 700; white-space: nowrap; }
-.quest-bar { grid-area: bar; position: relative; height: 5px; border-radius: var(--r-pill); background: #e8d6cc; overflow: hidden; }
-.quest-bar i { position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, var(--crimson-bright), var(--glow-pink)); transform-origin: left; transform: scaleX(var(--fill, 0)); transition: transform 900ms var(--ease-out); animation: meter-fill 1000ms var(--ease-out) 300ms backwards; }
-.quest-count { grid-area: count; font-size: 12px; font-weight: 600; color: #5f4d46; font-variant-numeric: lining-nums tabular-nums; }
-/* a cleared quest turns gold, and one gleam crosses it (the leaderboard reference's metallic gleam) */
-.quest-card.is-done { border-color: var(--gold-line); background: #f7ebd8; overflow: hidden; }
-.quest-card.is-done .quest-icon { color: #3b2a12; background: var(--gold-light); }
-.quest-card.is-done .quest-reward { border-color: var(--gold); color: var(--gold-ink); background: #fff8ec; }
-.quest-card.is-done .quest-bar i { background: var(--gold); }
-.quest-card.is-done::after { content: ""; position: absolute; inset: 0; width: 45%; background: linear-gradient(100deg, transparent, #ffffffa6, transparent); transform: translateX(-130%); animation: glint 900ms var(--ease-out) 900ms 1 both; pointer-events: none; }
-.quests-note { margin: 8px 2px 0; font-size: 12px; color: #5f4d46; }
-@media (max-width: 1100px) { .quest-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 700px) {
-  .quest-grid { grid-template-columns: 1fr; gap: 8px; }
-  .quests-earned { font-size: 12px; } .quests-earned b { font-size: 14px; }
-  .quests-section .section-heading { flex-wrap: wrap; height: auto; row-gap: 2px; }
-  .quests-section .section-rule { display: none; }
-  .quest-card { padding: 12px; }
-}
-@media (prefers-reduced-motion: reduce) { .quest-card.is-done::after { display: none; } .quest-card:hover { transform: none; } }
 
 /* ============================ Fit Authenticator (entry sheet) ============================ */
 .fit-eyebrow { display: block; margin-bottom: 4px; font-size: 12px; font-weight: 700; letter-spacing: var(--track-caps-wide); color: var(--crimson); }
@@ -534,27 +467,10 @@ button.queue-thumb:disabled { opacity: 1; cursor: default; }
 @media (max-width: 700px) { .form-modal { max-height: calc(100dvh - 20px - env(safe-area-inset-bottom)); } .queue-row { grid-template-columns: 76px 1fr; } .queue-thumb { width: 76px; height: 76px; } }
 @media (prefers-reduced-motion: reduce) { .cutout-shimmer { animation: none; background: #ffffff59; } .queue-row { animation: none; } }
 /* cut-outs are transparent PNGs framed on a square: show the whole piece instead of cropping it */
-.item-photo[src*=".png"], .wardrobe-photo[src*=".png"], .picker-visual > img[src*=".png"], .selected-piece > img[src*=".png"], .item-photo[src*=".webp"], .wardrobe-photo[src*=".webp"], .picker-visual > img[src*=".webp"], .selected-piece > img[src*=".webp"] { object-fit: contain; }
+.wardrobe-photo[src*=".png"], .wardrobe-photo[src*=".webp"] { object-fit: contain; }
 
 /* ============================ Top bar: today's weather chip ============================ */
-.weather-chip { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; margin-left: 4px; border: 0; border-radius: var(--r-pill); background: none; color: var(--ink); font: 500 13px/1 var(--font-ui); white-space: nowrap; }
-button.weather-chip { cursor: pointer; }
-button.weather-chip:hover { background: #fbf4f0; }
-.weather-chip .weather-icon { width: 20px; height: 20px; flex: none; fill: none; stroke: var(--crimson); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.weather-chip b { font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
-.weather-chip .w-label { color: #4a3b36; }
-.weather-chip .w-rain, .weather-chip .w-place { display: inline-flex; align-items: center; gap: 3px; padding-left: 8px; color: #4a3b36; }
-.weather-drop { width: 13px; height: 13px; fill: #c9a3ad; }
-.weather-chip[aria-busy="true"] .weather-icon { animation: weather-breathe 1.6s ease-in-out infinite; }
 @keyframes weather-breathe { 50% { opacity: .35; } }
-@media (max-width: 900px) { .weather-chip .w-place { display: none; } }
-@media (max-width: 700px) {
-  .weather-chip { height: 34px; padding: 0 10px; gap: 5px; margin-left: 6px; }
-  .weather-chip .w-label { display: none; }
-  .weather-chip .w-rain { padding-left: 5px; }
-}
-@media (prefers-reduced-motion: reduce) { .weather-chip[aria-busy="true"] .weather-icon { animation: none; } }
-
 /* AI tidy photos: status line in Add piece and Edit profile */
 .ai-line { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 13px; color: var(--ink); }
 .ai-line > span { flex: 1; }
@@ -572,13 +488,6 @@ button.weather-chip:hover { background: #fbf4f0; }
 .saving-actions .button { flex: 1; min-height: 44px; }
 /* the weather chip sits beside the brand on phones; the brand drops its tagline to make room */
 @media (max-width: 430px) {
-  .topbar:has(.weather-chip) .mobile-brand i { display: none; }
   .topbar { column-gap: 6px; padding-inline: 14px; }
-  .weather-chip { padding: 0 8px; gap: 4px; margin-left: 0; font-size: 12px; }
-  .weather-chip .weather-icon { width: 18px; height: 18px; }
 }
 
-/* Save look sits in the look itself, full width, so it is the obvious next tap */
-.save-wrap.in-look { align-items: stretch; margin: 14px 0 4px; }
-.save-wrap.in-look .button { width: 100%; min-height: 50px; font-size: 13px; }
-.save-wrap.in-look .save-hint { max-width: none; text-align: center; }

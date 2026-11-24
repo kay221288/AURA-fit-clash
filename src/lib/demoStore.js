@@ -2,6 +2,8 @@
 // It starts deliberately empty — no sample wardrobe, looks, challenges, votes or
 // streak — so every number on screen comes from what the player adds themselves.
 // Add `?seed` to the URL to preview the game with sample looks instead.
+import { DEMO_LESSONS, schoolProgress } from './demoLessons.js';
+
 export const isDemo = import.meta.env.VITE_DEMO === '1';
 
 const seeded = () => typeof location !== 'undefined' && new URLSearchParams(location.search).has('seed');
@@ -16,12 +18,15 @@ export function demoStore() {
     today: { earned: 0, votes: 0, voteCap: 15, voteReward: 2, critiques: 0, critiqueCap: 10, critiqueReward: 1, entries: 0, entryCap: 3, entryReward: 10, streakPaid: false, streakReward: 0 },
     recentRewards: [],
     earn: [
-      { label: 'Vote in a battle', amount: '+2', note: 'first 15 a day' },
+      { label: 'Finish a lesson', amount: '+10', note: 'once per lesson' },
+      { label: 'Pass a unit exam', amount: '+40', note: 'once per unit; makes you a Judge' },
+      { label: 'Keep your streak', amount: '+5–35', note: 'a lesson or a mirror photo a day; grows each streak day for a week' },
+      { label: "Post today's fit", amount: '+5', note: 'a mirror photo, once a day' },
+      { label: 'Vote in a clash', amount: '+2', note: 'first 15 a day' },
       { label: 'Leave a critique', amount: '+1', note: 'first 10 a day' },
-      { label: 'Enter a look', amount: '+10', note: 'first 3 a day' },
-      { label: "Post today's fit", amount: '+5–35', note: 'a mirror photo a day; grows each streak day for a week' },
+      { label: 'Enter a clash', amount: '+10', note: 'first 3 a day' },
       { label: 'Unlock Taste Match', amount: '+25', note: 'after 20 votes, once' },
-      { label: 'Win a challenge', amount: '+40–80', note: 'more looks, bigger prize; needs 2+ votes' },
+      { label: 'Win a clash', amount: '+40–80', note: 'more looks, bigger prize; needs 2+ votes' },
     ],
     rankedMatches: 5,
     ranks: [{ level: 1, name: 'Style Seeker' }, { level: 3, name: 'Trendsetter' }, { level: 6, name: 'Tastemaker' }, { level: 10, name: 'Style Icon' }, { level: 15, name: 'Fashion Legend' }],
@@ -69,7 +74,7 @@ export function demoStore() {
     game.practiceLooks = Object.fromEntries([['met-01', 'Crimson armour', 'Met Gala'], ['met-02', 'Liquid silver', 'Met Gala'], ['run-01', 'Sharp tailoring', 'Paris runway'], ['run-02', 'Soft column', 'Paris runway']]
       .map(([id, title, event], index) => [id, { image: photo[index % 2], title, event }]));
     game.practice = [['met-01', 'met-02'], ['run-01', 'run-02']].map(([left, right]) => ({ left, right, pairKey: `${left}:${right}` }));
-    game.lobby = { c0: { canEnter: true, label: 'Enter a look', looks: 0, needed: 2 }, c1: { canEnter: true, label: 'Take the duel', looks: 1, needed: 1 } };
+    game.lobby = { c0: { canEnter: true, label: 'Enter a look', looks: 0, needed: 2 }, c1: { canEnter: true, label: 'Take the clash', looks: 1, needed: 1 } };
   }
   const level = demoLevel(game.auraPoints);
   return withGuide({ ...game, level, aura: level.pct, today: { ...base.today, earned: 15, streakPaid: true, streakReward: 15 } });
@@ -96,6 +101,16 @@ export function demoGrant(store, kind, amount, ref) {
   return withGuide({ ...store, auraPoints, level, aura: level.pct, today, recentRewards: [{ kind, amount, ref }, ...(store.recentRewards || [])].slice(0, 8) });
 }
 
+// A finished lesson or a passed exam: pay it once (the ledger ref), and count today as a streak day.
+export function demoLearn(store, ref, amount) {
+  const refs = store.lessonRefs || [];
+  const fresh = !refs.includes(ref);
+  const today = new Date().toISOString().slice(0, 10);
+  const streak = store.streakDay === today ? (store.streak || 1) : (store.streak || 0) + 1;
+  const next = { ...store, lessonRefs: fresh ? [...refs, ref] : refs, streak, streakDay: today };
+  return fresh && amount ? demoGrant(next, ref.split(':')[0], amount, ref) : withGuide(next);
+}
+
 // Preview-only copy of server/aura/guide.py: the starter quests and the first few next moves.
 function withGuide(store) {
   const paid = new Set((store.recentRewards || []).map((reward) => reward.ref));
@@ -103,7 +118,7 @@ function withGuide(store) {
   const mine = (store.entries || []).some((entry) => entry.user_id === store.userId);
   const quest = (key, label, note, reward, already) => ({ key, label, note, reward, done: paid.has(`starter:${key}`) || already });
   const starter = [
-    quest('vote', 'Judge your first duel', "Two looks, one pick. Choose the one you'd wear.", 10, judged > 0),
+    quest('vote', 'Judge your first clash', "Two looks, one pick. Choose the one you'd wear.", 10, judged > 0),
     quest('piece', 'Add your first piece', 'Photograph something you own. It joins your wardrobe.', 15, (store.wardrobe || []).length > 0),
     quest('look', 'Enter your first look', 'Wear your pieces, add a mirror photo and join a challenge.', 25, mine),
   ];
@@ -112,19 +127,19 @@ function withGuide(store) {
     + (store.practice || []).filter((pair) => !(store.practiceVotes || []).includes(pair.pairKey)).length;
   const open = (store.challenges || []).find((row) => store.lobby?.[row.id]?.canEnter);
   const step = (row, cta, target) => ({ key: `first-${row.key}`, title: row.label, body: row.note, cta, reward: `+${row.reward} AURA`, ...target });
-  const nextMove = todo.vote && duels ? step(todo.vote, 'Judge a duel', { view: 'Battle' })
+  const nextMove = todo.vote && duels ? step(todo.vote, 'Judge a clash', { view: 'Battle' })
     : todo.piece ? step(todo.piece, 'Add a piece', { modal: 'add-item' })
       : todo.look && open ? step(todo.look, 'Enter a look', { enter: open.id })
-        : duels ? { key: 'judge', title: 'Judge duels', body: `${duels} waiting for a judge. ${store.today.voteCap - store.today.votes} of your votes still pay today.`, cta: 'Judge now', reward: '+2 AURA each', view: 'Battle' }
+        : duels ? { key: 'judge', title: 'Judge clashes', body: `${duels} waiting for a judge. ${store.today.voteCap - store.today.votes} of your votes still pay today.`, cta: 'Judge now', reward: '+2 AURA each', view: 'Battle' }
           : { key: 'return', title: "That's today done", body: 'Come back tomorrow for your streak bonus.', cta: 'See your wardrobe', reward: '', view: 'Wardrobe' };
-  // server/aura/guide.py tutorial(): wardrobe, a named fit, a vote, then a clash entry.
+  // server/aura/guide.py tutorial(): a lesson, a vote, then a clash entry.
   const entered = mine || Object.values(store.lobby || {}).some((row) => row?.entered);
   const openNow = (store.challenges || []).filter((row) => store.lobby?.[row.id]?.canEnter).sort((a, b) => (store.lobby[b.id].looks || 0) - (store.lobby[a.id].looks || 0));
+  const school = schoolProgress(DEMO_LESSONS, store.lessonRefs || []);
   const steps = [
-    { key: 'piece', done: (store.wardrobe || []).length >= (store.minPieces || 2) },
-    { key: 'outfit', done: (store.outfits || []).some((row) => (row.pieces || []).length >= (store.minPieces || 2)) },
+    { key: 'lesson', done: school.lessonsDone >= 1, ready: true },
     { key: 'vote', done: starter[0].done, ready: true },
-    { key: 'enter', done: starter[2].done || entered, enter: openNow[0]?.id || null, create: !openNow.length && (store.level?.level || 1) >= (store.duelMinLevel || 3) },
+    { key: 'enter', done: starter[2].done || entered, enter: openNow[0]?.id || null, create: !openNow.length && school.judge },
   ];
   const current = steps.find((row) => !row.done)?.key || null;
   const tutorial = { steps, current };
@@ -134,8 +149,8 @@ function withGuide(store) {
     { key: 'create', done: made.length > 0 },
     { key: 'own', done: made.some((row) => store.lobby?.[row.id]?.entered), enter: made.find((row) => store.lobby?.[row.id]?.canEnter)?.id || null },
   ];
-  const duelTutorial = { unlocked: (store.level?.level || 1) >= (store.duelMinLevel || 3), steps: duelSteps, current: duelSteps.find((row) => !row.done)?.key || null };
-  return { ...store, starter, nextMove, tutorial, duelTutorial };
+  const duelTutorial = { unlocked: school.judge, steps: duelSteps, current: duelSteps.find((row) => !row.done)?.key || null };
+  return { ...store, starter, nextMove, tutorial, duelTutorial, school, judge: school.judge, canCreate: school.judge };
 }
 
 // A sample crowd for the preview, leaning the way the ratings do.
@@ -181,7 +196,7 @@ function sampleGame() {
       { id: 'c0', title: 'Office, But Make It Fun', theme: 'Office', type: 'theme', status: 'open', featured: true, prize: '+50 AURA', entries: '4 of 24 looks', time: 'Ends in 3 days' },
       { id: 'c1', title: 'Night out', theme: 'Night out', type: 'duel', status: 'open', prize: '+40 AURA', entries: '1 of 2 looks', time: 'Runs 24h once full' },
     ],
-    lobby: { c0: { canEnter: true, watch: true, label: 'Enter a look', looks: 4, needed: 0 }, c1: { canEnter: true, label: 'Take the duel', looks: 1, needed: 1 } },
+    lobby: { c0: { canEnter: true, watch: true, label: 'Enter a look', looks: 4, needed: 0 }, c1: { canEnter: true, label: 'Take the clash', looks: 1, needed: 1 } },
     settledResults: [{ id: 'settled-1', challenge: 'One Statement Piece', winner: entries[0].name, winnerImage: entries[0].image, winnerOutfit: entries[0].outfit, winnerPieces: entries[0].pieces, mine: false, reward: 40 }],
   };
 }

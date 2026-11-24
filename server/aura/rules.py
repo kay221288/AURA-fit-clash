@@ -34,11 +34,12 @@ MIN_ENTRIES_TO_WIN = 2
 # Voting starts as soon as a challenge has this many looks; it keeps taking entries until it closes.
 VOTING_MIN_ENTRIES = 2
 VOTABLE_STATUSES = ("open", "voting")
-# Creating a duel: the player's level, and how many players the creator may let in.
-# Level 3 (110 AURA): level 2 came on day one, too soon to start duels (owner, 2026-11-22).
+# Creating a duel now needs the Judge badge (a passed Style School exam, owner 2026-11-24);
+# aura_create_duel checks the ledger. DUEL_MIN_LEVEL is the old level gate, kept only as a
+# reference for the simulator and the frontend's duelMinLevel; nothing server-side enforces it.
 DUEL_MIN_LEVEL = 3
-# A fit (saved look or clash entry) needs this many different wardrobe pieces (owner, 2026-11-23).
-# aura_save_outfit and aura_submit_verified_entry enforce it.
+# A saved look (aura_save_outfit) needs this many different wardrobe pieces (owner, 2026-11-23).
+# Clash entries no longer do: a mirror photo is the entry and tagged pieces are optional.
 MIN_OUTFIT_PIECES = 2
 DUEL_MIN_PLAYERS = 2
 DUEL_MAX_PLAYERS = 10
@@ -62,9 +63,18 @@ CRITIQUE_REWARD = 1
 CRITIQUE_DAILY_CAP = 10
 ENTRY_REWARD = 10
 ENTRY_DAILY_CAP = 3
-STREAK_STEP = 5  # the day's first mirror photo pays STREAK_STEP x streak day ...
+STREAK_STEP = 5  # the day's first lesson or mirror photo pays STREAK_STEP x streak day ...
 STREAK_MAX_DAYS = 7  # ... growing until a week, then holding at 35
 TASTE_UNLOCK_REWARD = 25
+# Style School (ledger kinds ``lesson`` and ``exam``, refs ``lesson:<id>`` and ``exam:<unit id>``):
+# each is paid once per player. Either one, and a mirror photo, also counts as a streak day.
+LESSON_REWARD = 10
+EXAM_REWARD = 40
+EXAM_PASS = 4  # items right (issue and fix both) out of a unit's 5 to pass the exam
+PHOTO_BONUS = 5  # a mirror photo pays this once a day, on top of the streak bonus (kind ``photo``)
+# The five style rules a question teaches and a critique can tag; ``theme`` stays valid for old rows.
+RULE_TAGS = ("color", "proportion", "silhouette", "fit", "occasion")
+CRITIQUE_TAGS = RULE_TAGS + ("theme",)
 # Paid once each, for a player's first vote, first wardrobe piece and first look
 # entered (ledger kind ``starter``, refs ``starter:vote|piece|look``). The first
 # tutorial (a piece, a vote, an entry with its mirror shot) reaches level 2.
@@ -195,9 +205,10 @@ def taste_match(votes: Sequence[Mapping[str, Any]], voter: str) -> dict[str, Any
 
 
 def streak_after(prev_day: date | None, current_streak: int | None, today: date) -> int:
-    """Daily streak after a mirror photo on ``today`` (``aura_record_mirror``).
+    """Daily streak after a streak day on ``today`` (``aura_bump_streak``).
 
-    Only a mirror photo moves the streak: a "Today's fit" upload or a clash entry's shot.
+    A finished lesson, a passed exam or a mirror photo ("Today's fit" or a clash entry's
+    shot) moves the streak.
 
     Yesterday continues the streak (+1), today again keeps it, anything else
     (including no previous day) restarts at 1.
@@ -210,7 +221,7 @@ def streak_after(prev_day: date | None, current_streak: int | None, today: date)
 
 
 def streak_now(last_mirror_day: date | None, streak: int | None, today: date) -> int:
-    """The streak to show: it is lost once a whole day passes without a mirror photo."""
+    """The streak to show: it is lost once a whole day passes without a lesson or a mirror photo."""
     if last_mirror_day is None or last_mirror_day < today - timedelta(days=1):
         return 0
     return max(streak or 0, 0)

@@ -20,6 +20,7 @@ export default defineConfig({
       '/api': { target: api, changeOrigin: true },
       '/catalog': { target: api, changeOrigin: true },
       '/practice': { target: api, changeOrigin: true },
+      '/lessons': { target: api, changeOrigin: true },
     },
   },
   preview: {
@@ -28,6 +29,7 @@ export default defineConfig({
       '/api': { target: api, changeOrigin: true },
       '/catalog': { target: api, changeOrigin: true },
       '/practice': { target: api, changeOrigin: true },
+      '/lessons': { target: api, changeOrigin: true },
     },
   },
 });

@@ -2,9 +2,8 @@
 // Sheets live in the query string (?sheet=add-item&id=…), so back closes them.
 
 const ROUTES = {
-  Home: '/home',
+  Learn: '/learn',
   Wardrobe: '/wardrobe',
-  'Outfit Builder': '/builder',
   Battle: '/battle',
   Challenges: '/explore',
   Profile: '/profile',
@@ -13,12 +12,12 @@ const ROUTES = {
 };
 const VIEW_BY_PATH = Object.fromEntries(Object.entries(ROUTES).map(([view, path]) => [path, view]));
 
-const pathFor = (view) => ROUTES[view] || '/home';
+const pathFor = (view) => ROUTES[view] || '/learn';
 
 function readLocation() {
   const params = new URLSearchParams(location.search);
   return {
-    view: VIEW_BY_PATH[location.pathname.replace(/\/+$/, '')] || 'Home',
+    view: VIEW_BY_PATH[location.pathname.replace(/\/+$/, '')] || 'Learn',
     sheet: params.get('sheet') || '',
     id: params.get('id') || '',
   };

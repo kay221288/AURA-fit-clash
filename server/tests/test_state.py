@@ -262,7 +262,26 @@ def test_streak_is_lost_after_a_day_without_a_mirror_photo():
     assert yesterday["streak"] == 3 and not yesterday["mirrorToday"]
     assert shape({"profile": {"daily_streak": 3, "last_mirror_on": "2026-11-12"}})["streak"] == 0
     assert shape({"profile": {"daily_streak": 3}})["streak"] == 0
-    assert shape({"profile": {"daily_streak": 1, "last_mirror_on": "2026-11-14"}})["mirrorToday"]
+    # A lesson moves last_mirror_on too, so "posted a photo today" is read from the photos.
+    lesson_day = shape({"profile": {"daily_streak": 1, "last_mirror_on": "2026-11-14"}})
+    assert lesson_day["streak"] == 1 and not lesson_day["mirrorToday"]
+    photo_today = shape({"profile": {"daily_streak": 1, "last_mirror_on": "2026-11-14"}, "mirrors": [{"taken_on": "2026-11-14"}]})
+    assert photo_today["mirrorToday"]
+    assert not shape({"mirrors": [{"taken_on": "2026-11-13"}]})["mirrorToday"]
+
+
+def test_school_progress_and_judge_come_from_the_ledger(tmp_path, monkeypatch):
+    from aura import lessons
+
+    manifest = {"units": [{"id": "u1", "title": "Color", "lessons": [{"id": "u1-l1", "title": "A", "ready": True}],
+                           "exam": {"id": "u1-exam", "title": "E", "issues": [], "items": [], "ready": True}}]}
+    monkeypatch.setattr(lessons, "load_manifest", lambda path=None: manifest)
+    fresh = shape()
+    assert fresh["judge"] is False and fresh["school"]["current"] == "u1-l1"
+    done = shape({"school": [{"ref": "lesson:u1-l1"}, {"ref": "exam:u1"}]})
+    assert done["judge"] is True and done["canCreate"] is True and done["school"]["lessonsDone"] == 1
+    assert fresh["canCreate"] is False
+    assert done["school"]["units"][0]["exam"]["passed"] is True
 
 
 def test_avatar_mirror_gallery_and_week_strip_are_signed():
@@ -333,7 +352,7 @@ async def test_load_store_end_to_end(settings):
         votes = rows("aura_duel_votes", [])
         rows("aura_vote_critiques", [])
         mirrors = rows("aura_mirror_photos", [])
-        rows("aura_rewards", [])
+        rewards = rows("aura_rewards", [])
         rows("aura_practice_votes", [{"pair_key": "met-01:met-02"}])
         mock.post(f"{URL}/rest/v1/rpc/aura_public_vote_totals").mock(
             return_value=httpx.Response(200, json=[{"submission_id": "s1", "vote_count": 2}])
@@ -360,6 +379,8 @@ async def test_load_store_end_to_end(settings):
     assert mirrors.calls.last.request.url.params["user_id"] == "eq.u1"
     assert mirrors.calls.last.request.url.params["order"] == "created_at.desc"
     assert profiles.call_count == 2  # own profile, then the authors
+    # Lesson and exam refs come in one ledger query.
+    assert any(call.request.url.params.get("kind") == 'in.("lesson","exam")' for call in rewards.calls)
     assert store["practiceVotes"] == ["met-01:met-02"]
 
 

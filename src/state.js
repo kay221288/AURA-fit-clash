@@ -2,8 +2,9 @@
 // Every field a view or handler may read is declared here, so nothing is
 // invented at assignment time.
 
-export const VIEWS = ['Home', 'Wardrobe', 'Outfit Builder', 'Battle', 'Explore', 'Profile'];
-export const NAV_LABELS = { 'Outfit Builder': 'Builder' }; // short enough for six phone tabs
+// Three tabs: Learn (Style School), Clash (judge + open clashes), Me (profile, diary, wardrobe).
+export const VIEWS = ['Learn', 'Battle', 'Profile'];
+export const NAV_LABELS = { Battle: 'Clash', Profile: 'Me' };
 
 export const S = {
   // session
@@ -12,7 +13,7 @@ export const S = {
   authMode: 'signup',
 
   // navigation
-  view: 'Home',
+  view: 'Learn',
   lastView: '',
   mobileOpen: false,
   filter: 'All pieces',
@@ -37,16 +38,16 @@ export const S = {
   commentPick: null,   // { voteId, winner, tags, body }: a real pick waiting for its comment (Send or Skip)
   tutorial: { mode: '', skip: [], clash: 0 }, // first-run tutorial: mode '' (not asked) | on | off (skipped) | done
   tutorialFor: '',     // the user id S.tutorial was read for
-  eraseOutfit: '',     // the saved look whose Erase is waiting for a confirm
+  lessons: null,       // GET /api/lessons: units, lessons with questions and answers, exams
+  lesson: null,        // the lesson being played (src/lib/school.js)
+  exam: null,          // the exam being taken
   tutorialPick: null,  // { round, winner }: a tutorial-clash pick waiting for its comment
-  weather: { status: 'idle', data: null }, // idle | loading | ready | denied | error
 
   // one-off animation bookkeeping
   voteCountSeen: 0,
   countersShown: false,
   auraShown: null,     // ring fill (percent of the level) the sidebar last displayed
   levelShown: null,    // level the sidebar ring last displayed
-  howToAsked: false,   // the first-visit How to play check has run
   sessionPicks: 0,     // votes cast since the page opened
   dealIn: false,       // the next render deals a fresh pair onto the stage
   reward: null,        // { from, to } for the AURA win moment

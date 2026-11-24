@@ -30,7 +30,7 @@ function profilePage() {
         <p class="profile-quote">“Style is an attitude. Judge the outfit, not the person.”</p>
         <div class="profile-chips"><span>${I('Check', 14)} <b data-countup="${votes.length}">${votes.length}</b> ${votes.length === 1 ? 'vote' : 'votes'} this week</span><span>${I('Wardrobe', 14)} <b data-countup="${mine.length}">${mine.length}</b> ${mine.length === 1 ? 'look' : 'looks'} entered</span><span>${sparkle()} ${tasteChip}</span><span class="profile-since">Member since ${new Date(S.user.created_at).getFullYear()}</span></div>
       </div>
-      <button class="button profile-edit" data-modal="edit-profile">Edit profile</button>
+      <div class="profile-actions"><button class="button profile-edit" data-view="Wardrobe">${I('Wardrobe', 15)} Wardrobe</button><button class="button profile-edit" data-modal="edit-profile">Edit profile</button></div>
     </div>
     <div class="profile-cards">${eloCard(mine)}${meterCard(level)}${streakCard()}</div>
   </section>
@@ -45,7 +45,7 @@ function profilePage() {
 const HINTS = {
   rating: 'How your best look scores in duels. Wins push it up, losses pull it down.',
   aura: 'AURA is never spent. Everything you earn counts toward your level; the meter shows this level’s progress.',
-  streak: 'Days in a row with a mirror fit. Miss a day and it drops to 0.',
+  streak: 'Days in a row with a lesson or a mirror fit. Miss a day and it drops to 0.',
 };
 const hinted = (key) => `tabindex="0" data-hint aria-describedby="hint-${key}"`;
 const hint = (key) => `<span class="stat-hint" role="tooltip" id="hint-${key}">${HINTS[key]}</span>`;
@@ -69,17 +69,29 @@ function streakCard() {
   return `<article class="stat-card" ${hinted('streak')}>${hint('streak')}<div class="stat-top"><span class="stat-label"><span class="label-long">Daily streak</span><span class="label-short">Streak</span></span><span class="stat-tier is-soft">${I('Flame', 13)} Day <span data-countup="${streak}">${streak}</span></span></div><strong class="stat-big stat-phone">${streak}<small> ${streak === 1 ? 'day' : 'days'}</small></strong><ol class="streak-dots" aria-label="${plural(streak, 'day')} in a row">${Array.from({ length: 7 }, (_, index) => `<li class="${index < lit ? 'is-lit' : ''} ${index === lit - 1 ? 'is-today' : ''}" style="--i:${index}">${index < lit ? I('Check', 12) : ''}</li>`).join('')}</ol><div class="stat-foot"><span>${S.store.mirrorToday ? 'Kept today' : 'Today’s fit keeps it'}</span>${S.store.mirrorToday ? `<span class="stat-chip">+${today.streakReward || 0} AURA</span>` : `<button class="stat-chip" data-modal="daily-fit">${I('Plus', 12)} Today’s fit</button>`}</div></article>`;
 }
 
+// Then vs Now: the first diary photo beside the latest, once a player has passed an exam.
+// The self-check (what you'd fix in today's fit, in the rule tags) stays in this browser.
+const SELF_TAGS = ['Color', 'Proportion', 'Silhouette', 'Fit', 'Occasion'];
+function readSelfCheck(id) { try { return JSON.parse(localStorage.getItem(`aura-selfcheck:${id}`) || '[]'); } catch { return []; } }
+function thenVsNow(photos) {
+  if (!S.store.judge || photos.length < 2) return '';
+  const now = photos[0]; const then = photos[photos.length - 1];
+  const checked = readSelfCheck(now.image.split('?')[0]);
+  const day = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  return `<section class="then-now" aria-labelledby="then-now-title"><h2 id="then-now-title">Then <em>vs</em> Now</h2><div class="then-now-pair"><figure><img src="${e(then.image)}" alt="Your first diary fit" loading="lazy"><figcaption>${e(day(then.date))}</figcaption></figure><span aria-hidden="true">${sparkle()}</span><figure><img src="${e(now.image)}" alt="Your latest diary fit" loading="lazy"><figcaption>${e(day(now.date))}</figcaption></figure></div><div class="self-check" role="group" aria-label="What would you fix in today's fit?"><strong>Judge yourself: what would you fix today?</strong><div class="comment-chips">${SELF_TAGS.map((tag) => `<button type="button" data-action="self-check" data-id="${e(now.image.split('?')[0])}" data-tag="${tag.toLowerCase()}" aria-pressed="${checked.includes(tag.toLowerCase())}">${tag}</button>`).join('')}</div></div></section>`;
+}
+
 // Every mirror fit the player posted, newest first: Today's fit uploads and clash mirror shots.
 function mirrorGallery() {
   const photos = S.store.mirrors || [];
   const day = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
   const add = S.store.mirrorToday ? '' : `<button class="mirror-add" data-modal="daily-fit" aria-label="Post today’s fit">${I('Plus', 26)}<span>Today</span></button>`;
   const shots = photos.map((photo, index) => `<figure class="mirror-shot" style="--i:${Math.min(index, 12)}"><img src="${e(photo.image)}" alt="Mirror fit, ${e(day(photo.date))}" loading="lazy" decoding="async"><figcaption><time datetime="${e(photo.date)}">${e(day(photo.date))}</time></figcaption></figure>`).join('');
-  return `<section class="mirror-gallery" aria-labelledby="mirror-title"><div class="subsection-head profile-subhead"><h2 id="mirror-title">Mirror fits</h2><span class="mirror-count">${I('Flame', 14)} ${photos.length}</span></div><div class="mirror-grid">${add}${shots}</div></section>`;
+  return `<section class="mirror-gallery" aria-labelledby="mirror-title"><div class="subsection-head profile-subhead"><h2 id="mirror-title">Style Diary</h2><span class="mirror-count">${I('Flame', 14)} ${photos.length}</span></div><div class="mirror-grid">${add}${shots}</div></section>${thenVsNow(photos)}`;
 }
 
 function historyPanel(votes) {
-  if (!votes.length) return `<div class="empty-state profile-empty">${sparkle()}<strong>Your next favorite is one vote away.</strong><span>Last 7 days of picks.</span><button class="button primary" data-view="Battle">Judge duels ${I('Arrow', 15)}</button></div>`;
+  if (!votes.length) return `<div class="empty-state profile-empty">${sparkle()}<strong>Your next favorite is one vote away.</strong><span>Last 7 days of picks.</span><button class="button primary" data-view="Battle">Judge clashes ${I('Arrow', 15)}</button></div>`;
   return `<div class="duel-feed">${votes.slice(0, 12).map((vote, index) => {
     const photo = firstPhoto(vote.winnerPieces) || vote.winnerImage; const other = firstPhoto(vote.loserPieces);
     return `<article class="duel-row deal" style="--i:${Math.min(index, 8)}">

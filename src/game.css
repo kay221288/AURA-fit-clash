@@ -6,57 +6,7 @@
      reward  = earned AURA is seen travelling: sparks fly to the level ring, foil falls on a level-up.
    The crown is still the only celebration inside a duel. */
 
-/* ============================ Home: your next move ============================ */
-.next-move {
-  position: relative; isolation: isolate; overflow: hidden;
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 20px clamp(24px, 5vw, 64px);
-  margin: 84px 0 16px; padding: 26px clamp(20px, 3vw, 36px); border-radius: var(--r-lg); color: #f6e9e3; /* leads Home, under the floating 72px top bar */
-  background:
-    radial-gradient(55% 130% at 100% 0%, rgba(184, 48, 79, .55), transparent 70%),
-    linear-gradient(120deg, #1c1312, #2a1116 58%, #3d0f1e);
-  box-shadow: var(--shadow-2);
-}
-.next-move::before { content: ""; position: absolute; z-index: -1; inset: 6px; border-radius: var(--r-lg); border: 1px solid rgba(236, 211, 162, .16); pointer-events: none; }
-.move-eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 700; letter-spacing: var(--track-caps-wide); text-transform: uppercase; color: var(--gold-light); }
-.move-eyebrow .sparkle { width: 12px; height: 12px; }
-.next-move h2 { margin: 8px 0 6px; font: 600 clamp(26px, 2.6vw, 34px)/1.05 var(--font-display); letter-spacing: var(--track-display); color: #fbf1ec; text-wrap: balance; }
-.next-move p { margin: 0 0 16px; max-width: 52ch; font-size: 14px; line-height: 1.55; color: #d9c6be; }
-.move-actions { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
-.next-move .button.primary { min-height: 48px; padding-inline: 22px; font-size: 13px; }
-.next-move .button:focus-visible, .next-move .link-button:focus-visible { outline-color: var(--gold-light); }
-.move-reward { position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border: 1px solid var(--gold-line); border-radius: var(--r-pill); font-size: 12px; font-weight: 700; color: var(--gold-light); background: rgba(236, 211, 162, .08); white-space: nowrap; }
-.move-reward .sparkle { width: 11px; height: 11px; }
-.move-reward::after { content: ""; position: absolute; inset: 0; width: 45%; background: linear-gradient(100deg, transparent, rgba(255, 244, 220, .5), transparent); transform: translateX(-130%); animation: glint 900ms var(--ease-out) 1.4s 1; }
-.move-help { margin-left: auto; color: #e7c9c2; font-size: 13px; }
 
-/* the three starter quests, in loop order */
-.move-track { position: relative; list-style: none; margin: 0; padding: 0; display: grid; min-width: 190px; }
-.move-track li { position: relative; display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 12px; padding: 8px 0; animation: rise .5s var(--ease-out) backwards; animation-delay: calc(var(--i) * 90ms + 500ms); }
-.move-track li + li::before { content: ""; position: absolute; left: 16.5px; top: -9px; height: 18px; width: 1px; background: rgba(236, 211, 162, .3); }
-.move-track i { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; border: 1px solid rgba(236, 211, 162, .35); font: 600 15px var(--font-display); font-style: normal; color: var(--gold-light); }
-.move-track strong, .move-track small { display: block; }
-.move-track strong { font: 600 17px/1.1 var(--font-display); color: #f6e9e3; }
-.move-track small { margin-top: 2px; font-size: 12px; color: #bba69e; font-variant-numeric: lining-nums tabular-nums; }
-.move-track .is-done i { border-color: transparent; color: #3b2a12; background: var(--gold-light); }
-.move-track .is-done strong { color: #cdb9b1; }
-.move-track .is-now i { border-color: var(--glow-pink); color: #fff; background: var(--crimson); }
-.move-track .is-now i::after { content: ""; position: absolute; left: 0; top: 8px; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--glow-pink); animation: ping 1.8s var(--ease-out) 1s 3; pointer-events: none; }
-.move-track .is-now small { color: var(--gold-light); font-weight: 700; }
-.move-today { text-align: right; }
-.move-today b { display: block; font: 600 46px/1 var(--font-display); color: var(--gold-light); font-variant-numeric: lining-nums tabular-nums; }
-.move-today span { font-size: 11px; font-weight: 700; letter-spacing: var(--track-caps-wide); text-transform: uppercase; color: #cdb9b1; }
-
-@media (max-width: 920px) { .next-move { margin-top: 12px; } } /* the top bar is back in the flow */
-@media (max-width: 760px) {
-  .next-move { grid-template-columns: 1fr; padding: 22px 18px; margin: 12px 0 14px; }
-  .move-help { margin-left: 0; }
-  .move-track { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; min-width: 0; order: -1; }
-  .move-track li { grid-template-columns: 1fr; justify-items: start; gap: 6px; padding: 0; }
-  .move-track li + li::before { left: -8px; top: 17px; width: 8px; height: 1px; }
-  .move-track .is-now i::after { top: 0; }
-  .move-today { text-align: left; order: -1; }
-  .move-today b { font-size: 36px; }
-}
 
 /* ============================ How to play ============================ */
 .howto-modal { width: min(520px, 100%); }
@@ -132,8 +82,6 @@
 @keyframes confetti-fall { 0% { opacity: 1; transform: translateY(0) rotate(calc(var(--r) * 1deg)); } 85% { opacity: 1; } 100% { opacity: 0; transform: translate(calc((var(--d) - 4) * 9px), 104vh) rotate(calc(var(--r) * 1deg + 620deg)); } }
 
 /* ============================ Home quests: a cleared quest is stamped ============================ */
-.quest-card.is-done .quest-reward { animation: stamp 420ms var(--ease-stamp) 300ms backwards; }
-.quest-card.is-done .quest-icon { animation: pulse-once 500ms var(--ease-out) 200ms; }
 
 @media (prefers-reduced-motion: no-preference) {
   .duel-stage .duel-card::after { animation: card-shine 900ms var(--ease-out) 620ms backwards; }
@@ -142,7 +90,7 @@
   .duel-stage .vs-glow::after { animation: vs-ring 800ms var(--ease-out) 600ms backwards; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .confetti, .move-reward::after, .move-track .is-now i::after, .combo-badge.is-milestone::after, .pick-tags:not(.is-sent)::after { display: none; }
+  .confetti, .combo-badge.is-milestone::after, .pick-tags:not(.is-sent)::after { display: none; }
   .combo-badge.is-milestone { animation-name: stamp; }
 }
 
@@ -162,41 +110,8 @@
 .fit-notice.is-checking .fit-notice-copy strong::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 8px; border-radius: 50%; background: #ff9fb2; vertical-align: middle; animation: live-ping 1.2s ease-in-out infinite; }
 @media (max-width: 920px) { .fit-notices { right: 12px; bottom: calc(80px + env(safe-area-inset-bottom)); } }
 
-/* Outfit Builder: the looks saved so far. */
-.saved-looks-section { margin-top: 26px; padding: 20px; border: 1px solid #e2d0c8; border-radius: var(--r-md); background: #f8ece6; }
-.saved-looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 14px; }
-.saved-look { position: relative; padding: 10px; border-radius: var(--r-md); background: #ead8d0; min-width: 0; transition: transform var(--dur-fast, .18s) var(--ease-out, ease), box-shadow var(--dur-fast, .18s) var(--ease-out, ease); }
-.saved-look:hover { transform: translateY(-2px); box-shadow: var(--shadow-1); }
-.saved-look:has(.card-hit:focus-visible) { outline: 2px solid #8b1f39; outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { .saved-look, .saved-look:hover { transition: none; transform: none; } }
-
 /* Saved-look sheet: every piece, captioned, on the photo side */
-.outfit-pieces { place-items: stretch; align-content: start; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 18px; max-height: 520px; overflow: auto; }
-.outfit-pieces.pieces-1 { grid-template-columns: minmax(0, 1fr); align-content: center; }
-.outfit-piece { margin: 0; min-width: 0; display: grid; gap: 6px; }
-.outfit-piece span { position: relative; display: block; aspect-ratio: 1; border-radius: var(--r-sm); background: #f8eee8; overflow: hidden; }
-.outfit-piece span img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-.outfit-piece figcaption { font-size: 12px; color: #5c4b45; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.outfit-actions { margin-top: auto; width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
-.outfit-actions .button { margin-top: 0; }
 .erase-link { color: #a3122f; font-size: 13px; min-height: 32px; }
-.erase-confirm { margin-top: auto; width: 100%; padding: 14px; border-radius: var(--r-md); background: #f1dcd5; }
-.erase-confirm p { margin: 0 0 12px; font-size: 14px; line-height: 1.4; }
-.erase-confirm em { font-family: var(--font-display); font-size: 16px; }
-.erase-confirm .button { margin-top: 0; }
-@media (max-width: 700px) {
-  .outfit-pieces { height: auto; max-height: 46vh; padding: 14px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .outfit-pieces.pieces-1 { grid-template-columns: minmax(0, 220px); justify-content: center; }
-  .outfit-pieces.pieces-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .outfit-actions { align-items: stretch; }
-  .outfit-actions .erase-link { align-self: center; }
-}
-.saved-look-pieces { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; aspect-ratio: 1; border-radius: var(--r-sm); overflow: hidden; background: #f3e5de; }
-.saved-look-pieces span { position: relative; background: #f8eee8; }
-.saved-look-pieces img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-.saved-look strong { display: block; margin-top: 8px; font: italic 17px var(--font-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.saved-look small { font-size: 12px; color: #74635c; }
-.saved-looks-empty { margin: 12px 0 0; font-size: 13px; color: #6f5e58; line-height: 1.5; }
 .form-stack .field-hint { font-weight: 400; color: #76665f; }
 
 /* First load: the mark breathes until the app has painted. */
@@ -205,65 +120,15 @@
 
 /* ===== Design pass: lobby tag, solo streak, wardrobe tiles, add sheet ===== */
 .challenge-meta .waiting-tag { padding: 2px 9px; border-radius: var(--r-pill); background: #f6e3e3; color: var(--crimson); font-weight: 600; }
-.streak-layout.is-solo { grid-template-columns: 1fr; }
 .scene-copy p b { font-variant-numeric: lining-nums tabular-nums; }
 
-.wardrobe-row .wardrobe-tile { height: 142px; display: flex; flex-direction: column; }
-.wardrobe-row .wardrobe-tile .garment-stage { height: 80px; overflow: hidden; }
-.wardrobe-row .wardrobe-tile .garment-stage .item-photo { height: 100%; object-fit: cover; }
-.wardrobe-row .wardrobe-tile small { order: 1; display: block; padding: 6px 8px 0; font-size: 12px; }
-.wardrobe-row .wardrobe-tile .item-count { position: static; display: block; order: 2; padding: 1px 8px 0; font-size: 12px; color: #5f4f49; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wardrobe-row .add-tile { height: 142px; }
 
 .file-field input[type=file] { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 0; margin-top: 8px; padding: 30px 16px; text-align: center; border: 1.5px dashed var(--crimson); border-radius: var(--r-md); background: #f6e3e3; color: #5f4f49; font: inherit; font-size: 13px; text-align: center; cursor: pointer; }
 .file-field input[type=file]::file-selector-button { margin-right: 12px; padding: 9px 16px; border: 1px solid #9d6869; border-radius: var(--r-pill); background: rgba(247, 234, 228, .5); color: #572333; font: inherit; font-weight: 600; cursor: pointer; }
 
-.picker-piece small { color: #5f4f49; }
 /* Builder: the wardrobe in category sections, then Add chips for the categories still empty. */
-.picker-section + .picker-section { margin-top: 18px; padding-top: 16px; border-top: 1px solid #e2d0c8; }
-.picker-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 16px; }
-.picker-section-head h3 { margin: 0; font: 600 12px var(--font-ui); letter-spacing: var(--track-caps); text-transform: uppercase; color: #6d2f40; }
-.picker-section-head span { font-size: 12px; color: #796963; font-variant-numeric: lining-nums tabular-nums; }
-.picker-section-head b { color: var(--crimson); }
-.picker-section .piece-picker { margin-top: 10px; }
-.picker-add { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 18px; padding-top: 16px; border-top: 1px dashed #d8c2b8; }
-.picker-add-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; padding: 0 13px; border: 1px dashed #b99a8f; border-radius: var(--r-pill); background: transparent; color: #6d2f40; font-size: 12px; font-weight: 600; }
-.picker-add-chip:hover { background: #f1e1da; border-style: solid; }
-.picker-add-chip:focus-visible { outline: 2px solid var(--crimson); outline-offset: 2px; }
 @media (max-width: 700px) {
   .explore-search { min-height: 44px; min-width: 44px; }
-  .wardrobe-row .wardrobe-tile, .wardrobe-row .add-tile { height: 136px; }
-}
-
-/* ===== Weekly Cover: Home opens on this week's featured challenge, set like a magazine cover ===== */
-.weekly-cover { margin: 22px 0 8px; padding: 24px 32px 30px; border: 1px solid var(--hair); border-radius: var(--r-lg); background: var(--bone); box-shadow: var(--shadow-1); }
-.cover-mast { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; padding-bottom: 12px; border-bottom: 1px solid var(--gold-line); }
-.cover-logo { font-family: var(--font-display); font-size: 30px; letter-spacing: var(--track-ui); color: var(--ink); }
-.cover-logo i { margin-left: 4px; font-size: 20px; color: var(--crimson); }
-.cover-issue { font-size: 13px; color: var(--muted); font-variant-numeric: lining-nums tabular-nums; }
-.cover-body { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(220px, .8fr); gap: 32px; align-items: stretch; padding-top: 26px; }
-.cover-copy { display: flex; flex-direction: column; padding-top: 8px; }
-.cover-kicker { margin: 0; font-family: var(--font-display); font-style: italic; font-size: 21px; color: var(--crimson); }
-.cover-title { margin: 6px 0 24px; font-family: var(--font-display); font-weight: 600; font-size: clamp(44px, 5.6vw, 86px); line-height: .96; letter-spacing: var(--track-display); color: var(--ink); text-wrap: balance; }
-.cover-dek { max-width: 46ch; margin: 0 0 24px; font-size: 16px; line-height: 1.55; color: var(--ink-2); }
-.is-between .cover-title { font-size: clamp(36px, 4.4vw, 60px); }
-.cover-meta { display: flex; flex-wrap: wrap; gap: 6px 0; margin: auto 0 0; font-size: 15px; color: var(--muted); }
-.cover-meta span + span { margin-left: 14px; padding-left: 14px; border-left: 1px solid var(--gold-line); }
-.cover-meta b { color: var(--ink); font-weight: 600; font-variant-numeric: lining-nums tabular-nums; }
-.cover-actions { margin-top: 24px; }
-.cover-star { position: relative; margin: 0; aspect-ratio: 4 / 5; max-height: 460px; border-radius: var(--r-md); overflow: hidden; background: var(--tile); box-shadow: var(--shadow-2); }
-.cover-star img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.cover-star figcaption { position: absolute; left: 12px; bottom: 12px; padding: 6px 12px; border-radius: var(--r-pill); background: rgba(21, 16, 16, .76); color: var(--bone); font-size: 13px; }
-@media (max-width: 700px) {
-  .weekly-cover { margin-top: 16px; padding: 18px 18px 22px; }
-  .cover-logo { font-size: 24px; }
-  .cover-logo i { font-size: 16px; }
-  .cover-issue { font-size: 12px; }
-  .cover-body { grid-template-columns: 1fr; gap: 18px; padding-top: 18px; }
-  .cover-star { order: -1; aspect-ratio: 4 / 3; }
-  .cover-title { margin-bottom: 14px; font-size: clamp(36px, 10.5vw, 48px); }
-  .cover-meta span + span { margin-left: 10px; padding-left: 10px; }
-  .cover-actions .button { width: 100%; justify-content: center; }
 }
 
 /* ============================ First-run tutorial: the coach dock and the ring ============================ */
@@ -324,7 +189,7 @@
 .coach-veil > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .coach-veil > svg path { fill: #0b0707d9; pointer-events: visiblePainted; cursor: not-allowed; }
 .coach-veil:not(.is-on) > svg path { pointer-events: none; }
-.coach-arrow:not(.is-on) { display: none; }
+.coach-arrow:not(.is-on), .coach-arrow[hidden] { display: none; }
 .coach-arrow { position: fixed; z-index: 50; width: 44px; height: 46px; display: grid; place-items: center; color: #ffd9e0; filter: drop-shadow(0 0 10px #e8708fb3); animation: coach-bob 1s ease-in-out infinite alternate; pointer-events: none; }
 .coach-arrow svg { width: 40px; height: 40px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 .coach-arrow.is-up svg { transform: rotate(180deg); }
@@ -384,8 +249,6 @@
   .welcome-screen, .welcome-screen * { animation: none !important; transition: none !important; }
 }
 
-/* Builder: long piece names wrap to two lines instead of clipping; the full name is the tooltip. */
-.picker-piece strong, .selected-piece small { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 
 /* Fixed bars (phone tab bar, coach dock) never cover the last card or button. */
 @media (max-width: 920px) {
@@ -402,4 +265,6 @@
 .auth-forgot { align-self: flex-end; margin-top: -6px; min-height: 44px; font-size: 13px; color: var(--crimson); }
 .auth-about { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; margin-top: 8px; font-size: 13px; color: var(--crimson); }
 
-.hero-desc { text-wrap: balance; }
+
+/* An empty wardrobe spans the whole grid, not its first cell. */
+.wardrobe-grid > .empty-state { grid-column: 1 / -1; }

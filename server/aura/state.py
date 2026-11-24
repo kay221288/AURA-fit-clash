@@ -18,7 +18,7 @@ from collections.abc import Iterable, Mapping
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from . import guide, rules
+from . import guide, lessons, rules
 from .jobs import week_prefix
 from .supabase import Supabase, SupabaseError, is_storage_path
 
@@ -139,15 +139,18 @@ def entry_number(entry_id: str) -> str:
 def earn_table() -> list[dict[str, str]]:
     """Every way to earn AURA, for the profile page. Numbers come from ``rules``."""
     return [
-        {"label": "Vote in a battle", "amount": f"+{rules.VOTE_REWARD}", "note": f"first {rules.VOTE_DAILY_CAP} a day"},
+        {"label": "Finish a lesson", "amount": f"+{rules.LESSON_REWARD}", "note": "once per lesson"},
+        {"label": "Pass a unit exam", "amount": f"+{rules.EXAM_REWARD}", "note": "once per unit; makes you a Judge"},
+        {"label": "Keep your streak", "amount": f"+{rules.streak_reward(1)}–{rules.streak_reward(rules.STREAK_MAX_DAYS)}",
+         "note": "a lesson or a mirror photo a day; grows each streak day for a week"},
+        {"label": "Post today's fit", "amount": f"+{rules.PHOTO_BONUS}", "note": "a mirror photo, once a day"},
+        {"label": "Vote in a clash", "amount": f"+{rules.VOTE_REWARD}", "note": f"first {rules.VOTE_DAILY_CAP} a day"},
         {"label": "Leave a critique", "amount": f"+{rules.CRITIQUE_REWARD}", "note": f"first {rules.CRITIQUE_DAILY_CAP} a day"},
-        {"label": "Enter a look", "amount": f"+{rules.ENTRY_REWARD}", "note": f"first {rules.ENTRY_DAILY_CAP} a day"},
-        {"label": "Post today's fit", "amount": f"+{rules.streak_reward(1)}–{rules.streak_reward(rules.STREAK_MAX_DAYS)}",
-         "note": "a mirror photo a day; grows each streak day for a week"},
+        {"label": "Enter a clash", "amount": f"+{rules.ENTRY_REWARD}", "note": f"first {rules.ENTRY_DAILY_CAP} a day"},
         {"label": "Unlock Taste Match", "amount": f"+{rules.TASTE_UNLOCK_REWARD}", "note": f"after {rules.TASTE_UNLOCK_VOTES} votes, once"},
         {"label": "Finish the starter quests", "amount": f"+{sum(rules.STARTER_REWARDS.values())}",
          "note": "first vote, first piece and first look, once each"},
-        {"label": "Win a challenge", "amount": f"+{rules.win_reward(rules.MIN_ENTRIES_TO_WIN)}–{rules.win_reward(rules.WIN_ENTRY_CAP)}",
+        {"label": "Win a clash", "amount": f"+{rules.win_reward(rules.MIN_ENTRIES_TO_WIN)}–{rules.win_reward(rules.WIN_ENTRY_CAP)}",
          "note": f"more looks, bigger prize; needs {rules.MIN_VOTES_TO_WIN}+ votes"},
     ]
 
@@ -426,6 +429,7 @@ def shape_store(
         for row in raw.get("mirrors", [])
         if _image(row.get("image_path"), signed)
     ]
+    school = lessons.school_progress(lessons.load_manifest(), (row.get("ref") for row in raw.get("school", [])))
     monday = week_start(today).isoformat()
     week: dict[str, dict[str, Any]] = {}
     for photo in mirrors:  # newest first, so the first of each day is its latest
@@ -455,9 +459,13 @@ def shape_store(
             {"kind": row.get("kind"), "amount": row.get("amount") or 0, "ref": row.get("ref")}
             for row in sorted(today_rewards, key=lambda row: row.get("created_at") or "", reverse=True)[:8]
         ],
-        # Only mirror photos keep the streak, and a missed day shows it lost (rules.streak_now).
+        # A lesson or a mirror photo a day keeps the streak, and a missed day shows it lost (rules.streak_now).
         "streak": rules.streak_now(last_mirror, profile.get("daily_streak"), today),
-        "mirrorToday": last_mirror == today,
+        # last_mirror_on moves with lessons too, so "posted today" comes from the photos themselves.
+        "mirrorToday": any(row.get("taken_on") == today.isoformat() for row in raw.get("mirrors", [])),
+        "school": school,
+        "judge": school["judge"],
+        "canCreate": school["judge"],  # the Judge badge, not a level, opens creating clashes
         "avatarPath": _image(profile.get("avatar_path") or profile.get("avatar_url"), signed),
         "practiceVotes": [row["pair_key"] for row in raw.get("practice_votes", []) if row.get("pair_key")],
         "wardrobe": wardrobe,
@@ -500,6 +508,7 @@ async def fetch_raw(db: Supabase, token: str, user_id: str, today: date) -> dict
         mirrors,
         rewards,
         starter,
+        school,
         practice_votes,
     ) = await asyncio.gather(
         db.select("profiles", token, PROFILE_COLUMNS, {"id": user_id}),
@@ -522,6 +531,7 @@ async def fetch_raw(db: Supabase, token: str, user_id: str, today: date) -> dict
         ),
         db.select("aura_rewards", token, REWARD_COLUMNS, {"user_id": user_id, "reward_day": today.isoformat()}),
         db.select("aura_rewards", token, "ref", {"user_id": user_id, "kind": "starter"}),
+        db.select("aura_rewards", token, "ref", {"user_id": user_id, "kind": ["lesson", "exam"]}),
         optional_select(db, "aura_practice_votes", token, "pair_key", {"voter_id": user_id}),
     )
     author_ids = sorted({row.get("user_id") for row in submissions if row.get("user_id")})
@@ -539,6 +549,7 @@ async def fetch_raw(db: Supabase, token: str, user_id: str, today: date) -> dict
         "mirrors": mirrors,
         "rewards": rewards,
         "starter": starter,
+        "school": school,
         "practice_votes": practice_votes,
         "usernames": {row["id"]: row.get("username") for row in authors},
     }

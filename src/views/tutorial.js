@@ -1,18 +1,17 @@
 import { S } from '../state.js';
 import { e, I, sparkle } from '../lib/ui.js';
 
-// The first-run tutorial, in the order a new player needs things: clothes, a fit, a vote, a clash,
-// then the streak star. Which of the first four are done comes from the server (aura/guide.py
+// The first-run tutorial, in loop order: a Style School lesson, a judged clash, a clash entry,
+// then the streak star. Which of the first three are done comes from the server (aura/guide.py
 // tutorial); the star step is done once the player taps the star. On/done lives in the browser.
 // Every player who hasn't finished it starts on the welcome (welcome.js); there is no skip.
 const STEPS = {
-  piece: { word: 'Wardrobe', icon: 'Wardrobe', view: 'Wardrobe', title: 'Add your clothes', line: 'Snap the pieces you own.' },
-  outfit: { word: 'Build', icon: 'Outfit Builder', view: 'Outfit Builder', title: 'Build a fit', line: 'Name it, pick your pieces, save.' },
-  enter: { word: 'Clash', icon: 'Crown', view: 'Challenges', title: 'Enter a clash', line: 'Wear your fit and add a mirror shot.' },
-  vote: { word: 'Vote', icon: 'Duel', view: 'Battle', title: 'Vote', line: "Pick the look you'd wear." },
+  lesson: { word: 'Learn', icon: 'Learn', view: 'Learn', title: 'Take lesson 1', line: 'Tap the glowing circle.' },
+  vote: { word: 'Judge', icon: 'Duel', view: 'Battle', title: 'Judge a clash', line: "Pick the look you'd wear." },
+  enter: { word: 'Enter', icon: 'Crown', view: 'Battle', title: 'Enter a clash', line: 'One mirror photo.' },
   streak: { word: 'Streak', icon: 'Flame', view: '', title: 'Keep your streak', line: 'Tap the star.' }, // the star is on every page
 };
-const ORDER = ['piece', 'outfit', 'vote', 'enter', 'streak'];
+const ORDER = ['lesson', 'vote', 'enter', 'streak'];
 
 // The tutorial's own clash: three sample duels (public/tutorial, team-supplied photos), judged only here.
 // Picks and comments stay in this browser; nothing reaches real players or the leaderboard.
@@ -23,7 +22,7 @@ const TUTORIAL_CLASH = [
   { theme: 'City walk', looks: [sample(5, 'Rin', 'Leather and buckles'), sample(6, 'Ama', 'Pinstripe and cream')] },
 ];
 const CLASH_ROUNDS = TUTORIAL_CLASH.length;
-const COMMENT_CHIPS = ['Color', 'Fit', 'Theme', 'Vibe'];
+const COMMENT_CHIPS = ['Color', 'Proportion', 'Silhouette', 'Fit', 'Occasion'];
 
 const tutorialKey = () => `aura-tutorial:${S.user?.id || 'guest'}`;
 
@@ -37,12 +36,8 @@ function saveTutorial(next) {
 }
 
 // A fit check that passed counts before the next refresh lands; one still running holds the step.
-// Pieces saving in the background after the add sheet closes (S.saving in app.js).
-const savingNow = () => (S.saving || []).some((job) => job.status === 'saving');
-// Pieces in the wardrobe plus ones saved in the background but not yet refreshed in (no overlap: app.js drops a
-// finished save once its piece arrives). The step needs enough for a fit.
-const enoughPieces = () => (S.store?.wardrobe || []).length + (S.saving || []).filter((job) => job.status === 'done').length >= (S.store?.minPieces || 2);
-const saveFailed = () => (S.saving || []).some((job) => job.status === 'failed');
+const lessonsDone = () => (S.store?.school?.lessonsDone || 0) >= 1;
+const lessonReady = () => (S.store?.school?.units || []).some((unit) => unit.lessons.some((lesson) => lesson.ready));
 
 const fitJob = () => (S.fitJobs || []).find((job) => ['checking', 'entered'].includes(job.status));
 
@@ -50,8 +45,9 @@ function tutorialSteps() {
   const server = S.store?.tutorial?.steps || [];
   return ORDER.map((key) => {
     const row = server.find((step) => step.key === key) || { key, done: false };
-    const done = row.done || (key === 'piece' && enoughPieces()) || (key === 'enter' && fitJob()?.status === 'entered') || (key === 'vote' && (S.tutorial.clash || 0) >= CLASH_ROUNDS) || (key === 'streak' && S.tutorial.star);
-    const ready = ['vote', 'streak'].includes(key) ? true : row.ready; // the tutorial clash and the star are always there
+    const done = row.done || (key === 'lesson' && lessonsDone()) || (key === 'enter' && fitJob()?.status === 'entered') || (key === 'vote' && (S.tutorial.clash || 0) >= CLASH_ROUNDS) || (key === 'streak' && S.tutorial.star);
+    // the tutorial clash and the star are always there; a lesson only once one is ready
+    const ready = ['vote', 'streak'].includes(key) ? true : key === 'lesson' ? lessonReady() : row.ready;
     return { ...STEPS[key], ...row, ready, done, skipped: !done && S.tutorial.skip.includes(key) };
   });
 }
@@ -91,20 +87,15 @@ const starHidden = () => window.matchMedia('(max-width: 920px)').matches && !S.m
 function coachPlan(step) {
   if (!step || S.modal) return null;
   if (['enter', 'own'].includes(step.key) && fitJob()?.status === 'checking') return null;
-  // the pieces are on their way: no spotlight on Add a piece while they save
-  if (step.key === 'piece' && savingNow()) return null;
+  // inside a lesson or an exam the player is busy: no spotlight
+  if (step.key === 'lesson' && (S.lesson || S.exam)) return null;
   if (!sameView(step.view)) {
     const nav = step.view === 'Challenges' ? 'Explore' : step.view;
     const where = window.matchMedia('(max-width: 920px)').matches ? '.mobile-tabbar' : '.side-nav';
     const button = `${where} [data-view="${nav}"]`;
     return { holes: button, point: button };
   }
-  if (step.key === 'piece' && saveFailed()) return { holes: '.wardrobe-card.is-failed .saving-actions, .wardrobe-page .page-actions [data-modal="add-item"]', point: '.wardrobe-card.is-failed [data-action="retry-save"]' };
-  if (step.key === 'piece') return { holes: '.wardrobe-page .page-actions [data-modal="add-item"]', point: '.wardrobe-page .page-actions [data-modal="add-item"]' };
-  if (step.key === 'outfit') {
-    const named = Boolean((S.builder?.name || '').trim()); const picked = (S.builder?.items || []).length;
-    return { holes: '.builder-canvas, .builder-pieces', point: !named ? '#outfit-name' : picked < (S.store.minPieces || 2) ? '.picker-piece:not(.picked)' : '[data-action="save-outfit"]' };
-  }
+  if (step.key === 'lesson') return { holes: '.trail-node.is-now .node-dot', point: '.trail-node.is-now .node-dot' };
   if (step.key === 'create') return { holes: '.lobby-toolbar [data-modal="new-challenge"], .arena-actions [data-modal="new-challenge"]', point: '.lobby-toolbar [data-modal="new-challenge"], .arena-actions [data-modal="new-challenge"]' };
   if (step.key === 'own') {
     const button = step.enter ? `[data-action="enter-challenge"][data-id="${CSS.escape(step.enter)}"]` : '';
@@ -170,6 +161,7 @@ function duelDoneBody() {
 
 // One bar at the foot of the page: where you are in five steps, what to do, one button.
 function coachDock() {
+  if (S.lesson || S.exam) return ''; // a lesson or an exam has the screen to itself
   if (duelTutorialOn()) return duelDock();
   if (!tutorialOn()) return '';
   const steps = tutorialSteps(); const step = currentStep();
@@ -177,10 +169,10 @@ function coachDock() {
   const index = steps.findIndex((row) => row.key === step.key);
   const here = sameView(step.view);
   const checking = step.key === 'enter' && fitJob()?.status === 'checking';
-  const stuck = here && ((step.key === 'enter' && !step.enter && !step.create) || (step.key === 'vote' && !step.ready));
+  const stuck = here && ((step.key === 'enter' && !step.enter && !step.create) || (['vote', 'lesson'].includes(step.key) && !step.ready));
   const round = Math.min((S.tutorial.clash || 0) + 1, CLASH_ROUNDS);
   const voteLine = S.tutorialPick ? 'Say why you picked it.' : `Double-tap or drag the look you’d wear. ${round} of ${CLASH_ROUNDS}.`;
-  const line = checking ? 'Checking your fit…' : step.key === 'piece' && savingNow() ? 'Saving your clothes…' : step.key === 'piece' && saveFailed() ? 'Tap Retry, or add another piece.' : stuck ? 'Nothing open yet.' : step.key === 'streak' && starHidden() ? 'Open the menu.' : !here ? `Tap ${{ piece: 'Wardrobe', outfit: 'Builder', enter: 'Explore', vote: 'Battle' }[step.key]} to go there.` : step.key === 'vote' ? voteLine : step.line;
+  const line = checking ? 'Checking your fit…' : stuck ? 'Nothing open yet.' : step.key === 'streak' && starHidden() ? 'Open the menu.' : !here ? `Tap ${{ lesson: 'Learn', enter: 'Clash', vote: 'Clash' }[step.key]} to go there.` : step.key === 'vote' ? voteLine : step.line;
   const action = checking ? '' : stuck
     ? `<button class="button outline coach-cta" id="coach-next" data-action="tutorial-skip-step" data-id="${step.key}">${steps.filter((row) => !row.done && !row.skipped).length === 1 ? 'Finish' : 'Next step'} ${I('Arrow', 14)}</button>`
     : '';
@@ -188,7 +180,7 @@ function coachDock() {
 }
 
 function tutorialDoneBody() {
-  return `<span class="fit-eyebrow">TUTORIAL</span><h2 id="tutorial-done-title">You're in the game.</h2><p class="reward-gain">${sparkle()} Wardrobe · Fit · Vote · Clash · Streak</p><button class="button primary" data-action="close-modal">Keep playing ${I('Arrow', 16)}</button>`;
+  return `<span class="fit-eyebrow">TUTORIAL</span><h2 id="tutorial-done-title">You're in the game.</h2><p class="reward-gain">${sparkle()} Learn · Judge · Enter · Streak</p><button class="button primary" data-action="close-modal">Keep playing ${I('Arrow', 16)}</button>`;
 }
 
 export { CLASH_ROUNDS, TUTORIAL_CLASH, tutorialCommentScene, tutorialPair, STEPS, coachDock, coachPlan, currentStep, readTutorial, saveTutorial, tutorialDoneBody, tutorialOn, duelDoneBody, duelStep, duelTutorialOn, duelUnlockBody, readDuelTutorial, saveDuelTutorial };
