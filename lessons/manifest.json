@@ -951,6 +951,52 @@
         ]
        },
        "answer": "A neutral"
+      },
+      {
+       "id": "c2-l1-q4",
+       "kind": "diagnostic",
+       "mechanic": "choice",
+       "rule": "color",
+       "prompt": "Which outfit has a neutral base?",
+       "why": "A neutral base lets the one bright piece stand out.",
+       "params": {
+        "type": "pick",
+        "images": [
+         {
+          "file": "c2-l1-q4.webp"
+         },
+         {
+          "file": "c2-l1-q4-b.webp"
+         }
+        ],
+        "options": [
+         "A",
+         "B"
+        ]
+       },
+       "answer": "A"
+      },
+      {
+       "id": "c2-l1-q5",
+       "kind": "diagnostic",
+       "mechanic": "choice",
+       "rule": "color",
+       "prompt": "What's missing?",
+       "why": "Three brights and no neutral: nothing calms the look.",
+       "params": {
+        "type": "list",
+        "images": [
+         {
+          "file": "c2-l1-q5.webp"
+         }
+        ],
+        "options": [
+         "A neutral anchor",
+         "More colour",
+         "A bigger bag"
+        ]
+       },
+       "answer": "A neutral anchor"
       }
      ],
      "ready": true
@@ -1070,6 +1116,52 @@
         ]
        },
        "answer": "Monochrome"
+      },
+      {
+       "id": "c2-l2-q4",
+       "kind": "diagnostic",
+       "mechanic": "choice",
+       "rule": "color",
+       "prompt": "Which all-beige look feels richer?",
+       "why": "Knit, suede and cotton: texture does the work colour isn't doing.",
+       "params": {
+        "type": "pick",
+        "images": [
+         {
+          "file": "c2-l2-q4.webp"
+         },
+         {
+          "file": "c2-l2-q4-b.webp"
+         }
+        ],
+        "options": [
+         "A",
+         "B"
+        ]
+       },
+       "answer": "A"
+      },
+      {
+       "id": "c2-l2-q5",
+       "kind": "diagnostic",
+       "mechanic": "choice",
+       "rule": "color",
+       "prompt": "What would lift this look?",
+       "why": "Every piece is the same mid shade. Step one lighter or darker.",
+       "params": {
+        "type": "list",
+        "images": [
+         {
+          "file": "c2-l2-q5.webp"
+         }
+        ],
+        "options": [
+         "A lighter or darker shade",
+         "A second bright colour",
+         "Nothing to change"
+        ]
+       },
+       "answer": "A lighter or darker shade"
       }
      ],
      "ready": true
@@ -1184,6 +1276,52 @@
         ]
        },
        "answer": "Complementary"
+      },
+      {
+       "id": "c2-l3-q4",
+       "kind": "diagnostic",
+       "mechanic": "choice",
+       "rule": "color",
+       "prompt": "Which suits a calm Sunday brunch?",
+       "why": "Neighbouring colours read relaxed. Opposites shout.",
+       "params": {
+        "type": "pick",
+        "images": [
+         {
+          "file": "c2-l3-q4.webp"
+         },
+         {
+          "file": "c2-l3-q4-b.webp"
+         }
+        ],
+        "options": [
+         "A",
+         "B"
+        ]
+       },
+       "answer": "A"
+      },
+      {
+       "id": "c2-l3-q5",
+       "kind": "diagnostic",
+       "mechanic": "choice",
+       "rule": "color",
+       "prompt": "What's off?",
+       "why": "Let one opposite lead and the other accent.",
+       "params": {
+        "type": "list",
+        "images": [
+         {
+          "file": "c2-l3-q5.webp"
+         }
+        ],
+        "options": [
+         "Two opposites at full strength",
+         "Too many neutrals",
+         "Shoes too dark"
+        ]
+       },
+       "answer": "Two opposites at full strength"
       }
      ],
      "ready": true
@@ -1328,6 +1466,52 @@
         ]
        },
        "answer": "A"
+      },
+      {
+       "id": "c2-l4-q4",
+       "kind": "diagnostic",
+       "mechanic": "choice",
+       "rule": "color",
+       "prompt": "Which has one statement colour?",
+       "why": "One red accent leads. Red everywhere has no leader.",
+       "params": {
+        "type": "pick",
+        "images": [
+         {
+          "file": "c2-l4-q4.webp"
+         },
+         {
+          "file": "c2-l4-q4-b.webp"
+         }
+        ],
+        "options": [
+         "A",
+         "B"
+        ]
+       },
+       "answer": "A"
+      },
+      {
+       "id": "c2-l4-q5",
+       "kind": "diagnostic",
+       "mechanic": "choice",
+       "rule": "color",
+       "prompt": "Best 10% accent?",
+       "why": "A small warm accent wakes up a neutral base. A print would take over.",
+       "params": {
+        "type": "list",
+        "images": [
+         {
+          "file": "c2-l4-q5.webp"
+         }
+        ],
+        "options": [
+         "A rust scarf",
+         "Another beige layer",
+         "A multi-colour print jacket"
+        ]
+       },
+       "answer": "A rust scarf"
       }
      ],
      "ready": true
@@ -1413,6 +1597,76 @@
         ]
        },
        "answer": "Cool"
+      },
+      {
+       "id": "c2-l5-q3",
+       "kind": "diagnostic",
+       "mechanic": "choice",
+       "rule": "occasion",
+       "prompt": "Which works for a job interview?",
+       "why": "Navy, white and grey read calm and trustworthy.",
+       "params": {
+        "type": "pick",
+        "images": [
+         {
+          "file": "c2-l5-q3.webp"
+         },
+         {
+          "file": "c2-l5-q3-b.webp"
+         }
+        ],
+        "options": [
+         "A",
+         "B"
+        ]
+       },
+       "answer": "A"
+      },
+      {
+       "id": "c2-l5-q4",
+       "kind": "diagnostic",
+       "mechanic": "choice",
+       "rule": "occasion",
+       "prompt": "Which suits a night-out party?",
+       "why": "A deep jewel colour with a gold accent feels like an evening.",
+       "params": {
+        "type": "pick",
+        "images": [
+         {
+          "file": "c2-l5-q4.webp"
+         },
+         {
+          "file": "c2-l5-q4-b.webp"
+         }
+        ],
+        "options": [
+         "A",
+         "B"
+        ]
+       },
+       "answer": "A"
+      },
+      {
+       "id": "c2-l5-q5",
+       "kind": "diagnostic",
+       "mechanic": "choice",
+       "rule": "occasion",
+       "prompt": "Dress code: job interview. What's off?",
+       "why": "Neon reads like a party. Keep interview colours calm.",
+       "params": {
+        "type": "list",
+        "images": [
+         {
+          "file": "c2-l5-q5.webp"
+         }
+        ],
+        "options": [
+         "Colour too loud for the occasion",
+         "Too many neutrals",
+         "Nothing"
+        ]
+       },
+       "answer": "Colour too loud for the occasion"
       }
      ],
      "ready": true
@@ -1433,116 +1687,76 @@
       "id": "c2-x1",
       "prompt": "Judge this fit",
       "image": {
-       "swatches": [
-        "#e67e22",
-        "#27ae60",
-        "#7b3fa0"
-       ],
-       "weights": [
-        40,
-        40,
-        20
-       ]
+       "file": "c2-x1.webp"
       },
       "issue": "No neutral anchor",
       "fixes": [
-       "Swap one bright for navy or black",
-       "Add a fourth bright colour",
-       "Make all three neon"
+       "Swap the trousers for black or denim",
+       "Add another bright bag",
+       "Change the shoes to neon"
       ],
-      "fix": "Swap one bright for navy or black",
-      "why": "Three brights and no neutral: nothing calms them."
+      "fix": "Swap the trousers for black or denim",
+      "why": "Three brights need a neutral to calm them."
      },
      {
       "id": "c2-x2",
       "prompt": "Judge this fit",
       "image": {
-       "swatches": [
-        "#8a8a8a",
-        "#8c8c8c",
-        "#8e8e8e"
-       ]
+       "file": "c2-x2.webp"
       },
       "issue": "Flat tonal (one shade only)",
       "fixes": [
-       "Step one piece much lighter or darker",
-       "Add a red and a green",
-       "Make all three the exact same grey"
+       "Add a lighter or darker layer or a textured knit",
+       "Add a red and a green piece",
+       "Make every piece the exact same grey"
       ],
-      "fix": "Step one piece much lighter or darker",
-      "why": "Tonal needs clear steps from dark to light."
+      "fix": "Add a lighter or darker layer or a textured knit",
+      "why": "One shade and one fabric looks flat: step the shades or add texture."
      },
      {
       "id": "c2-x3",
       "prompt": "Judge this fit",
       "image": {
-       "swatches": [
-        "#c0392b",
-        "#27ae60"
-       ],
-       "weights": [
-        50,
-        50
-       ]
+       "file": "c2-x3.webp"
       },
       "issue": "Opposites fighting 50/50",
       "fixes": [
-       "Let one lead and shrink the other to an accent",
-       "Add a third bright colour",
-       "Keep them exactly even"
+       "Swap the trousers for a neutral and keep green as a small accent",
+       "Add a bright red hat",
+       "Add bright green shoes"
       ],
-      "fix": "Let one lead and shrink the other to an accent",
+      "fix": "Swap the trousers for a neutral and keep green as a small accent",
       "why": "Opposites at equal strength fight. Let one lead."
      },
      {
       "id": "c2-x4",
       "prompt": "Judge this fit",
       "image": {
-       "swatches": [
-        "#1f2a44",
-        "#c0392b",
-        "#d4a017",
-        "#7b3fa0"
-       ],
-       "weights": [
-        55,
-        15,
-        15,
-        15
-       ]
+       "file": "c2-x4.webp"
       },
       "issue": "Too many accents",
       "fixes": [
-       "Keep one accent, swap the rest to neutrals",
-       "Add one more accent",
-       "Make every accent bigger"
+       "Keep the red tie and swap the rest to neutrals",
+       "Add a red belt too",
+       "Swap the navy suit for red"
       ],
-      "fix": "Keep one accent, swap the rest to neutrals",
-      "why": "An accent is about 10%. Three accents compete."
+      "fix": "Keep the red tie and swap the rest to neutrals",
+      "why": "An accent is 10%. Red tie, socks, shoes and bag is no longer an accent."
      },
      {
       "id": "c2-x5",
       "prompt": "Dress code: job interview",
       "image": {
-       "swatches": [
-        "#ff2fa0",
-        "#f5f2ec",
-        "#c6ff00"
-       ],
-       "weights": [
-        60,
-        30,
-        10
-       ]
+       "file": "c2-x5.webp"
       },
       "issue": "Wrong colour for the occasion",
       "fixes": [
-       "Swap the pink for navy or grey, keep one calm accent",
+       "Swap to navy, grey or white with one subtle accent",
        "Add neon sneakers",
-       "Add a second neon colour"
+       "Add a second neon top"
       ],
-      "fix": "Swap the pink for navy or grey, keep one calm accent",
-      "why": "Neon reads like a party. Keep interview colours calm."
+      "fix": "Swap to navy, grey or white with one subtle accent",
+      "why": "An interview needs calm colours. Save neon for the weekend."
      }
     ],
     "ready": true
