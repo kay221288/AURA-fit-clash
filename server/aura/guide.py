@@ -7,7 +7,7 @@ Two small, pure functions over the shaped store (no database, no I/O):
   card with one button on Home. A new player is walked through the starter
   quests in order; after that it points at whatever still pays today.
 
-The order is the game's loop: judge a duel, own a piece, enter a look.
+The order is the game's loop: learn, judge a duel, enter a look (a mirror photo).
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from . import rules
 
 # key, title, what it means in one line
 STARTER_STEPS = (
-    ("vote", "Judge your first duel", "Two looks, one pick. Choose the one you'd wear."),
+    ("vote", "Judge your first clash", "Two looks, one pick. Choose the one you'd wear."),
     ("piece", "Add your first piece", "Photograph something you own. It joins your wardrobe."),
     ("look", "Enter your first look", "Wear your pieces, add a mirror photo and join a challenge."),
 )
@@ -49,13 +49,29 @@ def _move(key: str, title: str, body: str, cta: str, reward: str = "", **target:
     return {"key": key, "title": title, "body": body, "cta": cta, "reward": reward, **target}
 
 
+def _is_judge(store: Mapping[str, Any]) -> bool:
+    """The Judge badge (a passed Style School exam) is what lets a player create clashes."""
+    return bool(store.get("judge") or (store.get("school") or {}).get("judge"))
+
+
+def _current_lesson(school: Mapping[str, Any]) -> str | None:
+    """``school.current`` when it is a lesson (it is an exam id once the lessons run out)."""
+    current = school.get("current")
+    lesson_ids = {lesson.get("id") for unit in school.get("units") or [] for lesson in unit.get("lessons") or []}
+    return current if current in lesson_ids else None
+
+
+def _lesson_move() -> dict[str, Any]:
+    return _move("lesson", "Take today's lesson", "Two minutes. Keeps your streak.", "Start lesson", view="Learn")
+
+
 def next_move(store: Mapping[str, Any]) -> dict[str, Any]:
     """The one thing this player should do now. Needs ``matchups`` and ``lobby``
     on the store, so it runs after ``matchmaking.add_rankings``."""
     todo = {quest["key"]: quest for quest in store.get("starter", []) if not quest["done"]}
     duels = len(store.get("matchups") or []) + len(store.get("practice") or [])
-    wardrobe = len(store.get("wardrobe") or [])
-    can_build = wardrobe >= rules.MIN_OUTFIT_PIECES  # enough pieces for a fit
+    school = store.get("school") or {}
+    judge = _is_judge(store)
     lobby = store.get("lobby") or {}
     enterable = next(
         (row for row in store.get("challenges") or [] if (lobby.get(row.get("id")) or {}).get("canEnter")), None
@@ -63,23 +79,25 @@ def next_move(store: Mapping[str, Any]) -> dict[str, Any]:
     today = store.get("today") or {}
     paid_votes_left = max(0, (today.get("voteCap") or 0) - (today.get("votes") or 0))
     entries_left = max(0, (today.get("entryCap") or 0) - (today.get("entries") or 0))
-    level = (store.get("level") or {}).get("level") or 1
+    lesson = _current_lesson(school)
 
+    if lesson and not school.get("lessonsDone"):
+        return _lesson_move()
     if "vote" in todo and duels:
         quest = todo["vote"]
-        return _move("first-vote", quest["label"], quest["note"], "Judge a duel", f"+{quest['reward']} AURA", view="Battle")
-    if "piece" in todo:
-        quest = todo["piece"]
-        return _move("first-piece", quest["label"], quest["note"], "Add a piece", f"+{quest['reward']} AURA", modal="add-item")
-    if "look" in todo and enterable and can_build:
+        return _move("first-vote", quest["label"], quest["note"], "Judge a clash", f"+{quest['reward']} AURA", view="Battle")
+    if "look" in todo and enterable:
         quest = todo["look"]
         body = f"{quest['note']} Open now: {enterable.get('title') or enterable.get('theme')}."
         return _move("first-look", quest["label"], body, "Enter a look", f"+{quest['reward']} AURA", enter=enterable["id"])
+    if "piece" in todo:
+        quest = todo["piece"]
+        return _move("first-piece", quest["label"], quest["note"], "Add a piece", f"+{quest['reward']} AURA", modal="add-item")
     if duels and paid_votes_left:
-        many = "duel is" if duels == 1 else "duels are"
+        many = "clash is" if duels == 1 else "clashes are"
         body = f"{duels} {many} waiting for a judge. {paid_votes_left} of your votes still pay today."
-        return _move("judge", "Judge duels", body, "Judge now", f"+{rules.VOTE_REWARD} AURA each", view="Battle")
-    if enterable and can_build and entries_left:
+        return _move("judge", "Judge clashes", body, "Judge now", f"+{rules.VOTE_REWARD} AURA each", view="Battle")
+    if enterable and entries_left:
         title = enterable.get("title") or enterable.get("theme") or "an open challenge"
         prize = enterable.get("prize") or ""
         body = f"Entries are open. The most-picked look wins{f' {prize}' if prize else ''}."
@@ -87,15 +105,14 @@ def next_move(store: Mapping[str, Any]) -> dict[str, Any]:
     if duels:
         body = "You've collected today's vote AURA. Your picks still decide who wins."
         return _move("judge-free", "Keep judging", body, "Judge now", view="Battle")
-    if level >= rules.DUEL_MIN_LEVEL and can_build:
-        body = "No duel is open. Start one, enter your look, and the community votes."
-        return _move("create", "Start a duel", body, "Create a duel", modal="new-challenge")
-    if not can_build:
-        return _move("build", "Build your wardrobe", "Add the clothes you own, so you're ready when a challenge opens.",
-                     "Add a piece", modal="add-item")
+    if judge:
+        body = "No clash is open. Start one, enter your look, and the community votes."
+        return _move("create", "Start a clash", body, "Create a clash", modal="new-challenge")
+    if lesson:
+        return _lesson_move()
     streak = store.get("streak") or 0
     if not store.get("mirrorToday"):
-        body = f"A mirror photo of today's outfit keeps your streak: day {streak + 1} pays +{rules.streak_reward(streak + 1)} AURA."
+        body = f"A lesson or a mirror photo keeps your streak: day {streak + 1} pays +{rules.streak_reward(streak + 1)} AURA."
         return _move("mirror", "Post today's fit", body, "Post today's fit", modal="daily-fit")
     tomorrow = rules.streak_reward(streak + 1)
     return _move("return", "That's today done", f"Come back tomorrow: day {streak + 1} of your streak pays +{tomorrow} AURA.",
@@ -128,34 +145,33 @@ def crowd_split(raw: Any) -> dict[str, Any] | None:
     return {"picked": picked, "total": total, "percent": round(100 * picked / total), "verdict": verdict}
 
 
-TUTORIAL_STEPS = ("piece", "outfit", "vote", "enter")
+TUTORIAL_STEPS = ("lesson", "vote", "enter")
 
 
 def tutorial(store: Mapping[str, Any]) -> dict[str, Any]:
-    """The first-run tutorial: wardrobe, a named fit, a vote, then a clash entry, in that order.
+    """The first-run tutorial: a lesson, a vote, then a clash entry, in that order.
 
     Each step is done from what the player has, never from a flag, so a player who
     did a step before the tutorial existed (or in another tab) finds it ticked.
     ``enter`` names the clash to join: one already holding a look first, so the
     player's entry starts a duel. ``create`` is set when nothing is open but the
-    player may start a duel. Whether the tutorial is on lives in the browser.
+    player holds the Judge badge. Whether the tutorial is on lives in the browser.
     """
     starter = {quest["key"]: quest["done"] for quest in store.get("starter", [])}
     lobby = store.get("lobby") or {}
     open_now = [row for row in store.get("challenges") or [] if (lobby.get(row.get("id")) or {}).get("canEnter")]
     open_now.sort(key=lambda row: -((lobby.get(row.get("id")) or {}).get("looks") or 0))
-    level = (store.get("level") or {}).get("level") or 1
     done = {
-        "piece": len(store.get("wardrobe") or []) >= rules.MIN_OUTFIT_PIECES,  # enough to build a fit
-        # a look saved before fits needed two pieces can't enter, so it doesn't count
-        "outfit": any(len(row.get("pieces") or []) >= rules.MIN_OUTFIT_PIECES for row in store.get("outfits") or []),
+        "lesson": ((store.get("school") or {}).get("lessonsDone") or 0) >= 1,
         "vote": starter.get("vote", False) or bool(store.get("votes")) or bool(store.get("practiceVotes")),
-        "enter": starter.get("look", False) or any((row or {}).get("entered") for row in lobby.values()),
+        "enter": starter.get("look", False)
+        or any((row or {}).get("entered") for row in lobby.values())
+        or bool(store.get("entries")),
     }
     steps = [{"key": key, "done": done[key]} for key in TUTORIAL_STEPS]
-    steps[2]["ready"] = True  # the tutorial brings its own sample clash
-    steps[3]["enter"] = open_now[0]["id"] if open_now else None
-    steps[3]["create"] = not open_now and level >= rules.DUEL_MIN_LEVEL
+    steps[1]["ready"] = True  # the tutorial brings its own sample clash
+    steps[2]["enter"] = open_now[0]["id"] if open_now else None
+    steps[2]["create"] = not open_now and _is_judge(store)
     current = next((step["key"] for step in steps if not step["done"]), None)
     return {"steps": steps, "current": current}
 
@@ -164,19 +180,18 @@ DUEL_TUTORIAL_STEPS = ("create", "own")
 
 
 def duel_tutorial(store: Mapping[str, Any]) -> dict[str, Any]:
-    """The second tutorial, from the level that may start duels: create one, then enter it.
+    """The second tutorial, once the player holds the Judge badge: create one, then enter it.
 
     ``own`` names the player's open duel to enter. Like the first tutorial, each step is
     read from what the player has; whether it is showing lives in the browser.
     """
-    level = (store.get("level") or {}).get("level") or 1
     lobby = store.get("lobby") or {}
     made = [row for row in store.get("challenges") or [] if row.get("mine")]
     entered = any((lobby.get(row.get("id")) or {}).get("entered") for row in made)
     to_enter = next((row["id"] for row in made if (lobby.get(row.get("id")) or {}).get("canEnter")), None)
     steps = [{"key": "create", "done": bool(made)}, {"key": "own", "done": entered, "enter": to_enter}]
     current = next((step["key"] for step in steps if not step["done"]), None)
-    return {"unlocked": level >= rules.DUEL_MIN_LEVEL, "steps": steps, "current": current}
+    return {"unlocked": _is_judge(store), "steps": steps, "current": current}
 
 
 def attach(store: dict[str, Any]) -> dict[str, Any]:

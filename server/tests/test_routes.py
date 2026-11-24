@@ -541,33 +541,40 @@ def test_entry_with_unowned_items_is_rejected(client, entry_env, jpeg):
     assert entry_env.upload.call_count == 0 and entry_env.submit.call_count == 0
 
 
-def test_entry_with_one_piece_is_refused_before_upload_or_gemini(client, supabase, entry_env, jpeg):
-    gemini = supabase.post(url__regex=GEMINI_ANY).mock(return_value=httpx.Response(500))
+def test_entry_with_one_piece_is_accepted(client, supabase, entry_env, jpeg):
+    entry_env.items.mock(return_value=httpx.Response(200, json=[STORED_ITEM]))
+    supabase.post(url__regex=GEMINI_ANY).mock(
+        return_value=gemini_reply({"verdict": "pass", "reason": "Match.", "matched_pieces": [0], "unlisted_items": []})
+    )
     response = enter(client, jpeg, item_ids=[ITEM_ID])
-    assert response.status_code == 422 and "at least" in response.json()["detail"]
-    # Repeating one piece does not make two.
-    assert enter(client, jpeg, item_ids=[ITEM_ID, ITEM_ID]).status_code == 422
-    assert entry_env.upload.call_count == 0 and entry_env.submit.call_count == 0 and gemini.call_count == 0
+    assert response.status_code == 200 and entry_env.submit.call_count == 1
 
 
-def test_entry_with_a_one_piece_outfit_is_refused_before_upload_or_gemini(client, supabase, entry_env, jpeg):
+def test_entry_with_a_removed_outfit_is_refused_before_upload_or_gemini(client, supabase, entry_env, jpeg):
     supabase.get(f"{REST}/outfits").mock(
-        return_value=httpx.Response(200, json=[{"id": OUTFIT_ID, "item_ids": [ITEM_ID]}])
+        return_value=httpx.Response(200, json=[{"id": OUTFIT_ID, "item_ids": [ITEM_ID], "removed_at": "2026-11-22T00:00:00+00:00"}])
     )
     gemini = supabase.post(url__regex=GEMINI_ANY).mock(return_value=httpx.Response(500))
     response = client.post(
         "/api/entries", headers=AUTH, data={"challenge_id": CHALLENGE_ID, "outfit_id": OUTFIT_ID},
         files={"worn_photo": photo(jpeg)},
     )
-    assert response.status_code == 422 and "at least" in response.json()["detail"]
+    assert response.status_code == 422 and "erased" in response.json()["detail"]
     assert entry_env.upload.call_count == 0 and entry_env.submit.call_count == 0 and gemini.call_count == 0
 
 
-def test_entry_needs_pieces_or_outfit(client, entry_env, jpeg):
+def test_mirror_photo_alone_is_an_entry_and_never_calls_gemini(client, supabase, entry_env, jpeg):
+    gemini = supabase.post(url__regex=GEMINI_ANY).mock(return_value=httpx.Response(500))
     response = client.post(
         "/api/entries", headers=AUTH, data={"challenge_id": CHALLENGE_ID}, files={"worn_photo": photo(jpeg)}
     )
-    assert response.status_code == 422
+    assert response.status_code == 200, response.text
+    verification = response.json()["verification"]
+    assert verification["status"] == "skipped" and verification["reason"] == "No pieces tagged."
+    assert gemini.call_count == 0
+    args = body_of(entry_env.submit)
+    assert args["p_item_ids"] == [] and args["p_outfit_name"] == "Mirror fit"
+    assert args["p_user_id"] == "11111111-1111-4111-8111-111111111111"
 
 
 def test_entry_that_fails_verification_is_rejected_and_photo_removed(client, supabase, entry_env, jpeg):

@@ -86,6 +86,7 @@ class Settings:
     signed_url_seconds: int = 3600
     catalog_dir: Path = field(default_factory=lambda: REPO_ROOT / "catalog")
     practice_dir: Path = field(default_factory=lambda: REPO_ROOT / "practice")
+    lessons_dir: Path = field(default_factory=lambda: REPO_ROOT / "lessons")
     static_dir: Path = field(default_factory=lambda: REPO_ROOT / "dist")
     run_jobs: bool = True
     theme_every_seconds: float = 6 * 3600.0
@@ -118,6 +119,7 @@ def settings_from_env() -> Settings:
     )
     catalog = os.environ.get("AURA_CATALOG_DIR")
     practice = os.environ.get("AURA_PRACTICE_DIR")
+    lessons = os.environ.get("AURA_LESSONS_DIR")
     static = os.environ.get("AURA_STATIC_DIR")
     return Settings(
         supabase_url=_first("SUPABASE_URL", "VITE_SUPABASE_URL").rstrip("/"),
@@ -130,6 +132,7 @@ def settings_from_env() -> Settings:
         removebg_api_key=_first("REMOVEBG_API_KEY"),
         catalog_dir=Path(catalog) if catalog else REPO_ROOT / "catalog",
         practice_dir=Path(practice) if practice else REPO_ROOT / "practice",
+        lessons_dir=Path(lessons) if lessons else REPO_ROOT / "lessons",
         static_dir=Path(static) if static else REPO_ROOT / "dist",
         run_jobs=_flag("AURA_RUN_JOBS", True),
         theme_every_seconds=max(60.0, _number("AURA_THEME_SECONDS", 6 * 3600.0)),

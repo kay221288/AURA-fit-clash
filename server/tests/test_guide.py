@@ -11,6 +11,12 @@ def quests(paid=(), voted=False, piece=False, look=False):
     return guide.starter_quests(paid, has_voted=voted, has_piece=piece, has_look=look)
 
 
+SCHOOL = {
+    "units": [{"id": "u1", "lessons": [{"id": "u1-l1"}, {"id": "u1-l2"}], "exam": {"id": "u1-exam"}}],
+    "current": "u1-l1", "judge": False, "lessonsDone": 0,
+}
+
+
 def store(**over):
     base = {
         "starter": quests(),
@@ -65,9 +71,28 @@ def test_new_player_with_no_duel_adds_a_piece():
     assert (move["key"], move["modal"], move["reward"]) == ("first-piece", "add-item", "+15 AURA")
 
 
-def test_first_look_needs_a_piece_and_an_open_challenge():
+def test_first_lesson_comes_before_the_first_vote():
+    move = guide.next_move(store(school=SCHOOL, matchups=[{"pairKey": "a:b"}]))
+    assert (move["key"], move["view"]) == ("lesson", "Learn")
+    assert "streak" in move["body"]
+    after = guide.next_move(store(school={**SCHOOL, "lessonsDone": 1}, matchups=[{"pairKey": "a:b"}]))
+    assert after["key"] == "first-vote"
+
+
+def test_lesson_move_needs_a_lesson_not_an_exam():
+    exam_next = {**SCHOOL, "current": "u1-exam", "lessonsDone": 2}
+    assert guide.next_move(store(school=exam_next, matchups=[{}]))["key"] == "first-vote"
+    assert guide.next_move(store(starter=ALL_DONE, school=exam_next))["key"] == "return"
+
+
+def test_lesson_move_is_the_fallback_when_nothing_else_pays():
+    quiet = store(starter=ALL_DONE, school={**SCHOOL, "lessonsDone": 1, "current": "u1-l2"})
+    assert guide.next_move(quiet)["key"] == "lesson"
+
+
+def test_first_look_needs_only_an_open_challenge():
     done_two = quests(paid=["starter:vote", "starter:piece"])
-    move = guide.next_move(store(starter=done_two, wardrobe=TWO, **OPEN))
+    move = guide.next_move(store(starter=done_two, **OPEN))
     assert (move["key"], move["enter"], move["reward"]) == ("first-look", "c1", "+25 AURA")
     assert "Denim after dark" in move["body"]
     # nothing to enter: fall through to what is possible instead of a dead button
@@ -76,9 +101,9 @@ def test_first_look_needs_a_piece_and_an_open_challenge():
 
 def test_after_the_starters_paid_votes_come_first():
     move = guide.next_move(store(starter=ALL_DONE, matchups=[{}, {}], wardrobe=TWO, **OPEN))
-    assert move["key"] == "judge" and "2 duels are" in move["body"] and "15 of your votes" in move["body"]
+    assert move["key"] == "judge" and "2 clashes are" in move["body"] and "15 of your votes" in move["body"]
     one = guide.next_move(store(starter=ALL_DONE, matchups=[{}]))
-    assert "1 duel is" in one["body"]
+    assert "1 clash is" in one["body"]
 
 
 def test_then_entering_then_free_judging():
@@ -90,10 +115,11 @@ def test_then_entering_then_free_judging():
     assert free["key"] == "judge-free" and free["reward"] == ""
 
 
-def test_quiet_game_offers_a_duel_only_from_the_duel_level():
+def test_quiet_game_offers_a_duel_only_to_a_judge():
     quiet = store(starter=ALL_DONE, wardrobe=TWO)
     assert guide.next_move(quiet)["key"] == "return"
-    create = guide.next_move({**quiet, "level": {"level": rules.DUEL_MIN_LEVEL}})
+    assert guide.next_move({**quiet, "level": {"level": 9}})["key"] == "return"  # level no longer opens it
+    create = guide.next_move({**quiet, "judge": True})
     assert (create["key"], create["modal"]) == ("create", "new-challenge")
 
 
@@ -108,7 +134,8 @@ def test_every_move_has_exactly_one_target():
     stores = [
         store(matchups=[{}]), store(), store(starter=ALL_DONE, matchups=[{}]),
         store(starter=ALL_DONE, wardrobe=TWO, **OPEN), store(starter=ALL_DONE, wardrobe=TWO),
-        store(starter=ALL_DONE), store(starter=ALL_DONE, wardrobe=TWO, level={"level": 5}),
+        store(starter=ALL_DONE), store(starter=ALL_DONE, wardrobe=TWO, judge=True),
+        store(school=SCHOOL), store(starter=ALL_DONE, school=SCHOOL),
     ]
     for case in stores:
         move = guide.next_move(case)
@@ -118,6 +145,7 @@ def test_every_move_has_exactly_one_target():
 
 def test_attach_adds_next_move():
     assert guide.attach(store())["nextMove"]["key"] == "first-piece"
+    assert guide.attach(store(school=SCHOOL))["nextMove"]["key"] == "lesson"
 
 
 # -- crowd split -----------------------------------------------------------------
@@ -194,72 +222,56 @@ def test_judge_message_counts_practice_pairs_with_real_duels():
         practice=[{"pairKey": "a-01:a-02"}, {"pairKey": "a-01:a-03"}],
         today={"votes": 0, "voteCap": 15, "entries": 0, "entryCap": 3},
     )
-    assert "3 duels are waiting" in guide.next_move(shaped)["body"]
+    assert "3 clashes are waiting" in guide.next_move(shaped)["body"]
 
 
-def test_one_piece_is_not_enough_to_build_a_first_look():
+def test_a_player_with_no_pieces_can_still_enter_a_first_look():
     done_two = quests(paid=["starter:vote", "starter:piece"])
-    move = guide.next_move(store(starter=done_two, wardrobe=[{"id": "w1"}], **OPEN))
-    assert move["key"] != "first-look" and move.get("enter") != "c1"
-    assert move["key"] == "build"
+    move = guide.next_move(store(starter=done_two, **OPEN))
+    assert (move["key"], move["enter"]) == ("first-look", "c1")
 
 
 # -- tutorial -------------------------------------------------------------------
 
 
-def test_tutorial_runs_wardrobe_fit_vote_clash_in_order():
+def test_tutorial_runs_lesson_vote_clash_in_order():
     fresh = guide.tutorial(store(**OPEN))
-    assert [step["key"] for step in fresh["steps"]] == ["piece", "outfit", "vote", "enter"]
-    assert fresh["current"] == "piece" and fresh["steps"][3]["enter"] == "c1"
-    built = guide.tutorial(store(**OPEN, wardrobe=TWO))
-    assert built["current"] == "outfit"
-    fitted = guide.tutorial(store(**OPEN, wardrobe=TWO, outfits=[{"id": "o1", "pieces": ["w1", "w2"]}]))
-    assert fitted["current"] == "vote"
-    voted = guide.tutorial(store(**OPEN, wardrobe=TWO, outfits=[{"id": "o1", "pieces": ["w1", "w2"]}], practiceVotes=["p1"]))
+    assert [step["key"] for step in fresh["steps"]] == list(guide.TUTORIAL_STEPS) == ["lesson", "vote", "enter"]
+    assert fresh["current"] == "lesson" and fresh["steps"][2]["enter"] == "c1"
+    learned = guide.tutorial(store(**OPEN, school={**SCHOOL, "lessonsDone": 1}))
+    assert learned["current"] == "vote" and learned["steps"][1]["ready"]
+    voted = guide.tutorial(store(**OPEN, school={**SCHOOL, "lessonsDone": 1}, practiceVotes=["p1"]))
     assert voted["current"] == "enter"
 
 
 def test_tutorial_steps_come_from_what_the_player_has():
-    done = guide.tutorial(store(starter=ALL_DONE, wardrobe=TWO, outfits=[{"id": "o1", "pieces": ["w1", "w2"]}]))
+    done = guide.tutorial(store(starter=ALL_DONE, school={**SCHOOL, "lessonsDone": 1}, practiceVotes=["p1"]))
     assert all(step["done"] for step in done["steps"]) and done["current"] is None
     practiced = guide.tutorial(store(practiceVotes=["p1"]))
-    assert practiced["steps"][2]["done"]
-
-
-def test_tutorial_piece_step_needs_two_pieces():
-    one = guide.tutorial(store(wardrobe=[{"id": "w1"}]))
-    assert not one["steps"][0]["done"] and one["current"] == "piece"
-    two = guide.tutorial(store(wardrobe=TWO))
-    assert two["steps"][0]["done"] and two["current"] == "outfit"
-
-
-def test_tutorial_fit_step_needs_a_look_with_two_pieces():
-    # a one-piece look saved before the rule can't enter a clash, so it doesn't finish the step
-    old = guide.tutorial(store(wardrobe=TWO, outfits=[{"id": "o0", "pieces": ["w1"]}]))
-    assert not old["steps"][1]["done"] and old["current"] == "outfit"
-    new = guide.tutorial(store(wardrobe=TWO, outfits=[{"id": "o0", "pieces": ["w1"]}, {"id": "o1", "pieces": ["w1", "w2"]}]))
-    assert new["steps"][1]["done"]
+    assert practiced["steps"][1]["done"]
+    entered = guide.tutorial(store(entries=[{"id": "e1"}]))
+    assert entered["steps"][2]["done"]
 
 
 def test_tutorial_enters_the_clash_with_a_look_waiting_first():
     lobby = {"c1": {"canEnter": True, "looks": 0}, "c2": {"canEnter": True, "looks": 1}}
     challenges = [{"id": "c1"}, {"id": "c2"}]
-    assert guide.tutorial(store(challenges=challenges, lobby=lobby))["steps"][3]["enter"] == "c2"
+    assert guide.tutorial(store(challenges=challenges, lobby=lobby))["steps"][2]["enter"] == "c2"
 
 
-def test_tutorial_offers_a_new_duel_only_from_the_duel_level():
-    ready = {"wardrobe": TWO, "outfits": [{"id": "o1", "pieces": ["w1", "w2"]}], "practiceVotes": ["p1"]}
-    early = guide.tutorial(store(**ready))
-    assert early["current"] == "enter" and early["steps"][3]["enter"] is None and not early["steps"][3]["create"]
-    leveled = guide.tutorial(store(**ready, level={"level": rules.DUEL_MIN_LEVEL}))
-    assert leveled["steps"][3]["create"]
+def test_tutorial_offers_a_new_duel_only_to_a_judge():
+    ready = {"school": {**SCHOOL, "lessonsDone": 1}, "practiceVotes": ["p1"]}
+    early = guide.tutorial(store(**ready, level={"level": 9}))
+    assert early["current"] == "enter" and early["steps"][2]["enter"] is None and not early["steps"][2]["create"]
+    judged = guide.tutorial(store(**ready, judge=True))
+    assert judged["steps"][2]["create"]
 
 
-def test_duel_tutorial_unlocks_at_the_duel_level_and_reads_the_players_duels():
-    assert not guide.duel_tutorial(store())["unlocked"]
-    fresh = guide.duel_tutorial(store(level={"level": rules.DUEL_MIN_LEVEL}))
+def test_duel_tutorial_unlocks_with_the_judge_badge_and_reads_the_players_duels():
+    assert not guide.duel_tutorial(store(level={"level": 9}))["unlocked"]
+    fresh = guide.duel_tutorial(store(judge=True))
     assert fresh["unlocked"] and fresh["current"] == "create"
-    made = store(level={"level": rules.DUEL_MIN_LEVEL}, challenges=[{"id": "d1", "mine": True}, {"id": "c1"}],
+    made = store(judge=True, challenges=[{"id": "d1", "mine": True}, {"id": "c1"}],
                  lobby={"d1": {"canEnter": True}, "c1": {"canEnter": True}})
     step = guide.duel_tutorial(made)
     assert step["current"] == "own" and step["steps"][1]["enter"] == "d1"
@@ -268,4 +280,4 @@ def test_duel_tutorial_unlocks_at_the_duel_level_and_reads_the_players_duels():
 
 
 def test_attach_adds_tutorial():
-    assert guide.attach(store())["tutorial"]["current"] == "piece"
+    assert guide.attach(store())["tutorial"]["current"] == "lesson"

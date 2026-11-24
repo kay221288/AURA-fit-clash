@@ -15,9 +15,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 body { font-size: 14px; }
 
 /* ---------- sparkle glyphs now drawn, sized by their container's type ---------- */
-.hero-inline-star .sparkle, .hero-large-star .sparkle, .section-spark .sparkle, .hero-side-note span .sparkle, .auth-portrait-placeholder span .sparkle { width: 1em; height: 1em; }
-.hero-large-star { text-shadow: none; filter: drop-shadow(0 6px 10px rgba(94, 11, 36, .25)); }
-.home-greeting > span .sparkle { width: 15px; height: 15px; }
+.auth-portrait-placeholder span .sparkle { width: 1em; height: 1em; }
 .leader-crown .sparkle, .winner-crown .sparkle { width: 16px; height: 16px; }
 .icon.flip { transform: scaleX(-1); }
 
@@ -39,7 +37,6 @@ body { font-size: 14px; }
 .card-meta.is-theme { color: var(--crimson); }
 .card-meta.is-theme::before { content: ""; width: 6px; height: 6px; background: var(--gold); transform: rotate(45deg); }
 .stat-label { display: block; font-size: 11px; font-weight: 700; letter-spacing: var(--track-caps); text-transform: uppercase; color: #85404d; }
-.promo-copy strong { margin-top: 0; }
 
 /* ---------- sidebar: lacquered ink, one foil accent ---------- */
 .side-nav { gap: 4px; }
@@ -105,9 +102,6 @@ body { font-size: 14px; }
 .mobile-tabbar button { position: relative; }
 .mobile-tabbar button.active::after { content: ""; position: absolute; top: 3px; width: 5px; height: 5px; background: var(--gold-light); transform: rotate(45deg); }
 
-/* ---------- home touches ---------- */
-.streak-count.is-hot .icon { color: #c4612f; }
-.day-todo { position: absolute; z-index: 3; left: 8px; right: 8px; bottom: 8px; padding: 5px 0; border: 1px dashed rgba(139, 20, 54, .55); border-radius: var(--r-sm); text-align: center; font-size: 11px; font-weight: 700; letter-spacing: var(--track-caps); text-transform: uppercase; color: var(--crimson); background: rgba(248, 239, 233, .7); }
 
 /* ---------- ranking ---------- */
 .leader-row.podium-1 { background: linear-gradient(100deg, rgba(236, 211, 162, .32), transparent 55%); }
@@ -176,10 +170,8 @@ body { font-size: 14px; }
   .toast { bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
 }
 .reward-sources { margin: -4px 0 6px; font-size: 12px; letter-spacing: var(--track-caps); text-transform: uppercase; color: var(--gold-ink); }
-.earn-list strong, .daily-head strong { font-family: var(--font-ui); font-weight: 700; font-size: 19px; letter-spacing: var(--track-display); }
+.earn-list strong { font-family: var(--font-ui); font-weight: 700; font-size: 19px; letter-spacing: var(--track-display); }
 
-/* Builder: the look name types like a title, so no focus box; the underline turns crimson instead */
-.look-name-input:focus, .look-name-input:focus-visible { outline: none; box-shadow: none; border-bottom-color: var(--crimson); }
 
 /* ============================ Win celebration ============================ */
 .win-modal { position: relative; width: min(92vw, 380px); padding: 34px 26px 26px; text-align: center; color: #f8e9e2; background: #1d0b0e; border: 1px solid var(--gold-line); border-radius: var(--r-lg); box-shadow: var(--shadow-3); overflow: hidden; isolation: isolate; }
@@ -228,8 +220,5 @@ button.aura-meter-side:hover { background: #ffffff0d; }
 /* Home: the top bar floats over the hero, so the weather chip gets the same frosted pill as
    the search box, and the hero copy no longer sits under the chip. */
 @media (min-width: 921px) {
-  .weather-chip { background: rgba(248, 239, 233, .94); box-shadow: 0 6px 18px -10px rgba(20, 10, 10, .45); }
-  button.weather-chip:hover { background: #fbf4f0; }
   /* the hero's masthead repeats the sidebar logo and sat right under the chip: the headline leads instead */
-  .main-area:has(.topbar .weather-chip) .hero-mast { visibility: hidden; }
 }

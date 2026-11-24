@@ -3,7 +3,7 @@ import { e, I, sparkle, plural } from '../lib/ui.js';
 import { entriesById } from './battle.js';
 import { duelLocked } from './modals.js';
 
-const KIND = { duel: '1V1 DUEL', theme: 'WEEKLY THEME' };
+const KIND = { duel: '1V1 CLASH', theme: 'WEEKLY THEME' };
 
 // "04d : 18h : 31m : 45s" until an ISO time; app.js re-runs it every second on [data-ends].
 function countdown(iso) {
@@ -32,7 +32,7 @@ function arenaHero(open) {
   if (!live) return `<section class="arena-hero is-empty"><div class="arena-copy"><span class="arena-pill">COMMUNITY ARENA</span><h1>The runway is <em>quiet.</em></h1><p>${duelLocked() ? 'New themes open every week.' : 'Nothing open. Start a duel.'}</p><div class="arena-actions">${duelLocked() ? `<button class="button primary" data-modal="add-item">${I('Plus', 16)} Add a piece</button>` : `<button class="button primary" data-modal="new-challenge">${I('Plus', 16)} Create a duel</button>`}</div></div></section>`;
   const entered = (S.store.entries || []).filter((entry) => entry.challenge_id === live.id);
   const looks = entered.filter(firstPhoto).slice(0, 2);
-  const subtitle = (live.title || '').toLowerCase() !== (live.theme || '').toLowerCase() ? live.theme : (live.type === 'duel' ? 'One-on-one duel' : 'Weekly theme');
+  const subtitle = (live.title || '').toLowerCase() !== (live.theme || '').toLowerCase() ? live.theme : (live.type === 'duel' ? 'One-on-one clash' : 'Weekly theme');
   const ends = live.ends_at && Date.parse(live.ends_at) > Date.now();
   const card = (entry, side) => `<figure class="arena-look arena-look-${side}"><img src="${e(firstPhoto(entry).image_url)}" alt="" loading="lazy"><figcaption>Look ${e(entry.number)}</figcaption></figure>`;
   return `<section class="arena-hero"><div class="arena-copy">
@@ -47,7 +47,7 @@ function arenaHero(open) {
 function championsSection() {
   const top = entriesById(S.store.leaderboard).filter((entry) => entry.matches >= S.store.rankedMatches).slice(0, 3);
   const head = `<div class="subsection-head lobby-title"><h2>Runway Champions</h2><button class="text-link" data-view="Leaderboard">FULL LEADERBOARD ${I('Arrow', 14)}</button></div>`;
-  if (!top.length) return `${head}<div class="empty-state champions-empty">${sparkle()}<strong>No champions yet.</strong><span>A look joins the podium after ${S.store.rankedMatches} matches. Vote in Battle to get them there.</span><button class="button primary" data-view="Battle">Judge duels ${I('Arrow', 15)}</button></div>`;
+  if (!top.length) return `${head}<div class="empty-state champions-empty">${sparkle()}<strong>No champions yet.</strong><span>A look joins the podium after ${S.store.rankedMatches} matches. Vote in a clash to get them there.</span><button class="button primary" data-view="Battle">Judge clashes ${I('Arrow', 15)}</button></div>`;
   const BADGE = ['CHAMPION', 'RUNNER-UP', 'THIRD'];
   const card = (entry, index) => {
     // the mirror selfie voters judged; a piece photo only if the look has none
@@ -67,7 +67,7 @@ function championsSection() {
 function ranksPanel() {
   const ranks = S.store.ranks || []; if (!ranks.length) return '';
   const level = S.store.level?.level || 1;
-  const win = (S.store.earn || []).find((row) => row.label === 'Win a challenge');
+  const win = (S.store.earn || []).find((row) => row.label === 'Win a clash');
   return `<aside class="tier-panel" aria-labelledby="tier-title"><div class="tier-head"><i aria-hidden="true"></i><h2 id="tier-title">AURA level</h2><span>YOU · LV ${level}</span></div><ol class="tier-list">${ranks.map((rank, index) => {
     const next = ranks[index + 1]; const reached = level >= rank.level; const yours = reached && (!next || level < next.level);
     return `<li class="tier ${yours ? 'is-you' : reached ? 'is-reached' : ''}" ${yours ? 'aria-current="true"' : ''}><i aria-hidden="true"></i><span><strong>${e(rank.name)}${yours ? ` ${sparkle()}` : ''}</strong><small>${yours ? 'Your rank' : reached ? 'Reached' : 'Not yet'}</small></span><b>LV ${rank.level}${next ? `–${next.level - 1}` : '+'}</b></li>`;
@@ -126,4 +126,4 @@ function settledSection() {
 }
 
 
-export { challengeSheetBody, challengesPage, countdown, ranksPanel, settledCard, settledSection };
+export { challengeCard, challengeSheetBody, challengesPage, countdown, lobbyOf, ranksPanel, settledCard, settledSection };

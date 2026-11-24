@@ -15,7 +15,7 @@ from ..config import Settings
 from ..deps import Player, current_player, get_db, get_gemini, get_settings, service_db
 from ..state import parse_time
 from ..supabase import Supabase, SupabaseError
-from ..verify import load_reference_images, rejection_message, verify_entry
+from ..verify import Verification, load_reference_images, rejection_message, verify_entry
 from .common import (
     catalog_reader,
     clean_text,
@@ -30,7 +30,7 @@ from .common import (
 router = APIRouter(prefix="/api", tags=["arena"])
 
 DUEL_THEMES = ("night out", "street style", "everyday", "color story")
-CRITIQUE_TAGS = ("color", "fit", "theme")
+CRITIQUE_TAGS = rules.CRITIQUE_TAGS
 
 
 def theme_label(theme: str) -> str:
@@ -47,7 +47,7 @@ class DuelIn(BaseModel):
 
 @router.post("/challenges")
 async def create_duel(body: DuelIn, player: Player = Depends(current_player), db: Supabase = Depends(get_db)) -> dict:
-    """Open a duel for 2 to 10 players (level 2 and up). Once it is full, its clock of ``hours`` starts."""
+    """Open a duel for 2 to 10 players (Judge badge). Once it is full, its clock of ``hours`` starts."""
     theme = clean_text(body.theme, 40).lower()
     if theme not in DUEL_THEMES:
         theme = "everyday"
@@ -104,8 +104,8 @@ async def _entry_items(db: Supabase, player: Player, outfit_id: str | None, item
         if outfits[0].get("removed_at"):
             raise HTTPException(422, "That look was erased. Build it again to enter.")
         item_ids = parse_uuid_list(outfits[0].get("item_ids") or [], "piece")
-    if len(item_ids) < rules.MIN_OUTFIT_PIECES:
-        raise HTTPException(422, f"A fit needs at least {rules.MIN_OUTFIT_PIECES} pieces from your wardrobe.")
+    if not item_ids:
+        return []  # a mirror photo alone is a valid entry
     items = await db.select(
         "items", player.token, "id,name,category,color,image_url,photo_url", {"id": item_ids, "user_id": player.id}
     )
@@ -143,7 +143,7 @@ async def enter_challenge(
     # Cheap checks first, so a doomed entry never spends Gemini quota.
     await _check_can_enter(db, player, challenge_id)
     items = await _entry_items(db, player, outfit_id, parse_uuid_list(item_ids, "piece"))
-    verifying = gemini is not None and gemini.enabled
+    verifying = bool(items) and gemini is not None and gemini.enabled  # nothing tagged, nothing to check
     if verifying and any(not item.get("image_url") for item in items):
         raise HTTPException(422, "Add a photo to every piece in this look, so AURA can check your outfit.")
 
@@ -154,8 +154,11 @@ async def enter_challenge(
     worn_path = await store_image(db, prepared, player.id, "worn", player.token)
 
     try:
-        references = await load_reference_images(db, player.token, items, catalog_reader(settings.catalog_dir))
-        result = await verify_entry(gemini, references, prepared.data)
+        if items:
+            references = await load_reference_images(db, player.token, items, catalog_reader(settings.catalog_dir))
+            result = await verify_entry(gemini, references, prepared.data)
+        else:
+            result = Verification(status="skipped", reason="No pieces tagged.")
     except Exception:
         await discard_image(db, worn_path, player.token)
         raise
@@ -181,7 +184,7 @@ async def enter_challenge(
                 "p_clash_id": challenge_id,
                 "p_outfit_id": outfit_id,
                 "p_item_ids": None if outfit_id else [item["id"] for item in items],
-                "p_outfit_name": clean_text(outfit_name, 60) or None,
+                "p_outfit_name": clean_text(outfit_name, 60) or "Mirror fit",
                 "p_worn_photo_path": worn_path,
                 "p_verification": result.to_json(),
             },

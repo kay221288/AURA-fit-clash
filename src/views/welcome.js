@@ -13,7 +13,7 @@ function welcomeBody() {
     return `<button type="button" class="welcome-look is-${side}${won ? ' is-won' : ''}" data-action="welcome-pick" data-id="${side}" aria-pressed="${won}" ${pick ? 'disabled' : ''}><img src="${e(row.image)}" alt="${e(row.outfit)}" width="600" height="800" decoding="async"><span>${e(row.outfit)}</span>${won ? `<i class="welcome-crown" aria-hidden="true">${I('Crown', 22)}</i>` : ''}</button>`;
   };
   const foot = pick
-    ? `<p class="welcome-line is-result">Good eye. That’s the game.</p><button class="button primary welcome-go" data-action="tutorial-start" autofocus>Build yours ${I('Arrow', 16)}</button>`
+    ? `<p class="welcome-line is-result">Good eye. That’s the game.</p><button class="button primary welcome-go" data-action="tutorial-start" autofocus>Learn the rules ${I('Arrow', 16)}</button>`
     : '<p class="welcome-line">Which would you wear?</p>';
   return `<section class="welcome-screen" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
     <header class="welcome-head"><span class="welcome-kicker">Welcome to AURA</span><h2 id="welcome-title" tabindex="-1" ${pick ? '' : 'autofocus'}>Fit <em>&amp;</em> Clash</h2></header>
