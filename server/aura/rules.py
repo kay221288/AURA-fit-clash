@@ -38,6 +38,10 @@ VOTABLE_STATUSES = ("open", "voting")
 # aura_create_duel checks the ledger. DUEL_MIN_LEVEL is the old level gate, kept only as a
 # reference for the simulator and the frontend's duelMinLevel; nothing server-side enforces it.
 DUEL_MIN_LEVEL = 3
+# The Clash tab (voting, entering) is hidden for new players until this level (owner, 2026-11-24).
+# It is a UI gate only: the client hides the tab below it, nothing server-side enforces it, and
+# shared challenge links bypass it on purpose.
+CLASH_MIN_LEVEL = 2
 # A saved look (aura_save_outfit) needs this many different wardrobe pieces (owner, 2026-11-23).
 # Clash entries no longer do: a mirror photo is the entry and tagged pieces are optional.
 MIN_OUTFIT_PIECES = 2

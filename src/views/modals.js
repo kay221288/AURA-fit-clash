@@ -27,12 +27,12 @@ const ring = (from, to, label, suffix = '', shown = to, shownFrom = from) => `<d
 
 function renderModal() {
   if (S.modal === 'reward' && S.reward) {
-    const { from, to, gain, won, levelUp, level, sources = [] } = S.reward;
+    const { from, to, gain, won, levelUp, level, sources = [], unlocked } = S.reward;
     const title = won ? 'Challenge won.' : `Level ${level.level}.`;
     const line = won
       ? `The community crowned your look.${levelUp ? ` You reached level ${level.level}: ${level.rank}.` : ''}`
       : `You’re a ${level.rank} now. ${level.cost - level.into} AURA to level ${level.level + 1}.`;
-    return sheet('summary-modal reward-modal', 'reward-title', `${ring(from, to, `Level ${level.level}, ${level.into} of ${level.cost} AURA`, 'Level', level.level, levelUp ? level.level - 1 : level.level)}<h2 id="reward-title">${e(title)}</h2><p class="reward-gain">${sparkle()} +${e(gain)} AURA</p>${sources.length ? `<p class="reward-sources">${sources.map((source) => e(source)).join(' · ')}</p>` : ''}<p>${e(line)}</p><button class="button primary" data-action="close-modal">Keep playing ${I('Arrow', 16)}</button>`, confetti());
+    return sheet('summary-modal reward-modal', 'reward-title', `${ring(from, to, `Level ${level.level}, ${level.into} of ${level.cost} AURA`, 'Level', level.level, levelUp ? level.level - 1 : level.level)}<h2 id="reward-title">${e(title)}</h2><p class="reward-gain">${sparkle()} +${e(gain)} AURA</p>${sources.length ? `<p class="reward-sources">${sources.map((source) => e(source)).join(' · ')}</p>` : ''}<p>${e(line)}</p>${unlocked ? `<p class="reward-unlock">${I('Battle', 16)} Clash unlocked</p><button class="button primary" data-view="Battle">Open Clash ${I('Arrow', 16)}</button><button class="link-button sheet-aside" data-action="close-modal">Later</button>` : `<button class="button primary" data-action="close-modal">Keep playing ${I('Arrow', 16)}</button>`}`, confetti());
   }
   if (S.modal === 'zoom') {
     const look = (S.store.entries || []).find((entry) => entry.id === S.sheetId);

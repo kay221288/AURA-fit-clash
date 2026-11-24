@@ -2,9 +2,14 @@
 // Every field a view or handler may read is declared here, so nothing is
 // invented at assignment time.
 
-// Three tabs: Learn (Style School), Clash (judge + open clashes), Me (profile, diary, wardrobe).
-export const VIEWS = ['Learn', 'Battle', 'Profile'];
+// Tabs: Learn (Style School), Clash (judge + open clashes), Wardrobe, Me (profile, diary).
+// Clash stays hidden until the server says it's unlocked (level 2, or the player already
+// voted or entered: aura/state.py clashUnlocked). It is a UI gate only: a shared challenge
+// link opens Clash for the visit (S.clashPass) so a friend's invite always works.
 export const NAV_LABELS = { Battle: 'Clash', Profile: 'Me' };
+export const CLASH_VIEWS = new Set(['Battle', 'Challenges', 'Leaderboard']);
+export const clashOpen = () => S.store?.clashUnlocked !== false || S.clashPass;
+export const views = () => ['Learn', ...(clashOpen() ? ['Battle'] : []), 'Wardrobe', 'Profile'];
 
 export const S = {
   // session
@@ -51,4 +56,6 @@ export const S = {
   sessionPicks: 0,     // votes cast since the page opened
   dealIn: false,       // the next render deals a fresh pair onto the stage
   reward: null,        // { from, to } for the AURA win moment
+  clashPass: false,    // a shared challenge link opened Clash for this visit
+  clashJustOpened: false, // the last refresh unlocked Clash: the reward sheet or a toast says so
 };

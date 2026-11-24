@@ -442,3 +442,14 @@ def test_a_waiting_duel_shows_its_clash_length():
     raw = {"clashes": [{"id": "d", "status": "open", "title": "Go", "challenge_type": "duel", "duration": "24:00:00", "max_entries": 2}]}
     (duel,) = shape(raw)["challenges"]
     assert duel["duration_hours"] == 24 and duel["time"] == "Runs 24h once full"
+
+
+def test_clash_unlocks_at_level_two_or_once_the_player_has_played():
+    fresh = shape()
+    assert fresh["clashMinLevel"] == 2 and fresh["clashUnlocked"] is False
+    assert shape({"profile": {"aura_points": 30}})["clashUnlocked"] is True
+    assert shape({"votes": [{"pair_key": "a:b"}]})["clashUnlocked"] is True
+    assert shape({"practice_votes": [{"pair_key": "p1"}]})["clashUnlocked"] is True
+    assert shape({"starter": [{"ref": "starter:vote"}]})["clashUnlocked"] is True
+    assert shape({"starter": [{"ref": "starter:look"}]})["clashUnlocked"] is True
+    assert shape({"starter": [{"ref": "starter:piece"}]})["clashUnlocked"] is False

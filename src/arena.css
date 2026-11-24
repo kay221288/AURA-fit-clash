@@ -222,3 +222,4 @@ button.aura-meter-side:hover { background: #ffffff0d; }
 @media (min-width: 921px) {
   /* the hero's masthead repeats the sidebar logo and sat right under the chip: the headline leads instead */
 }
+.reward-unlock { display: inline-flex; align-items: center; gap: 6px; margin: 4px auto 12px; padding: 6px 12px; border-radius: var(--r-lg); background: #f3dfe3; color: var(--crimson); font-weight: 700; font-size: 13px; }

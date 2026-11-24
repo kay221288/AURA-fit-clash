@@ -145,11 +145,14 @@ def crowd_split(raw: Any) -> dict[str, Any] | None:
     return {"picked": picked, "total": total, "percent": round(100 * picked / total), "verdict": verdict}
 
 
-TUTORIAL_STEPS = ("lesson", "vote", "enter")
+TUTORIAL_STEPS = ("lesson", "piece", "vote", "enter")
 
 
 def tutorial(store: Mapping[str, Any]) -> dict[str, Any]:
-    """The first-run tutorial: a lesson, a vote, then a clash entry, in that order.
+    """The first-run tutorial: a lesson, a wardrobe piece, a vote, then a clash entry, in that order.
+
+    The lesson, the day's streak and the first-piece bonus add up to level 2, so Clash unlocks
+    (``rules.CLASH_MIN_LEVEL``) before the vote step.
 
     Each step is done from what the player has, never from a flag, so a player who
     did a step before the tutorial existed (or in another tab) finds it ticked.
@@ -163,15 +166,17 @@ def tutorial(store: Mapping[str, Any]) -> dict[str, Any]:
     open_now.sort(key=lambda row: -((lobby.get(row.get("id")) or {}).get("looks") or 0))
     done = {
         "lesson": ((store.get("school") or {}).get("lessonsDone") or 0) >= 1,
+        "piece": starter.get("piece", False) or bool(store.get("wardrobe")),
         "vote": starter.get("vote", False) or bool(store.get("votes")) or bool(store.get("practiceVotes")),
         "enter": starter.get("look", False)
         or any((row or {}).get("entered") for row in lobby.values())
         or bool(store.get("entries")),
     }
     steps = [{"key": key, "done": done[key]} for key in TUTORIAL_STEPS]
-    steps[1]["ready"] = True  # the tutorial brings its own sample clash
-    steps[2]["enter"] = open_now[0]["id"] if open_now else None
-    steps[2]["create"] = not open_now and _is_judge(store)
+    by_key = {step["key"]: step for step in steps}
+    by_key["vote"]["ready"] = True  # the tutorial brings its own sample clash
+    by_key["enter"]["enter"] = open_now[0]["id"] if open_now else None
+    by_key["enter"]["create"] = not open_now and _is_judge(store)
     current = next((step["key"] for step in steps if not step["done"]), None)
     return {"steps": steps, "current": current}
 
