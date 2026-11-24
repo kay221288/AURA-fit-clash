@@ -38,4 +38,10 @@ function avatar(path, name = '') {
 const plural = (count, word, many = `${word}s`) => `${count} ${Number(count) === 1 ? word : many}`;
 
 
-export { iconPaths, e, I, sparkle, avatar, plural };
+// The player's level block ({level, rank, floor, next, into, cost}); level 0 is Observer, and at the top
+// level next and cost are null (a full ring, no "x / y").
+const levelOf = (store) => store?.level || { level: 0, rank: 'Observer', floor: 0, next: 100, into: 0, cost: 100 };
+const atTop = (level) => level.cost == null;
+const toGo = (level) => (atTop(level) ? 0 : Math.max(0, level.cost - level.into));
+
+export { iconPaths, e, I, sparkle, avatar, plural, levelOf, atTop, toGo };

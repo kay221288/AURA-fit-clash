@@ -23,7 +23,7 @@ from ..state import load_store
 from ..supabase import Supabase, SupabaseError, is_storage_path
 from ..tidy import REJECTED, run_tidy_check
 from ..weather import CityNotFound, WeatherService, WeatherUnavailable
-from .common import clean_text, discard_image, parse_uuid, parse_uuid_list, prepare, read_upload, store_image
+from .common import clean_text, discard_image, parse_uuid, parse_uuid_list, prepare, read_upload, require_level, store_image
 
 log = logging.getLogger("aura")
 router = APIRouter(prefix="/api", tags=["player"])
@@ -42,6 +42,7 @@ async def get_state(player: Player = Depends(current_player), db: Supabase = Dep
 async def detect_items(
     image: UploadFile = File(...),
     player: Player = Depends(current_player),
+    db: Supabase = Depends(get_db),
     settings: Settings = Depends(get_settings),
     gemini: Gemini | None = Depends(get_gemini),
 ) -> dict:
@@ -49,6 +50,7 @@ async def detect_items(
 
     Nothing is stored. Without Gemini the list is empty and the player fills the form in.
     """
+    await require_level(db, player, rules.CLOSET_MIN_LEVEL, "add pieces")
     data = await read_upload(image, settings)
     if data is None:
         raise HTTPException(422, "Choose a photo first.")
@@ -67,10 +69,12 @@ async def detect_items(
 async def cutout_item(
     image: UploadFile = File(...),
     player: Player = Depends(current_player),
+    db: Supabase = Depends(get_db),
     settings: Settings = Depends(get_settings),
     removebg: RemoveBg | None = Depends(get_removebg),
 ) -> Response:
     """Cloud background removal for one piece. 503 means "use the on-device remover"."""
+    await require_level(db, player, rules.CLOSET_MIN_LEVEL, "add pieces")
     data = await read_upload(image, settings)
     if data is None:
         raise HTTPException(422, "Choose a photo first.")
@@ -90,6 +94,7 @@ async def tidy_image(
     x_ai_provider: str = Header(""),
     x_ai_key: str = Header(""),
     player: Player = Depends(current_player),
+    db: Supabase = Depends(get_db),
     settings: Settings = Depends(get_settings),
     http: httpx.AsyncClient = Depends(get_http),
 ) -> Response:
@@ -97,6 +102,7 @@ async def tidy_image(
 
     The key is used for this one call only: never saved, logged or echoed back.
     """
+    await require_level(db, player, rules.CLOSET_MIN_LEVEL, "add pieces")
     data = await read_upload(image, settings)
     if data is None:
         raise HTTPException(422, "Choose a photo first.")
@@ -154,6 +160,7 @@ async def add_item(
     shortcut: the flag is the client's word; Tidy Check is a quality gate, not security
     (it already passes whenever Gemini is down), and entries have their own verifier.
     """
+    await require_level(db, player, rules.CLOSET_MIN_LEVEL, "add pieces")
     name = clean_text(name, 80)
     category = clean_text(category, 20).lower()
     color = clean_text(color, 50) or None

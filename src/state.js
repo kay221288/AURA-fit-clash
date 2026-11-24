@@ -3,13 +3,21 @@
 // invented at assignment time.
 
 // Tabs: Learn (Style School), Clash (judge + open clashes), Wardrobe, Me (profile, diary).
-// Clash stays hidden until the server says it's unlocked (level 2, or the player already
-// voted or entered: aura/state.py clashUnlocked). It is a UI gate only: a shared challenge
-// link opens Clash for the visit (S.clashPass) so a friend's invite always works.
+// Level 1 opens Wardrobe and Clash (server store.unlocks: aura/state.py); below it both tabs show as
+// locked slots and tapping one only says so. It is a UI gate on top of the server's own 403s.
+// A shared challenge link (S.clashPass = that clash's id) lets the visitor judge THAT clash only:
+// battleOpen() lets the Battle page render, pairsFor() in views/battle.js narrows it to the clash.
 export const NAV_LABELS = { Battle: 'Clash', Profile: 'Me' };
-export const CLASH_VIEWS = new Set(['Battle', 'Challenges', 'Leaderboard']);
-export const clashOpen = () => S.store?.clashUnlocked !== false || S.clashPass;
-export const views = () => ['Learn', ...(clashOpen() ? ['Battle'] : []), 'Wardrobe', 'Profile'];
+export const CLASH_VIEWS = new Set(['Battle', 'Challenges', 'Leaderboard', 'Vote History']);
+export const TAB_FEATURE = { Wardrobe: 'closet', Battle: 'clash' };
+const OPEN_BY_DEFAULT = { closet: true, clash: true, duel: false, layered: false };
+export const featureOpen = (feature) => Boolean({ ...OPEN_BY_DEFAULT, ...(S.store?.unlocks || {}) }[feature]);
+export const clashOpen = () => featureOpen('clash');
+export const closetOpen = () => featureOpen('closet');
+export const battleOpen = () => clashOpen() || Boolean(S.clashPass);
+// Can this page be shown now? (Learn and Me are always open.)
+export const viewOpen = (view) => (view === 'Wardrobe' ? closetOpen() : view === 'Battle' ? battleOpen() : CLASH_VIEWS.has(view) ? clashOpen() : true);
+export const views = () => ['Learn', 'Battle', 'Wardrobe', 'Profile'];
 
 export const S = {
   // session
@@ -45,6 +53,7 @@ export const S = {
   lessons: null,       // GET /api/lessons: units, lessons with questions and answers, exams
   lesson: null,        // the lesson being played (src/lib/school.js)
   exam: null,          // the exam being taken
+  calib: null,         // the first-run quiz and placement check (src/views/calibration.js), while open
   tutorialPick: null,  // { round, winner }: a tutorial-clash pick waiting for its comment
 
   // one-off animation bookkeeping
@@ -55,6 +64,6 @@ export const S = {
   sessionPicks: 0,     // votes cast since the page opened
   dealIn: false,       // the next render deals a fresh pair onto the stage
   reward: null,        // { from, to } for the AURA win moment
-  clashPass: false,    // a shared challenge link opened Clash for this visit
+  clashPass: '',       // id of the clash a shared invite link opened: its matchups may be judged below level 1
   clashJustOpened: false, // the last refresh unlocked Clash: the reward sheet or a toast says so
 };

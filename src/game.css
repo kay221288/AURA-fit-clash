@@ -200,56 +200,6 @@
 @media (prefers-reduced-motion: reduce) { .coach-arrow, .coach-arrow.is-nudge { animation: none; } }
 @media (max-width: 920px) { :root[data-coach-low] .coach-dock { bottom: auto; top: calc(70px + env(safe-area-inset-top)); } }
 
-/* ============================ Welcome: two sample looks face off; the first pick starts the tutorial ============================ */
-.welcome-screen { position: fixed; inset: 0; z-index: 70; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: center; gap: 2vh;
-  padding: max(28px, env(safe-area-inset-top)) 24px max(28px, env(safe-area-inset-bottom)); overflow: hidden auto; overscroll-behavior: contain;
-  color: var(--bone); text-align: center; background: radial-gradient(120% 90% at 50% 0%, #2a1116, var(--sidebar) 70%); animation: fade-in .4s var(--ease-out) both; }
-.welcome-screen:focus { outline: none; }
-.welcome-head { display: grid; gap: 6px; }
-.welcome-kicker { font: 600 11px/1 var(--font-ui); letter-spacing: var(--track-caps-wide); text-transform: uppercase; color: var(--gold-light); animation: welcome-rise .8s var(--ease-out) .1s backwards; }
-.welcome-head h2 { margin: 0; font: 600 clamp(36px, 4.6vw, 62px)/1 var(--font-display); animation: welcome-rise .8s var(--ease-out) .2s backwards; }
-.welcome-head h2:focus { outline: none; }
-.welcome-head h2 em { font-style: italic; color: var(--glow-pink); }
-.welcome-stage { position: relative; min-height: 0; width: min(900px, 100%); display: grid; grid-template-columns: 1fr 1fr; gap: clamp(16px, 5vw, 72px); align-items: center; justify-items: center; }
-.welcome-look { position: relative; height: min(56vh, 460px); aspect-ratio: 3 / 4; padding: 0; overflow: hidden; border: 1px solid var(--gold-line); border-radius: var(--r-lg); background: var(--ink-2);
-  box-shadow: var(--shadow-3); cursor: pointer; transition: transform .35s var(--ease-out), opacity .35s, filter .35s, outline-color .2s; }
-.welcome-look img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.welcome-look > span { position: absolute; left: 12px; bottom: 12px; padding: 7px 12px; border-radius: var(--r-pill); background: #130e0fb8; color: var(--bone); font: 600 13px/1 var(--font-ui); }
-.welcome-look.is-left { rotate: -2deg; animation: welcome-left .9s var(--ease-out) .25s backwards; }
-.welcome-look.is-right { rotate: 2deg; animation: welcome-right .9s var(--ease-out) .4s backwards; }
-.welcome-look:not(:disabled):hover, .welcome-look:focus-visible { rotate: 0deg; transform: scale(1.03); outline: 2px solid var(--gold-light); outline-offset: 4px; }
-.welcome-look:disabled { cursor: default; opacity: 1; }
-.welcome-vs { position: absolute; z-index: 2; left: 50%; top: 50%; translate: -50% -50%; width: 76px; height: 76px; display: grid; place-items: center; border-radius: 50%;
-  background: var(--crimson); border: 2px solid var(--gold); box-shadow: 0 0 0 8px #8b143640; font: italic 700 28px/1 var(--font-display); animation: welcome-pop .6s var(--ease-out) .75s backwards; transition: opacity .2s, scale .3s var(--ease-out); }
-.welcome-stage.is-picked .welcome-vs { opacity: 0; scale: .4; }
-.welcome-stage.is-picked .welcome-look:not(.is-won) { opacity: .28; filter: grayscale(1); transform: scale(.94); }
-.welcome-look.is-won { rotate: 0deg; transform: scale(1.05); outline: 3px solid var(--gold); outline-offset: 4px; }
-.welcome-crown { position: absolute; top: 12px; right: 12px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: var(--gold); color: var(--ink); animation: welcome-pop .5s var(--ease-out) backwards; }
-.welcome-foot { min-height: 112px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
-.welcome-line { margin: 0; font: italic 600 clamp(22px, 2.4vw, 28px)/1.2 var(--font-display); color: var(--bone); animation: welcome-rise .8s var(--ease-out) 1s backwards; }
-.welcome-line.is-result { color: var(--gold-light); animation-delay: 0s; }
-.welcome-go { min-width: 220px; min-height: 52px; border-radius: var(--r-pill); font-size: 15px; background: linear-gradient(135deg, var(--crimson-bright), var(--crimson)); animation: welcome-rise .6s var(--ease-out) .15s backwards; }
-.welcome-go:focus-visible { outline-color: var(--gold-light); }
-@keyframes welcome-rise { from { opacity: 0; transform: translateY(18px); } }
-@keyframes welcome-left { from { opacity: 0; transform: translateX(-60px) rotate(-4deg); } }
-@keyframes welcome-right { from { opacity: 0; transform: translateX(60px) rotate(4deg); } }
-@keyframes welcome-pop { from { opacity: 0; scale: .3; } }
-@media (max-width: 760px) {
-  .welcome-screen { padding-inline: 16px; }
-  .welcome-stage { gap: 12px; align-items: center; }
-  .welcome-stage { padding-inline: 6px; }
-  .welcome-look { height: auto; width: 100%; max-height: 60vh; aspect-ratio: 3 / 4.8; }
-  .welcome-look.is-won { transform: scale(1.02); outline-offset: 3px; }
-  .welcome-vs { width: 56px; height: 56px; font-size: 22px; }
-  .welcome-crown { width: 36px; height: 36px; top: 8px; right: 8px; }
-  .welcome-look > span { left: 8px; bottom: 8px; font-size: 12px; }
-  .welcome-go { width: 100%; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .welcome-screen, .welcome-screen * { animation: none !important; transition: none !important; }
-}
-
-
 /* Fixed bars (phone tab bar, coach dock) never cover the last card or button. */
 @media (max-width: 920px) {
   .content-wrap { padding-bottom: calc(68px + 20px + env(safe-area-inset-bottom)); }

@@ -27,7 +27,7 @@ from .ai.removebg import RemoveBg
 from .config import Settings, get_settings
 from .jobs import job_loop
 from .landing import find_challenge, load_assets, render_page
-from .routes import arena, player, school, system
+from .routes import arena, onboarding, player, school, system
 from .security import BodySizeLimit, CatchErrors, RateLimit, RateLimiter, SecurityHeaders
 from .weather import WeatherService
 from .supabase import Supabase, SupabaseError
@@ -185,6 +185,7 @@ def create_app(settings: Settings | None = None, *, start_jobs: bool | None = No
     app.include_router(player.router)
     app.include_router(arena.router)
     app.include_router(school.router)
+    app.include_router(onboarding.router)
     install_site(app, settings, settings.static_dir, settings.catalog_dir, settings.practice_dir, settings.lessons_dir)
     return app
 

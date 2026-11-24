@@ -1,0 +1,70 @@
+/* ============================ Calibration: the first-run quiz, the fork and the 3-look check ============================ */
+.calib-screen { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; color: var(--bone); background: radial-gradient(120% 90% at 50% 0%, #2a1116, var(--sidebar) 70%);
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); overflow: hidden; animation: fade-in .4s var(--ease-out) both; }
+.calib-screen:focus { outline: none; }
+.calib-bar { position: absolute; top: env(safe-area-inset-top); left: 0; right: 0; height: 3px; background: rgba(248, 239, 233, .12); }
+.calib-bar i { display: block; width: var(--p); height: 100%; background: var(--gold-light); transition: width .35s var(--ease-out); }
+.calib-top { flex: none; display: flex; align-items: center; min-height: 56px; padding: 14px 12px 0; }
+.calib-back { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--bone); background: rgba(248, 239, 233, .08); border: 1px solid rgba(248, 239, 233, .18); cursor: pointer; }
+.calib-back[hidden] { display: none; }
+.calib-back:hover { background: rgba(248, 239, 233, .16); }
+.calib-body { flex: 1 1 auto; min-height: 0; width: min(560px, 100%); margin: 0 auto; padding: 8px 20px 28px; display: flex; flex-direction: column; justify-content: center; gap: 22px; overflow-y: auto; overscroll-behavior: contain; }
+.calib-title { margin: 0; font: 600 clamp(24px, 4vw, 34px)/1.15 var(--font-display); text-align: center; text-wrap: balance; animation: calib-rise .5s var(--ease-out) both; }
+.calib-title:focus { outline: none; }
+.calib-score { font-size: clamp(64px, 18vw, 104px); color: var(--gold-light); line-height: 1; }
+.calib-opts { display: grid; gap: 10px; }
+.calib-opt { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 56px; padding: 12px 16px; text-align: left; color: var(--bone); background: rgba(248, 239, 233, .06); border: 1px solid rgba(248, 239, 233, .2); border-radius: var(--r-lg); cursor: pointer; transition: background .2s, border-color .2s, transform .15s; animation: calib-rise .45s var(--ease-out) both; }
+.calib-opt:nth-child(2) { animation-delay: .05s; } .calib-opt:nth-child(3) { animation-delay: .1s; } .calib-opt:nth-child(4) { animation-delay: .15s; }
+.calib-opt:hover:not(:disabled) { background: rgba(248, 239, 233, .12); border-color: var(--gold-line); }
+.calib-opt:focus-visible, .calib-pic:focus-visible, .calib-go:focus-visible, .calib-back:focus-visible { outline: 2px solid var(--gold-light); outline-offset: 3px; }
+.calib-opt[aria-pressed="true"] { border-color: var(--gold-light); background: rgba(236, 211, 162, .12); }
+.calib-opt:active:not(:disabled) { transform: scale(.99); }
+.calib-opt:disabled { cursor: default; opacity: .7; }
+.calib-opt-text { display: grid; gap: 3px; min-width: 0; }
+.calib-opt-text strong { font: 600 17px/1.2 var(--font-ui); }
+.calib-opt.is-skill .calib-opt-text strong { font: 600 20px/1.2 var(--font-display); }
+.calib-opt-text small { font: 400 13px/1.4 var(--font-ui); color: #d8c7bf; overflow-wrap: anywhere; }
+.calib-screen kbd { flex: none; display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 6px; font: 600 12px/1 var(--font-ui); color: var(--gold-light); border: 1px solid var(--gold-line); border-radius: var(--r-sm); background: rgba(0, 0, 0, .2); }
+.calib-actions { display: grid; gap: 12px; width: min(420px, 100%); margin: 0 auto; }
+.calib-go { display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 54px; border-radius: var(--r-pill); font-size: 16px; }
+.calib-go.primary { background: linear-gradient(135deg, var(--crimson-bright), var(--crimson)); }
+.calib-go.outline { color: var(--bone); border-color: rgba(248, 239, 233, .4); }
+.calib-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.calib-pic { position: relative; display: block; width: 100%; aspect-ratio: 3 / 4; padding: 0; overflow: hidden; background: #fbf8f2; border: 2px solid var(--gold-line); border-radius: var(--r-lg); cursor: pointer; transition: transform .2s, border-color .2s, box-shadow .2s; animation: calib-rise .45s var(--ease-out) both; }
+.calib-pic:nth-child(2) { animation-delay: .08s; }
+.calib-pic:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--gold-light); }
+.calib-pic[aria-pressed="true"] { border-color: var(--gold-light); box-shadow: 0 0 0 3px rgba(236, 211, 162, .45); }
+.calib-pic:disabled { cursor: default; }
+.calib-pic .drawn-art, .calib-pic .swatch-art { width: 100%; height: 100%; border-radius: 0; box-shadow: none; }
+.calib-pic .drawn-art svg { width: 100%; height: 100%; }
+.calib-pic kbd { position: absolute; left: 8px; bottom: 8px; background: rgba(21, 16, 16, .7); }
+.calib-reward { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; font: italic 600 26px/1.2 var(--font-display); color: var(--gold-light); }
+.calib-reward .sparkle { width: 22px; height: 22px; }
+.calib-wait { display: grid; place-items: center; margin: 0; }
+.calib-wait .sparkle { width: 40px; height: 40px; animation: calib-spin 1.6s linear infinite; }
+@keyframes calib-rise { from { opacity: 0; transform: translateY(14px); } }
+@keyframes calib-spin { to { rotate: 360deg; } }
+@media (max-width: 480px) {
+  .calib-body { padding-inline: 16px; gap: 18px; }
+  .calib-pair { gap: 10px; }
+  .calib-opt { padding: 12px 14px; gap: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .calib-screen, .calib-screen * { animation: none !important; transition: none !important; }
+}
+
+/* Locked tabs: below level 1 the Wardrobe and Clash keep their slot, greyed, with a lock and the level. */
+.nav-item.is-locked { opacity: .55; cursor: default; }
+.nav-item.is-locked:hover { background: transparent; color: #cdbdb6; }
+.nav-item .nav-lock, .mobile-tabbar .tab-lock { display: inline-flex; align-items: center; gap: 3px; font: 700 10px/1 var(--font-ui); letter-spacing: .04em; color: #f3e4dd; }
+.nav-item .nav-lock { margin-left: auto; padding: 4px 7px; border-radius: var(--r-pill); background: #3a2a2c; }
+.nav-item .nav-lock .icon { width: 11px; height: 11px; }
+.mobile-tabbar .tab-lock { width: auto; height: 16px; padding: 0 5px; border-radius: var(--r-pill); }
+
+/* How to play: moves that are still locked */
+.howto-steps li.is-locked { opacity: .55; }
+.lock-tag { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 2px 6px; border-radius: var(--r-pill); background: #3a2a2c; color: #f3e4dd; font: 700 10px/1 var(--font-ui); vertical-align: middle; }
+.lock-tag .icon { width: 11px; height: 11px; }
+
+/* Chapter I after a passed placement check */
+.unit-skipped { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; font: 600 12px/1 var(--font-ui); color: var(--gold-ink); vertical-align: middle; }

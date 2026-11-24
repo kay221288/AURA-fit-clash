@@ -1,11 +1,12 @@
-import { S, clashOpen } from '../state.js';
+import { S, clashOpen, closetOpen } from '../state.js';
 import { e, I, sparkle } from '../lib/ui.js';
 
-// The first-run tutorial, in loop order: a Style School lesson, a first wardrobe piece (the two
-// together reach level 2, which unlocks Clash), a judged clash, a clash entry, then the streak star.
-// Which of the first four are done comes from the server (aura/guide.py tutorial); the star step is
-// done once the player taps the star. On/done lives in the browser.
-// Every player who hasn't finished it starts on the welcome (welcome.js); there is no skip.
+// The first-run tutorial, in loop order: a Style School lesson, then (once level 1 opens the Wardrobe and
+// Clash) a first wardrobe piece, a judged clash, a clash entry and the streak star.
+// Which steps exist and are done comes from the server (aura/guide.py tutorial: below level 1 it lists only
+// calibrate and lesson, so the coach never points at a locked tab); the star step is done once the player
+// taps the star. On/done lives in the browser. The quiz (calibration.js) is full screen, not a coach step.
+// Every player who hasn't finished it starts it after the quiz; there is no skip.
 const STEPS = {
   lesson: { word: 'Learn', icon: 'Learn', view: 'Learn', title: 'Take lesson 1', line: 'Tap the glowing circle.' },
   piece: { word: 'Wardrobe', icon: 'Wardrobe', view: 'Wardrobe', title: 'Add a piece', line: 'Photograph something you own.' },
@@ -45,7 +46,8 @@ const fitJob = () => (S.fitJobs || []).find((job) => ['checking', 'entered'].inc
 
 function tutorialSteps() {
   const server = S.store?.tutorial?.steps || [];
-  return ORDER.map((key) => {
+  const shown = ORDER.filter((key) => (key === 'streak' ? closetOpen() && clashOpen() : server.some((step) => step.key === key)));
+  return shown.map((key) => {
     const row = server.find((step) => step.key === key) || { key, done: false };
     const done = row.done || (key === 'lesson' && lessonsDone()) || (key === 'piece' && (S.store?.wardrobe || []).length > 0) || (key === 'enter' && fitJob()?.status === 'entered') || (key === 'vote' && (S.tutorial.clash || 0) >= CLASH_ROUNDS) || (key === 'streak' && S.tutorial.star);
     // the tutorial clash and the star are always there; a lesson only once one is ready
@@ -87,9 +89,8 @@ const sameView = (view) => !view || S.view === view || (view === 'Challenges' &&
 // is open, or a fit check is running), so the player is never shut in with nothing to tap.
 function coachPlan(step) {
   if (!step || S.modal) return null;
+  if (S.lesson || S.exam) return null; // a lesson, its done screen and an exam are never covered
   if (['enter', 'own'].includes(step.key) && fitJob()?.status === 'checking') return null;
-  // inside a lesson or an exam the player is busy: no spotlight
-  if (step.key === 'lesson' && (S.lesson || S.exam)) return null;
   if (!sameView(step.view)) {
     const nav = step.view === 'Challenges' ? 'Explore' : step.view;
     const where = window.matchMedia('(max-width: 920px)').matches ? '.mobile-tabbar' : '.side-nav';
@@ -175,7 +176,7 @@ function coachDock() {
   const stuck = locked || (here && ((step.key === 'enter' && !step.enter && !step.create) || (['vote', 'lesson', 'piece'].includes(step.key) && !step.ready)));
   const round = Math.min((S.tutorial.clash || 0) + 1, CLASH_ROUNDS);
   const voteLine = S.tutorialPick ? 'Say why you picked it.' : `Double-tap or drag the look you’d wear. ${round} of ${CLASH_ROUNDS}.`;
-  const line = checking ? 'Checking your fit…' : locked ? `Clash opens at level ${S.store.clashMinLevel || 2}.` : stuck ? 'Nothing open yet.' : !here ? `Tap ${{ lesson: 'Learn', piece: 'Wardrobe', enter: 'Clash', vote: 'Clash' }[step.key]} to go there.` : step.key === 'vote' ? voteLine : step.line;
+  const line = checking ? 'Checking your fit…' : locked ? `Clash opens at level ${S.store.clashMinLevel ?? 1}.` : stuck ? 'Nothing open yet.' : !here ? `Tap ${{ lesson: 'Learn', piece: 'Wardrobe', enter: 'Clash', vote: 'Clash' }[step.key]} to go there.` : step.key === 'vote' ? voteLine : step.line;
   const action = checking ? '' : stuck
     ? `<button class="button outline coach-cta" id="coach-next" data-action="tutorial-skip-step" data-id="${step.key}">${steps.filter((row) => !row.done && !row.skipped).length === 1 ? 'Finish' : 'Next step'} ${I('Arrow', 14)}</button>`
     : '';

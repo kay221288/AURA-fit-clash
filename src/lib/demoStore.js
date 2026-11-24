@@ -6,6 +6,12 @@ import { DEMO_OUTLINE, schoolProgress } from './demoLessons.js';
 
 export const isDemo = import.meta.env.VITE_DEMO === '1';
 
+// Preview copy of rules.LEVELS in server/aura/rules.py: [floor Aura, rank], the level being the index.
+// (server/tests/test_parity.py parses this literal, so keep its exact shape.)
+export const DEMO_LEVELS = [[0, 'Observer'], [100, 'Stylist'], [500, 'Curator'], [1300, 'Contender'], [2500, 'Editorialist'], [4500, 'Style Icon']];
+const CLOSET_MIN_LEVEL = 1; const CLASH_MIN_LEVEL = 1; const DUEL_MIN_LEVEL = 2; const LAYERED_MIN_LEVEL = 3;
+const PLACEMENT_REWARD = 100;
+
 const seeded = () => typeof location !== 'undefined' && new URLSearchParams(location.search).has('seed');
 
 export function demoStore() {
@@ -19,7 +25,8 @@ export function demoStore() {
     recentRewards: [],
     earn: [
       { label: 'Finish a lesson', amount: '+10', note: 'once per lesson' },
-      { label: 'Pass a unit exam', amount: '+40', note: 'once per unit; makes you a Judge' },
+      { label: 'Pass the placement check', amount: '+100', note: 'once, 3 of 3; skips Chapter I' },
+      { label: 'Pass a unit exam', amount: '+40', note: 'once per unit' },
       { label: 'Keep your streak', amount: '+5–35', note: 'a lesson or a mirror photo a day; grows each streak day for a week' },
       { label: "Post today's fit", amount: '+5', note: 'a mirror photo, once a day' },
       { label: 'Vote in a clash', amount: '+2', note: 'first 15 a day' },
@@ -29,11 +36,13 @@ export function demoStore() {
       { label: 'Win a clash', amount: '+40–80', note: 'more looks, bigger prize; needs 2+ votes' },
     ],
     rankedMatches: 5,
-    ranks: [{ level: 1, name: 'Style Seeker' }, { level: 3, name: 'Trendsetter' }, { level: 6, name: 'Tastemaker' }, { level: 10, name: 'Style Icon' }, { level: 15, name: 'Fashion Legend' }],
+    ranks: DEMO_LEVELS.map(([floor, name], level) => ({ level, name, floor })),
     streak: 0,
     mirrorToday: false,
     mirrors: [],
-    duelMinLevel: 3,
+    duelMinLevel: DUEL_MIN_LEVEL,
+    clashMinLevel: CLASH_MIN_LEVEL,
+    calibration: { done: false, skill: null, motivation: null, aesthetic: null, goal: null },
     minPieces: 2,
     avatarPath: '',
     wardrobe: [],
@@ -51,8 +60,11 @@ export function demoStore() {
     topPicks: [],
     lobby: {},
   };
+  const asked = new URLSearchParams(location.search).get('aura'); // ?aura=600: start at that much AURA (preview only)
+  const forced = asked ? Number(asked) : null;
+  if (forced != null && forced >= 0) Object.assign(base, { auraPoints: forced, level: demoLevel(forced), aura: ringPct(demoLevel(forced)) });
   if (!seeded()) return withGuide(base);
-  const game = { ...base, ...sampleGame() };
+  const game = { ...base, ...sampleGame(), calibration: { done: true, skill: 2, motivation: 'eye', aesthetic: 'editorial', goal: 'regular' } };
   // ?seed=waiting: your own look is in a duel nobody has joined yet
   if (new URLSearchParams(location.search).get('seed') === 'waiting') {
     game.matchups = [];
@@ -65,29 +77,31 @@ export function demoStore() {
   if (new URLSearchParams(location.search).get('seed') === 'won') game.settledResults = game.settledResults.map((row) => ({ ...row, mine: true, winner: game.name || row.winner }));
   // ?seed=enter: first duel judged and a piece added, so the next move is entering this week's challenge
   if (new URLSearchParams(location.search).get('seed') === 'enter') game.votes = ['e0:e1'];
-  // ?seed=duel: level 3 with no duel of their own yet, so the clash tutorial is offered
-  if (new URLSearchParams(location.search).get('seed') === 'duel') game.auraPoints = 120;
+  // ?seed=duel: level 2 with no duel of their own yet, so the clash tutorial is offered
+  if (new URLSearchParams(location.search).get('seed') === 'duel') game.auraPoints = 520;
   // ?seed=new: a brand-new player on a quiet runway, warming up on practice looks
   if (new URLSearchParams(location.search).get('seed') === 'new') {
-    Object.assign(game, { auraPoints: 0, streak: 0, mirrorToday: false, mirrors: [], wardrobe: [], outfits: [], entries: [], matchups: [], leaderboard: [], topPicks: [], weekActivity: [], settledResults: [], practiceVotes: [] });
+    Object.assign(game, { calibration: base.calibration, auraPoints: forced ?? 0, streak: 0, mirrorToday: false, mirrors: [], wardrobe: [], outfits: [], entries: [], matchups: [], leaderboard: [], topPicks: [], weekActivity: [], settledResults: [], practiceVotes: [] });
     const photo = ['/media/hero.webp', '/media/hero-inset.webp'];
     game.practiceLooks = Object.fromEntries([['met-01', 'Crimson armour', 'Met Gala'], ['met-02', 'Liquid silver', 'Met Gala'], ['run-01', 'Sharp tailoring', 'Paris runway'], ['run-02', 'Soft column', 'Paris runway']]
       .map(([id, title, event], index) => [id, { image: photo[index % 2], title, event }]));
     game.practice = [['met-01', 'met-02'], ['run-01', 'run-02']].map(([left, right]) => ({ left, right, pairKey: `${left}:${right}` }));
     game.lobby = { c0: { canEnter: true, label: 'Enter a look', looks: 0, needed: 2 }, c1: { canEnter: true, label: 'Take the clash', looks: 1, needed: 1 } };
   }
+  if (forced != null && forced >= 0 && new URLSearchParams(location.search).get('seed') !== 'new') game.auraPoints = forced;
   const level = demoLevel(game.auraPoints);
-  return withGuide({ ...game, level, aura: level.pct, today: { ...base.today, earned: 15, streakPaid: true, streakReward: 15 } });
+  return withGuide({ ...game, level, aura: ringPct(level), today: { ...base.today, earned: 15, streakPaid: true, streakReward: 15 } });
 }
 
-// Preview-only copy of the level curve in server/aura/rules.py (50n - 20, max 400).
+// Preview copy of rules.level_for: {level, rank, floor, next, into, cost}; next and cost are null at the top.
 export function demoLevel(total) {
-  let remaining = Math.max(0, total || 0); let level = 1;
-  const cost = (n) => Math.min(400, 50 * n - 20);
-  while (remaining >= cost(level)) { remaining -= cost(level); level += 1; }
-  const rank = [[15, 'Fashion Legend'], [10, 'Style Icon'], [6, 'Tastemaker'], [3, 'Trendsetter'], [1, 'Style Seeker']].find(([floor]) => level >= floor)[1];
-  return { level, into: remaining, cost: cost(level), rank, pct: Math.round((100 * remaining) / cost(level)) };
+  const points = Math.max(0, total || 0);
+  const level = DEMO_LEVELS.reduce((best, [floor], index) => (points >= floor ? index : best), 0);
+  const floor = DEMO_LEVELS[level][0]; const next = DEMO_LEVELS[level + 1]?.[0] ?? null;
+  return { level, rank: DEMO_LEVELS[level][1], floor, next, into: points - floor, cost: next == null ? null : next - floor };
 }
+// The sidebar ring's fill (state.py `aura`): percent of the level, full at the top.
+export const ringPct = (level) => (level.cost == null ? 100 : Math.round((100 * level.into) / level.cost));
 
 // Pay a preview reward the way the database would, daily cap included.
 export function demoGrant(store, kind, amount, ref) {
@@ -98,7 +112,7 @@ export function demoGrant(store, kind, amount, ref) {
   today.earned += amount;
   const auraPoints = (store.auraPoints || 0) + amount;
   const level = demoLevel(auraPoints);
-  return withGuide({ ...store, auraPoints, level, aura: level.pct, today, recentRewards: [{ kind, amount, ref }, ...(store.recentRewards || [])].slice(0, 8) });
+  return withGuide({ ...store, auraPoints, level, aura: ringPct(level), today, recentRewards: [{ kind, amount, ref }, ...(store.recentRewards || [])].slice(0, 8) });
 }
 
 // A finished lesson or a passed exam: pay it once (the ledger ref), and count today as a streak day.
@@ -129,7 +143,12 @@ function withGuide(store) {
     + (store.practice || []).filter((pair) => !(store.practiceVotes || []).includes(pair.pairKey)).length;
   const open = (store.challenges || []).find((row) => store.lobby?.[row.id]?.canEnter);
   const step = (row, cta, target) => ({ key: `first-${row.key}`, title: row.label, body: row.note, cta, reward: `+${row.reward} AURA`, ...target });
-  const nextMove = todo.vote && duels ? step(todo.vote, 'Judge a clash', { view: 'Battle' })
+  const level = store.level?.level ?? 0;
+  const unlocks = { closet: level >= CLOSET_MIN_LEVEL, clash: level >= CLASH_MIN_LEVEL, duel: level >= DUEL_MIN_LEVEL, layered: level >= LAYERED_MIN_LEVEL };
+  const gated = !(unlocks.closet && unlocks.clash); // below level 1 every move leads to Learn
+  const lessonMove = { key: 'lesson', title: 'Take a lesson', body: 'Two minutes. Tap the glowing circle.', cta: 'Start', reward: '+10 AURA', view: 'Learn' };
+  const nextMove = gated ? (store.lessonRefs?.length ? { key: 'return', title: "That's today done", body: 'Come back tomorrow for your streak bonus.', cta: 'See your lessons', reward: '', view: 'Learn' } : lessonMove)
+    : todo.vote && duels ? step(todo.vote, 'Judge a clash', { view: 'Battle' })
     : todo.piece ? step(todo.piece, 'Add a piece', { modal: 'add-item' })
       : todo.look && open ? step(todo.look, 'Enter a look', { enter: open.id })
         : duels ? { key: 'judge', title: 'Judge clashes', body: `${duels} waiting for a judge. ${store.today.voteCap - store.today.votes} of your votes still pay today.`, cta: 'Judge now', reward: '+2 AURA each', view: 'Battle' }
@@ -138,12 +157,15 @@ function withGuide(store) {
   const entered = mine || Object.values(store.lobby || {}).some((row) => row?.entered);
   const openNow = (store.challenges || []).filter((row) => store.lobby?.[row.id]?.canEnter).sort((a, b) => (store.lobby[b.id].looks || 0) - (store.lobby[a.id].looks || 0));
   const todayIso = new Date().toISOString().slice(0, 10);
-  const school = schoolProgress(DEMO_OUTLINE, store.lessonRefs || [], (store.lessonLog || []).filter((row) => row.day === todayIso).map((row) => row.ref));
+  const school = schoolProgress(DEMO_OUTLINE, store.lessonRefs || [], (store.lessonLog || []).filter((row) => row.day === todayIso).map((row) => row.ref), store.placementPassed);
   const steps = [
+    { key: 'calibrate', done: store.calibration?.done ?? true },
     { key: 'lesson', done: school.lessonsDone >= 1, ready: true },
-    { key: 'piece', done: starter[1].done, ready: false }, // the preview can't save pieces: the coach offers Next step
-    { key: 'vote', done: starter[0].done, ready: true },
-    { key: 'enter', done: starter[2].done || entered, enter: openNow[0]?.id || null, create: !openNow.length && school.judge },
+    ...(gated ? [] : [
+      { key: 'piece', done: starter[1].done, ready: false }, // the preview can't save pieces: the coach offers Next step
+      { key: 'vote', done: starter[0].done, ready: true },
+      { key: 'enter', done: starter[2].done || entered, enter: openNow[0]?.id || null, create: !openNow.length && unlocks.duel },
+    ]),
   ];
   const current = steps.find((row) => !row.done)?.key || null;
   const tutorial = { steps, current };
@@ -153,10 +175,26 @@ function withGuide(store) {
     { key: 'create', done: made.length > 0 },
     { key: 'own', done: made.some((row) => store.lobby?.[row.id]?.entered), enter: made.find((row) => store.lobby?.[row.id]?.canEnter)?.id || null },
   ];
-  const duelTutorial = { unlocked: school.judge, steps: duelSteps, current: duelSteps.find((row) => !row.done)?.key || null };
-  // server/aura/state.py clashUnlocked: level 2, or the player already voted or entered.
-  const clashUnlocked = (store.level?.level || 1) >= 2 || judged > 0 || entered || paid.has('starter:vote') || paid.has('starter:look');
-  return { ...store, starter, nextMove, tutorial, duelTutorial, school, judge: school.judge, canCreate: school.judge, clashUnlocked, clashMinLevel: 2 };
+  const duelTutorial = { unlocked: unlocks.duel, steps: duelSteps, current: duelSteps.find((row) => !row.done)?.key || null };
+  // server/aura/onboarding.py placement_state: a level-3+ skill answer, one attempt, and no Chapter I lesson yet.
+  const chapter1 = (store.lessonRefs || []).some((ref) => /^(lesson|exam):c1/.test(ref));
+  const placement = { eligible: Boolean(store.calibration?.done) && (store.calibration.skill || 0) >= 3 && !store.placementTaken && !chapter1, taken: Boolean(store.placementTaken), passed: Boolean(store.placementPassed) };
+  return { ...store, starter, nextMove, tutorial, duelTutorial, school, judge: school.judge, canCreate: unlocks.duel, unlocks, clashUnlocked: unlocks.clash, clashMinLevel: CLASH_MIN_LEVEL, placement };
+}
+
+// Preview of POST /api/calibration: the four answers are saved and the store comes back.
+export function demoCalibrate(store, answers) {
+  return withGuide({ ...store, calibration: { done: true, skill: answers.skill, motivation: answers.motivation, aesthetic: answers.aesthetic, goal: answers.goal } });
+}
+
+// Preview of POST /api/placement. The preview carries no answer key (the real one never leaves the server):
+// a preview "pass" is all three picks made. A pass pays once and counts Chapter I as done.
+export function demoPlacement(store, picks, total) {
+  const score = Math.min(total, Object.keys(picks).length); const passed = score >= total;
+  let next = { ...store, placementTaken: true, placementPassed: passed };
+  // Like the server: Chapter I shows as skipped (schoolProgress), with no lesson or exam rows paid.
+  next = passed ? demoGrant(next, 'placement', PLACEMENT_REWARD, 'placement:placement') : withGuide(next);
+  return { score, total, passed, paid: passed ? PLACEMENT_REWARD : 0, store: next };
 }
 
 // A sample crowd for the preview, leaning the way the ratings do.

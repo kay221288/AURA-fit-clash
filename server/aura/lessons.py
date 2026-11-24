@@ -579,11 +579,21 @@ def new_left(today_refs: Iterable[str]) -> int:
     return max(0, rules.LESSONS_PER_DAY - fresh)
 
 
-def school_progress(manifest: Mapping[str, Any], paid_refs: Iterable[str], today_refs: Iterable[str] = ()) -> dict[str, Any]:
+SKIPPABLE_UNIT = "c1"  # a passed placement check counts as this chapter done
+
+
+def school_progress(
+    manifest: Mapping[str, Any],
+    paid_refs: Iterable[str],
+    today_refs: Iterable[str] = (),
+    placement_passed: bool = False,
+) -> dict[str, Any]:
     """Where the player is: done lessons, unlocked and passed exams, the next step, the judge badge,
     and ``newLeft``, the new lessons still open today.
 
     ``lesson:<lesson id>`` in the ledger means a lesson is done, ``exam:<chapter id>`` a passed exam.
+    A passed placement check (``placement_passed``) counts Chapter I as done in full, its exam
+    included, so the next chapter opens. It pays nothing extra and does not make a Judge.
     """
     paid = set(paid_refs)
     units = []
@@ -593,8 +603,9 @@ def school_progress(manifest: Mapping[str, Any], paid_refs: Iterable[str], today
     judge = False
     for unit in manifest.get("units", []):
         lessons = []
+        skipped = placement_passed and unit["id"] == SKIPPABLE_UNIT
         for lesson in unit.get("lessons", []):
-            done = f"lesson:{lesson['id']}" in paid
+            done = skipped or f"lesson:{lesson['id']}" in paid
             done_count += done
             ready = bool(lesson.get("ready"))
             row = {"id": lesson["id"], "title": lesson["title"], "ready": ready, "done": done}
@@ -606,14 +617,16 @@ def school_progress(manifest: Mapping[str, Any], paid_refs: Iterable[str], today
         ready_lessons = [lesson for lesson in lessons if lesson["ready"]]
         exam = None
         if unit.get("exam"):
-            passed = f"exam:{unit['id']}" in paid
-            judge = judge or passed
+            real = f"exam:{unit['id']}" in paid
+            passed = skipped or real
+            judge = judge or real
             unlocked = bool(ready_lessons) and all(lesson["done"] for lesson in ready_lessons)
             exam = {"id": unit["exam"]["id"], "title": unit["exam"]["title"], "ready": bool(unit["exam"].get("ready")),
                     "unlocked": unlocked, "passed": passed}
             if next_exam is None and current is None and exam["ready"] and unlocked and not passed:
                 next_exam = exam["id"]
-        units.append({"id": unit["id"], "no": unit.get("no"), "title": unit["title"], "lessons": lessons, "exam": exam})
+        units.append({"id": unit["id"], "no": unit.get("no"), "title": unit["title"], "lessons": lessons, "exam": exam,
+                      **({"skipped": True} if skipped else {})})
     return {"units": units, "current": current or next_exam, "judge": judge, "lessonsDone": done_count,
             "newLeft": new_left(today_refs)}
 
@@ -868,12 +881,99 @@ def build(src: Path, out: Path) -> tuple[dict[str, Any], list[str]]:
         _number_plates(chapter)
         chapters.append(chapter)
     manifest, problems = validate({"units": chapters}, images)
+    private = public = None
+    for folder in folders:
+        if (folder / "placement.toml").is_file():
+            try:
+                placement_spec = tomllib.loads((folder / "placement.toml").read_text(encoding="utf-8"))
+            except (OSError, tomllib.TOMLDecodeError) as exc:
+                errors.append(f"{folder.name}/placement.toml: {exc}")
+                break
+            private, public = build_placement(placement_spec, errors)
+            break
     for problem in problems:
         where = rows_by_id.get(problem.split(":", 1)[0])
         errors.append(f"{where}: {problem}" if where else f"manifest: {problem}")
+    if public is not None:
+        manifest["placement"] = public  # keyless: the design preview grades its own way
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1, ensure_ascii=False) + "\n")
+    if private is not None:
+        (out / PLACEMENT_FILE).write_text(json.dumps(private, indent=1, ensure_ascii=False) + "\n")
     (out / "outline.json").write_text(json.dumps(outline(manifest), indent=1, ensure_ascii=False) + "\n")
     return manifest, errors
+
+
+# -- placement check (skill 3 and 4) ------------------------------------------------------
+
+PLACEMENT_FILE = "placement.json"
+PLACEMENT_ID_RE = re.compile(r"^p\d+$")
+EMPTY_PLACEMENT: dict[str, Any] = {"prompt": "", "items": []}
+
+
+def _placement_item(raw: Any, looks: Mapping[str, Any]) -> dict[str, Any]:
+    """One placement item: two pictures (drawn looks or swatches) and which one is right (A or B)."""
+    ident = raw.get("id") if isinstance(raw, Mapping) else None
+    if not isinstance(ident, str) or not PLACEMENT_ID_RE.match(ident):
+        raise Invalid(f"{ident}: placement id must look like p1")
+    key = raw.get("key")
+    if key not in ("A", "B"):
+        raise Invalid(f"{ident}: key must be A or B")
+    if raw.get("looks"):
+        names, labels = raw["looks"], raw.get("labels") or []
+        images = [{"svg": figures.look_svg(_look(looks, name, ident), labels[i] if i < len(labels) else f"Look {chr(65 + i)}")}
+                  for i, name in enumerate(names)]
+    else:
+        images = [{"swatches": colors} for colors in raw.get("swatches") or []]
+    if len(images) != 2:
+        raise Invalid(f"{ident}: needs exactly two pictures")
+    return {"id": ident, "topic": _text(raw.get("topic"), f"{ident}.topic", 80),
+            "images": [_image(image, f"{ident}.images") for image in images], "key": key}
+
+
+def build_placement(spec: Mapping[str, Any], errors: list[str]) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """``(private, public)`` placement from a parsed ``placement.toml``. Private keeps the keys
+    (``lessons/placement.json``, server only); public is what the design preview may bundle."""
+    head = spec.get("placement") or {}
+    looks = spec.get("looks") or {}
+    items, shown = [], []
+    for raw in spec.get("items") or []:
+        try:
+            item = _placement_item(raw, looks)
+        except (Invalid, figures.LookError) as exc:
+            errors.append(f"placement: {exc}")
+            continue
+        items.append(item)
+        shown.append({"id": item["id"], "images": item["images"]})
+    if len(items) != rules.PLACEMENT_ITEMS:
+        errors.append(f"placement: needs {rules.PLACEMENT_ITEMS} valid items, found {len(items)}")
+        return None, None
+    prompt = _text(head.get("prompt") or "Which works?", "placement.prompt", 80)
+    return {"prompt": prompt, "items": items}, {"prompt": prompt, "items": shown}
+
+
+@lru_cache(maxsize=4)
+def _read_placement(path: str) -> str:
+    try:
+        data = json.loads(Path(path).read_text())
+        items = [
+            {"id": item["id"], "topic": item["topic"], "key": item["key"],
+             "images": [_image(image, f"{item['id']}.images") for image in item["images"]]}
+            for item in data["items"]
+        ]
+        if len(items) != rules.PLACEMENT_ITEMS or any(len(i["images"]) != 2 or i["key"] not in ("A", "B") for i in items):
+            raise Invalid("placement needs three items with two pictures and a key each")
+        return json.dumps({"prompt": str(data.get("prompt") or ""), "items": items})
+    except (OSError, ValueError, KeyError, TypeError, Invalid):
+        return json.dumps(EMPTY_PLACEMENT)
+
+
+def load_placement(path: Path | None = None) -> dict[str, Any]:
+    """The placement items WITH keys (server only), or an empty one when the file is missing or invalid."""
+    if path is None:
+        from .config import get_settings
+
+        path = get_settings().lessons_dir / PLACEMENT_FILE
+    return json.loads(_read_placement(str(path)))
 
 
 def outline(manifest: Mapping[str, Any]) -> dict[str, Any]:

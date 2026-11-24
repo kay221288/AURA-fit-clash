@@ -2,6 +2,7 @@ import { S } from '../state.js';
 import { e, I, sparkle } from '../lib/ui.js';
 import { practiceStages } from '../lib/school.js';
 import { confetti } from './guide.js';
+import { COPY } from './calibration.js';
 
 // Style Academy: the Learn page. Chapters are a trail of lesson nodes ending in an exam; a
 // lesson is a concept plate, then a diagnostic puzzle and a transfer check (choice, Tailor's
@@ -65,7 +66,7 @@ function learnPage() {
   const today = `<div class="learn-today"><span class="today-pips" role="img" aria-label="${newLeft} of 2 new lessons left today">${[0, 1].map((n) => `<i class="${n < 2 - newLeft ? 'is-used' : ''}"></i>`).join('')}</span>${practice ? `<button class="button ghost small" data-action="lesson-practice">${I('Learn', 15)} Practice <b>${practice}</b></button>` : ''}</div>`;
   if (!units.length) return `<div class="page learn-page">${head}<p class="learn-empty">${sparkle()}Lessons are on the way.</p></div>`;
   return `<div class="page learn-page">${head}${today}${units.map((unit) => `<section class="learn-unit" aria-labelledby="unit-${e(unit.id)}">
-      <h2 id="unit-${e(unit.id)}"><span>Chapter ${ROMAN[unit.no] || unit.no}</span>${e(unit.title)}</h2>
+      <h2 id="unit-${e(unit.id)}"><span>Chapter ${ROMAN[unit.no] || unit.no}</span>${e(unit.title)}${unit.skipped ? ` <small class="unit-skipped">${I('Check', 12)} ${e(COPY.chapterSkipped)}</small>` : ''}</h2>
       <ol class="learn-trail">${unit.lessons.map((lesson, n) => lessonNode(lesson, n, school.current, newLeft)).join('')}${examNode(unit, school.current, newLeft)}</ol>
     </section>`).join('')}</div>`;
 }
@@ -192,9 +193,9 @@ function examResult(run) {
   }).join('');
   return `<section class="lesson-end exam-end rise" aria-labelledby="exam-title">${result.passed ? confetti() : ''}<span class="end-seal" aria-hidden="true">${result.passed ? I('Crown', 30) : sparkle()}</span>
     <h2 id="exam-title" class="focus-title" tabindex="-1">${result.passed ? 'You’re a Judge' : `${result.correct} of ${result.total}`}</h2>
-    ${result.passed ? `<p class="end-unlock">${I('Crown', 15)} Judge badge · Create clashes unlocked${result.paid ? ` · +${result.paid} AURA` : ''}</p>` : `<p class="end-unlock">${run.exam.pass || 4} of ${result.total} to pass</p>`}
+    ${result.passed ? `<p class="end-unlock">${I('Crown', 15)} Judge badge${result.paid ? ` · +${result.paid} AURA` : ''}</p>` : `<p class="end-unlock">${run.exam.pass || 4} of ${result.total} to pass</p>`}
     <ol class="exam-review">${rows}</ol>
     <div class="end-actions">${result.passed ? ((S.store.mirrors || []).length >= 2 ? `<button class="button ghost" data-view="Profile">Then vs Now ${I('Arrow', 16)}</button>` : '') : `<button class="button primary" data-action="exam-retry">Try again ${I('Arrow', 16)}</button>`}<button class="button ${result.passed ? 'primary' : 'ghost'}" data-action="exam-quit">${result.passed ? `Continue ${I('Arrow', 16)}` : 'Back to lessons'}</button></div></section>`;
 }
 
-export { learnPage, swatchArt };
+export { art, learnPage, swatchArt };

@@ -1,0 +1,79 @@
+"""The Python rules, the SQL migration and the demo store must agree on levels and ledger kinds."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+from aura import rules
+
+ROOT = Path(__file__).resolve().parents[2]
+MIGRATIONS = sorted((ROOT / "supabase" / "migrations").glob("*.sql"))
+
+
+def newest_defining(pattern: str) -> str:
+    """The text of the newest migration that matches ``pattern``."""
+    for path in reversed(MIGRATIONS):
+        text = path.read_text()
+        if re.search(pattern, text):
+            return text
+    raise AssertionError(f"no migration matches {pattern}")
+
+
+def function_body(text: str, name: str) -> str:
+    match = re.search(rf"function public\.{name}\(.*?\$(\w*)\$(.*?)\$\1\$", text, re.S | re.I)
+    assert match, name
+    return match.group(2)
+
+
+def test_sql_aura_level_for_matches_levels():
+    body = function_body(newest_defining(r"function public\.aura_level_for"), "aura_level_for")
+    pairs = re.findall(r">=\s*(\d+)\s+then\s+(\d+)", body)
+    levels = {int(level): int(floor) for floor, level in pairs}
+    levels[0] = 0  # the else branch
+    assert re.search(r"else\s+0", body)
+    assert [levels[level] for level in sorted(levels)] == [floor for floor, _ in rules.LEVELS]
+    assert sorted(levels) == list(range(len(rules.LEVELS)))
+
+
+def test_sql_aura_rank_for_matches_levels():
+    body = function_body(newest_defining(r"function public\.aura_rank_for"), "aura_rank_for")
+    ranks = {int(level): name for level, name in re.findall(r">=\s*(\d+)\s+then\s+'([^']+)'", body)}
+    ranks[0] = re.search(r"else\s+'([^']+)'", body).group(1)
+    assert [ranks[level] for level in sorted(ranks)] == [name for _, name in rules.LEVELS]
+
+
+def test_sql_ledger_kinds_match_reward_kinds():
+    text = newest_defining(r"add constraint aura_rewards_kind_check")
+    block = text[text.rindex("add constraint aura_rewards_kind_check"):]
+    kinds = re.findall(r"'(\w+)'", block[: block.index(";")])
+    assert tuple(kinds) == rules.REWARD_KINDS
+
+
+def test_sql_placement_constants_match_rules():
+    text = newest_defining(r"function public\.aura_record_placement")
+    body = function_body(text, "aura_record_placement")
+    assert f"< {rules.PLACEMENT_MIN_SKILL} then" in body
+    assert f"'placement', 'placement', {rules.PLACEMENT_REWARD})" in body
+    duel = function_body(newest_defining(r"function public\.aura_create_duel"), "aura_create_duel")
+    assert f"< {rules.DUEL_MIN_LEVEL} then" in duel
+
+
+def test_sql_calibration_checks_match_the_options():
+    text = newest_defining(r"profiles_skill_level_check")
+    assert f"between {rules.CALIBRATION['skill'][0]} and {rules.CALIBRATION['skill'][-1]}" in text
+    for column, key in (("motivation", "motivation"), ("aesthetic", "aesthetic"), ("daily_goal", "goal")):
+        match = re.search(rf"profiles_{column}_check\s+check \({column} in \(([^)]*)\)\)", text)
+        assert match, column
+        assert tuple(re.findall(r"'(\w+)'", match.group(1))) == rules.CALIBRATION[key]
+
+
+def test_demo_store_levels_match_rules():
+    path = ROOT / "src" / "lib" / "demoStore.js"
+    match = re.search(r"DEMO_LEVELS\s*=\s*\[(.*?)\]\s*;?\s*\n", path.read_text(), re.S) if path.exists() else None
+    if not match:
+        pytest.skip("DEMO_LEVELS is not in src/lib/demoStore.js yet (the client change adds it)")
+    pairs = re.findall(r"\[\s*(\d+)\s*,\s*'([^']+)'\s*\]", match.group(1))
+    assert [(int(floor), name) for floor, name in pairs] == list(rules.LEVELS)

@@ -8,7 +8,9 @@ from pathlib import Path
 
 from fastapi import HTTPException, UploadFile
 
+from .. import rules
 from ..config import Settings
+from ..deps import Player
 from ..images import ImageError, PreparedImage, prepare_upload, storage_path
 from ..supabase import Supabase, SupabaseError
 
@@ -90,3 +92,15 @@ def catalog_reader(catalog_dir: Path):
         return path.read_bytes() if path else None
 
     return read
+
+
+async def player_level(db: Supabase, player: Player) -> int:
+    """The signed-in player's level, from their lifetime AURA (read as the player)."""
+    rows = await db.select("profiles", player.token, "aura_points", {"id": player.id})
+    return rules.level_for((rows[0] if rows else {}).get("aura_points"))["level"]
+
+
+async def require_level(db: Supabase, player: Player, minimum: int, what: str) -> None:
+    """403 ``Reach level N to <what>.`` below ``minimum``. SQL has no such gate for these actions."""
+    if await player_level(db, player) < minimum:
+        raise HTTPException(403, f"Reach level {minimum} to {what}.")
