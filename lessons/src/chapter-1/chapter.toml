@@ -1,0 +1,479 @@
+# Chapter I: The Cutting Room. Approved by the owner on 2026-11-24 (lessons/CHAPTER_1_DRAFT.md).
+# Every picture is drawn in code by server/aura/figures.py, so this chapter has no photos.
+# Build: cd server && .venv/bin/python -m aura.lessons build ../lessons/src --out ../lessons
+#
+# A look is a table of parts (top, layer, bottom, shoes, belt); see the figures.py docstring.
+# Heights (top.length, bottom.rise, layer.length) are ratios of shoulders-to-floor: 1/3 is the
+# Rule of Thirds break. bottom.hem is the break stage: 0 no break, 1 slight, 2 half, 3 full, 4 puddle.
+
+[chapter]
+id = "c1"
+no = 1
+title = "The Cutting Room"
+
+# -- looks --------------------------------------------------------------------
+
+[looks.column-open]
+top = { kind = "knit", color = "#1f2a44", tuck = true }
+layer = { kind = "coat", color = "#c19a6b", length = 0.8, open = true }
+bottom = { color = "#1f2a44", rise = 0.34, hem = 1, width = "straight" }
+shoes = { kind = "loafer", color = "#1c1c1c" }
+
+[looks.coat-belted]
+top = { kind = "knit", color = "#1f2a44", tuck = true }
+layer = { kind = "coat", color = "#c19a6b", length = 0.8, open = false }
+bottom = { color = "#1f2a44", rise = 0.34, hem = 1, width = "straight" }
+shoes = { kind = "loafer", color = "#1c1c1c" }
+belt = { color = "#f5f2ec", over = true }
+
+[looks.belted-stripes]
+top = { kind = "tee", color = "#f5f2ec", stripes = true, length = 0.48 }
+bottom = { color = "#1f2a44", rise = 0.36, hem = 1 }
+shoes = { kind = "sneaker", color = "#f5f2ec" }
+belt = { color = "#c0392b" }
+
+[looks.tonal-grey]
+top = { kind = "knit", color = "#8c8c8c", tuck = true }
+bottom = { color = "#8c8c8c", rise = 0.34, hem = 1 }
+shoes = { kind = "loafer", color = "#3b3b3b" }
+
+[looks.split-bw]
+top = { kind = "tee", color = "#f5f2ec", length = 0.5 }
+bottom = { color = "#1c1c1c", rise = 0.36, hem = 1 }
+shoes = { kind = "sneaker", color = "#f5f2ec" }
+
+[looks.shirt-untucked]
+top = { kind = "shirt", color = "#dfe6ee", length = 0.5 }
+bottom = { color = "#3b3b3b", rise = 0.30, hem = 1, width = "slim" }
+shoes = { kind = "loafer", color = "#1c1c1c" }
+
+[looks.shirt-tucked]
+top = { kind = "shirt", color = "#dfe6ee", tuck = true }
+bottom = { color = "#3b3b3b", rise = 0.333, hem = 1, width = "slim" }
+shoes = { kind = "loafer", color = "#1c1c1c" }
+
+[looks.shirt-tucked-low]
+top = { kind = "shirt", color = "#dfe6ee", tuck = true }
+bottom = { color = "#3b3b3b", rise = 0.46, hem = 1, width = "slim" }
+shoes = { kind = "loafer", color = "#1c1c1c" }
+
+[looks.blazer-natural]
+top = { kind = "blazer", color = "#2f3e57", seam = "natural", length = 0.5 }
+bottom = { color = "#2f3e57", rise = 0.36, hem = 1 }
+shoes = { kind = "loafer", color = "#1c1c1c" }
+
+[looks.blazer-padded]
+top = { kind = "blazer", color = "#2f3e57", seam = "padded", length = 0.5 }
+bottom = { color = "#2f3e57", rise = 0.36, hem = 1 }
+
+[looks.blazer-raglan]
+top = { kind = "blazer", color = "#2f3e57", seam = "raglan", length = 0.5 }
+bottom = { color = "#2f3e57", rise = 0.36, hem = 1 }
+
+[looks.blazer-drop]
+top = { kind = "blazer", color = "#2f3e57", seam = "drop", length = 0.5 }
+bottom = { color = "#2f3e57", rise = 0.36, hem = 1 }
+
+[looks.blazer-wide]
+top = { kind = "blazer", color = "#2f3e57", seam = "wide", length = 0.5 }
+bottom = { color = "#2f3e57", rise = 0.36, hem = 1 }
+shoes = { kind = "loafer", color = "#1c1c1c" }
+
+[looks.coat-natural]
+top = { kind = "knit", color = "#f5f2ec", tuck = true }
+layer = { kind = "coat", color = "#6b6b5e", length = 0.72, open = false, seam = "natural" }
+bottom = { color = "#3b3b3b", rise = 0.34, hem = 1 }
+shoes = { kind = "boot", color = "#1c1c1c" }
+
+[looks.coat-wide]
+top = { kind = "knit", color = "#f5f2ec", tuck = true }
+layer = { kind = "coat", color = "#6b6b5e", length = 0.72, open = false, seam = "wide" }
+bottom = { color = "#3b3b3b", rise = 0.34, hem = 1 }
+shoes = { kind = "boot", color = "#1c1c1c" }
+
+[looks.coat-narrow]
+top = { kind = "knit", color = "#f5f2ec", tuck = true, fit = "slim" }
+layer = { kind = "coat", color = "#6b6b5e", length = 0.72, open = false, seam = "narrow", fit = "slim" }
+bottom = { color = "#3b3b3b", rise = 0.34, hem = 1 }
+shoes = { kind = "boot", color = "#1c1c1c" }
+
+[looks.hem-0]
+top = { kind = "tee", color = "#f5f2ec", tuck = true }
+bottom = { color = "#1f2a44", width = "slim", hem = 0 }
+shoes = { kind = "loafer", color = "#1c1c1c" }
+
+[looks.hem-1]
+top = { kind = "tee", color = "#f5f2ec", tuck = true }
+bottom = { color = "#1f2a44", width = "slim", hem = 1 }
+shoes = { kind = "loafer", color = "#1c1c1c" }
+
+[looks.hem-2]
+top = { kind = "tee", color = "#f5f2ec", tuck = true }
+bottom = { color = "#1f2a44", width = "slim", hem = 2 }
+shoes = { kind = "loafer", color = "#1c1c1c" }
+
+[looks.hem-3]
+top = { kind = "tee", color = "#f5f2ec", tuck = true }
+bottom = { color = "#1f2a44", width = "slim", hem = 3 }
+shoes = { kind = "loafer", color = "#1c1c1c" }
+
+[looks.hem-4]
+top = { kind = "tee", color = "#f5f2ec", tuck = true }
+bottom = { color = "#1f2a44", width = "slim", hem = 4 }
+shoes = { kind = "loafer", color = "#1c1c1c" }
+
+[looks.suit-slight]
+top = { kind = "blazer", color = "#3b3b3b", length = 0.5 }
+bottom = { color = "#3b3b3b", width = "slim", hem = 1 }
+shoes = { kind = "loafer", color = "#1c1c1c" }
+
+[looks.suit-puddle]
+top = { kind = "blazer", color = "#3b3b3b", length = 0.5 }
+bottom = { color = "#3b3b3b", width = "slim", hem = 4 }
+shoes = { kind = "loafer", color = "#1c1c1c" }
+
+[looks.big-top-slim]
+top = { kind = "knit", color = "#d8ccb4", fit = "oversized", length = 0.52, texture = "knit" }
+bottom = { kind = "jeans", color = "#3d5a80", width = "slim", hem = 1 }
+shoes = { kind = "loafer", color = "#1c1c1c" }
+
+[looks.slim-top-wide]
+top = { kind = "tee", color = "#1c1c1c", fit = "slim", tuck = true }
+bottom = { color = "#d8ccb4", width = "wide", rise = 0.33, hem = 2 }
+shoes = { kind = "lug", color = "#1c1c1c" }
+
+[looks.big-big]
+top = { kind = "hoodie", color = "#7d7d6d", fit = "oversized", length = 0.55 }
+bottom = { kind = "cargo", color = "#5b5a44", width = "wide", hem = 3 }
+shoes = { kind = "sneaker", color = "#f5f2ec" }
+
+[looks.wide-fitted-tee]
+top = { kind = "tee", color = "#f5f2ec", fit = "slim", tuck = true }
+bottom = { color = "#6b4f3a", width = "wide", rise = 0.33, hem = 2 }
+shoes = { kind = "lug", color = "#1c1c1c" }
+
+[looks.wide-puffer]
+top = { kind = "puffer", color = "#2e3a2f", fit = "oversized", length = 0.5 }
+bottom = { color = "#6b4f3a", width = "wide", rise = 0.33, hem = 2 }
+shoes = { kind = "lug", color = "#1c1c1c" }
+
+[looks.wide-boot]
+top = { kind = "knit", color = "#e9dfcf", tuck = true }
+bottom = { color = "#4a4a4a", width = "wide", rise = 0.34, hem = 1 }
+shoes = { kind = "boot", color = "#1c1c1c" }
+
+[looks.wide-flat]
+top = { kind = "knit", color = "#e9dfcf", tuck = true }
+bottom = { color = "#4a4a4a", width = "wide", rise = 0.34, hem = 1 }
+shoes = { kind = "flat", color = "#c9b79c" }
+
+[looks.wide-lug]
+top = { kind = "knit", color = "#e9dfcf", tuck = true }
+bottom = { color = "#4a4a4a", width = "wide", rise = 0.34, hem = 1 }
+shoes = { kind = "lug", color = "#1c1c1c" }
+
+[looks.wide-sandal]
+top = { kind = "knit", color = "#e9dfcf", tuck = true }
+bottom = { color = "#4a4a4a", width = "wide", rise = 0.34, hem = 1 }
+shoes = { kind = "sandal", color = "#c9b79c" }
+
+[looks.slim-loafer]
+top = { kind = "knit", color = "#e9dfcf", tuck = true }
+bottom = { color = "#4a4a4a", width = "slim", rise = 0.34, hem = 1 }
+shoes = { kind = "loafer", color = "#1c1c1c" }
+
+[looks.wide-flipflop]
+top = { kind = "knit", color = "#e9dfcf", tuck = true, texture = "knit" }
+bottom = { color = "#5a4a3a", width = "wide", rise = 0.34, hem = 1 }
+shoes = { kind = "flipflop", color = "#c9b79c" }
+
+[looks.x-untucked-low]
+top = { kind = "shirt", color = "#f5f2ec", length = 0.56 }
+bottom = { color = "#1f2a44", rise = 0.46, hem = 1 }
+shoes = { kind = "sneaker", color = "#f5f2ec" }
+
+[looks.x-blazer-wide]
+top = { kind = "blazer", color = "#6b4f3a", seam = "wide", length = 0.5 }
+bottom = { color = "#e9dfcf", rise = 0.36, hem = 1 }
+shoes = { kind = "loafer", color = "#6b4f3a" }
+
+[looks.x-puddle]
+top = { kind = "knit", color = "#8c8c8c", tuck = true }
+bottom = { color = "#1c1c1c", width = "slim", hem = 4 }
+shoes = { kind = "loafer", color = "#1c1c1c" }
+
+[looks.x-volume]
+top = { kind = "knit", color = "#c19a6b", fit = "oversized", length = 0.55, texture = "knit" }
+bottom = { color = "#3b3b3b", width = "wide", hem = 2 }
+shoes = { kind = "sneaker", color = "#f5f2ec" }
+
+[looks.x-light-shoe]
+top = { kind = "tee", color = "#1c1c1c", fit = "slim", tuck = true }
+bottom = { color = "#8c8c8c", width = "wide", rise = 0.34, hem = 1 }
+shoes = { kind = "sandal", color = "#c9b79c" }
+
+# -- lessons ------------------------------------------------------------------
+# Stage 1 (the concept plate) is drawn from `concept` panels; stages 2 and 3 follow.
+
+[[lessons]]
+id = "c1-l1"
+plate = "I.1"
+title = "The Canvas"
+caption = "Long verticals lengthen. Hard horizontals cut."
+rule = "proportion"
+concept = [
+  { look = "column-open", label = "Verticals", mark = "yes" },
+  { look = "belted-stripes", label = "Horizontals", mark = "no" },
+]
+
+[[lessons.stages]]
+mechanic = "loupe"
+prompt = "Tap what makes A taller."
+why = "The open front draws two lines from shoulder to hem."
+looks = ["column-open", "coat-belted"]
+answer = "coat-edge"
+hotspots = [
+  { id = "coat-edge", label = "Open coat edge" },
+  { id = "collar", label = "Collar" },
+  { id = "cuff", label = "Cuff" },
+  { id = "shoe", label = "Shoes" },
+]
+
+[[lessons.stages]]
+mechanic = "choice"
+prompt = "Which reads taller?"
+why = "One tone keeps the eye moving up and down."
+looks = ["tonal-grey", "split-bw"]
+labels = ["Grey top and grey trousers", "White top and black trousers"]
+answer = "A"
+
+[[lessons]]
+id = "c1-l2"
+plate = "I.2"
+title = "Thirds"
+caption = "Break the body at a third, not at half."
+rule = "proportion"
+concept = [
+  { look = "shirt-untucked", label = "½ · ½", mark = "no", grid = true },
+  { look = "shirt-tucked", label = "⅓ · ⅔", mark = "yes", grid = true, hit = true },
+]
+
+[[lessons.stages]]
+mechanic = "slider"
+prompt = "Tuck to the third."
+why = "A short top half makes the legs read longer."
+look = "shirt-untucked"
+label = "Shirt hem on the grid"
+control = "tuck"
+min = 0.30
+max = 0.55
+step = 0.01
+start = 0.50
+answer = 0.333
+tolerance = 0.03
+
+[[lessons.stages]]
+mechanic = "slider"
+prompt = "Raise the rise."
+why = "The waistband sets the break, wherever the shirt ends."
+look = "shirt-tucked-low"
+label = "Waistband on the grid"
+control = "rise"
+min = 0.28
+max = 0.50
+step = 0.01
+start = 0.46
+answer = 0.333
+tolerance = 0.03
+
+[[lessons]]
+id = "c1-l3"
+plate = "I.3"
+title = "The Seam"
+caption = "Tailored seams end where the shoulder bone ends."
+rule = "fit"
+concept = [
+  { look = "blazer-natural", crop = "shoulder", label = "Natural", mark = "yes" },
+  { look = "blazer-padded", crop = "shoulder", label = "Padded" },
+  { look = "blazer-raglan", crop = "shoulder", label = "Raglan" },
+  { look = "blazer-drop", crop = "shoulder", label = "Drop" },
+]
+
+[[lessons.stages]]
+mechanic = "loupe"
+prompt = "Tap why A fits."
+why = "Sleeves hang clean only from the bone."
+looks = ["blazer-natural", "blazer-wide"]
+answer = "shoulder-seam"
+hotspots = [
+  { id = "shoulder-seam", label = "Shoulder seam" },
+  { id = "lapel", label = "Lapel" },
+  { id = "button", label = "Button" },
+  { id = "cuff", label = "Cuff" },
+]
+
+[[lessons.stages]]
+mechanic = "choice"
+prompt = "Which coat fits?"
+why = "Same rule, heavier cloth."
+looks = ["coat-natural", "coat-wide", "coat-narrow"]
+labels = ["Seam on the shoulder bone", "Seam past the shoulder", "Seam pulled in"]
+answer = "A"
+
+[[lessons]]
+id = "c1-l4"
+plate = "I.4"
+title = "The Break"
+caption = "The hem should kiss the shoe, not pile on it."
+rule = "fit"
+concept = [
+  { look = "hem-0", crop = "hem", label = "No break", mark = "yes" },
+  { look = "hem-1", crop = "hem", label = "Slight", mark = "yes" },
+  { look = "hem-2", crop = "hem", label = "Half" },
+  { look = "hem-3", crop = "hem", label = "Full" },
+  { look = "hem-4", crop = "hem", label = "Puddle", mark = "no" },
+]
+
+[[lessons.stages]]
+mechanic = "slider"
+prompt = "Hem to a slight break."
+why = "Slim legs show a clean line with little or no fold."
+look = "hem-4"
+label = "Trouser hem"
+control = "hem"
+min = 0
+max = 4
+step = 1
+start = 4
+answer = 0.5
+tolerance = 0.5
+
+[[lessons.stages]]
+mechanic = "loupe"
+prompt = "Tap where A wins."
+why = "Fabric piled at the ankle shortens the leg."
+looks = ["suit-slight", "suit-puddle"]
+answer = "hem"
+hotspots = [
+  { id = "hem", label = "Trouser hem" },
+  { id = "lapel", label = "Lapel" },
+  { id = "cuff", label = "Cuff" },
+  { id = "waist", label = "Waist" },
+]
+
+[[lessons]]
+id = "c1-l5"
+plate = "I.5"
+title = "Volume"
+caption = "Pair one volume with one slim line."
+rule = "silhouette"
+concept = [
+  { look = "big-top-slim", label = "Big · slim", mark = "yes" },
+  { look = "slim-top-wide", label = "Slim · big", mark = "yes" },
+  { look = "big-big", label = "Big · big", mark = "no" },
+]
+
+[[lessons.stages]]
+mechanic = "autopsy"
+prompt = "Swap one piece to rescue it."
+why = "A slim leg gives the big top a frame."
+look = "big-big"
+tag = "proportion"
+answer = "slim-jeans"
+rack = [
+  { id = "slim-jeans", label = "Slim straight jeans", part = "bottom", kind = "jeans", width = "slim", color = "#3d5a80", hem = 1 },
+  { id = "wide-trousers", label = "Wide-leg trousers", part = "bottom", kind = "trousers", width = "wide", color = "#e9dfcf", hem = 2 },
+  { id = "wide-cargo", label = "Wide cargo", part = "bottom", kind = "cargo", width = "wide", color = "#1c1c1c", hem = 3 },
+]
+
+[[lessons.stages]]
+mechanic = "choice"
+prompt = "Which top balances it?"
+why = "Volume below, so keep the top close."
+looks = ["wide-fitted-tee", "wide-puffer"]
+labels = ["Fitted tee, tucked", "Oversized puffer"]
+answer = "A"
+
+[[lessons]]
+id = "c1-l6"
+plate = "I.6"
+title = "Weight"
+caption = "Heavy hems need heavy shoes."
+rule = "proportion"
+concept = [
+  { look = "wide-lug", crop = "hem", label = "Heavy", mark = "yes" },
+  { look = "wide-sandal", crop = "hem", label = "Light", mark = "no" },
+  { look = "slim-loafer", crop = "hem", label = "Sleek", mark = "yes" },
+]
+
+[[lessons.stages]]
+mechanic = "loupe"
+prompt = "Tap what balances A."
+why = "The shoe anchors the weight of the leg."
+looks = ["wide-boot", "wide-flat"]
+answer = "shoe"
+hotspots = [
+  { id = "shoe", label = "Shoes" },
+  { id = "hem", label = "Trouser hem" },
+  { id = "waist", label = "Waist" },
+  { id = "collar", label = "Collar" },
+]
+
+[[lessons.stages]]
+mechanic = "autopsy"
+prompt = "Swap the shoe."
+why = "Match the shoe's weight to the hem's."
+look = "wide-flipflop"
+tag = "proportion"
+answer = "lug-loafer"
+rack = [
+  { id = "lug-loafer", label = "Lug-sole loafer", part = "shoes", kind = "lug", color = "#1c1c1c" },
+  { id = "strappy-sandal", label = "Strappy sandal", part = "shoes", kind = "sandal", color = "#1c1c1c" },
+  { id = "thin-slide", label = "Thin slide", part = "shoes", kind = "slide", color = "#c9b79c" },
+]
+
+# -- the Synthesis Exam (lesson 7): 4 of 5 to pass, +10 -------------------------
+
+[exam]
+title = "Synthesis"
+issues = ["Broken vertical", "Halves, not thirds", "Seam off the shoulder", "Puddling hem", "Volume everywhere", "Shoe too light"]
+
+[[exam.items]]
+id = "c1-x1"
+look = "x-untucked-low"
+issue = "Halves, not thirds"
+fixes = ["Front-tuck at the waist", "Add a longer coat", "Swap to chunkier shoes"]
+fix = "Front-tuck at the waist"
+why = "A long shirt on a low rise splits the body in half."
+
+[[exam.items]]
+id = "c1-x2"
+look = "x-blazer-wide"
+issue = "Seam off the shoulder"
+fixes = ["Size down or tailor the shoulder", "Roll the sleeves", "Add a belt"]
+fix = "Size down or tailor the shoulder"
+why = "The seam hangs past the bone, so the sleeve dents."
+
+[[exam.items]]
+id = "c1-x3"
+look = "x-puddle"
+issue = "Puddling hem"
+fixes = ["Hem to a slight break", "Wear a longer top", "Add a wide belt"]
+fix = "Hem to a slight break"
+why = "Fabric piled at the ankle shortens the leg."
+
+[[exam.items]]
+id = "c1-x4"
+look = "x-volume"
+issue = "Volume everywhere"
+fixes = ["Swap to slim straight trousers", "Add a puffer on top", "Swap to wider trousers"]
+fix = "Swap to slim straight trousers"
+why = "Big on top and big below leaves no line to follow."
+
+[[exam.items]]
+id = "c1-x5"
+look = "x-light-shoe"
+issue = "Shoe too light"
+fixes = ["Swap to a lug-sole loafer", "Swap to a thinner sandal", "Untuck the tee"]
+fix = "Swap to a lug-sole loafer"
+why = "A wide hem needs a shoe with weight."

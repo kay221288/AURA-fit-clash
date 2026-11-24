@@ -1,13 +1,18 @@
 import { S } from '../state.js';
 import { e, I, sparkle } from '../lib/ui.js';
+import { practiceStages } from '../lib/school.js';
 import { confetti } from './guide.js';
 
-// Style School: the Learn page. Units are a trail of lesson nodes ending in an exam;
-// a lesson is a rule card then questions; the exam is issue + fix per outfit.
-// Progress (done/unlocked/passed) comes from the server (aura/lessons.py school_progress);
-// the questions come from GET /api/lessons (S.lessons). Controller: src/lib/school.js.
+// Style Academy: the Learn page. Chapters are a trail of lesson nodes ending in an exam; a
+// lesson is a concept plate, then a diagnostic puzzle and a transfer check (choice, Tailor's
+// Loupe, Proportion & Hem Slider or Fit Autopsy); the exam is issue + fix per look.
+// Progress (done/unlocked/passed/newLeft) comes from the server (aura/lessons.py school_progress);
+// the stages come from GET /api/lessons (S.lessons). Controller: src/lib/school.js.
+// Drawn art ({svg}) is the lesson build's own output (aura/figures.py), checked by lessons._svg.
 
 const RULE_NAMES = { color: 'Color', proportion: 'Proportion', silhouette: 'Silhouette', fit: 'Fit', occasion: 'Occasion' };
+const TAG_NAMES = { ...RULE_NAMES, theme: 'Fits the theme' };
+const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 
 // A palette drawn in code: blocks sized by weight (60-30-10), or equal when no weights.
 function swatchArt(image, label = '') {
@@ -17,31 +22,35 @@ function swatchArt(image, label = '') {
 
 function art(image, label = '') {
   if (!image) return '';
+  if (image.svg) return `<span class="drawn-art">${image.svg}</span>`;
   if (image.swatches) return swatchArt(image, label);
   return `<img class="lesson-photo" src="${e(image.url)}" alt="${e(label)}" draggable="false" decoding="async">`;
 }
 
 // -- the path ---------------------------------------------------------------
 
-function lessonNode(lesson, index, current) {
-  const state = !lesson.ready ? 'soon' : lesson.done ? 'done' : lesson.id === current ? 'now' : 'locked';
-  const icon = state === 'done' ? I('Check', 20) : state === 'soon' ? '<b>…</b>' : `<b>${index + 1}</b>`;
-  const label = `${lesson.title}: ${{ done: 'done, play again', now: 'start', locked: 'locked', soon: 'coming soon' }[state]}`;
+function lessonNode(lesson, index, current, newLeft) {
+  let state = !lesson.ready ? 'soon' : lesson.done ? 'done' : lesson.id === current ? 'now' : 'locked';
+  if (state === 'now' && !newLeft) state = 'rest'; // today's two new lessons are taken
+  const icon = state === 'done' ? I('Check', 20) : state === 'soon' ? '<b>…</b>' : state === 'rest' ? I('Lock', 20) : `<b>${index + 1}</b>`;
+  const label = `${lesson.title}: ${{ done: 'done, play again', now: 'start', locked: 'locked', soon: 'coming soon', rest: 'opens tomorrow' }[state]}`;
   const playable = state === 'done' || state === 'now';
   return `<li class="trail-node is-${state}" style="--i:${index}">
     <button class="node-dot" ${playable ? `data-action="lesson-start" data-id="${e(lesson.id)}"` : 'disabled'} aria-label="${e(label)}">${icon}</button>
-    <span class="node-label">${e(lesson.title)}${state === 'now' ? `<small>${sparkle()}Start</small>` : ''}</span>
+    <span class="node-label">${lesson.plate ? `<i class="node-plate">${e(lesson.plate)}</i>` : ''}${e(lesson.title)}${state === 'now' ? `<small>${sparkle()}Start</small>` : state === 'rest' ? '<small>Tomorrow</small>' : ''}</span>
   </li>`;
 }
 
-function examNode(unit, current) {
+function examNode(unit, current, newLeft) {
   const exam = unit.exam; if (!exam) return '';
-  const state = exam.passed ? 'done' : !exam.ready ? 'soon' : exam.unlocked ? 'now' : 'locked';
-  const playable = exam.ready && (exam.unlocked || exam.passed);
-  const label = `${unit.title} exam: ${{ done: 'passed, take again', now: 'start', locked: 'finish the lessons first', soon: 'coming soon' }[state]}`;
+  let state = exam.passed ? 'done' : !exam.ready ? 'soon' : exam.unlocked ? 'now' : 'locked';
+  if (state === 'now' && !newLeft) state = 'rest';
+  const playable = exam.ready && ((exam.unlocked && newLeft) || exam.passed);
+  const title = exam.title || 'Exam';
+  const label = `${/\bexam$/i.test(title) ? title : `${title} exam`}: ${{ done: 'passed, take again', now: 'start', locked: 'finish the lessons first', soon: 'coming soon', rest: 'opens tomorrow' }[state]}`;
   return `<li class="trail-node is-exam is-${state}${exam.id === current ? ' is-current' : ''}">
-    <button class="node-dot" ${playable ? `data-action="exam-start" data-id="${e(unit.id)}"` : 'disabled'} aria-label="${e(label)}">${I('Crown', 22)}</button>
-    <span class="node-label">Exam${exam.passed ? `<small>${I('Check', 12)} Judge</small>` : state === 'now' ? `<small>${sparkle()}Start</small>` : ''}</span>
+    <button class="node-dot" ${playable ? `data-action="exam-start" data-id="${e(unit.id)}"` : 'disabled'} aria-label="${e(label)}">${state === 'rest' ? I('Lock', 22) : I('Crown', 22)}</button>
+    <span class="node-label">${e(title)}${exam.passed ? `<small>${I('Check', 12)} Judge</small>` : state === 'now' ? `<small>${sparkle()}Start</small>` : state === 'rest' ? '<small>Tomorrow</small>' : ''}</span>
   </li>`;
 }
 
@@ -50,11 +59,14 @@ function learnPage() {
   if (S.exam) return `<div class="page learn-page is-playing">${examPlayer()}</div>`;
   const school = S.store.school || { units: [] };
   const units = school.units || [];
-  const head = `<header class="learn-head"><h1>Style <em>School</em></h1>${S.store.judge ? `<span class="judge-badge">${I('Crown', 15)} Judge</span>` : ''}<span class="learn-streak ${S.store.streak ? 'is-hot' : ''}" aria-label="${S.store.streak || 0} day streak">${I('Flame', 17)}<b>${S.store.streak || 0}</b></span></header>`;
+  const newLeft = school.newLeft ?? 2;
+  const practice = S.lessons ? practiceStages().length : 0;
+  const head = `<header class="learn-head"><h1>Style <em>Academy</em></h1>${S.store.judge ? `<span class="judge-badge">${I('Crown', 15)} Judge</span>` : ''}<span class="learn-streak ${S.store.streak ? 'is-hot' : ''}" aria-label="${S.store.streak || 0} day streak">${I('Flame', 17)}<b>${S.store.streak || 0}</b></span></header>`;
+  const today = `<div class="learn-today"><span class="today-pips" role="img" aria-label="${newLeft} of 2 new lessons left today">${[0, 1].map((n) => `<i class="${n < 2 - newLeft ? 'is-used' : ''}"></i>`).join('')}</span>${practice ? `<button class="button ghost small" data-action="lesson-practice">${I('Learn', 15)} Practice <b>${practice}</b></button>` : ''}</div>`;
   if (!units.length) return `<div class="page learn-page">${head}<p class="learn-empty">${sparkle()}Lessons are on the way.</p></div>`;
-  return `<div class="page learn-page">${head}${units.map((unit, index) => `<section class="learn-unit" aria-labelledby="unit-${e(unit.id)}">
-      <h2 id="unit-${e(unit.id)}"><span>Unit ${index + 1}</span>${e(unit.title)}</h2>
-      <ol class="learn-trail">${unit.lessons.map((lesson, n) => lessonNode(lesson, n, school.current)).join('')}${examNode(unit, school.current)}</ol>
+  return `<div class="page learn-page">${head}${today}${units.map((unit) => `<section class="learn-unit" aria-labelledby="unit-${e(unit.id)}">
+      <h2 id="unit-${e(unit.id)}"><span>Chapter ${ROMAN[unit.no] || unit.no}</span>${e(unit.title)}</h2>
+      <ol class="learn-trail">${unit.lessons.map((lesson, n) => lessonNode(lesson, n, school.current, newLeft)).join('')}${examNode(unit, school.current, newLeft)}</ol>
     </section>`).join('')}</div>`;
 }
 
@@ -65,14 +77,20 @@ function progressBar(done, total, onQuit = 'lesson-quit') {
   return `<div class="lesson-top"><button class="lesson-quit" data-action="${onQuit}" aria-label="Leave">${I('Close', 20)}</button><span class="lesson-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}"><i style="--fill:${share.toFixed(3)}"></i></span>${S.lesson?.streakRun >= 2 ? `<span class="lesson-run" aria-label="${S.lesson.streakRun} right in a row">${I('Flame', 14)}${S.lesson.streakRun}</span>` : ''}</div>`;
 }
 
-function ruleCard(card) {
-  return `<section class="rule-card rise" aria-labelledby="rule-title"><span class="rule-kicker">${sparkle()}The rule</span><h2 id="rule-title" class="focus-title" tabindex="-1">${e(card.title)}</h2>${card.swatches?.length ? swatchArt({ swatches: card.swatches }, card.title) : ''}<p>${e(card.body)}</p><button class="button primary" data-action="lesson-begin" autofocus>Got it ${I('Arrow', 16)}</button></section>`;
+// Stage 1: the editorial plate.
+function conceptPlate(stage, lesson) {
+  const plateNo = lesson.plate?.no;
+  return `<section class="plate-card rise" aria-labelledby="plate-title">
+    <span class="rule-kicker">${plateNo ? `Plate ${e(plateNo)}` : `${sparkle()}The rule`}</span>
+    <h2 id="plate-title" class="focus-title" tabindex="-1">${e(stage.title)}</h2>
+    ${stage.params.art ? `<div class="plate-art">${art(stage.params.art, stage.title)}</div>` : ''}
+    <p>${e(stage.params.caption)}</p>
+    <button class="button primary" data-action="lesson-begin" autofocus>Got it ${I('Arrow', 16)}</button></section>`;
 }
 
-// Pick questions: the two images are the options (A, B). Their sides are swapped for some
-// questions, fixed per question id so a re-render never moves them.
+// Pick questions: the images are the options. Their order is fixed per stage id (authors tend
+// to put the answer first), so a re-render never moves them.
 const flipped = (id) => [...id].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % 2 === 1;
-// Text options are shown in an order fixed per question id (authors tend to write the answer first).
 function ordered(list, id) {
   let seed = [...id].reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) >>> 0, 7);
   const out = [...list];
@@ -80,26 +98,58 @@ function ordered(list, id) {
   return out;
 }
 
-function optionButtons(question, run) {
-  const chosen = run.picked; const checked = run.checked;
-  const state = (option) => (!checked ? (option === chosen ? 'is-picked' : '') : option === question.answer ? 'is-right' : option === chosen ? 'is-wrong' : 'is-dim');
-  if (question.type === 'pick') {
-    const sides = question.options.map((option, index) => ({ option, image: question.images[index] }));
-    if (flipped(question.id)) sides.reverse();
-    return `<div class="pick-pair">${sides.map(({ option, image }, index) => `<button class="pick-card ${state(option)}" data-action="lesson-option" data-id="${e(option)}" aria-pressed="${option === chosen}" ${checked ? 'disabled' : ''} aria-label="Option ${index + 1}">${art(image, `Option ${index + 1}`)}<kbd aria-hidden="true">${index + 1}</kbd></button>`).join('')}</div>`;
+const markState = (option, answer, run) => (!run.checked ? (option === run.picked ? 'is-picked' : '') : option === answer ? 'is-right' : option === run.picked ? 'is-wrong' : 'is-dim');
+
+function choiceStage(stage, run) {
+  const { params } = stage; const checked = run.checked;
+  if (params.type === 'pick') {
+    let sides = params.options.map((option, index) => ({ option, image: params.images[index] }));
+    sides = sides.length === 2 ? (flipped(stage.id) ? sides.reverse() : sides) : ordered(sides, stage.id);
+    return `<div class="pick-pair" style="--cols:${sides.length}">${sides.map(({ option, image }, index) => `<button class="pick-card ${markState(option, stage.answer, run)}" data-action="lesson-option" data-id="${e(option)}" aria-pressed="${option === run.picked}" ${checked ? 'disabled' : ''} aria-label="Option ${index + 1}">${art(image, `Option ${index + 1}`)}<kbd aria-hidden="true">${index + 1}</kbd></button>`).join('')}</div>`;
   }
-  return `<div class="lesson-art">${question.images.map((image) => art(image, question.prompt)).join('')}</div><div class="option-list">${ordered(question.options, question.id).map((option, index) => `<button class="option-button ${state(option)}" data-action="lesson-option" data-id="${e(option)}" aria-pressed="${option === chosen}" ${checked ? 'disabled' : ''}><kbd aria-hidden="true">${index + 1}</kbd>${e(option)}</button>`).join('')}</div>`;
+  return `<div class="lesson-art">${params.images.map((image) => art(image, stage.prompt)).join('')}</div><div class="option-list">${ordered(params.options, stage.id).map((option, index) => `<button class="option-button ${markState(option, stage.answer, run)}" data-action="lesson-option" data-id="${e(option)}" aria-pressed="${option === run.picked}" ${checked ? 'disabled' : ''}><kbd aria-hidden="true">${index + 1}</kbd>${e(option)}</button>`).join('')}</div>`;
 }
 
-function feedback(question, run) {
-  if (!run.checked) return `<div class="lesson-foot"><button class="button primary" id="lesson-check-${run.round}" data-action="lesson-check" ${run.picked ? '' : 'disabled'}>Check</button></div>`;
-  return `<div class="lesson-foot is-${run.correct ? 'right' : 'wrong'}" role="status"><div class="lesson-verdict"><strong>${run.correct ? `${I('Check', 18)} Right` : 'Not quite'}</strong><p><span class="rule-chip">${e(RULE_NAMES[question.rule] || question.rule)}</span>${e(question.why)}</p></div><button class="button primary" id="lesson-next-${run.round}" data-action="lesson-next" autofocus>${run.correct ? 'Continue' : 'Got it'} ${I('Arrow', 16)}</button></div>`;
+// The Tailor's Loupe: tap the detail on look A that makes it win.
+function loupeStage(stage, run) {
+  const [lookA, lookB] = stage.params.looks;
+  const spots = stage.params.hotspots.map((spot, index) => `<button class="loupe-spot ${markState(spot.id, stage.answer, run)}" style="--x:${spot.x};--y:${spot.y};--r:${spot.r}" data-action="lesson-option" data-id="${e(spot.id)}" aria-pressed="${spot.id === run.picked}" ${run.checked ? 'disabled' : ''} aria-label="${index + 1}: ${e(spot.label)}"><span class="loupe-ring" aria-hidden="true"></span>${run.checked && spot.id === stage.answer ? `<span class="loupe-tag">${e(spot.label)}</span>` : ''}</button>`).join('');
+  return `<div class="loupe-pair"><figure class="loupe-look is-a"><span class="look-chip">A</span>${art(lookA, 'Look A')}${spots}</figure><figure class="loupe-look"><span class="look-chip">B</span>${art(lookB, 'Look B')}</figure></div>`;
+}
+
+// The Proportion & Hem Slider: a tailor's ruler next to the drawn look.
+function sliderStage(stage, run) {
+  const { min, max, step, frames } = stage.params;
+  const value = run.picked != null ? Number(run.picked) : (run.slider ?? stage.params.start);
+  const index = Math.max(0, Math.min(frames.length - 1, Math.round((value - min) / step)));
+  const verdict = run.checked ? (run.correct ? 'is-right' : 'is-wrong') : '';
+  return `<div class="slider-stage ${verdict}"><div class="slider-frame">${frames[index]?.svg || ''}</div>
+    <label class="slider-ruler"><span class="sr-only">${e(stage.prompt)}</span><input class="slider-range" type="range" min="${min}" max="${max}" step="${step}" value="${value}" ${run.checked ? 'disabled' : ''} autofocus></label></div>`;
+}
+
+// The Fit Autopsy: a look that lost, its critique chip, and a rack of three swaps.
+function autopsyStage(stage, run) {
+  const { card, tag, rack } = stage.params;
+  const picked = rack.find((piece) => piece.id === run.picked);
+  return `<div class="autopsy"><figure class="autopsy-card ${picked ? 'is-swapped' : ''}"><span class="lost-stamp">Lost</span>${art(picked ? picked.after : card, picked ? picked.label : 'The look that lost')}<figcaption><span class="critique-chip">${e(TAG_NAMES[tag] || tag)}</span></figcaption></figure>
+    <div class="autopsy-rack" role="group" aria-label="The rack">${rack.map((piece, index) => `<button class="rack-piece ${markState(piece.id, stage.answer, run)}" data-action="lesson-option" data-id="${e(piece.id)}" aria-pressed="${piece.id === run.picked}" ${run.checked ? 'disabled' : ''}>${art(piece.thumb, piece.label)}<span><kbd aria-hidden="true">${index + 1}</kbd>${e(piece.label)}</span></button>`).join('')}</div></div>`;
+}
+
+const MECHANICS = { choice: choiceStage, loupe: loupeStage, slider: sliderStage, autopsy: autopsyStage };
+
+function feedback(stage, run) {
+  if (!run.checked) return `<div class="lesson-foot"><button class="button primary" id="lesson-check-${run.round}" data-action="lesson-check" ${run.picked != null ? '' : 'disabled'}>Check</button></div>`;
+  return `<div class="lesson-foot is-${run.correct ? 'right' : 'wrong'}" role="status"><div class="lesson-verdict"><strong>${run.correct ? `${I('Check', 18)} Right` : 'Not quite'}</strong><p><span class="rule-chip">${e(RULE_NAMES[stage.rule] || stage.rule)}</span>${e(stage.why)}</p></div><button class="button primary" id="lesson-next-${run.round}" data-action="lesson-next" autofocus>${run.correct ? 'Continue' : 'Got it'} ${I('Arrow', 16)}</button></div>`;
 }
 
 function lessonEnd(run) {
   const result = run.result || {};
-  const first = run.total ? Math.round((100 * run.firstRight) / run.total) : 0;
-  return `<section class="lesson-end rise" aria-labelledby="end-title">${first === 100 ? confetti() : ''}<span class="end-seal" aria-hidden="true">${sparkle()}</span><h2 id="end-title" class="focus-title" tabindex="-1">${first === 100 ? 'Perfect' : 'Lesson done'}</h2>
+  const asked = run.lesson.stages.filter((stage) => stage.mechanic !== 'concept').length;
+  const first = asked ? Math.round((100 * run.firstRight) / asked) : 0;
+  const plate = run.lesson.plate;
+  return `<section class="lesson-end rise" aria-labelledby="end-title">${first === 100 ? confetti() : ''}<span class="end-seal" aria-hidden="true">${sparkle()}</span>
+    ${plate?.no && !run.practice ? `<span class="rule-kicker">Plate ${e(plate.no)}</span>` : ''}
+    <h2 id="end-title" class="focus-title" tabindex="-1">${run.practice ? 'Practice done' : first === 100 ? 'Perfect' : 'Lesson done'}</h2>
     <dl class="end-stats"><div><dt>AURA</dt><dd>${result.paid ? `+${result.paid}` : '—'}</dd></div><div><dt>First try</dt><dd>${first}%</dd></div><div><dt>Streak</dt><dd>${I('Flame', 16)}${result.streak ?? S.store.streak ?? 0}</dd></div></dl>
     ${run.saving ? '<p class="end-note">Saving…</p>' : run.error ? `<p class="end-note is-error">${e(run.error)} <button class="link-button" data-action="lesson-save">Try again</button></p>` : ''}
     <button class="button primary" data-action="lesson-quit" ${run.saving ? 'disabled' : ''} autofocus>Continue ${I('Arrow', 16)}</button></section>`;
@@ -107,10 +157,11 @@ function lessonEnd(run) {
 
 function lessonPlayer() {
   const run = S.lesson; const lesson = run.lesson;
-  if (run.stage === 'card') return `${progressBar(0, run.total)}${ruleCard(lesson.card)}`;
   if (run.stage === 'end') return lessonEnd(run);
-  const question = lesson.questions.find((row) => row.id === run.queue[0]);
-  return `${progressBar(run.cleared, run.total)}<section class="lesson-q" id="q-${e(question.id)}-${run.round}" aria-labelledby="q-title-${run.round}"><h2 id="q-title-${run.round}" class="focus-title" tabindex="-1">${e(question.prompt)}</h2>${optionButtons(question, run)}</section>${feedback(question, run)}`;
+  const stage = lesson.stages.find((row) => row.id === run.queue[0]);
+  if (stage.mechanic === 'concept') return `${progressBar(run.cleared, run.total)}${conceptPlate(stage, lesson)}`;
+  const body = (MECHANICS[stage.mechanic] || choiceStage)(stage, run);
+  return `${progressBar(run.cleared, run.total)}<section class="lesson-q is-${e(stage.mechanic)}" id="q-${e(stage.id)}-${run.round}" aria-labelledby="q-title-${run.round}"><h2 id="q-title-${run.round}" class="focus-title" tabindex="-1">${e(stage.prompt)}</h2>${body}</section>${feedback(stage, run)}`;
 }
 
 // -- the exam ---------------------------------------------------------------

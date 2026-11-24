@@ -1,4 +1,4 @@
-/* Style School: the Learn page (trail of lessons) and the lesson / exam player (src/views/school.js). */
+/* Style Academy: the Learn page (chapter trails) and the lesson / exam player (src/views/school.js). */
 
 .learn-page { max-width: 720px; margin: 0 auto; padding-bottom: 96px; }
 .learn-head { display: flex; align-items: center; gap: 12px; margin: 8px 0 28px; }
@@ -59,9 +59,10 @@
 .lesson-art .swatch-art { height: 170px; max-width: 420px; flex-direction: row; }
 .lesson-art .lesson-photo { max-height: 46vh; width: auto; max-width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: var(--r-lg); box-shadow: var(--shadow-1); }
 
-.pick-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.pick-pair { display: grid; grid-template-columns: repeat(var(--cols, 2), 1fr); gap: 14px; }
 .pick-card { position: relative; padding: 8px; aspect-ratio: 3 / 4; border-radius: var(--r-lg); border: 2px solid var(--hair); background: var(--bone); box-shadow: 0 5px 0 var(--hair); cursor: pointer; transition: transform 160ms var(--ease-expo), border-color 160ms, box-shadow 160ms; }
 .pick-card img { width: 100%; height: 100%; object-fit: cover; border-radius: var(--r-md); }
+.pick-card .drawn-art { height: 100%; }
 .pick-card kbd, .option-button kbd { font: 700 11px var(--font-ui); color: var(--muted); border: 1px solid var(--hair); border-radius: var(--r-xs); padding: 1px 6px; }
 .pick-card kbd { position: absolute; top: 14px; left: 14px; background: var(--bone); }
 
@@ -122,6 +123,92 @@
 @media (prefers-reduced-motion: reduce) {
   .is-now .node-dot, .is-wrong, .lesson-foot.is-right, .lesson-foot.is-wrong { animation: none; }
   .lesson-bar i { transition: none; }
+}
+
+/* -- Style Academy: today's slots, plates and drawn art ----------------------- */
+.learn-today { display: flex; align-items: center; gap: 12px; margin: -12px 0 24px; }
+.today-pips { display: inline-flex; gap: 6px; }
+.today-pips i { width: 26px; height: 8px; border-radius: var(--r-pill); background: var(--gold); }
+.today-pips i.is-used { background: var(--hair); }
+.learn-today .button b { font-variant-numeric: lining-nums tabular-nums; }
+.learn-today .button.ghost { color: var(--crimson); border-color: var(--crimson); }
+.learn-today .button.ghost:hover { background: rgba(139, 20, 54, .06); }
+.node-plate { font: 600 10px var(--font-ui); font-style: normal; letter-spacing: var(--track-caps-wide); color: var(--gold-ink); }
+.is-rest .node-dot { background: var(--tile); border-style: dashed; color: var(--muted); box-shadow: none; }
+.node-label small { color: var(--crimson); }
+.is-rest .node-label small { color: var(--muted); }
+
+/* Drawn art (aura/figures.py) is inline SVG: labels use currentColor, the plate is paper. */
+.drawn-art { display: block; width: 100%; color: var(--ink-2); }
+.drawn-art svg { display: block; width: 100%; height: 100%; }
+.plate-card { margin: auto 0; padding: 24px; border-radius: var(--r-lg); background: var(--bone); border: 1px solid var(--hair); box-shadow: var(--shadow-1); display: grid; gap: 14px; }
+.plate-card h2 { font-family: var(--font-display); font-size: clamp(28px, 5vw, 38px); margin: 0; line-height: 1.05; }
+.plate-card h2:focus { outline: none; }
+.plate-card p { margin: 0; font-size: 18px; line-height: 1.45; color: var(--ink-2); font-family: var(--font-display); font-style: italic; }
+.plate-card .button { justify-self: start; }
+.plate-art { padding: 10px; border-radius: var(--r-md); background: #fbf8f2; box-shadow: inset 0 0 0 1px var(--hair); }
+.plate-art .drawn-art svg { max-height: 44vh; }
+.lesson-art .drawn-art { max-width: 280px; aspect-ratio: 3 / 4; background: #fbf8f2; border-radius: var(--r-lg); box-shadow: var(--shadow-1); }
+.pick-card .drawn-art { background: #fbf8f2; border-radius: var(--r-md); }
+
+/* The Tailor's Loupe: hotspots are circles placed in 0-1 coordinates over look A. */
+.loupe-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.loupe-look { position: relative; margin: 0; aspect-ratio: 3 / 4; border-radius: var(--r-lg); background: #fbf8f2; border: 2px solid var(--hair); overflow: hidden; }
+.loupe-look.is-a { border-color: var(--gold); }
+.look-chip { position: absolute; top: 10px; left: 10px; z-index: 2; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: var(--bone); font: 700 13px var(--font-ui); }
+.loupe-look:not(.is-a) .look-chip { background: var(--bone); color: var(--muted); border: 1px solid var(--hair); }
+.loupe-spot { position: absolute; left: calc(var(--x) * 100%); top: calc(var(--y) * 100%); width: max(44px, calc(var(--r) * 200%)); aspect-ratio: 1; transform: translate(-50%, -50%); padding: 0; border: 0; background: none; border-radius: 50%; cursor: pointer; }
+.loupe-ring { position: absolute; inset: 6px; border-radius: 50%; border: 2px dashed rgba(43, 39, 34, .45); background: rgba(255, 255, 255, .18); transition: transform 160ms var(--ease-expo), border-color 160ms; }
+.loupe-spot:not(:disabled):hover .loupe-ring { transform: scale(1.08); border-color: var(--crimson); }
+.loupe-spot.is-picked .loupe-ring { border: 3px solid var(--crimson); background: rgba(139, 20, 54, .1); }
+.loupe-spot.is-right .loupe-ring { border: 3px solid #2f6b4f; background: rgba(47, 107, 79, .16); }
+.loupe-spot.is-wrong .loupe-ring { border: 3px solid var(--crimson); }
+.loupe-spot.is-dim { opacity: .35; }
+.loupe-spot:disabled { cursor: default; opacity: 1; }
+.loupe-spot.is-dim:disabled { opacity: .35; }
+.loupe-spot.is-right, .loupe-spot.is-wrong { box-shadow: none; background: none; animation: none; }
+.loupe-tag { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); white-space: nowrap; padding: 2px 8px; border-radius: var(--r-pill); background: #2f6b4f; color: #fff; font-size: 11px; font-weight: 700; }
+
+/* The Proportion & Hem Slider: the drawn look above a tailor's ruler. */
+.slider-stage { display: grid; gap: 14px; justify-items: center; }
+.slider-frame { width: min(100%, 300px); aspect-ratio: 3 / 4; border-radius: var(--r-lg); background: #fbf8f2; box-shadow: var(--shadow-1); color: var(--ink-2); overflow: hidden; }
+.slider-frame svg { display: block; width: 100%; height: 100%; }
+.slider-ruler { width: min(100%, 360px); }
+.slider-range { width: 100%; height: 36px; margin: 0; appearance: none; -webkit-appearance: none; background: transparent; cursor: ew-resize; }
+.slider-range::-webkit-slider-runnable-track { height: 14px; border-radius: 3px; background: repeating-linear-gradient(90deg, var(--ink-2) 0 1px, transparent 1px 10px) bottom / 100% 6px no-repeat, var(--gold-light); box-shadow: inset 0 0 0 1px var(--gold); }
+.slider-range::-moz-range-track { height: 14px; border-radius: 3px; background: repeating-linear-gradient(90deg, var(--ink-2) 0 1px, transparent 1px 10px) bottom / 100% 6px no-repeat, var(--gold-light); box-shadow: inset 0 0 0 1px var(--gold); }
+.slider-range::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -7px; border-radius: 50%; background: var(--crimson); border: 3px solid var(--bone); box-shadow: 0 2px 6px rgba(0, 0, 0, .25); }
+.slider-range::-moz-range-thumb { width: 24px; height: 24px; border-radius: 50%; background: var(--crimson); border: 3px solid var(--bone); box-shadow: 0 2px 6px rgba(0, 0, 0, .25); }
+.slider-stage.is-right .slider-frame { box-shadow: 0 0 0 3px #2f6b4f; }
+.slider-stage.is-wrong .slider-frame { box-shadow: 0 0 0 3px var(--crimson); }
+
+/* The Fit Autopsy: the losing card and a rack of three swaps. */
+.autopsy { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.autopsy-card { position: relative; margin: 0; padding: 8px; border-radius: var(--r-lg); background: #fbf8f2; border: 2px solid var(--hair); }
+.autopsy-card .drawn-art { aspect-ratio: 3 / 4; }
+.autopsy-card figcaption { display: flex; justify-content: center; padding: 6px 0 2px; }
+.lost-stamp { position: absolute; top: 14px; right: 12px; z-index: 1; padding: 2px 10px; border: 2px solid var(--crimson); border-radius: var(--r-xs); color: var(--crimson); font: 700 12px var(--font-ui); letter-spacing: var(--track-caps-wide); text-transform: uppercase; transform: rotate(8deg); transition: opacity 200ms; }
+.autopsy-card.is-swapped .lost-stamp { opacity: 0; }
+.critique-chip { display: inline-flex; padding: 3px 12px; border-radius: var(--r-pill); background: var(--ink); color: var(--gold-light); font-size: 12px; font-weight: 700; letter-spacing: var(--track-caps); text-transform: uppercase; }
+.autopsy-rack { display: grid; gap: 10px; }
+.rack-piece { display: grid; grid-template-columns: 72px 1fr; align-items: center; gap: 10px; padding: 8px; text-align: left; border-radius: var(--r-md); border: 2px solid var(--hair); background: var(--bone); box-shadow: 0 4px 0 var(--hair); font: 600 14px var(--font-ui); cursor: pointer; transition: transform 160ms var(--ease-expo), border-color 160ms, box-shadow 160ms; }
+.rack-piece .drawn-art { aspect-ratio: 1; background: #fbf8f2; border-radius: var(--r-sm); overflow: hidden; }
+.rack-piece span { display: flex; align-items: center; gap: 8px; }
+.rack-piece kbd { font: 700 11px var(--font-ui); color: var(--muted); border: 1px solid var(--hair); border-radius: var(--r-xs); padding: 1px 6px; }
+.rack-piece:disabled { opacity: 1; cursor: default; }
+.rack-piece.is-dim { opacity: .45; }
+.rack-piece:not(:disabled):active { transform: translateY(3px); box-shadow: 0 1px 0 var(--hair); }
+.exam-q .lesson-art .drawn-art, .exam-review .drawn-art { background: #fbf8f2; }
+.exam-review .drawn-art { width: 64px; height: 84px; border-radius: var(--r-sm); overflow: hidden; }
+
+@media (max-width: 520px) {
+  .autopsy { grid-template-columns: 1fr; }
+  .autopsy-card { max-width: 260px; justify-self: center; }
+  .rack-piece { grid-template-columns: 56px 1fr; }
+  .loupe-pair, .pick-pair { gap: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loupe-ring, .lost-stamp { transition: none; }
 }
 
 /* -- the Clash tab: open clashes under the duel (src/views/battle.js openClashes) -- */

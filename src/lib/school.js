@@ -1,11 +1,12 @@
 import { S } from '../state.js';
 import { api } from './api.js';
 import { demoLearn, isDemo } from './demoStore.js';
-import { DEMO_LESSONS } from './demoLessons.js';
+import { loadDemoLessons } from './demoLessons.js';
 
-// The Style School controller: loads the lessons once, runs a lesson (rule card, questions,
-// wrong answers come back at the end) and an exam (issue + fix per outfit), and saves results.
-// The server re-grades and pays (server/aura/routes/school.py); a lesson pays once, ever.
+// The Style Academy controller: loads the lessons once, runs a lesson (a concept plate, then
+// stages; a wrong answer comes back at the end), a practice round of missed stages, and a chapter
+// exam (issue + fix per look). The server re-grades and pays (server/aura/routes/school.py):
+// a lesson pays once, ever, and only 2 new lessons a day.
 
 let ctx = { render: () => {}, refresh: async () => {}, showError: () => {}, rewardToast: () => {}, focus: () => {} };
 const initSchool = (hooks) => { ctx = { ...ctx, ...hooks }; };
@@ -13,40 +14,98 @@ const initSchool = (hooks) => { ctx = { ...ctx, ...hooks }; };
 let loading = null;
 function loadLessons() {
   if (S.lessons || loading) return loading;
-  if (isDemo) { S.lessons = DEMO_LESSONS; return null; }
-  loading = api('/lessons')
+  loading = (isDemo ? loadDemoLessons() : api('/lessons'))
     .then((data) => { S.lessons = data; ctx.render(); })
     .catch((error) => ctx.showError(error))
     .finally(() => { loading = null; });
   return loading;
 }
 
-const findLesson = (id) => (S.lessons?.units || []).flatMap((unit) => unit.lessons || []).find((lesson) => lesson.id === id);
+const allLessons = () => (S.lessons?.units || []).flatMap((unit) => unit.lessons || []);
+const findLesson = (id) => allLessons().find((lesson) => lesson.id === id);
 const findUnit = (id) => (S.lessons?.units || []).find((unit) => unit.id === id);
+const answerable = (stage) => stage.mechanic !== 'concept';
+
+// Same rule as aura/lessons.py stage_correct.
+function stageCorrect(stage, given) {
+  if (stage.mechanic === 'concept') return true;
+  if (stage.mechanic === 'slider') { const value = Number(given); return given != null && Number.isFinite(value) && Math.abs(value - Number(stage.answer)) <= stage.params.tolerance + 1e-9; }
+  return given === stage.answer;
+}
+
+// -- missed stages, kept on this device for practice ---------------------------
+const MISS_KEY = 'aura.misses';
+function misses() { try { return JSON.parse(localStorage.getItem(MISS_KEY) || '{}') || {}; } catch { return {}; } }
+function saveMisses(map) { try { localStorage.setItem(MISS_KEY, JSON.stringify(map)); } catch { /* private mode: practice just stays empty */ } }
+function rememberMiss(stageId, lessonId) { const map = misses(); map[stageId] = lessonId; saveMisses(map); }
+function forgetMiss(stageId) { const map = misses(); if (stageId in map) { delete map[stageId]; saveMisses(map); } }
+// The missed stages that still exist in the loaded lessons.
+function practiceStages() {
+  const map = misses();
+  return allLessons().flatMap((lesson) => (lesson.stages || []).filter((stage) => map[stage.id] === lesson.id && answerable(stage)));
+}
+
+function newRun(lesson, practice = false) {
+  return {
+    lesson, practice, queue: lesson.stages.map((stage) => stage.id), total: lesson.stages.length,
+    cleared: 0, picked: null, checked: false, correct: false, seen: new Set(), final: {}, firstRight: 0, round: 0, streakRun: 0,
+    result: null, saving: false, error: '', stage: 'play',
+  };
+}
 
 async function startLesson(id) {
   if (!S.lessons) await loadLessons();
   const lesson = findLesson(id);
-  if (!lesson?.questions?.length) { ctx.showError(new Error('That lesson isn’t ready yet.')); return; }
-  S.lesson = {
-    lesson, stage: lesson.card ? 'card' : 'q', queue: lesson.questions.map((q) => q.id), total: lesson.questions.length,
-    cleared: 0, picked: null, checked: false, correct: false, seen: new Set(), final: {}, firstRight: 0, round: 0, streakRun: 0,
-    result: null, saving: false, error: '',
-  };
+  if (!lesson?.stages?.length) { ctx.showError(new Error('That lesson isn’t ready yet.')); return; }
+  S.lesson = newRun(lesson);
   window.scrollTo(0, 0);
   ctx.render(); ctx.focus('.focus-title');
 }
 
+async function startPractice() {
+  if (!S.lessons) await loadLessons();
+  const stages = practiceStages().slice(0, 8);
+  if (!stages.length) return;
+  S.lesson = newRun({ id: 'practice', title: 'Practice', stages }, true);
+  window.scrollTo(0, 0);
+  ctx.render(); ctx.focus('.focus-title');
+}
+
+const currentStage = (run) => run.lesson.stages.find((stage) => stage.id === run.queue[0]);
+
 function check() {
-  const run = S.lesson; if (!run || !run.picked || run.checked) return;
-  const question = run.lesson.questions.find((q) => q.id === run.queue[0]);
-  const firstTry = !run.seen.has(question.id);
-  run.seen.add(question.id);
-  run.correct = run.picked === question.answer;
+  const run = S.lesson; if (!run || run.picked == null || run.checked) return;
+  const stage = currentStage(run);
+  const firstTry = !run.seen.has(stage.id);
+  run.seen.add(stage.id);
+  run.correct = stageCorrect(stage, run.picked);
   run.checked = true;
-  if (run.correct) { run.final[question.id] = run.picked; run.cleared += 1; run.streakRun += 1; if (firstTry) run.firstRight += 1; }
-  else run.streakRun = 0;
+  if (run.correct) {
+    run.final[stage.id] = run.picked; run.cleared += 1; run.streakRun += 1;
+    if (firstTry) run.firstRight += 1;
+    if (run.practice) forgetMiss(stage.id);
+  } else {
+    run.streakRun = 0;
+    if (firstTry && !run.practice) rememberMiss(stage.id, run.lesson.id);
+  }
   ctx.render();
+}
+
+function advance() {
+  const run = S.lesson; if (!run) return;
+  window.scrollTo(0, 0);
+  if (!run.queue.length) { run.stage = 'end'; saveLesson(); return; }
+  const stage = currentStage(run);
+  if (stage.mechanic === 'slider') run.slider = stage.params.start; // the ruler starts where the author put it
+  ctx.render(); ctx.focus('.focus-title');
+}
+
+// The concept plate: read it, then on to the puzzle.
+function begin() {
+  const run = S.lesson; if (!run) return;
+  const stage = currentStage(run); if (!stage || answerable(stage)) return;
+  run.queue.shift(); run.cleared += 1; run.round += 1;
+  advance();
 }
 
 function next() {
@@ -54,24 +113,24 @@ function next() {
   const current = run.queue.shift();
   if (!run.correct) run.queue.push(current); // a wrong answer comes back at the end
   run.picked = null; run.checked = false; run.correct = false; run.round += 1;
-  window.scrollTo(0, 0);
-  if (!run.queue.length) { run.stage = 'end'; saveLesson(); return; }
-  ctx.render(); ctx.focus('.focus-title');
+  advance();
 }
 
 async function saveLesson() {
   const run = S.lesson; if (!run) return;
+  if (run.practice) { run.result = { paid: 0, streak: S.store.streak }; ctx.render(); ctx.focus('.focus-title'); return; }
   run.saving = true; run.error = ''; ctx.render(); ctx.focus('.focus-title');
   try {
     if (isDemo) {
-      const ref = `lesson:${run.lesson.id}`; const paid = S.store.lessonRefs?.includes(ref) ? 0 : 10;
-      S.store = demoLearn(S.store, ref, paid);
-      run.result = { paid, streak: S.store.streak };
+      const ref = `lesson:${run.lesson.id}`; const done = S.store.lessonRefs?.includes(ref);
+      if (!done && !S.store.school?.newLeft) throw new Error('Two new lessons a day. More tomorrow.');
+      S.store = demoLearn(S.store, ref, done ? 0 : 10);
+      run.result = { paid: done ? 0 : 10, streak: S.store.streak };
     } else {
       run.result = await api(`/lessons/${encodeURIComponent(run.lesson.id)}/complete`, { method: 'POST', json: { answers: run.final } });
       await ctx.refresh();
     }
-    if (run.result.paid) ctx.rewardToast(`+${run.result.paid} AURA · Lesson`);
+    if (run.result.paid) ctx.rewardToast(`+${run.result.paid} AURA · Plate ${run.lesson.plate?.no || ''}`.trim());
   } catch (error) { run.error = error.message || 'Could not save the lesson.'; }
   run.saving = false;
   if (S.lesson === run) ctx.render();
@@ -115,7 +174,7 @@ async function submitExam() {
   try {
     if (isDemo) {
       const graded = gradeHere(run.exam, answers); const ref = `exam:${run.unitId}`;
-      const paid = graded.passed && !S.store.lessonRefs?.includes(ref) ? 40 : 0;
+      const paid = graded.passed && !S.store.lessonRefs?.includes(ref) ? 10 : 0;
       if (graded.passed) S.store = demoLearn(S.store, ref, paid);
       run.result = { ...graded, paid, streak: S.store.streak };
     } else {
@@ -132,7 +191,8 @@ function schoolAction(action, id) {
   const run = S.lesson;
   const handlers = {
     'lesson-start': () => startLesson(id),
-    'lesson-begin': () => { if (run) { run.stage = 'q'; ctx.render(); ctx.focus('.focus-title'); } },
+    'lesson-practice': startPractice,
+    'lesson-begin': begin,
     'lesson-option': () => { if (run && !run.checked) { run.picked = id; ctx.render(); } },
     'lesson-check': check,
     'lesson-next': next,
@@ -152,29 +212,44 @@ function schoolAction(action, id) {
   return true;
 }
 
-// The exam note keeps what was typed across re-renders.
+// The Hem & Proportion slider swaps the drawn frame in place, so the range keeps focus while
+// dragging. The exam note keeps what was typed across re-renders.
 function schoolInput(event) {
-  if (event.target.id !== 'exam-note' || !S.exam) return;
+  const target = event.target;
+  if (target.classList?.contains('slider-range') && S.lesson && !S.lesson.checked) {
+    const stage = currentStage(S.lesson); if (stage?.mechanic !== 'slider') return;
+    const { min, step, frames } = stage.params;
+    const value = Number(target.value);
+    S.lesson.slider = value; S.lesson.picked = String(value);
+    const index = Math.max(0, Math.min(frames.length - 1, Math.round((value - min) / step)));
+    const frame = target.closest('.lesson-q')?.querySelector('.slider-frame');
+    if (frame && frames[index]?.svg) frame.innerHTML = frames[index].svg;
+    const button = document.getElementById(`lesson-check-${S.lesson.round}`);
+    if (button) button.disabled = false;
+    return;
+  }
+  if (target.id !== 'exam-note' || !S.exam) return;
   const item = S.exam.exam.items[S.exam.index];
-  S.exam.answers[item.id] = { ...(S.exam.answers[item.id] || {}), note: event.target.value };
+  S.exam.answers[item.id] = { ...(S.exam.answers[item.id] || {}), note: target.value };
 }
 
-// Number keys pick an option; Enter checks, then continues. Not while typing.
+// Number keys pick an option, hotspot or rack piece; Enter checks, then continues. Not while typing.
 function schoolKey(event) {
   if ((!S.lesson && !S.exam) || S.modal || event.metaKey || event.ctrlKey || event.altKey) return false;
-  if (event.target.closest?.('textarea, input')) return false;
-  const digit = Number(event.key);
-  if (S.lesson?.stage === 'q') {
-    const question = S.lesson.lesson.questions.find((q) => q.id === S.lesson.queue[0]);
-    if (digit >= 1 && digit <= question.options.length && !S.lesson.checked) {
-      // for a pick pair the keys follow the sides on screen
-      const buttons = [...document.querySelectorAll('[data-action="lesson-option"]')];
-      const option = buttons[digit - 1]?.dataset.id;
+  if (event.target.closest?.('textarea, input:not(.slider-range)')) return false;
+  const run = S.lesson;
+  if (run?.stage === 'play') {
+    const stage = currentStage(run);
+    if (stage && !answerable(stage)) { if (event.key === 'Enter' && !event.target.closest?.('button')) { begin(); return true; } return false; }
+    const digit = Number(event.key);
+    if (digit >= 1 && digit <= 9 && !run.checked && !event.target.classList?.contains('slider-range')) {
+      // the keys follow the choices in the order they are on screen
+      const option = [...document.querySelectorAll('[data-action="lesson-option"]')][digit - 1]?.dataset.id;
       if (option) { schoolAction('lesson-option', option); return true; }
     }
-    if (event.key === 'Enter' && !event.target.closest?.('button')) { if (S.lesson.checked) next(); else check(); return true; }
+    if (event.key === 'Enter' && !event.target.closest?.('button')) { if (run.checked) next(); else check(); return true; }
   }
   return false;
 }
 
-export { initSchool, loadLessons, schoolAction, schoolInput, schoolKey };
+export { initSchool, loadLessons, practiceStages, schoolAction, schoolInput, schoolKey };

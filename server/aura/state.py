@@ -139,8 +139,8 @@ def entry_number(entry_id: str) -> str:
 def earn_table() -> list[dict[str, str]]:
     """Every way to earn AURA, for the profile page. Numbers come from ``rules``."""
     return [
-        {"label": "Finish a lesson", "amount": f"+{rules.LESSON_REWARD}", "note": "once per lesson"},
-        {"label": "Pass a unit exam", "amount": f"+{rules.EXAM_REWARD}", "note": "once per unit; makes you a Judge"},
+        {"label": "Finish a lesson", "amount": f"+{rules.LESSON_REWARD}", "note": f"once per lesson, {rules.LESSONS_PER_DAY} new a day"},
+        {"label": "Pass a chapter exam", "amount": f"+{rules.EXAM_REWARD}", "note": "once per chapter; makes you a Judge"},
         {"label": "Keep your streak", "amount": f"+{rules.streak_reward(1)}–{rules.streak_reward(rules.STREAK_MAX_DAYS)}",
          "note": "a lesson or a mirror photo a day; grows each streak day for a week"},
         {"label": "Post today's fit", "amount": f"+{rules.PHOTO_BONUS}", "note": "a mirror photo, once a day"},
@@ -429,7 +429,9 @@ def shape_store(
         for row in raw.get("mirrors", [])
         if _image(row.get("image_path"), signed)
     ]
-    school = lessons.school_progress(lessons.load_manifest(), (row.get("ref") for row in raw.get("school", [])))
+    school = lessons.school_progress(
+        lessons.load_manifest(), (row.get("ref") for row in raw.get("school", [])), (row.get("ref") for row in today_rewards)
+    )
     monday = week_start(today).isoformat()
     week: dict[str, dict[str, Any]] = {}
     for photo in mirrors:  # newest first, so the first of each day is its latest

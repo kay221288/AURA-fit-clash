@@ -2,7 +2,7 @@
 // It starts deliberately empty — no sample wardrobe, looks, challenges, votes or
 // streak — so every number on screen comes from what the player adds themselves.
 // Add `?seed` to the URL to preview the game with sample looks instead.
-import { DEMO_LESSONS, schoolProgress } from './demoLessons.js';
+import { DEMO_OUTLINE, schoolProgress } from './demoLessons.js';
 
 export const isDemo = import.meta.env.VITE_DEMO === '1';
 
@@ -107,8 +107,10 @@ export function demoLearn(store, ref, amount) {
   const fresh = !refs.includes(ref);
   const today = new Date().toISOString().slice(0, 10);
   const streak = store.streakDay === today ? (store.streak || 1) : (store.streak || 0) + 1;
-  const next = { ...store, lessonRefs: fresh ? [...refs, ref] : refs, streak, streakDay: today };
-  return fresh && amount ? demoGrant(next, ref.split(':')[0], amount, ref) : withGuide(next);
+  if (!fresh) return withGuide(store); // a replay pays nothing and is not a streak day (aura_grant_lesson)
+  const log = [...(store.lessonLog || []), { ref, day: today }];
+  const next = { ...store, lessonRefs: [...refs, ref], lessonLog: log, streak, streakDay: today };
+  return amount ? demoGrant(next, ref.split(':')[0], amount, ref) : withGuide(next);
 }
 
 // Preview-only copy of server/aura/guide.py: the starter quests and the first few next moves.
@@ -135,7 +137,8 @@ function withGuide(store) {
   // server/aura/guide.py tutorial(): a lesson, a wardrobe piece, a vote, then a clash entry.
   const entered = mine || Object.values(store.lobby || {}).some((row) => row?.entered);
   const openNow = (store.challenges || []).filter((row) => store.lobby?.[row.id]?.canEnter).sort((a, b) => (store.lobby[b.id].looks || 0) - (store.lobby[a.id].looks || 0));
-  const school = schoolProgress(DEMO_LESSONS, store.lessonRefs || []);
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const school = schoolProgress(DEMO_OUTLINE, store.lessonRefs || [], (store.lessonLog || []).filter((row) => row.day === todayIso).map((row) => row.ref));
   const steps = [
     { key: 'lesson', done: school.lessonsDone >= 1, ready: true },
     { key: 'piece', done: starter[1].done, ready: false }, // the preview can't save pieces: the coach offers Next step
