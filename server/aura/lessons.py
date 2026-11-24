@@ -1,25 +1,44 @@
-"""Style School: lessons and unit exams, served from a manifest (no lesson content lives in SQL).
+"""Style Academy: chapters of 3-stage lessons and chapter exams, served from a manifest.
 
-Layout, under ``Settings.lessons_dir``::
+No lesson content lives in SQL. Layout, under ``Settings.lessons_dir``::
 
-    manifest.json      {"units": [{"id": "u1", "title": "Color", "lessons": [...], "exam": {...}}]}
-    images/<file>      900x1200 webp, served at ``/lessons/<file>``
+    manifest.json      {"units": [CHAPTER, ...]}
+    images/<file>      900x1200 webp photos, served at ``/lessons/<file>``
 
-A lesson is a card plus questions (``pick``, ``spot``, ``fix`` or ``term``); an exam is
-items where the player names the issue and picks the fix. An IMAGE is a photo
-``{"file": "u1-l1-q1.webp"}`` or colours drawn in code ``{"swatches": ["#1d1d1d"], "weights": [60]}``.
+A CHAPTER is ``{"id": "c1", "no": 1, "title", "lessons": [LESSON], "exam": EXAM?}``.
 
-Build it from a CSV and a folder of photos: ``python -m aura.lessons build SRC_DIR``,
-where SRC_DIR holds ``questions.csv`` and ``photos/``. The CSV columns are
-``unit,unit_title,lesson,lesson_title,qid,type,prompt,image_1,image_2,options,answer,rule,why,
-fix_answer,card_title,card_body,card_swatches`` and an optional ``issues``. ``options`` and
-``card_swatches`` are ``|`` separated; an image cell is a photo file name or
-``swatch:#hex|#hex@60|30|10``. A row of type ``exam`` is an exam item: ``qid`` is its id,
-``options`` the fixes, ``answer`` the issue, ``fix_answer`` the right fix, and ``issues``
-(on the unit's first exam row) lists the issues to choose from.
+A LESSON is ``{"id": "c1-l1", "title", "plate": {"no": "I.1", "title", "caption"}, "stages": [STAGE]}``.
 
-The server never trusts the player's score: ``grade_lesson`` and ``grade_exam`` check the
-answers again before ``aura_grant_lesson`` pays.
+A STAGE is ``{"id", "kind", "mechanic", "prompt", "rule", "why", "params", "answer"}``:
+
+- ``kind`` is ``concept``, ``diagnostic`` or ``transfer``.
+- ``mechanic`` is one of:
+
+  - ``concept``: the editorial plate, with ``params`` ``{art, caption}`` and no answer.
+  - ``choice``: ``params`` ``{type: pick|list, images, options}``. The answer is an option.
+  - ``loupe``: ``params`` ``{looks: [IMAGE, IMAGE], hotspots: [{id, x, y, r, label}]}`` (0-1
+    coordinates on look A). The answer is a hotspot id.
+  - ``slider``: ``params`` ``{control, min, max, step, start, tolerance, frames: [IMAGE]}``.
+    The answer is the target number; anything within ``tolerance`` is right.
+  - ``autopsy``: ``params`` ``{card: IMAGE, tag, rack: [{id, label, thumb, after}]}``. The answer
+    is a rack id.
+
+An EXAM is ``{"id": "c1-exam", "title", "issues", "items": [{id, prompt, image, issue, fixes, fix,
+why}]}``. The player names each look's issue and picks its fix.
+
+An IMAGE is one of:
+
+- a photo, ``{"file": "c2-l1-q4.webp"}``;
+- colours drawn in code, ``{"swatches": [...], "weights": [...]}``;
+- an SVG drawn by ``figures``, ``{"svg": "<svg ...>"}``.
+
+Build everything with ``python -m aura.lessons build lessons/src``. Each ``chapter-N/`` folder holds
+a ``chapter.toml`` (lessons drawn with ``figures``, plus the exam) and optionally a
+``questions.csv`` (choice lessons and exam rows, see ``CSV_COLUMNS``) with ``photos/``.
+
+The server never trusts the player's score. ``grade_lesson`` and ``grade_exam`` check the
+answers again before ``aura_grant_lesson`` pays, and that function allows ``rules.LESSONS_PER_DAY``
+new lessons a day.
 """
 
 from __future__ import annotations
@@ -28,25 +47,35 @@ import argparse
 import copy
 import csv
 import json
+import math
 import re
 import sys
+import tomllib
 from collections.abc import Iterable, Mapping
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from . import rules
+from . import figures, rules
 
-UNIT_RE = re.compile(r"^u\d+$")
-LESSON_RE = re.compile(r"^u\d+-l\d+$")
-QUESTION_RE = re.compile(r"^u\d+-l\d+-q\d+$")
-EXAM_RE = re.compile(r"^u\d+-exam$")
-ITEM_RE = re.compile(r"^u\d+-x\d+$")
+UNIT_RE = re.compile(r"^c\d+$")
+LESSON_RE = re.compile(r"^c\d+-l\d+$")
+STAGE_RE = re.compile(r"^c\d+-l\d+-[sq]\d+$")
+EXAM_RE = re.compile(r"^c\d+-exam$")
+ITEM_RE = re.compile(r"^c\d+-x\d+$")
+SLUG_RE = re.compile(r"^[a-z][a-z0-9-]{0,39}$")
 HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 FILE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
-QUESTION_TYPES = ("pick", "spot", "fix", "term")
+SVG_BANNED = re.compile(r"<script|<foreignobject|\son[a-z]+\s*=|href|javascript:|<iframe|<use\b|url\(", re.IGNORECASE)
+STAGE_KINDS = ("concept", "diagnostic", "transfer")
+MECHANICS = ("concept", "choice", "loupe", "slider", "autopsy")
+CHOICE_TYPES = ("pick", "list")
+SLIDER_CONTROLS = ("tuck", "rise", "jacket", "hem")
 WHY_MAX = 160
 MAX_IMAGES = 4
+MAX_FRAMES = 41
+SVG_MAX = 24_000
+ROMAN = ("", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X")
 EMPTY: dict[str, Any] = {"units": []}
 
 
@@ -65,12 +94,29 @@ def _text(value: Any, name: str, limit: int = 200) -> str:
     return value.strip()
 
 
+def _number(value: Any, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise Invalid(f"{name} must be a number")
+    return float(value)
+
+
 def _hexes(value: Any, name: str) -> list[str]:
     if not isinstance(value, list) or not value or len(value) > 12:
         raise Invalid(f"{name} must be a list of colours")
     if not all(isinstance(color, str) and HEX_RE.match(color) for color in value):
         raise Invalid(f"{name} must be #rrggbb colours")
     return list(value)
+
+
+def _svg(value: Any, name: str) -> str:
+    """Drawn art is the build's own output, but it is inlined, so check it is inert SVG."""
+    if not isinstance(value, str) or not value.startswith("<svg ") or not value.endswith("</svg>"):
+        raise Invalid(f"{name} must be an <svg> element")
+    if len(value) > SVG_MAX:
+        raise Invalid(f"{name} is larger than {SVG_MAX} characters")
+    if SVG_BANNED.search(value):
+        raise Invalid(f"{name} has scripts, links or handlers")
+    return value
 
 
 def _image(value: Any, name: str) -> dict[str, Any]:
@@ -81,6 +127,8 @@ def _image(value: Any, name: str) -> dict[str, Any]:
         if not isinstance(file, str) or not FILE_RE.match(file):
             raise Invalid(f"{name}.file is not a plain file name")
         return {"file": file}
+    if "svg" in value:
+        return {"svg": _svg(value["svg"], f"{name}.svg")}
     swatches = _hexes(value.get("swatches"), f"{name}.swatches")
     image: dict[str, Any] = {"swatches": swatches}
     if value.get("weights") is not None:
@@ -95,47 +143,163 @@ def _image(value: Any, name: str) -> dict[str, Any]:
     return image
 
 
-def _choices(value: Any, name: str) -> list[str]:
-    if not isinstance(value, list) or len(value) < 2 or len(value) > 6:
-        raise Invalid(f"{name} must list 2 to 6 choices")
+def _choices(value: Any, name: str, low: int = 2, high: int = 6) -> list[str]:
+    if not isinstance(value, list) or len(value) < low or len(value) > high:
+        raise Invalid(f"{name} must list {low} to {high} choices")
     choices = [_text(choice, name, 80) for choice in value]
     if len(set(choices)) != len(choices):
         raise Invalid(f"{name} repeats a choice")
     return choices
 
 
-def _question(raw: Any) -> dict[str, Any]:
-    if not isinstance(raw, dict):
-        raise Invalid("must be an object")
-    if not isinstance(raw.get("id"), str) or not QUESTION_RE.match(raw["id"]):
-        raise Invalid("id must look like u1-l1-q1")
-    if raw.get("type") not in QUESTION_TYPES:
-        raise Invalid(f"type must be one of {', '.join(QUESTION_TYPES)}")
-    images = raw.get("images", [])
+def _params_choice(params: Mapping[str, Any]) -> dict[str, Any]:
+    kind = params.get("type", "list")
+    if kind not in CHOICE_TYPES:
+        raise Invalid(f"type must be one of {', '.join(CHOICE_TYPES)}")
+    images = params.get("images", [])
     if not isinstance(images, list) or len(images) > MAX_IMAGES:
         raise Invalid(f"images must be a list of at most {MAX_IMAGES}")
-    options = _choices(raw.get("options"), "options")
-    if raw.get("answer") not in options:
-        raise Invalid("answer is not one of the options")
+    options = _choices(params.get("options"), "options", 2, 4 if kind == "pick" else 6)
+    if kind == "pick" and len(images) != len(options):
+        raise Invalid("a pick needs one image per option")
+    return {"type": kind, "images": [_image(image, f"images[{i}]") for i, image in enumerate(images)], "options": options}
+
+
+# Each hotspot is a tap target of at least 44px. On a 390px phone a loupe look is about 170x227px,
+# so two spots need their centres 22px apart on one axis, or one centre sits inside the other's target.
+SPOT_GAP_X = 0.13
+SPOT_GAP_Y = 0.097
+
+
+def _params_loupe(params: Mapping[str, Any]) -> dict[str, Any]:
+    looks = params.get("looks")
+    if not isinstance(looks, list) or len(looks) != 2:
+        raise Invalid("a loupe compares exactly 2 looks")
+    hotspots_raw = params.get("hotspots")
+    if not isinstance(hotspots_raw, list) or not 2 <= len(hotspots_raw) <= 6:
+        raise Invalid("a loupe needs 2 to 6 hotspots")
+    hotspots = []
+    for index, spot in enumerate(hotspots_raw):
+        if not isinstance(spot, dict) or not isinstance(spot.get("id"), str) or not SLUG_RE.match(spot["id"]):
+            raise Invalid(f"hotspots[{index}].id must be a short slug")
+        x, y, r = (_number(spot.get(key), f"hotspots[{index}].{key}") for key in ("x", "y", "r"))
+        if not (0 <= x <= 1 and 0 <= y <= 1 and 0.02 <= r <= 0.2):
+            raise Invalid(f"hotspots[{index}] must sit inside the look (x, y 0-1; r 0.02-0.2)")
+        hotspots.append({"id": spot["id"], "x": x, "y": y, "r": r, "label": _text(spot.get("label"), f"hotspots[{index}].label", 40)})
+    ids = [spot["id"] for spot in hotspots]
+    if len(set(ids)) != len(ids):
+        raise Invalid("hotspots repeat an id")
+    for index, one in enumerate(hotspots):
+        for other in hotspots[index + 1:]:
+            if abs(one["x"] - other["x"]) < SPOT_GAP_X and abs(one["y"] - other["y"]) < SPOT_GAP_Y:
+                raise Invalid(f"hotspots {one['id']} and {other['id']} overlap: a tap on one would hit the other")
+    return {"looks": [_image(look, f"looks[{i}]") for i, look in enumerate(looks)], "hotspots": hotspots}
+
+
+def _params_slider(params: Mapping[str, Any]) -> dict[str, Any]:
+    control = params.get("control")
+    if control not in SLIDER_CONTROLS:
+        raise Invalid(f"control must be one of {', '.join(SLIDER_CONTROLS)}")
+    low, high, step, start, tolerance = (
+        _number(params.get(key), key) for key in ("min", "max", "step", "start", "tolerance")
+    )
+    if not (low < high and step > 0 and low <= start <= high and 0 <= tolerance < high - low):
+        raise Invalid("slider needs min < max, a positive step, start inside, and a small tolerance")
+    count = round((high - low) / step) + 1
+    if abs(low + (count - 1) * step - high) > 1e-6 or count > MAX_FRAMES:
+        raise Invalid(f"slider steps must land on max, with at most {MAX_FRAMES} positions")
+    frames = params.get("frames")
+    if not isinstance(frames, list) or len(frames) != count:
+        raise Invalid("slider needs one frame per position")
+    return {
+        "control": control, "min": low, "max": high, "step": step, "start": start, "tolerance": tolerance,
+        "frames": [_image(frame, f"frames[{i}]") for i, frame in enumerate(frames)],
+    }
+
+
+def _params_autopsy(params: Mapping[str, Any]) -> dict[str, Any]:
+    if params.get("tag") not in rules.CRITIQUE_TAGS:
+        raise Invalid(f"tag must be one of {', '.join(rules.CRITIQUE_TAGS)}")
+    rack_raw = params.get("rack")
+    if not isinstance(rack_raw, list) or len(rack_raw) != 3:
+        raise Invalid("the rack holds exactly 3 pieces")
+    rack = []
+    for index, piece in enumerate(rack_raw):
+        if not isinstance(piece, dict) or not isinstance(piece.get("id"), str) or not SLUG_RE.match(piece["id"]):
+            raise Invalid(f"rack[{index}].id must be a short slug")
+        rack.append({
+            "id": piece["id"], "label": _text(piece.get("label"), f"rack[{index}].label", 60),
+            "thumb": _image(piece.get("thumb"), f"rack[{index}].thumb"), "after": _image(piece.get("after"), f"rack[{index}].after"),
+        })
+    if len({piece["id"] for piece in rack}) != 3:
+        raise Invalid("rack repeats an id")
+    return {"card": _image(params.get("card"), "card"), "tag": params["tag"], "rack": rack}
+
+
+def _stage(raw: Any) -> dict[str, Any]:
+    if not isinstance(raw, dict):
+        raise Invalid("must be an object")
+    if not isinstance(raw.get("id"), str) or not STAGE_RE.match(raw["id"]):
+        raise Invalid("id must look like c1-l1-s1")
+    mechanic = raw.get("mechanic")
+    if mechanic not in MECHANICS:
+        raise Invalid(f"mechanic must be one of {', '.join(MECHANICS)}")
+    kind = raw.get("kind", "concept" if mechanic == "concept" else "diagnostic")
+    if kind not in STAGE_KINDS or (kind == "concept") != (mechanic == "concept"):
+        raise Invalid("kind must be concept for the plate, and diagnostic or transfer otherwise")
+    params = raw.get("params") or {}
+    if not isinstance(params, dict):
+        raise Invalid("params must be an object")
+    stage: dict[str, Any] = {"id": raw["id"], "kind": kind, "mechanic": mechanic}
     if raw.get("rule") not in rules.RULE_TAGS:
         raise Invalid(f"rule must be one of {', '.join(rules.RULE_TAGS)}")
-    return {
-        "id": raw["id"],
-        "type": raw["type"],
-        "prompt": _text(raw.get("prompt"), "prompt"),
-        "images": [_image(image, f"images[{index}]") for index, image in enumerate(images)],
-        "options": options,
-        "answer": raw["answer"],
-        "rule": raw["rule"],
-        "why": _text(raw.get("why"), "why", WHY_MAX),
-    }
+    stage["rule"] = raw["rule"]
+    if mechanic == "concept":
+        stage["title"] = _text(raw.get("title"), "title", 80)
+        stage["params"] = {"caption": _text(params.get("caption"), "caption", 600)}
+        if params.get("art") is not None:
+            stage["params"]["art"] = _image(params["art"], "art")
+        return stage
+    stage["prompt"] = _text(raw.get("prompt"), "prompt")
+    stage["why"] = _text(raw.get("why"), "why", WHY_MAX)
+    answer = raw.get("answer")
+    if mechanic == "choice":
+        stage["params"] = _params_choice(params)
+        if answer not in stage["params"]["options"]:
+            raise Invalid("answer is not one of the options")
+    elif mechanic == "loupe":
+        stage["params"] = _params_loupe(params)
+        if answer not in {spot["id"] for spot in stage["params"]["hotspots"]}:
+            raise Invalid("answer is not one of the hotspots")
+    elif mechanic == "slider":
+        stage["params"] = _params_slider(params)
+        target = _number(answer, "answer")
+        slider = stage["params"]
+        if not slider["min"] <= target <= slider["max"]:
+            raise Invalid("answer is outside the slider")
+        if abs(slider["start"] - target) <= slider["tolerance"]:
+            raise Invalid("the slider must not start on the answer")
+        answer = target
+    else:
+        stage["params"] = _params_autopsy(params)
+        if answer not in {piece["id"] for piece in stage["params"]["rack"]}:
+            raise Invalid("answer is not on the rack")
+    stage["answer"] = answer
+    return stage
+
+
+def _plate(raw: Any) -> dict[str, Any]:
+    if not isinstance(raw, dict):
+        raise Invalid("plate must be an object")
+    return {"no": _text(raw.get("no"), "plate no", 8), "title": _text(raw.get("title"), "plate title", 60),
+            "caption": _text(raw.get("caption"), "plate caption", 200)}
 
 
 def _item(raw: Any, issues: list[str]) -> dict[str, Any]:
     if not isinstance(raw, dict):
         raise Invalid("must be an object")
     if not isinstance(raw.get("id"), str) or not ITEM_RE.match(raw["id"]):
-        raise Invalid("id must look like u1-x1")
+        raise Invalid("id must look like c1-x1")
     if raw.get("issue") not in issues:
         raise Invalid("issue is not one of the exam's issues")
     fixes = _choices(raw.get("fixes"), "fixes")
@@ -154,13 +318,18 @@ def _item(raw: Any, issues: list[str]) -> dict[str, Any]:
     }
 
 
-def _card(raw: Any) -> dict[str, Any]:
-    if not isinstance(raw, dict):
-        raise Invalid("card must be an object")
-    card = {"title": _text(raw.get("title"), "card title"), "body": _text(raw.get("body"), "card body", 600)}
-    if raw.get("swatches"):
-        card["swatches"] = _hexes(raw["swatches"], "card swatches")
-    return card
+def _images_of(stage: Mapping[str, Any]) -> Iterable[Mapping[str, Any]]:
+    params = stage.get("params", {})
+    yield from params.get("images", [])
+    yield from params.get("looks", [])
+    yield from params.get("frames", [])
+    if params.get("art"):
+        yield params["art"]
+    if params.get("card"):
+        yield params["card"]
+    for piece in params.get("rack", []):
+        yield piece["thumb"]
+        yield piece["after"]
 
 
 def _photos_exist(images: Iterable[Mapping[str, Any]], images_dir: Path | None) -> bool:
@@ -170,10 +339,10 @@ def _photos_exist(images: Iterable[Mapping[str, Any]], images_dir: Path | None) 
 
 
 def validate(data: Any, images_dir: Path | None) -> tuple[dict[str, Any], list[str]]:
-    """Return ``(clean manifest, errors)``. Invalid questions and items are dropped, never raised.
+    """Return ``(clean manifest, errors)``. Invalid stages and items are dropped, never raised.
 
-    Each error starts with the id it is about (``u1-l1-q2: answer is not ...``). A lesson is
-    ``ready`` when it keeps at least one question and all its photos are on disk; an exam
+    Each error starts with the id it is about (``c1-l1-s2: answer is not ...``). A lesson is
+    ``ready`` when it keeps at least one answerable stage and all its photos are on disk; an exam
     likewise with at least one item.
     """
     errors: list[str] = []
@@ -189,7 +358,7 @@ def validate(data: Any, images_dir: Path | None) -> tuple[dict[str, Any], list[s
     def attempt(ident: Any, build, *args):
         try:
             return build(*args)
-        except Invalid as exc:
+        except (Invalid, figures.LookError) as exc:
             errors.append(f"{ident}: {exc}")
             return None
 
@@ -200,46 +369,48 @@ def validate(data: Any, images_dir: Path | None) -> tuple[dict[str, Any], list[s
     for unit_raw in units_raw:
         unit_id = unit_raw.get("id") if isinstance(unit_raw, dict) else None
         if not isinstance(unit_id, str) or not UNIT_RE.match(unit_id):
-            errors.append(f"{unit_id}: unit id must look like u1")
+            errors.append(f"{unit_id}: chapter id must look like c1")
             continue
         title = attempt(unit_id, _text, unit_raw.get("title"), "title", 80)
-        if title is None or not claim(unit_id, "unit"):
+        if title is None or not claim(unit_id, "chapter"):
             continue
         lessons = []
         lessons_raw = unit_raw.get("lessons")
         for lesson_raw in lessons_raw if isinstance(lessons_raw, list) else []:
             lesson_id = lesson_raw.get("id") if isinstance(lesson_raw, dict) else None
-            if not isinstance(lesson_id, str) or not LESSON_RE.match(lesson_id):
-                errors.append(f"{lesson_id}: lesson id must look like u1-l1")
+            if not isinstance(lesson_id, str) or not LESSON_RE.match(lesson_id) or not lesson_id.startswith(unit_id + "-"):
+                errors.append(f"{lesson_id}: lesson id must look like {unit_id}-l1")
                 continue
             lesson_title = attempt(lesson_id, _text, lesson_raw.get("title"), "title", 80)
             if lesson_title is None or not claim(lesson_id, "lesson"):
                 continue
             lesson: dict[str, Any] = {"id": lesson_id, "title": lesson_title}
-            if lesson_raw.get("card") is not None:
-                card = attempt(lesson_id, _card, lesson_raw["card"])
-                if card:
-                    lesson["card"] = card
-            questions = []
-            questions_raw = lesson_raw.get("questions")
-            for question_raw in questions_raw if isinstance(questions_raw, list) else []:
-                qid = question_raw.get("id") if isinstance(question_raw, dict) else None
-                question = attempt(qid, _question, question_raw)
-                if question and claim(question["id"], "question"):
-                    questions.append(question)
-            lesson["questions"] = questions
-            lesson["ready"] = bool(questions) and _photos_exist(
-                (image for question in questions for image in question["images"]), images_dir
+            if lesson_raw.get("plate") is not None:
+                plate = attempt(lesson_id, _plate, lesson_raw["plate"])
+                if plate:
+                    lesson["plate"] = plate
+            stages = []
+            stages_raw = lesson_raw.get("stages")
+            for stage_raw in stages_raw if isinstance(stages_raw, list) else []:
+                sid = stage_raw.get("id") if isinstance(stage_raw, dict) else None
+                stage = attempt(sid, _stage, stage_raw)
+                if stage and claim(stage["id"], "stage"):
+                    stages.append(stage)
+            lesson["stages"] = stages
+            lesson["ready"] = any(stage["mechanic"] != "concept" for stage in stages) and _photos_exist(
+                (image for stage in stages for image in _images_of(stage)), images_dir
             )
             lessons.append(lesson)
-        unit: dict[str, Any] = {"id": unit_id, "title": title, "lessons": lessons}
+        no = unit_raw.get("no")
+        unit: dict[str, Any] = {"id": unit_id, "no": no if isinstance(no, int) and 0 < no < len(ROMAN) else int(unit_id[1:]),
+                                "title": title, "lessons": lessons}
         exam_raw = unit_raw.get("exam")
         if isinstance(exam_raw, dict):
             exam_id = exam_raw.get("id")
             exam_title = attempt(exam_id, _text, exam_raw.get("title"), "title", 80)
             issues = attempt(exam_id, _choices, exam_raw.get("issues"), "issues")
-            if not isinstance(exam_id, str) or not EXAM_RE.match(exam_id):
-                errors.append(f"{exam_id}: exam id must look like u1-exam")
+            if not isinstance(exam_id, str) or exam_id != f"{unit_id}-exam":
+                errors.append(f"{exam_id}: exam id must be {unit_id}-exam")
             elif exam_title and issues and claim(exam_id, "exam"):
                 items = []
                 items_raw = exam_raw.get("items")
@@ -258,6 +429,7 @@ def validate(data: Any, images_dir: Path | None) -> tuple[dict[str, Any], list[s
         elif exam_raw is not None:
             errors.append(f"{unit_id}: exam must be an object")
         units.append(unit)
+    units.sort(key=lambda unit: unit["no"])
     return {"units": units}, errors
 
 
@@ -284,6 +456,15 @@ def load_manifest(path: Path | None = None) -> dict[str, Any]:
     return json.loads(_read_manifest(str(path)))
 
 
+def find_lesson(manifest: Mapping[str, Any], lesson_id: str) -> dict[str, Any] | None:
+    """The ready lesson with this id, or ``None``."""
+    return next(
+        (lesson for unit in manifest.get("units", []) for lesson in unit.get("lessons", [])
+         if lesson["id"] == lesson_id and lesson.get("ready")),
+        None,
+    )
+
+
 EXAM_KEY = ("issue", "fix", "why")
 
 
@@ -291,12 +472,25 @@ def _public_image(image: Mapping[str, Any]) -> dict[str, Any]:
     return {"url": f"/lessons/{image['file']}"} if "file" in image else dict(image)
 
 
+def _public_params(params: Mapping[str, Any]) -> dict[str, Any]:
+    out = dict(params)
+    for key in ("images", "looks", "frames"):
+        if key in out:
+            out[key] = [_public_image(image) for image in out[key]]
+    for key in ("art", "card"):
+        if key in out:
+            out[key] = _public_image(out[key])
+    if "rack" in out:
+        out["rack"] = [{**piece, "thumb": _public_image(piece["thumb"]), "after": _public_image(piece["after"])} for piece in out["rack"]]
+    return out
+
+
 def public_manifest(manifest: Mapping[str, Any]) -> dict[str, Any]:
     """What ``GET /api/lessons`` returns. Lesson answers are included (the client checks each tap
-    at once); an exam's are not, since passing it unlocks creating clashes.
+    at once); an exam's are not, since grade_exam hands them back with the results.
 
     Photos become ``{"url": "/lessons/<file>"}``. A lesson or exam that is not ready keeps only
-    its id and title, with no questions.
+    its id and title, with no stages.
     """
     units = []
     for unit in manifest.get("units", []):
@@ -305,22 +499,18 @@ def public_manifest(manifest: Mapping[str, Any]) -> dict[str, Any]:
             if not lesson.get("ready"):
                 lessons.append({"id": lesson["id"], "title": lesson["title"], "ready": False})
                 continue
-            entry = {key: lesson[key] for key in ("id", "title", "card") if key in lesson}
+            entry = {key: lesson[key] for key in ("id", "title", "plate") if key in lesson}
             entry["ready"] = True
-            entry["questions"] = [
-                {**question, "images": [_public_image(image) for image in question["images"]]}
-                for question in lesson["questions"]
-            ]
+            entry["stages"] = [{**stage, "params": _public_params(stage.get("params", {}))} for stage in lesson["stages"]]
             lessons.append(entry)
-        out: dict[str, Any] = {"id": unit["id"], "title": unit["title"], "lessons": lessons}
+        out: dict[str, Any] = {"id": unit["id"], "no": unit.get("no"), "title": unit["title"], "lessons": lessons}
         exam = unit.get("exam")
         if exam and exam.get("ready"):
-            # the exam's key (issue, fix, why) stays here: grade_exam hands it back with the results
             items = [
                 {**{key: value for key, value in item.items() if key not in EXAM_KEY}, "image": _public_image(item["image"])}
                 for item in exam["items"]
             ]
-            out["exam"] = {**exam, "items": items}
+            out["exam"] = {**exam, "items": items, "pass": min(rules.EXAM_PASS, len(items))}
         elif exam:
             out["exam"] = {"id": exam["id"], "title": exam["title"], "ready": False}
         units.append(out)
@@ -330,15 +520,29 @@ def public_manifest(manifest: Mapping[str, Any]) -> dict[str, Any]:
 # -- grading ----------------------------------------------------------------
 
 
+def stage_correct(stage: Mapping[str, Any], given: Any) -> bool:
+    """Is ``given`` (the string the client sent) right for this stage? A concept plate always is."""
+    mechanic = stage["mechanic"]
+    if mechanic == "concept":
+        return True
+    if mechanic == "slider":
+        try:
+            value = float(given)
+        except (TypeError, ValueError):
+            return False
+        return math.isfinite(value) and abs(value - float(stage["answer"])) <= stage["params"]["tolerance"] + 1e-9
+    return given == stage["answer"]
+
+
 def grade_lesson(lesson: Mapping[str, Any], answers: Mapping[str, str]) -> dict[str, Any]:
-    """Count the right final answers. ``complete`` means every question is answered correctly.
+    """Count the right final answers. ``complete`` means every answerable stage is right.
 
     The client re-queues wrong answers until they are right, so a finished lesson sends
     all-correct final answers.
     """
-    questions = lesson.get("questions", [])
-    correct = sum(1 for question in questions if answers.get(question["id"]) == question["answer"])
-    return {"total": len(questions), "correct": correct, "complete": bool(questions) and correct == len(questions)}
+    stages = [stage for stage in lesson.get("stages", []) if stage["mechanic"] != "concept"]
+    correct = sum(1 for stage in stages if stage_correct(stage, answers.get(stage["id"])))
+    return {"total": len(stages), "correct": correct, "complete": bool(stages) and correct == len(stages)}
 
 
 def grade_exam(exam: Mapping[str, Any], answers: Mapping[str, Mapping[str, str]]) -> dict[str, Any]:
@@ -369,10 +573,17 @@ def grade_exam(exam: Mapping[str, Any], answers: Mapping[str, Mapping[str, str]]
 # -- progress ---------------------------------------------------------------
 
 
-def school_progress(manifest: Mapping[str, Any], paid_refs: Iterable[str]) -> dict[str, Any]:
-    """Where the player is: done lessons, unlocked and passed exams, the next step, the judge badge.
+def new_left(today_refs: Iterable[str]) -> int:
+    """New lessons still open today, from the refs paid today (``lesson:`` and ``exam:`` count)."""
+    fresh = sum(1 for ref in today_refs if isinstance(ref, str) and ref.split(":", 1)[0] in ("lesson", "exam"))
+    return max(0, rules.LESSONS_PER_DAY - fresh)
 
-    ``lesson:<lesson id>`` in the ledger means a lesson is done, ``exam:<unit id>`` a passed exam.
+
+def school_progress(manifest: Mapping[str, Any], paid_refs: Iterable[str], today_refs: Iterable[str] = ()) -> dict[str, Any]:
+    """Where the player is: done lessons, unlocked and passed exams, the next step, the judge badge,
+    and ``newLeft``, the new lessons still open today.
+
+    ``lesson:<lesson id>`` in the ledger means a lesson is done, ``exam:<chapter id>`` a passed exam.
     """
     paid = set(paid_refs)
     units = []
@@ -386,7 +597,10 @@ def school_progress(manifest: Mapping[str, Any], paid_refs: Iterable[str]) -> di
             done = f"lesson:{lesson['id']}" in paid
             done_count += done
             ready = bool(lesson.get("ready"))
-            lessons.append({"id": lesson["id"], "title": lesson["title"], "ready": ready, "done": done})
+            row = {"id": lesson["id"], "title": lesson["title"], "ready": ready, "done": done}
+            if lesson.get("plate"):
+                row["plate"] = lesson["plate"]["no"]
+            lessons.append(row)
             if current is None and ready and not done:
                 current = lesson["id"]
         ready_lessons = [lesson for lesson in lessons if lesson["ready"]]
@@ -395,14 +609,16 @@ def school_progress(manifest: Mapping[str, Any], paid_refs: Iterable[str]) -> di
             passed = f"exam:{unit['id']}" in paid
             judge = judge or passed
             unlocked = bool(ready_lessons) and all(lesson["done"] for lesson in ready_lessons)
-            exam = {"id": unit["exam"]["id"], "ready": bool(unit["exam"].get("ready")), "unlocked": unlocked, "passed": passed}
-            if next_exam is None and exam["ready"] and unlocked and not passed:
+            exam = {"id": unit["exam"]["id"], "title": unit["exam"]["title"], "ready": bool(unit["exam"].get("ready")),
+                    "unlocked": unlocked, "passed": passed}
+            if next_exam is None and current is None and exam["ready"] and unlocked and not passed:
                 next_exam = exam["id"]
-        units.append({"id": unit["id"], "title": unit["title"], "lessons": lessons, "exam": exam})
-    return {"units": units, "current": current or next_exam, "judge": judge, "lessonsDone": done_count}
+        units.append({"id": unit["id"], "no": unit.get("no"), "title": unit["title"], "lessons": lessons, "exam": exam})
+    return {"units": units, "current": current or next_exam, "judge": judge, "lessonsDone": done_count,
+            "newLeft": new_left(today_refs)}
 
 
-# -- build ------------------------------------------------------------------
+# -- build: CSV choice lessons -------------------------------------------------
 
 CSV_COLUMNS = (
     "unit,unit_title,lesson,lesson_title,qid,type,prompt,image_1,image_2,options,answer,rule,why,"
@@ -441,46 +657,36 @@ def _image_cell(cell: str, qid: str, suffix: str, photos: Path, images: Path) ->
     return {"file": name}
 
 
-def build(src: Path, out: Path) -> tuple[dict[str, Any], list[str]]:
-    """Read ``src/questions.csv`` and ``src/photos``, write ``out/images`` and ``out/manifest.json``.
-
-    Returns ``(manifest, errors)``; each error starts with ``row N`` (the CSV row, header is 1).
-    """
-    errors: list[str] = []
-    images = out / "images"
-    images.mkdir(parents=True, exist_ok=True)
-    rows_by_id: dict[str, int] = {}
-    units: dict[str, dict[str, Any]] = {}
+def _read_csv(src: Path, images: Path, chapter: dict[str, Any], errors: list[str], rows_by_id: dict[str, str]) -> None:
+    """Add the CSV's choice lessons (a rule card becomes the concept plate) and exam rows to ``chapter``."""
+    path = src / "questions.csv"
+    if not path.is_file():
+        return
     lessons: dict[str, dict[str, Any]] = {}
-    exams: dict[str, dict[str, Any]] = {}
-    try:
-        handle = (src / "questions.csv").open(newline="", encoding="utf-8-sig")
-    except OSError as exc:
-        return copy.deepcopy(EMPTY), [f"row 0: cannot read questions.csv: {exc}"]
-    with handle:
+    with path.open(newline="", encoding="utf-8-sig") as handle:
         reader = csv.DictReader(handle)
         missing = [column for column in CSV_COLUMNS if column not in (reader.fieldnames or [])]
         if missing:
-            return copy.deepcopy(EMPTY), [f"row 1: missing columns {', '.join(missing)}"]
+            errors.append(f"{path.name} row 1: missing columns {', '.join(missing)}")
+            return
         for number, raw in enumerate(reader, start=2):
             row = {key: (value or "").strip() for key, value in raw.items() if key}
-            unit_id, qid = row["unit"], row["qid"]
-            if not unit_id or not qid:
-                errors.append(f"row {number}: unit and qid are required")
+            qid = row["qid"]
+            where = f"{src.name}/questions.csv row {number}"
+            if row["unit"] != chapter["id"] or not qid:
+                errors.append(f"{where}: unit must be {chapter['id']} and qid is required")
                 continue
-            rows_by_id.setdefault(qid, number)
-            unit = units.setdefault(unit_id, {"id": unit_id, "title": row["unit_title"], "lessons": []})
-            unit["title"] = unit["title"] or row["unit_title"]
+            rows_by_id.setdefault(qid, where)
             try:
                 first = _image_cell(row["image_1"], qid, "", src / "photos", images)
                 second = _image_cell(row["image_2"], qid, "-b", src / "photos", images)
             except Invalid as exc:
-                errors.append(f"row {number}: {qid}: {exc}")
+                errors.append(f"{where}: {qid}: {exc}")
                 continue
             pictures = [image for image in (first, second) if image]
             if row["type"] == "exam":
-                exam = exams.setdefault(unit_id, {"id": f"{unit_id}-exam", "title": "", "issues": [], "items": []})
-                exam["title"] = exam["title"] or row["lesson_title"] or f"{unit['title']} exam"
+                exam = chapter.setdefault("exam", {"id": f"{chapter['id']}-exam", "title": "", "issues": [], "items": []})
+                exam["title"] = exam["title"] or row["lesson_title"]
                 exam["issues"] = exam["issues"] or _split(row.get("issues", ""))
                 exam["items"].append(
                     {"id": qid, "prompt": row.get("prompt", ""), "image": pictures[0] if pictures else None, "issue": row["answer"],
@@ -489,32 +695,206 @@ def build(src: Path, out: Path) -> tuple[dict[str, Any], list[str]]:
                 continue
             lesson = lessons.get(row["lesson"])
             if lesson is None:
-                lesson = lessons[row["lesson"]] = {"id": row["lesson"], "title": row["lesson_title"], "questions": []}
-                unit["lessons"].append(lesson)
-            if (row["card_title"] or row["card_body"]) and "card" not in lesson:
-                lesson["card"] = {
-                    "title": row["card_title"], "body": row["card_body"], "swatches": _split(row["card_swatches"])
-                }
-            lesson["questions"].append(
-                {"id": qid, "type": row["type"], "prompt": row["prompt"], "images": pictures,
-                 "options": _split(row["options"]), "answer": row["answer"], "rule": row["rule"], "why": row["why"]}
-            )
-    for unit_id, exam in exams.items():
-        units[unit_id]["exam"] = exam
-    manifest, problems = validate({"units": list(units.values())}, images)
+                lesson = lessons[row["lesson"]] = {"id": row["lesson"], "title": row["lesson_title"], "stages": []}
+                chapter["lessons"].append(lesson)
+            if row["card_title"] or row["card_body"]:
+                if not lesson["stages"] or lesson["stages"][0]["mechanic"] != "concept":
+                    art = {"swatches": _split(row["card_swatches"])} if row["card_swatches"] else None
+                    lesson["stages"].insert(0, {
+                        "id": f"{row['lesson']}-s0", "kind": "concept", "mechanic": "concept", "rule": row["rule"],
+                        "title": row["card_title"], "params": {"caption": row["card_body"], **({"art": art} if art else {})},
+                    })
+                    lesson["plate"] = {"title": row["card_title"], "caption": row["card_body"]}
+            lesson["stages"].append({
+                "id": qid, "kind": "diagnostic", "mechanic": "choice", "prompt": row["prompt"], "rule": row["rule"],
+                "why": row["why"], "answer": row["answer"],
+                "params": {"type": "pick" if row["type"] == "pick" else "list", "images": pictures, "options": _split(row["options"])},
+            })
+
+
+# -- build: drawn lessons (chapter.toml) ---------------------------------------
+
+
+def _look(looks: Mapping[str, Any], name: Any, where: str) -> dict[str, Any]:
+    if isinstance(name, Mapping):
+        return figures.normalize(name)
+    if not isinstance(name, str) or name not in looks:
+        raise Invalid(f"{where}: unknown look {name!r}")
+    return figures.normalize(looks[name])
+
+
+def _swap(look: Mapping[str, Any], piece: Mapping[str, Any]) -> dict[str, Any]:
+    """The look with one garment replaced: ``piece`` names the part and its new fields."""
+    part = piece.get("part")
+    if part not in ("top", "bottom", "shoes", "layer"):
+        raise Invalid("rack piece part must be top, bottom, shoes or layer")
+    out = {key: dict(value) for key, value in look.items()}
+    out[part] = {**out.get(part, {}), **{key: value for key, value in piece.items() if key not in ("part", "id", "label")}}
+    return figures.normalize(out)
+
+
+CROP_FOR = {"top": "waist", "layer": "waist", "bottom": "legs", "shoes": "hem"}
+
+
+def _drawn_stage(raw: Mapping[str, Any], looks: Mapping[str, Any], sid: str, kind: str, rule: str) -> dict[str, Any]:
+    """Turn one ``[[lessons.stages]]`` table into a STAGE, drawing its art."""
+    mechanic = raw.get("mechanic")
+    stage: dict[str, Any] = {"id": sid, "kind": kind, "mechanic": mechanic, "rule": raw.get("rule", rule),
+                             "prompt": raw.get("prompt"), "why": raw.get("why"), "answer": raw.get("answer")}
+    labels = raw.get("labels") or []
+    if mechanic == "choice":
+        names = raw.get("looks") or []
+        images = [{"svg": figures.look_svg(_look(looks, name, sid), labels[i] if i < len(labels) else f"Look {chr(65 + i)}")}
+                  for i, name in enumerate(names)]
+        options = raw.get("options") or [chr(65 + i) for i in range(len(names))]
+        stage["params"] = {"type": "pick" if names else "list", "images": images, "options": options}
+    elif mechanic == "loupe":
+        names = raw.get("looks") or []
+        if len(names) != 2:
+            raise Invalid(f"{sid}: a loupe needs looks = [A, B]")
+        first, second = (_look(looks, name, sid) for name in names)
+        hotspots = []
+        for spot in raw.get("hotspots") or []:
+            x, y = figures.anchor(first, spot.get("at", spot.get("id")))
+            hotspots.append({"id": spot.get("id"), "x": x, "y": y, "r": spot.get("r", 0.07), "label": spot.get("label")})
+        stage["params"] = {"looks": [{"svg": figures.look_svg(first, "Look A")}, {"svg": figures.look_svg(second, "Look B")}],
+                           "hotspots": hotspots}
+    elif mechanic == "slider":
+        look = _look(looks, raw.get("look"), sid)
+        control = raw.get("control")
+        low, high, step = (float(raw.get(key, 0)) for key in ("min", "max", "step"))
+        count = round((high - low) / step) + 1 if step > 0 else 0
+        if not 1 < count <= MAX_FRAMES:
+            raise Invalid(f"{sid}: slider needs between 2 and {MAX_FRAMES} positions")
+        values = [round(low + index * step, 4) for index in range(count)]
+        target, tolerance = float(raw.get("answer", 0)), float(raw.get("tolerance", 0))
+        if control in ("tuck", "rise") and abs(figures.measure(look, control, target) - 1 / 3) > 0.01:
+            raise Invalid(f"{sid}: the target does not draw a one-third break")
+        frames = figures.slider_frames(look, control, values, target, tolerance, raw.get("label") or "The look")
+        stage["params"] = {"control": control, "min": low, "max": high, "step": step, "start": float(raw.get("start", low)),
+                           "tolerance": tolerance, "frames": [{"svg": frame} for frame in frames]}
+        stage["answer"] = target
+    elif mechanic == "autopsy":
+        look = _look(looks, raw.get("look"), sid)
+        rack = []
+        for piece in raw.get("rack") or []:
+            after = _swap(look, piece)
+            crop = CROP_FOR.get(piece.get("part"), "full")
+            rack.append({"id": piece.get("id"), "label": piece.get("label"),
+                         "thumb": {"svg": figures.crop_svg(after, crop, piece.get("label") or "")},
+                         "after": {"svg": figures.look_svg(after, f"With the {piece.get('label', 'swap')}")}})
+        stage["params"] = {"card": {"svg": figures.look_svg(look, "The losing look")}, "tag": raw.get("tag"), "rack": rack}
+    else:
+        raise Invalid(f"{sid}: mechanic must be choice, loupe, slider or autopsy")
+    return stage
+
+
+def _drawn_chapter(spec: Mapping[str, Any], chapter: dict[str, Any], errors: list[str]) -> None:
+    """Add a chapter.toml's lessons (plate, then stages) and exam to ``chapter``."""
+    looks = spec.get("looks") or {}
+    for raw in spec.get("lessons") or []:
+        lid = raw.get("id")
+        try:
+            rule = raw.get("rule", "proportion")
+            panels = []
+            for panel in raw.get("concept") or []:
+                panels.append({**panel, "look": _look(looks, panel.get("look"), str(lid))})
+            plate_no = raw.get("plate")
+            concept = {
+                "id": f"{lid}-s1", "kind": "concept", "mechanic": "concept", "rule": rule, "title": raw.get("title"),
+                "params": {"caption": raw.get("caption"),
+                           **({"art": {"svg": figures.plate_svg(panels, raw.get("title") or "Plate")}} if panels else {})},
+            }
+            stages = [concept]
+            for index, stage_raw in enumerate(raw.get("stages") or [], start=2):
+                kind = stage_raw.get("kind", "diagnostic" if index == 2 else "transfer")
+                stages.append(_drawn_stage(stage_raw, looks, f"{lid}-s{index}", kind, rule))
+        except (Invalid, figures.LookError) as exc:
+            errors.append(f"{lid}: {exc}")
+            continue
+        chapter["lessons"].append({"id": lid, "title": raw.get("title"),
+                                   "plate": {"no": plate_no, "title": raw.get("title"), "caption": raw.get("caption")},
+                                   "stages": stages})
+    exam = spec.get("exam")
+    if isinstance(exam, Mapping):
+        items = []
+        for raw in exam.get("items") or []:
+            try:
+                look = _look(looks, raw.get("look"), str(raw.get("id")))
+            except (Invalid, figures.LookError) as exc:
+                errors.append(f"{raw.get('id')}: {exc}")
+                continue
+            items.append({**{key: value for key, value in raw.items() if key != "look"},
+                          "image": {"svg": figures.look_svg(look, "The look to judge")}})
+        chapter["exam"] = {"id": f"{chapter['id']}-exam", "title": exam.get("title"), "issues": exam.get("issues"), "items": items}
+
+
+def _number_plates(chapter: Mapping[str, Any]) -> None:
+    """CSV lessons have no plate number: give them ``<roman>.<n>`` in order."""
+    roman = ROMAN[chapter["no"]] if 0 < chapter["no"] < len(ROMAN) else str(chapter["no"])
+    for index, lesson in enumerate(chapter["lessons"], start=1):
+        plate = lesson.setdefault("plate", {"title": lesson["title"], "caption": lesson["title"]})
+        plate.setdefault("no", f"{roman}.{index}")
+        plate["title"] = plate.get("title") or lesson["title"]
+        plate["caption"] = plate.get("caption") or lesson["title"]
+
+
+def build(src: Path, out: Path) -> tuple[dict[str, Any], list[str]]:
+    """Read every ``src/chapter-N/`` folder and write ``out/images`` and ``out/manifest.json``.
+
+    Returns ``(manifest, errors)``. Each error names the file row or the id it is about.
+    """
+    errors: list[str] = []
+    images = out / "images"
+    images.mkdir(parents=True, exist_ok=True)
+    rows_by_id: dict[str, str] = {}
+    chapters = []
+    folders = sorted((path for path in src.glob("chapter-*") if path.is_dir()), key=lambda path: path.name)
+    if not folders:
+        return copy.deepcopy(EMPTY), [f"{src}: no chapter-N folders"]
+    for folder in folders:
+        try:
+            spec = tomllib.loads((folder / "chapter.toml").read_text(encoding="utf-8"))
+        except (OSError, tomllib.TOMLDecodeError) as exc:
+            errors.append(f"{folder.name}/chapter.toml: {exc}")
+            continue
+        head = spec.get("chapter") or {}
+        chapter: dict[str, Any] = {"id": head.get("id"), "no": head.get("no"), "title": head.get("title"), "lessons": []}
+        if not isinstance(chapter["id"], str) or not UNIT_RE.match(chapter["id"]) or not isinstance(chapter["no"], int):
+            errors.append(f"{folder.name}/chapter.toml: [chapter] needs id like c1 and a whole-number no")
+            continue
+        _drawn_chapter(spec, chapter, errors)
+        _read_csv(folder, images, chapter, errors, rows_by_id)
+        _number_plates(chapter)
+        chapters.append(chapter)
+    manifest, problems = validate({"units": chapters}, images)
     for problem in problems:
         where = rows_by_id.get(problem.split(":", 1)[0])
-        errors.append(f"row {where}: {problem}" if where else f"manifest: {problem}")
-    (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+        errors.append(f"{where}: {problem}" if where else f"manifest: {problem}")
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=1, ensure_ascii=False) + "\n")
+    (out / "outline.json").write_text(json.dumps(outline(manifest), indent=1, ensure_ascii=False) + "\n")
     return manifest, errors
+
+
+def outline(manifest: Mapping[str, Any]) -> dict[str, Any]:
+    """The chapters without their stages: ids, titles, plates and readiness. The design preview
+    (``VITE_DEMO``) bundles this small file and loads the full manifest only on the Learn page."""
+    units = []
+    for unit in manifest.get("units", []):
+        lessons = [{"id": lesson["id"], "title": lesson["title"], "ready": lesson.get("ready", False),
+                    **({"plate": lesson["plate"]["no"]} if lesson.get("plate") else {})} for lesson in unit.get("lessons", [])]
+        exam = unit.get("exam")
+        units.append({"id": unit["id"], "no": unit.get("no"), "title": unit["title"], "lessons": lessons,
+                      "exam": {"id": exam["id"], "title": exam["title"], "ready": exam.get("ready", False)} if exam else None})
+    return {"units": units}
 
 
 def main(argv: list[str] | None = None) -> int:
     """Entry point for the ``aura-lessons`` command."""
     parser = argparse.ArgumentParser(prog="aura-lessons", description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
-    cmd = sub.add_parser("build", help="turn questions.csv and photos/ into the manifest and images")
-    cmd.add_argument("src", help="folder holding questions.csv and photos/")
+    cmd = sub.add_parser("build", help="turn lessons/src/chapter-N folders into the manifest and images")
+    cmd.add_argument("src", help="folder holding the chapter-N folders")
     cmd.add_argument("--out", help="lessons directory (default: AURA_LESSONS_DIR)")
     args = parser.parse_args(argv)
     if args.out:
@@ -527,7 +907,7 @@ def main(argv: list[str] | None = None) -> int:
     for error in errors:
         print(error, file=sys.stderr)
     count = sum(len(unit["lessons"]) for unit in manifest["units"])
-    print(f"wrote {len(manifest['units'])} units and {count} lessons to {out}")
+    print(f"wrote {len(manifest['units'])} chapters and {count} lessons to {out}")
     return 1 if errors else 0
 
 

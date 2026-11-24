@@ -73,7 +73,8 @@ TASTE_UNLOCK_REWARD = 25
 # Style School (ledger kinds ``lesson`` and ``exam``, refs ``lesson:<id>`` and ``exam:<unit id>``):
 # each is paid once per player. Either one, and a mirror photo, also counts as a streak day.
 LESSON_REWARD = 10
-EXAM_REWARD = 40
+EXAM_REWARD = 10  # the Synthesis Exam pays like a lesson (owner, 2026-11-24)
+LESSONS_PER_DAY = 2  # new paid lessons (and exams) a day; aura_grant_lesson enforces it
 EXAM_PASS = 4  # items right (issue and fix both) out of a unit's 5 to pass the exam
 PHOTO_BONUS = 5  # a mirror photo pays this once a day, on top of the streak bonus (kind ``photo``)
 # The five style rules a question teaches and a critique can tag; ``theme`` stays valid for old rows.

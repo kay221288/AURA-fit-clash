@@ -1,0 +1,94 @@
+{
+ "units": [
+  {
+   "id": "c1",
+   "no": 1,
+   "title": "The Cutting Room",
+   "lessons": [
+    {
+     "id": "c1-l1",
+     "title": "The Canvas",
+     "ready": true,
+     "plate": "I.1"
+    },
+    {
+     "id": "c1-l2",
+     "title": "Thirds",
+     "ready": true,
+     "plate": "I.2"
+    },
+    {
+     "id": "c1-l3",
+     "title": "The Seam",
+     "ready": true,
+     "plate": "I.3"
+    },
+    {
+     "id": "c1-l4",
+     "title": "The Break",
+     "ready": true,
+     "plate": "I.4"
+    },
+    {
+     "id": "c1-l5",
+     "title": "Volume",
+     "ready": true,
+     "plate": "I.5"
+    },
+    {
+     "id": "c1-l6",
+     "title": "Weight",
+     "ready": true,
+     "plate": "I.6"
+    }
+   ],
+   "exam": {
+    "id": "c1-exam",
+    "title": "Synthesis",
+    "ready": true
+   }
+  },
+  {
+   "id": "c2",
+   "no": 2,
+   "title": "The Dye House",
+   "lessons": [
+    {
+     "id": "c2-l1",
+     "title": "Neutrals",
+     "ready": true,
+     "plate": "II.1"
+    },
+    {
+     "id": "c2-l2",
+     "title": "Monochrome & tonal",
+     "ready": true,
+     "plate": "II.2"
+    },
+    {
+     "id": "c2-l3",
+     "title": "Colour wheel pairs",
+     "ready": true,
+     "plate": "II.3"
+    },
+    {
+     "id": "c2-l4",
+     "title": "The 60-30-10 rule",
+     "ready": true,
+     "plate": "II.4"
+    },
+    {
+     "id": "c2-l5",
+     "title": "Warm vs cool & occasion",
+     "ready": true,
+     "plate": "II.5"
+    }
+   ],
+   "exam": {
+    "id": "c2-exam",
+    "title": "Color exam",
+    "ready": true
+   }
+  }
+ ]
+}

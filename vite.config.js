@@ -9,6 +9,9 @@ const api = process.env.AURA_API_URL || 'http://127.0.0.1:8000';
 // the server to load the landing script from Vite instead of the built manifest.
 const about = '^/about/?(\\?.*)?$';
 
+// Only lesson photos go to the API: the demo imports lessons/*.json as modules from Vite.
+const lessonPhotos = '^/lessons/[^/?]+\\.webp';
+
 export default defineConfig({
   build: {
     manifest: true,
@@ -20,7 +23,7 @@ export default defineConfig({
       '/api': { target: api, changeOrigin: true },
       '/catalog': { target: api, changeOrigin: true },
       '/practice': { target: api, changeOrigin: true },
-      '/lessons': { target: api, changeOrigin: true },
+      [lessonPhotos]: { target: api, changeOrigin: true },
     },
   },
   preview: {
@@ -29,7 +32,7 @@ export default defineConfig({
       '/api': { target: api, changeOrigin: true },
       '/catalog': { target: api, changeOrigin: true },
       '/practice': { target: api, changeOrigin: true },
-      '/lessons': { target: api, changeOrigin: true },
+      [lessonPhotos]: { target: api, changeOrigin: true },
     },
   },
 });

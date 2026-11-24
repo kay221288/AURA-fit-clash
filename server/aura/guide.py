@@ -79,7 +79,8 @@ def next_move(store: Mapping[str, Any]) -> dict[str, Any]:
     today = store.get("today") or {}
     paid_votes_left = max(0, (today.get("voteCap") or 0) - (today.get("votes") or 0))
     entries_left = max(0, (today.get("entryCap") or 0) - (today.get("entries") or 0))
-    lesson = _current_lesson(school)
+    # no new lesson to suggest once today's are taken (rules.LESSONS_PER_DAY)
+    lesson = _current_lesson(school) if school.get("newLeft", 1) else None
 
     if lesson and not school.get("lessonsDone"):
         return _lesson_move()

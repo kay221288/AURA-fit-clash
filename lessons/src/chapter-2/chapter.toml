@@ -1,0 +1,8 @@
+# Chapter II: The Dye House. For now it holds the approved Unit 1 Color lessons
+# (questions.csv, swatch questions drawn in code). Its photo rows build once the photos arrive.
+# The rest of the spec's Chapter II comes in P4.
+
+[chapter]
+id = "c2"
+no = 2
+title = "The Dye House"
