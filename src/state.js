@@ -20,7 +20,6 @@ export const S = {
   // navigation
   view: 'Learn',
   lastView: '',
-  mobileOpen: false,
   filter: 'All pieces',
   query: '',
   modal: '',

@@ -1,6 +1,7 @@
 const iconPaths = {
   Pin: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/>',
   Learn: '<path d="M2.5 9 12 4.5 21.5 9 12 13.5 2.5 9Z"/><path d="M6.5 11v4.5c1.5 1.6 3.4 2.4 5.5 2.4s4-.8 5.5-2.4V11M21.5 9v5"/>',
+  Lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   Wardrobe: '<path d="m12 3 8 4-2 4-3-2v12H9V9L6 11 4 7l8-4Z"/><path d="M9 9c1 2 5 2 6 0"/>',
   Battle: '<path d="M8 4h8v5a4 4 0 0 1-8 0V4ZM8 6H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4M12 13v5m-4 3h8m-7 0v-3h6v3"/>',
   Explore: '<circle cx="12" cy="12" r="9"/><path d="m15.6 8.4-2.4 5.1-4.8 2.1 2.2-5 5-2.2Z"/>',
