@@ -19,7 +19,7 @@ import './school.css';
 import { heroPhoto, heroPhotoAvif } from './lib/media.js';
 import { CATEGORIES, MAX_PHOTOS, NOT_A_PHOTO, fillQueue, queuedForms, releasePiece, resetQueue, withRetry } from './lib/pieceQueue.js';
 import { AI_PROVIDERS, aiKey, clearAiKey, saveAiKey } from './lib/aiKey.js';
-import { NAV_LABELS, S, VIEWS } from './state.js';
+import { CLASH_VIEWS, NAV_LABELS, S, clashOpen, views } from './state.js';
 import { e, I, sparkle, avatar } from './lib/ui.js';
 import { wardrobePage } from './views/wardrobe.js';
 import { challengesPage, countdown } from './views/challenges.js';
@@ -32,7 +32,7 @@ import { fitReport, renderModal } from './views/modals.js';
 
 const root = document.querySelector('#root');
 // Pages without a tab of their own light the tab they belong to.
-const TAB_OF = { Challenges: 'Battle', Leaderboard: 'Battle', 'Vote History': 'Battle', Wardrobe: 'Profile' };
+const TAB_OF = { Challenges: 'Battle', Leaderboard: 'Battle', 'Vote History': 'Battle' };
 const isActiveView = (label) => S.view === label || TAB_OF[S.view] === label;
 let refreshInFlight = false;
 let realtimeTimer = null;
@@ -99,10 +99,14 @@ async function refresh(isBackground = false) {
     const prevAura = S.store?.auraPoints;
     const prevLevel = S.store?.level?.level;
     const prevRefs = new Set((S.store?.recentRewards || []).map((reward) => reward.ref));
+    const clashWas = S.store ? S.store.clashUnlocked !== false : null; // null on first load: no unlock moment
     S.store = nextStore;
+    S.clashJustOpened = clashWas === false && nextStore.clashUnlocked !== false;
+    const justOpened = S.clashJustOpened;
     if (S.saving?.length) { const ids = new Set(nextStore.wardrobe.map((item) => item.id)); S.saving = S.saving.filter((job) => !(job.status === 'done' && ids.has(job.itemId))); }
     let rewardNote = '';
     if (prevAura != null && data.auraPoints > prevAura) rewardNote = celebrate(data.auraPoints - prevAura, prevLevel, prevRefs);
+    if (justOpened && S.modal !== 'reward') rewardNote = rewardNote ? `${rewardNote} · Clash unlocked` : 'Clash unlocked'; // a level-up says it in its sheet
 
     if (
       S.store.tasteMatch?.unlocked &&
@@ -146,13 +150,14 @@ const REWARD_LABELS = { vote: 'Vote', critique: 'Critique', entry: 'Look entered
 // Small gains get a toast; a level-up or a win gets the full reward sheet.
 // Returns the toast text, shown after the next render.
 function celebrate(gain, prevLevel, prevRefs) {
+  const unlocked = S.clashJustOpened; S.clashJustOpened = false; // said once, by this sheet or the toast
   const fresh = (S.store.recentRewards || []).filter((reward) => !prevRefs.has(reward.ref));
   const won = fresh.some((reward) => reward.kind === 'win');
   const level = S.store.level || { level: 1 };
   const levelUp = prevLevel != null && level.level > prevLevel;
   if (won || levelUp) {
     const sources = [...new Set(fresh.map((reward) => REWARD_LABELS[reward.kind] || 'AURA'))];
-    S.reward = { from: levelUp ? 0 : S.auraShown ?? 0, to: S.store.aura || 0, gain, won, levelUp, level, sources };
+    S.reward = { from: levelUp ? 0 : S.auraShown ?? 0, to: S.store.aura || 0, gain, won, levelUp, level, sources, unlocked: Boolean(unlocked) };
     S.modal = 'reward';
     return '';
   }
@@ -264,7 +269,8 @@ function grow(from, update) {
 }
 
 function go(view, { keepQuery = false } = {}) {
-  const next = view === 'Explore' ? 'Challenges' : view;
+  const asked = view === 'Explore' ? 'Challenges' : view;
+  const next = CLASH_VIEWS.has(asked) && !clashOpen() ? 'Learn' : asked;
   const changed = next !== S.view;
   if (changed && S.view === 'Learn') { S.lesson = null; S.exam = null; }
   S.view = next;
@@ -345,6 +351,8 @@ function openWelcome() {
 function render() {
   if (!S.user || !S.store) { renderAuth(); return; }
   if (S.tutorialFor !== S.user.id) { S.tutorial = readTutorial(); S.duelTutorial = readDuelTutorial(); S.duelOffered = false; S.tutorialFor = S.user.id; S.welcomePick = ''; openWelcome(); }
+  // Clash pages wait for the unlock; a stale /battle link lands on Learn without a Back bounce.
+  if (!clashOpen() && CLASH_VIEWS.has(S.view)) { S.view = 'Learn'; history.replaceState(null, '', urlFor('Learn')); }
   const firstPaint = !S.countersShown;
   // A new id per page means the page's nodes are new, so its entrance plays once; re-renders morph in place.
   paint(`<div class="app-shell">
@@ -353,8 +361,8 @@ function render() {
     <main class="main-area" id="main-content"><header class="topbar">
       <button class="mobile-menu" data-action="mobile-nav" aria-label="Menu" aria-expanded="${S.mobileOpen}" aria-controls="side-menu">${I('Menu', 22)}</button>
       <span class="mobile-brand">AURA <i>Fit &amp; Clash</i></span><div class="topbar-spacer"></div>
-      <label class="search-box">${I('Search', 17)}<input id="theme-search" type="search" placeholder="Search challenges…" aria-label="Search challenges" value="${e(S.query)}"></label><button class="search-jump" data-action="search" aria-label="Search challenges">${I('Search', 19)}</button>
-      <button class="spark-button" aria-label="Play a round" title="Play a round" data-view="Battle">${sparkle()}</button>
+      ${clashOpen() ? `<label class="search-box">${I('Search', 17)}<input id="theme-search" type="search" placeholder="Search challenges…" aria-label="Search challenges" value="${e(S.query)}"></label><button class="search-jump" data-action="search" aria-label="Search challenges">${I('Search', 19)}</button>
+      <button class="spark-button" aria-label="Play a round" title="Play a round" data-view="Battle">${sparkle()}</button>` : ''}
       <span class="avatar-wrap"><button class="avatar-button" data-action="profile" aria-label="Open profile, level ${S.store.level?.level || 1}">${avatar(S.store.avatarPath, S.store.name)}</button><span class="level-pip" aria-hidden="true">${S.store.level?.level || 1}</span></span>
     </header><div class="content-wrap view-enter" id="page-${pageKey()}">${renderPage()}</div>${coachDock()}${mobileTabs()}</main>
     ${fitNotices()}${S.modal ? renderModal() : ''}<div id="toast-region" aria-live="polite" data-keep></div>
@@ -399,7 +407,7 @@ function openSharedChallenge() {
   if (!S.user || !S.store || S.modal || S.tutorial?.mode === 'on' || S.finishPending || S.pendingSheet) return;
   let id = null;
   try { id = localStorage.getItem('aura:shared-challenge'); if (id) localStorage.removeItem('aura:shared-challenge'); } catch { return; /* private mode */ }
-  if (id && (S.store.challenges || []).some((challenge) => challenge.id === id)) openSheet('challenge', null, id);
+  if (id && (S.store.challenges || []).some((challenge) => challenge.id === id)) { S.clashPass = true; openSheet('challenge', null, id); }
 }
 
 // The tutorial rings the one thing to tap on the step's page, and ends with a finish sheet.
@@ -449,7 +457,7 @@ function offerDuelTutorial() {
 }
 
 function sidebar(firstPaint = false) {
-  const nav = VIEWS.map((label) => `<button class="nav-item ${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 23)}<span>${NAV_LABELS[label] || label}</span></button>`).join('');
+  const nav = views().map((label) => `<button class="nav-item ${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 23)}<span>${NAV_LABELS[label] || label}</span></button>`).join('');
   return `<aside id="side-menu" class="sidebar ${S.mobileOpen ? 'is-open' : ''} ${firstPaint ? 'is-first' : ''}"><button class="brand-mark" data-view="Learn"><span>AURA:</span><em>Fit &amp; Clash</em></button>${streakStar(S.store.streak || 0, !!S.store.mirrorToday)}<nav class="side-nav" aria-label="Main navigation">${nav}</nav>${auraMeter()}<div class="sidebar-bottom"><button data-modal="how-to">${I('Help', 17)} How to play</button><button data-modal="sign-out">${I('Profile', 17)} Sign out</button></div></aside>`;
 }
 
@@ -460,7 +468,7 @@ function auraMeter() {
 }
 
 function mobileTabs() {
-  return `<nav class="mobile-tabbar" aria-label="Main navigation">${VIEWS.map((label) => `<button class="${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 21)}<span>${NAV_LABELS[label] || label}</span></button>`).join('')}</nav>`;
+  return `<nav class="mobile-tabbar" aria-label="Main navigation">${views().map((label) => `<button class="${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 21)}<span>${NAV_LABELS[label] || label}</span></button>`).join('')}</nav>`;
 }
 
 function renderPage() {

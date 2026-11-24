@@ -436,6 +436,17 @@ def shape_store(
         if photo["date"] and monday <= photo["date"] <= today.isoformat():
             week.setdefault(photo["date"], photo)
 
+    practice_votes = [row["pair_key"] for row in raw.get("practice_votes", []) if row.get("pair_key")]
+    has_voted = bool(own_votes)
+    has_look = any(entry.get("user_id") == user["id"] for entry in entries)
+    starter = guide.starter_quests(
+        (row.get("ref") for row in raw.get("starter", [])),
+        has_voted=has_voted,
+        has_piece=bool(wardrobe),
+        has_look=has_look,
+    )
+    starter_done = {quest["key"]: quest["done"] for quest in starter}
+
     return {
         "name": profile.get("username") or metadata.get("display_name") or email.split("@")[0],
         "userId": user["id"],
@@ -445,15 +456,18 @@ def shape_store(
         "level": level,
         "today": today_progress(today_rewards),
         "earn": earn_table(),
-        "starter": guide.starter_quests(
-            (row.get("ref") for row in raw.get("starter", [])),
-            has_voted=bool(own_votes),
-            has_piece=bool(wardrobe),
-            has_look=any(entry.get("user_id") == user["id"] for entry in entries),
-        ),
+        "starter": starter,
         "ranks": [{"level": floor, "name": name} for floor, name in rules.RANKS],
         "rankedMatches": LEADERBOARD_MIN_MATCHES,
         "duelMinLevel": rules.DUEL_MIN_LEVEL,
+        "clashMinLevel": rules.CLASH_MIN_LEVEL,
+        # A UI gate: level 2, or already played (a vote, a practice vote, an entry), so nobody loses the tab.
+        "clashUnlocked": level["level"] >= rules.CLASH_MIN_LEVEL
+        or has_voted
+        or bool(practice_votes)
+        or has_look
+        or starter_done["vote"]
+        or starter_done["look"],
         "minPieces": rules.MIN_OUTFIT_PIECES,
         "recentRewards": [
             {"kind": row.get("kind"), "amount": row.get("amount") or 0, "ref": row.get("ref")}
@@ -467,7 +481,7 @@ def shape_store(
         "judge": school["judge"],
         "canCreate": school["judge"],  # the Judge badge, not a level, opens creating clashes
         "avatarPath": _image(profile.get("avatar_path") or profile.get("avatar_url"), signed),
-        "practiceVotes": [row["pair_key"] for row in raw.get("practice_votes", []) if row.get("pair_key")],
+        "practiceVotes": practice_votes,
         "wardrobe": wardrobe,
         "outfits": mapped_outfits,
         "entries": entries,

@@ -30,7 +30,7 @@ function profilePage() {
         <p class="profile-quote">“Style is an attitude. Judge the outfit, not the person.”</p>
         <div class="profile-chips"><span>${I('Check', 14)} <b data-countup="${votes.length}">${votes.length}</b> ${votes.length === 1 ? 'vote' : 'votes'} this week</span><span>${I('Wardrobe', 14)} <b data-countup="${mine.length}">${mine.length}</b> ${mine.length === 1 ? 'look' : 'looks'} entered</span><span>${sparkle()} ${tasteChip}</span><span class="profile-since">Member since ${new Date(S.user.created_at).getFullYear()}</span></div>
       </div>
-      <div class="profile-actions"><button class="button profile-edit" data-view="Wardrobe">${I('Wardrobe', 15)} Wardrobe</button><button class="button profile-edit" data-modal="edit-profile">Edit profile</button></div>
+      <div class="profile-actions"><button class="button profile-edit" data-modal="edit-profile">Edit profile</button></div>
     </div>
     <div class="profile-cards">${eloCard(mine)}${meterCard(level)}${streakCard()}</div>
   </section>

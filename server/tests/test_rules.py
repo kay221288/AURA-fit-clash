@@ -168,3 +168,8 @@ def test_streaks():
 @pytest.mark.parametrize("winner,loser", [(1000, 1000), (1300, 900), (800, 1500)])
 def test_delta_is_positive_int(winner, loser):
     assert isinstance(rules.elo_delta(winner, loser), int) and rules.elo_delta(winner, loser) >= 1
+
+
+def test_first_lesson_streak_and_piece_bonus_unlock_clash():
+    tutorial_aura = rules.LESSON_REWARD + rules.streak_reward(1) + rules.STARTER_REWARDS["piece"]
+    assert rules.level_for(tutorial_aura)["level"] >= rules.CLASH_MIN_LEVEL

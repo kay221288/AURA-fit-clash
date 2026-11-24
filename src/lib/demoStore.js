@@ -132,12 +132,13 @@ function withGuide(store) {
       : todo.look && open ? step(todo.look, 'Enter a look', { enter: open.id })
         : duels ? { key: 'judge', title: 'Judge clashes', body: `${duels} waiting for a judge. ${store.today.voteCap - store.today.votes} of your votes still pay today.`, cta: 'Judge now', reward: '+2 AURA each', view: 'Battle' }
           : { key: 'return', title: "That's today done", body: 'Come back tomorrow for your streak bonus.', cta: 'See your wardrobe', reward: '', view: 'Wardrobe' };
-  // server/aura/guide.py tutorial(): a lesson, a vote, then a clash entry.
+  // server/aura/guide.py tutorial(): a lesson, a wardrobe piece, a vote, then a clash entry.
   const entered = mine || Object.values(store.lobby || {}).some((row) => row?.entered);
   const openNow = (store.challenges || []).filter((row) => store.lobby?.[row.id]?.canEnter).sort((a, b) => (store.lobby[b.id].looks || 0) - (store.lobby[a.id].looks || 0));
   const school = schoolProgress(DEMO_LESSONS, store.lessonRefs || []);
   const steps = [
     { key: 'lesson', done: school.lessonsDone >= 1, ready: true },
+    { key: 'piece', done: starter[1].done, ready: false }, // the preview can't save pieces: the coach offers Next step
     { key: 'vote', done: starter[0].done, ready: true },
     { key: 'enter', done: starter[2].done || entered, enter: openNow[0]?.id || null, create: !openNow.length && school.judge },
   ];
@@ -150,7 +151,9 @@ function withGuide(store) {
     { key: 'own', done: made.some((row) => store.lobby?.[row.id]?.entered), enter: made.find((row) => store.lobby?.[row.id]?.canEnter)?.id || null },
   ];
   const duelTutorial = { unlocked: school.judge, steps: duelSteps, current: duelSteps.find((row) => !row.done)?.key || null };
-  return { ...store, starter, nextMove, tutorial, duelTutorial, school, judge: school.judge, canCreate: school.judge };
+  // server/aura/state.py clashUnlocked: level 2, or the player already voted or entered.
+  const clashUnlocked = (store.level?.level || 1) >= 2 || judged > 0 || entered || paid.has('starter:vote') || paid.has('starter:look');
+  return { ...store, starter, nextMove, tutorial, duelTutorial, school, judge: school.judge, canCreate: school.judge, clashUnlocked, clashMinLevel: 2 };
 }
 
 // A sample crowd for the preview, leaning the way the ratings do.
