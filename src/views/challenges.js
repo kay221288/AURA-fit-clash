@@ -1,7 +1,8 @@
-import { S } from '../state.js';
+import { S, clashOpen } from '../state.js';
 import { e, I, sparkle, plural } from '../lib/ui.js';
 import { entriesById } from './battle.js';
 import { duelLocked } from './modals.js';
+import { COPY } from './calibration.js';
 
 const KIND = { duel: '1V1 CLASH', theme: 'WEEKLY THEME' };
 
@@ -16,6 +17,10 @@ const lobbyOf = (id) => (S.store.lobby || {})[id] || { canEnter: false, label: '
 
 // Enter when entries are open; otherwise go judge (or watch) this challenge's duel. A fit still being checked blocks a second entry.
 function lobbyButton(challenge, cls) {
+  // Below level 1 you can't enter: the clash a shared invite opened may still be judged, any other shows the lock.
+  if (!clashOpen()) return challenge.id === S.clashPass
+    ? `<button class="button ${cls}" data-action="watch-challenge" data-id="${e(challenge.id)}">${e(COPY.judgeShared)} ${I('Arrow', 15)}</button>`
+    : `<button class="button ${cls}" data-action="tab-locked" aria-disabled="true">${I('Lock', 15)} ${e(COPY.lockBadge)}</button>`;
   const lobby = lobbyOf(challenge.id);
   const job = (S.fitJobs || []).find((row) => row.challengeId === challenge.id && ['checking', 'entered'].includes(row.status));
   if (job?.status === 'checking') return `<button class="button ${cls}" disabled>Checking your fit…</button>`;
@@ -66,11 +71,11 @@ function championsSection() {
 // The AURA rank ladder, with the player's own rank lit.
 function ranksPanel() {
   const ranks = S.store.ranks || []; if (!ranks.length) return '';
-  const level = S.store.level?.level || 1;
+  const level = S.store.level?.level ?? 0;
   const win = (S.store.earn || []).find((row) => row.label === 'Win a clash');
   return `<aside class="tier-panel" aria-labelledby="tier-title"><div class="tier-head"><i aria-hidden="true"></i><h2 id="tier-title">AURA level</h2><span>YOU · LV ${level}</span></div><ol class="tier-list">${ranks.map((rank, index) => {
     const next = ranks[index + 1]; const reached = level >= rank.level; const yours = reached && (!next || level < next.level);
-    return `<li class="tier ${yours ? 'is-you' : reached ? 'is-reached' : ''}" ${yours ? 'aria-current="true"' : ''}><i aria-hidden="true"></i><span><strong>${e(rank.name)}${yours ? ` ${sparkle()}` : ''}</strong><small>${yours ? 'Your rank' : reached ? 'Reached' : 'Not yet'}</small></span><b>LV ${rank.level}${next ? `–${next.level - 1}` : '+'}</b></li>`;
+    return `<li class="tier ${yours ? 'is-you' : reached ? 'is-reached' : ''}" ${yours ? 'aria-current="true"' : ''}><i aria-hidden="true"></i><span><strong>${e(rank.name)}${yours ? ` ${sparkle()}` : ''}</strong><small>${yours ? 'Your rank' : reached ? 'Reached' : 'Not yet'}</small></span><b>LV ${rank.level}</b></li>`;
   }).join('')}</ol><p class="tier-note">Level up with AURA from votes, critiques and entries.${win ? ` A challenge win pays ${e(win.amount)}.` : ''}</p></aside>`;
 }
 

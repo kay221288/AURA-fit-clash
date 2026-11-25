@@ -49,9 +49,15 @@ def _move(key: str, title: str, body: str, cta: str, reward: str = "", **target:
     return {"key": key, "title": title, "body": body, "cta": cta, "reward": reward, **target}
 
 
-def _is_judge(store: Mapping[str, Any]) -> bool:
-    """The Judge badge (a passed Style School exam) is what lets a player create clashes."""
-    return bool(store.get("judge") or (store.get("school") or {}).get("judge"))
+def _unlocked(store: Mapping[str, Any], feature: str) -> bool:
+    """Is a level-gated feature open (``store["unlocks"]``: closet, clash, duel, layered)?
+
+    A store with no ``unlocks`` is treated as past the closet and clash gates but not the duel one.
+    """
+    unlocks = store.get("unlocks")
+    if unlocks is None:
+        return feature in ("closet", "clash")
+    return bool(unlocks.get(feature))
 
 
 def _current_lesson(school: Mapping[str, Any]) -> str | None:
@@ -71,7 +77,7 @@ def next_move(store: Mapping[str, Any]) -> dict[str, Any]:
     todo = {quest["key"]: quest for quest in store.get("starter", []) if not quest["done"]}
     duels = len(store.get("matchups") or []) + len(store.get("practice") or [])
     school = store.get("school") or {}
-    judge = _is_judge(store)
+    can_create = _unlocked(store, "duel")
     lobby = store.get("lobby") or {}
     enterable = next(
         (row for row in store.get("challenges") or [] if (lobby.get(row.get("id")) or {}).get("canEnter")), None
@@ -84,6 +90,13 @@ def next_move(store: Mapping[str, Any]) -> dict[str, Any]:
 
     if lesson and not school.get("lessonsDone"):
         return _lesson_move()
+    if not (_unlocked(store, "clash") and _unlocked(store, "closet")):
+        # Below level 1 the Wardrobe and Clash are locked, so every move leads to Learn.
+        if lesson:
+            return _lesson_move()
+        streak = store.get("streak") or 0
+        return _move("return", "That's today done", f"Come back tomorrow: day {streak + 1} of your streak pays +{rules.streak_reward(streak + 1)} AURA.",
+                     "See your lessons", view="Learn")
     if "vote" in todo and duels:
         quest = todo["vote"]
         return _move("first-vote", quest["label"], quest["note"], "Judge a clash", f"+{quest['reward']} AURA", view="Battle")
@@ -106,7 +119,7 @@ def next_move(store: Mapping[str, Any]) -> dict[str, Any]:
     if duels:
         body = "You've collected today's vote AURA. Your picks still decide who wins."
         return _move("judge-free", "Keep judging", body, "Judge now", view="Battle")
-    if judge:
+    if can_create:
         body = "No clash is open. Start one, enter your look, and the community votes."
         return _move("create", "Start a clash", body, "Create a clash", modal="new-challenge")
     if lesson:
@@ -146,26 +159,29 @@ def crowd_split(raw: Any) -> dict[str, Any] | None:
     return {"picked": picked, "total": total, "percent": round(100 * picked / total), "verdict": verdict}
 
 
-TUTORIAL_STEPS = ("lesson", "piece", "vote", "enter")
+TUTORIAL_STEPS = ("calibrate", "lesson", "piece", "vote", "enter")
+CLASH_STEPS = ("piece", "vote", "enter")  # shown only once the Wardrobe and Clash are open
 
 
 def tutorial(store: Mapping[str, Any]) -> dict[str, Any]:
-    """The first-run tutorial: a lesson, a wardrobe piece, a vote, then a clash entry, in that order.
+    """The first-run tutorial: calibrate, a lesson, then (once level 1 opens the Wardrobe and Clash)
+    a wardrobe piece, a vote and a clash entry, in that order.
 
-    The lesson, the day's streak and the first-piece bonus add up to level 2, so Clash unlocks
-    (``rules.CLASH_MIN_LEVEL``) before the vote step.
+    Below level 1 only ``calibrate`` and ``lesson`` are listed, so the coach never points at a
+    locked tab; lessons earn the first 100 AURA (``rules.CLASH_MIN_LEVEL``).
 
     Each step is done from what the player has, never from a flag, so a player who
     did a step before the tutorial existed (or in another tab) finds it ticked.
     ``enter`` names the clash to join: one already holding a look first, so the
     player's entry starts a duel. ``create`` is set when nothing is open but the
-    player holds the Judge badge. Whether the tutorial is on lives in the browser.
+    player has reached the duel level. Whether the tutorial is on lives in the browser.
     """
     starter = {quest["key"]: quest["done"] for quest in store.get("starter", [])}
     lobby = store.get("lobby") or {}
     open_now = [row for row in store.get("challenges") or [] if (lobby.get(row.get("id")) or {}).get("canEnter")]
     open_now.sort(key=lambda row: -((lobby.get(row.get("id")) or {}).get("looks") or 0))
     done = {
+        "calibrate": bool((store.get("calibration") or {}).get("done", True)),
         "lesson": ((store.get("school") or {}).get("lessonsDone") or 0) >= 1,
         "piece": starter.get("piece", False) or bool(store.get("wardrobe")),
         "vote": starter.get("vote", False) or bool(store.get("votes")) or bool(store.get("practiceVotes")),
@@ -173,11 +189,13 @@ def tutorial(store: Mapping[str, Any]) -> dict[str, Any]:
         or any((row or {}).get("entered") for row in lobby.values())
         or bool(store.get("entries")),
     }
-    steps = [{"key": key, "done": done[key]} for key in TUTORIAL_STEPS]
+    gated = not (_unlocked(store, "clash") and _unlocked(store, "closet"))
+    steps = [{"key": key, "done": done[key]} for key in TUTORIAL_STEPS if not (gated and key in CLASH_STEPS)]
     by_key = {step["key"]: step for step in steps}
-    by_key["vote"]["ready"] = True  # the tutorial brings its own sample clash
-    by_key["enter"]["enter"] = open_now[0]["id"] if open_now else None
-    by_key["enter"]["create"] = not open_now and _is_judge(store)
+    if "vote" in by_key:
+        by_key["vote"]["ready"] = True  # the tutorial brings its own sample clash
+        by_key["enter"]["enter"] = open_now[0]["id"] if open_now else None
+        by_key["enter"]["create"] = not open_now and _unlocked(store, "duel")
     current = next((step["key"] for step in steps if not step["done"]), None)
     return {"steps": steps, "current": current}
 
@@ -186,7 +204,7 @@ DUEL_TUTORIAL_STEPS = ("create", "own")
 
 
 def duel_tutorial(store: Mapping[str, Any]) -> dict[str, Any]:
-    """The second tutorial, once the player holds the Judge badge: create one, then enter it.
+    """The second tutorial, once the player reaches the duel level: create one, then enter it.
 
     ``own`` names the player's open duel to enter. Like the first tutorial, each step is
     read from what the player has; whether it is showing lives in the browser.
@@ -197,7 +215,7 @@ def duel_tutorial(store: Mapping[str, Any]) -> dict[str, Any]:
     to_enter = next((row["id"] for row in made if (lobby.get(row.get("id")) or {}).get("canEnter")), None)
     steps = [{"key": "create", "done": bool(made)}, {"key": "own", "done": entered, "enter": to_enter}]
     current = next((step["key"] for step in steps if not step["done"]), None)
-    return {"unlocked": _is_judge(store), "steps": steps, "current": current}
+    return {"unlocked": _unlocked(store, "duel"), "steps": steps, "current": current}
 
 
 def attach(store: dict[str, Any]) -> dict[str, Any]:

@@ -1,4 +1,4 @@
-import { S } from '../state.js';
+import { S, clashOpen } from '../state.js';
 import { e, I, sparkle, plural } from '../lib/ui.js';
 import { challengeCard, countdown, lobbyOf } from './challenges.js';
 import { duelLocked } from './modals.js';
@@ -14,6 +14,8 @@ function openPairs() {
   return (data.matchups || [])
     .map((pair) => ({ left: byId.get(pair.left), right: byId.get(pair.right), pairKey: pair.pairKey }))
     .filter((pair) => pair.left && pair.right && !done.has(pair.pairKey))
+    // below level 1 a shared invite link opens just its own clash, never the whole runway
+    .filter((pair) => clashOpen() || (S.clashPass && pair.left.challenge_id === S.clashPass))
     // a challenge picked in Explore goes first (a stable sort keeps the server's order otherwise)
     .sort((a, b) => Number(b.left.challenge_id === S.focusChallenge) - Number(a.left.challenge_id === S.focusChallenge));
 }
@@ -22,6 +24,7 @@ function openPairs() {
 // A player whose own look is waiting sees that (and the invite button) instead.
 function practicePairs() {
   const data = S.store; const looks = data?.practiceLooks || {};
+  if (!clashOpen()) return []; // practice votes need level 1 as well
   if ((data?.entries || []).some((entry) => entry.user_id === data.userId && entry.challenge_status !== 'settled')) return [];
   const done = new Set([...(data?.practiceVotes || []), ...(data?.skippedPairs || [])]);
   const look = (id) => looks[id] && { id, name: looks[id].title, outfit: looks[id].event, image: looks[id].image, elo: 1000, practice: true };
@@ -83,7 +86,7 @@ function scene(mode, own) {
       `<button class="button primary" data-view="Explore">Explore challenges ${I('Arrow', 14)}</button>`]
       : ['Your look is on the runway.', waitingCopy(own), `<button class="button primary" data-action="share-challenge" data-id="${e(own?.challenge_id)}">Invite a challenger ${I('Arrow', 14)}</button><button class="button ghost" data-view="Explore">Explore challenges</button>`],
     empty: ['Nothing to judge yet.', 'Enter a clash below, or take a lesson.', `<button class="button primary" data-view="Learn">Take a lesson ${I('Arrow', 14)}</button>`],
-    done: ['Every clash judged.', `You made ${plural(S.sessionPicks, 'pick')} this session.`, (S.store.voteHistory || []).length ? `<button class="button primary" data-view="Vote History">See your picks ${I('Arrow', 14)}</button><button class="button ghost" data-view="Explore">Explore challenges</button>` : `<button class="button primary" data-view="Explore">Explore challenges ${I('Arrow', 14)}</button>`],
+    done: ['Every clash judged.', `You made ${plural(S.sessionPicks, 'pick')} this session.`, !clashOpen() ? `<button class="button primary" data-view="Learn">Take a lesson ${I('Arrow', 14)}</button>` : (S.store.voteHistory || []).length ? `<button class="button primary" data-view="Vote History">See your picks ${I('Arrow', 14)}</button><button class="button ghost" data-view="Explore">Explore challenges</button>` : `<button class="button primary" data-view="Explore">Explore challenges ${I('Arrow', 14)}</button>`],
   }[mode];
   const words = `<div class="scene-copy"><h2>${copy[0]}</h2><p>${copy[1]}</p><div class="scene-actions">${copy[2]}</div></div>`;
   if (mode === 'waiting') return `<div class="arena-scene is-waiting"><div class="duel-lane lane-left">${outfitBoard({ ...own, isOwn: true }, 'back')}</div>${words}</div>`;
@@ -128,7 +131,7 @@ function battlePage() {
   return `<div class="page battle-page">
     <h1 class="sr-only">Fit Clash Battle</h1>
     <section class="arena is-${S.tutorialPick || S.commentPick ? 'waiting' : mode}" aria-label="Clash">${S.tutorialPick ? tutorialCommentScene(outfitBoard) : S.commentPick ? commentScene() : `${pair ? liveStage(pair) : scene(mode, own)}${pair?.tutorial ? '' : pickRow()}`}</section>
-    ${S.tutorialPick || S.commentPick ? '' : openClashes()}
+    ${S.tutorialPick || S.commentPick || !clashOpen() ? '' : openClashes()}
   </div>`;
 }
 

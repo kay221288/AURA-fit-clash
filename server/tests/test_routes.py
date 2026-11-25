@@ -117,8 +117,9 @@ def test_state_happy_path(client, supabase):
     supabase.post(url__regex=rf"{re.escape(REST)}/rpc/\w+").mock(return_value=httpx.Response(200, json=[]))
     data = client.get("/api/state", headers=AUTH).json()
     assert data["name"] == "Ana" and data["userId"] == USER_ID
-    # 150 lifetime AURA: levels cost 30 + 80, so level 3 with 40 of 130 (31%)
-    assert data["auraPoints"] == 150 and data["level"]["level"] == 3 and data["aura"] == 31
+    # 150 lifetime AURA: level 1 (Stylist) from 100, 50 of the 400 to Curator (12%)
+    assert data["auraPoints"] == 150 and data["level"]["level"] == 1 and data["aura"] == 12
+    assert data["unlocks"]["clash"] is True and data["unlocks"]["duel"] is False
     assert data["wardrobe"][0]["image_url"] == "/catalog/t.png"
     assert {"matchups", "leaderboard", "lobby", "topPicks"} <= set(data)
 

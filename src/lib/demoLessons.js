@@ -26,19 +26,33 @@ export async function loadDemoLessons() {
   })) };
 }
 
+// Preview of GET /api/placement: the keyless display items from the manifest's `placement` block
+// (written by the lesson build), option ids "1" and "2" in the order drawn. The answer key lives only in
+// lessons/placement.json on the server and is never imported here.
+export async function loadDemoPlacement() {
+  const { default: manifest } = await import('../../lessons/manifest.json');
+  const { prompt, items } = manifest.placement;
+  return { prompt, items: items.map((item) => ({ id: item.id, options: item.images.map((image, index) => ({ id: String(index + 1), image })) })) };
+}
+
+export const SKIPPABLE_UNIT = 'c1'; // server/aura/lessons.py SKIPPABLE_UNIT: a passed placement check skips it
+
 // Preview copy of server/aura/lessons.py school_progress (with new_left).
-export function schoolProgress(manifest, refs = [], todayRefs = []) {
+export function schoolProgress(manifest, refs = [], todayRefs = [], placementPassed = false) {
   const paid = new Set(refs);
   let current = null; let nextExam = null;
+  let judge = false;
   const units = manifest.units.map((unit) => {
-    const rows = unit.lessons.map((lesson) => ({ id: lesson.id, title: lesson.title, ready: lesson.ready, done: paid.has(`lesson:${lesson.id}`), ...(lesson.plate ? { plate: lesson.plate } : {}) }));
+    const skipped = placementPassed && unit.id === SKIPPABLE_UNIT;
+    const rows = unit.lessons.map((lesson) => ({ id: lesson.id, title: lesson.title, ready: lesson.ready, done: skipped || paid.has(`lesson:${lesson.id}`), ...(lesson.plate ? { plate: lesson.plate } : {}) }));
     rows.forEach((row) => { if (!current && row.ready && !row.done) current = row.id; });
     const ready = rows.filter((row) => row.ready);
-    const exam = unit.exam ? { id: unit.exam.id, title: unit.exam.title, ready: unit.exam.ready, unlocked: ready.length > 0 && ready.every((row) => row.done), passed: paid.has(`exam:${unit.id}`) } : null;
+    const exam = unit.exam ? { id: unit.exam.id, title: unit.exam.title, ready: unit.exam.ready, unlocked: ready.length > 0 && ready.every((row) => row.done), passed: skipped || paid.has(`exam:${unit.id}`) } : null;
+    judge = judge || paid.has(`exam:${unit.id}`);
     if (exam && !nextExam && !current && exam.ready && exam.unlocked && !exam.passed) nextExam = exam.id;
-    return { id: unit.id, no: unit.no, title: unit.title, lessons: rows, exam };
+    return { id: unit.id, no: unit.no, title: unit.title, lessons: rows, exam, ...(skipped ? { skipped: true } : {}) };
   });
   const lessonsDone = units.flatMap((unit) => unit.lessons).filter((row) => row.done).length;
   const fresh = todayRefs.filter((ref) => /^(lesson|exam):/.test(ref)).length;
-  return { units, current: current || nextExam, judge: units.some((unit) => unit.exam?.passed), lessonsDone, newLeft: Math.max(0, LESSONS_PER_DAY - fresh) };
+  return { units, current: current || nextExam, judge, lessonsDone, newLeft: Math.max(0, LESSONS_PER_DAY - fresh) };
 }

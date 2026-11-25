@@ -16,11 +16,12 @@ import './arena.css';
 import './battle.css';
 import './game.css';
 import './school.css';
+import './calibration.css';
 import { heroPhoto, heroPhotoAvif } from './lib/media.js';
 import { CATEGORIES, MAX_PHOTOS, NOT_A_PHOTO, fillQueue, queuedForms, releasePiece, resetQueue, withRetry } from './lib/pieceQueue.js';
 import { AI_PROVIDERS, aiKey, clearAiKey, saveAiKey } from './lib/aiKey.js';
-import { CLASH_VIEWS, NAV_LABELS, S, clashOpen, views } from './state.js';
-import { e, I, sparkle, avatar } from './lib/ui.js';
+import { NAV_LABELS, S, TAB_FEATURE, closetOpen, clashOpen, featureOpen, viewOpen, views } from './state.js';
+import { e, I, sparkle, avatar, levelOf, atTop } from './lib/ui.js';
 import { wardrobePage } from './views/wardrobe.js';
 import { challengesPage, countdown } from './views/challenges.js';
 import { battlePage, getMatchup } from './views/battle.js';
@@ -29,6 +30,7 @@ import { profilePage } from './views/profile.js';
 import { learnPage } from './views/school.js';
 import { initSchool, loadLessons, schoolAction, schoolInput, schoolKey } from './lib/school.js';
 import { fitReport, renderModal } from './views/modals.js';
+import { COPY, calibrationAction, calibrationKey, calibrationOpen, initCalibration, startCalibration } from './views/calibration.js';
 
 const root = document.querySelector('#root');
 // Pages without a tab of their own light the tab they belong to.
@@ -110,7 +112,7 @@ async function refresh(isBackground = false) {
     if (S.saving?.length) { const ids = new Set(nextStore.wardrobe.map((item) => item.id)); S.saving = S.saving.filter((job) => !(job.status === 'done' && ids.has(job.itemId))); }
     let rewardNote = '';
     if (prevAura != null && data.auraPoints > prevAura) rewardNote = celebrate(data.auraPoints - prevAura, prevLevel, prevRefs);
-    if (justOpened && S.modal !== 'reward') rewardNote = rewardNote ? `${rewardNote} · Clash unlocked` : 'Clash unlocked'; // a level-up says it in its sheet
+    if (justOpened && S.modal !== 'reward') rewardNote = rewardNote ? `${rewardNote} · ${COPY.allOpen}` : COPY.allOpen; // a level-up says it in its sheet
 
     if (
       S.store.tasteMatch?.unlocked &&
@@ -245,7 +247,7 @@ function applyLocation() {
   const where = readLocation();
   if (where.view !== S.view && DEFAULT_FILTER[where.view]) S.filter = DEFAULT_FILTER[where.view];
   S.view = where.view;
-  S.modal = S.modal === 'welcome' ? 'welcome' : URL_SHEETS.has(where.sheet) ? where.sheet : ''; // Back doesn't leave the welcome
+  S.modal = S.modal === 'calibrate' ? 'calibrate' : URL_SHEETS.has(where.sheet) ? where.sheet : ''; // Back doesn't leave the quiz
   S.sheetId = S.modal ? where.id : '';
   if (S.modal === 'enter-challenge') S.challengeId = where.id;
   S.sheetPushed = Boolean(history.state?.sheet);
@@ -274,7 +276,8 @@ function grow(from, update) {
 
 function go(view, { keepQuery = false } = {}) {
   const asked = view === 'Explore' ? 'Challenges' : view;
-  const next = CLASH_VIEWS.has(asked) && !clashOpen() ? 'Learn' : asked;
+  if (!viewOpen(asked)) { toast(COPY.lockToast); return Promise.resolve(); } // a locked page never opens
+  const next = asked;
   const changed = next !== S.view;
   if (changed && S.view === 'Learn') { S.lesson = null; S.exam = null; }
   S.view = next;
@@ -288,6 +291,9 @@ function go(view, { keepQuery = false } = {}) {
 }
 
 function openSheet(name, trigger, id = '') {
+  // Below level 1 the Wardrobe and Clash are locked: their sheets say so, and a streak star leads to a lesson.
+  if (name === 'daily-fit' && !closetOpen()) { go('Learn'); return; }
+  if ((name === 'add-item' && !closetOpen()) || (name === 'enter-challenge' && !clashOpen())) { toast(COPY.lockToast); return; }
   S.opener = trigger;
   if (name === 'enter-challenge') S.challengeId = id;
   if (name === 'add-item') S.addQueue = false;
@@ -343,19 +349,24 @@ const pageKey = () => (S.view || 'Learn').toLowerCase().replace(/\s+/g, '-');
 let shownModal = '';
 const tweened = new WeakSet(); // a tween plays once per node, not on every morph
 
-// Anyone who hasn't finished the tutorial (new, skipped it before, or stopped partway) lands on the welcome.
-// A tutorial in progress carries on; with every step already done there is nothing to teach.
-function openWelcome() {
-  if (['on', 'done'].includes(S.tutorial.mode) || !S.store.tutorial) return;
-  if (!S.store.tutorial?.current) { saveTutorial({ ...S.tutorial, mode: 'done' }); return; }
-  S.modal = 'welcome'; S.sheetId = ''; S.opener = null;
+// A player who has not been calibrated starts on the full-screen quiz (views/calibration.js); it is the
+// first thing they see, and a returning player never sees it again.
+function openCalibration() {
+  if (S.store.calibration?.done !== false) return;
+  startCalibration();
+}
+
+// After the quiz the tutorial starts: a player who finished it before, or has nothing left to learn, skips it.
+function startTutorialAfterQuiz() {
+  if (S.tutorial.mode === 'on' || S.tutorial.mode === 'done' || !S.store.tutorial) return;
+  saveTutorial(S.store.tutorial.current ? { mode: 'on', skip: [], clash: 0, star: false } : { ...S.tutorial, mode: 'done' });
 }
 
 function render() {
   if (!S.user || !S.store) { renderAuth(); return; }
-  if (S.tutorialFor !== S.user.id) { S.tutorial = readTutorial(); S.duelTutorial = readDuelTutorial(); S.duelOffered = false; S.tutorialFor = S.user.id; S.welcomePick = ''; openWelcome(); }
-  // Clash pages wait for the unlock; a stale /battle link lands on Learn without a Back bounce.
-  if (!clashOpen() && CLASH_VIEWS.has(S.view)) { S.view = 'Learn'; history.replaceState(null, '', urlFor('Learn')); }
+  if (S.tutorialFor !== S.user.id) { S.tutorial = readTutorial(); S.duelTutorial = readDuelTutorial(); S.duelOffered = false; S.tutorialFor = S.user.id; openCalibration(); }
+  // Locked pages wait for the unlock; a stale /battle or /wardrobe link lands on Learn without a Back bounce.
+  if (!viewOpen(S.view)) { S.view = 'Learn'; history.replaceState(null, '', urlFor('Learn')); }
   const firstPaint = !S.countersShown;
   // A new id per page means the page's nodes are new, so its entrance plays once; re-renders morph in place.
   paint(`<div class="app-shell">
@@ -366,7 +377,7 @@ function render() {
       <span class="mobile-brand">AURA <i>Fit &amp; Clash</i></span><div class="topbar-spacer"></div>
       ${clashOpen() ? `<label class="search-box">${I('Search', 17)}<input id="theme-search" type="search" placeholder="Search challenges…" aria-label="Search challenges" value="${e(S.query)}"></label><button class="search-jump" data-action="search" aria-label="Search challenges">${I('Search', 19)}</button>
       <button class="spark-button" aria-label="Play a round" title="Play a round" data-view="Battle">${sparkle()}</button>` : ''}
-      <span class="avatar-wrap"><button class="avatar-button" data-action="profile" aria-label="Open profile, level ${S.store.level?.level || 1}">${avatar(S.store.avatarPath, S.store.name)}</button><span class="level-pip" aria-hidden="true">${S.store.level?.level || 1}</span></span>
+      <span class="avatar-wrap"><button class="avatar-button" data-action="profile" aria-label="Open profile, level ${levelOf(S.store).level}">${avatar(S.store.avatarPath, S.store.name)}</button><span class="level-pip" aria-hidden="true">${levelOf(S.store).level}</span></span>
     </header><div class="content-wrap view-enter" id="page-${pageKey()}">${renderPage()}</div>${coachDock()}${mobileTabs()}</main>
     ${fitNotices()}${S.modal ? renderModal() : ''}<div id="toast-region" aria-live="polite" data-keep></div>
   </div>`);
@@ -405,12 +416,13 @@ function afterRender() {
   openSharedChallenge();
 }
 
-// A challenge shared through the landing page opens once, after sign-in and the welcome/tutorial are out of the way.
+// A challenge shared through the landing page opens once, after sign-in and the quiz/tutorial are out of the way.
+// Its id becomes S.clashPass: below level 1 that clash alone may be judged (votes carry it as `shared`).
 function openSharedChallenge() {
-  if (!S.user || !S.store || S.modal || S.tutorial?.mode === 'on' || S.finishPending || S.pendingSheet) return;
+  if (!S.user || !S.store || S.modal || (S.tutorial?.mode === 'on' && closetOpen()) || S.finishPending || S.pendingSheet) return;
   let id = null;
   try { id = localStorage.getItem('aura:shared-challenge'); if (id) localStorage.removeItem('aura:shared-challenge'); } catch { return; /* private mode */ }
-  if (id && (S.store.challenges || []).some((challenge) => challenge.id === id)) { S.clashPass = true; openSheet('challenge', null, id); }
+  if (id && (S.store.challenges || []).some((challenge) => challenge.id === id)) { S.clashPass = id; openSheet('challenge', null, id); }
 }
 
 // The tutorial rings the one thing to tap on the step's page, and ends with a finish sheet.
@@ -419,7 +431,8 @@ function coachAfterRender() {
   const duel = duelTutorialOn();
   const step = tutorialOn() ? currentStep() : duel ? duelStep() : null;
   if (!step) hideVeil();
-  if (tutorialOn() && !step && !S.modal) {
+  // Below level 1 the lesson is the only step, so the tutorial stays open for the steps level 1 brings.
+  if (tutorialOn() && !step && !S.modal && closetOpen() && clashOpen()) {
     saveTutorial({ ...S.tutorial, mode: 'done' });
     S.duelOffered = true; // one celebration at a time: the clash tutorial waits for the next visit
     // after a vote, the pick's crowd reveal plays first
@@ -460,23 +473,28 @@ function offerDuelTutorial() {
 }
 
 function sidebar(firstPaint = false) {
-  const nav = views().map((label) => `<button class="nav-item ${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 23)}<span>${NAV_LABELS[label] || label}</span></button>`).join('');
+  const nav = views().map((label) => (tabLocked(label)
+    ? `<button class="nav-item is-locked" data-action="tab-locked" aria-disabled="true" aria-label="${e(COPY.lockedLabel(NAV_LABELS[label] || label))}">${I(label, 23)}<span>${NAV_LABELS[label] || label}</span><i class="nav-lock" aria-hidden="true">${I('Lock', 11)}<b>${e(COPY.lockBadge)}</b></i></button>`
+    : `<button class="nav-item ${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 23)}<span>${NAV_LABELS[label] || label}</span></button>`)).join('');
   return `<aside id="side-menu" class="sidebar ${firstPaint ? 'is-first' : ''}"><button class="brand-mark" data-view="Learn"><span>AURA:</span><em>Fit &amp; Clash</em></button>${streakStar(S.store.streak || 0, !!S.store.mirrorToday)}<nav class="side-nav" aria-label="Main navigation">${nav}</nav>${auraMeter()}<div class="sidebar-bottom"><button data-modal="how-to">${I('Help', 17)} How to play</button><button data-modal="sign-out">${I('Profile', 17)} Sign out</button></div></aside>`;
 }
 
-// Lifetime AURA as a level: the ring fills toward the next level.
+// Wardrobe and Clash are locked slots below level 1: they keep their place, muted, and only say why.
+const tabLocked = (label) => Boolean(TAB_FEATURE[label]) && !featureOpen(TAB_FEATURE[label]);
+
+// Lifetime AURA as a level: the ring fills toward the next level (full, with no "x / y", at the top level).
 function auraMeter() {
-  const level = S.store.level || { level: 1, into: 0, cost: 30, rank: 'Style Seeker' };
-  return `<button class="aura-meter-side" data-modal="ranks" aria-label="AURA level ${level.level}, ${e(level.rank)}. See all AURA levels"><span class="meter-label">AURA</span><div class="meter-ring" role="img" aria-label="Level ${level.level}, ${level.into} of ${level.cost} AURA to the next level" data-aura="${S.store.aura || 0}" data-level="${level.level}" style="--aura-pct:${S.auraShown ?? 0}"><span data-count="${level.level}">${S.countersShown ? level.level : 0}</span></div><small>${level.into} / ${level.cost}</small><p>${e(level.rank)}</p></button>`;
+  const level = levelOf(S.store);
+  return `<button class="aura-meter-side" data-modal="ranks" aria-label="AURA level ${level.level}, ${e(level.rank)}. See all AURA levels"><span class="meter-label">AURA</span><div class="meter-ring" role="img" aria-label="${atTop(level) ? `Level ${level.level}, top level` : `Level ${level.level}, ${level.into} of ${level.cost} AURA to the next level`}" data-aura="${S.store.aura || 0}" data-level="${level.level}" style="--aura-pct:${S.auraShown ?? 0}"><span data-count="${level.level}">${S.countersShown ? level.level : 0}</span></div>${atTop(level) ? '' : `<small>${level.into} / ${level.cost}</small>`}<p>${e(level.rank)}</p></button>`;
 }
 
-// Phones: Learn · Clash · ★ · Wardrobe · Me. Clash holds its slot while locked, so the star stays centred.
+// Phones: Learn · Clash · ★ · Wardrobe · Me. Locked tabs hold their slot, so the star stays centred.
 function mobileTabs() {
   if (!isPhone()) return '';
-  const tab = (label) => `<button class="${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 21)}<span>${NAV_LABELS[label] || label}</span></button>`;
-  const clash = clashOpen() ? tab('Battle')
-    : `<button class="is-locked" data-action="clash-locked" aria-disabled="true" aria-label="Clash, opens at level ${S.store.clashMinLevel || 2}">${I('Battle', 21)}<i class="tab-lock" aria-hidden="true">${I('Lock', 10)}</i><span>Clash</span></button>`;
-  return `<nav class="mobile-tabbar" aria-label="Main navigation">${tab('Learn')}${clash}<div class="tab-star">${streakStar(S.store.streak || 0, !!S.store.mirrorToday)}</div>${tab('Wardrobe')}${tab('Profile')}</nav>`;
+  const tab = (label) => tabLocked(label)
+    ? `<button class="is-locked" data-action="tab-locked" aria-disabled="true" aria-label="${e(COPY.lockedLabel(NAV_LABELS[label] || label))}">${I(label, 21)}<i class="tab-lock" aria-hidden="true">${I('Lock', 10)}<b>${e(COPY.lockBadge)}</b></i><span>${NAV_LABELS[label] || label}</span></button>`
+    : `<button class="${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 21)}<span>${NAV_LABELS[label] || label}</span></button>`;
+  return `<nav class="mobile-tabbar" aria-label="Main navigation">${tab('Learn')}${tab('Battle')}<div class="tab-star">${streakStar(S.store.streak || 0, !!S.store.mirrorToday)}</div>${tab('Wardrobe')}${tab('Profile')}</nav>`;
 }
 
 function renderPage() {
@@ -705,6 +723,7 @@ async function actionClick(event, node) {
   const action = node.dataset.action;
   const id = node.dataset.id;
   if (/^(lesson|exam)-/.test(action) && schoolAction(action, id)) return; // Style School (src/lib/school.js)
+  if (calibrationAction(action, id)) return; // the first-run quiz and placement check (src/views/calibration.js)
   if (action === 'self-check') { // Then vs Now: tags kept in this browser only
     const key = `aura-selfcheck:${id}`; const tag = node.dataset.tag;
     let tags = []; try { tags = JSON.parse(localStorage.getItem(key) || '[]'); } catch { /* bad JSON */ }
@@ -716,12 +735,11 @@ async function actionClick(event, node) {
     if (node.classList.contains('modal-backdrop') && event.target !== node) return;
     closeSheet();
   }
-  else if (action === 'clash-locked') toast(`Clash opens at level ${S.store.clashMinLevel || 2}.`);
+  else if (action === 'tab-locked') toast(COPY.lockToast);
   else if (action === 'profile') go('Profile');
-  else if (action === 'welcome-pick') { if (!S.welcomePick) { S.welcomePick = id; render(); root.querySelector('.welcome-go')?.focus({ preventScroll: true }); } }
   else if (action === 'tutorial-start') {
     saveTutorial({ mode: 'on', skip: [], clash: 0, star: false });
-    const step = currentStep(); S.modal = ''; S.welcomePick = '';
+    const step = currentStep(); S.modal = '';
     if (location.search) history.replaceState(null, '', urlFor(S.view)); // a sheet opened from How to play
     if (step?.view) go(step.view); else render();
   }
@@ -1040,6 +1058,9 @@ async function castVote(direction) {
   if (S.voteBusy) { S.beat?.skip(); return; }
   if (S.tutorialPick || S.commentPick) return; // the last pick's comment (or Skip) comes first
   const pair = getMatchup(); if (!pair) { toast('No open matchups yet. Join a challenge in Explore.'); return; }
+  // Below level 1 only the clash a shared invite link opened may be judged; the server checks `shared` too.
+  const shared = !pair.tutorial && !pair.practice && S.clashPass && pair.left.challenge_id === S.clashPass ? S.clashPass : '';
+  if (!pair.tutorial && !clashOpen() && !shared) { toast(COPY.lockToast); return; }
   S.voteBusy = true;
   const side = direction < 0 ? 'left' : 'right';
   const winner = direction < 0 ? pair.left : pair.right;
@@ -1085,7 +1106,7 @@ async function castVote(direction) {
     return;
   }
   let vote; let split;
-  try { [{ vote, split }] = await Promise.all([api(pair.practice ? '/practice-votes' : '/votes', { method: 'POST', json: { left: pair.left.id, right: pair.right.id, winner: winner.id } }), stamp]); }
+  try { [{ vote, split }] = await Promise.all([api(pair.practice ? '/practice-votes' : '/votes', { method: 'POST', json: { left: pair.left.id, right: pair.right.id, winner: winner.id, ...(shared ? { shared } : {}) } }), stamp]); }
   catch (error) {
     S.voteBusy = false;
     S.beat?.undo();
@@ -1137,7 +1158,12 @@ function doubleTap(card) {
 root.addEventListener('pointerup', finishSwipe); root.addEventListener('pointercancel', finishSwipe);
 
 window.addEventListener('keydown', (event) => {
-  if (S.view === 'Learn' && schoolKey(event)) event.preventDefault();
+  if (S.view === 'Learn' && !calibrationOpen() && schoolKey(event)) event.preventDefault();
+});
+
+// The quiz answers to number keys (1-4); Tab and Enter work as on any buttons.
+window.addEventListener('keydown', (event) => {
+  if (calibrationOpen() && !event.target.matches?.('input, textarea, select') && calibrationKey(event)) event.preventDefault();
 });
 
 window.addEventListener('keydown', (event) => {
@@ -1195,8 +1221,10 @@ const STAR_PATH = 'M50 2C53.5 40 64 54 98 60C64 66 53.5 80 50 118C46.5 80 36 66 
 const starMilestone = (n) => n === 7 || n === 30 || (n >= 100 && n % 100 === 0);
 function streakStar(streak, today) {
   const state = !streak ? 'sleep' : today ? 'kept' : 'waiting';
-  const label = { sleep: 'Start a streak: post today’s fit', waiting: `${streak} day streak. Post today’s fit to keep it`, kept: `${streak} day streak. Today’s fit posted` }[state];
-  return `<button type="button" class="streak-orbit is-${state}${streak && starMilestone(streak) ? ' is-milestone' : ''}" data-modal="daily-fit" aria-label="${label}"><span class="streak-star" aria-hidden="true"><svg viewBox="0 0 100 120"><defs><radialGradient id="streak-fill" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#2c1a1e"/><stop offset="1" stop-color="#130c0d"/></radialGradient></defs><path class="star-body" d="${STAR_PATH}"/><path class="star-inner" d="${STAR_PATH}" transform="translate(50 60) scale(.84) translate(-50 -60)"/><path class="star-shine" d="${STAR_PATH}" pathLength="100"/></svg><strong data-count="${streak}">${streak}</strong><i class="twinkle t1">${sparkle()}</i><i class="twinkle t2">${sparkle()}</i></span><small aria-hidden="true">Day Streak</small></button>`;
+  // Below level 1 the mirror fit is locked with the Wardrobe: the star leads to a lesson, which keeps the streak too.
+  const open = closetOpen();
+  const label = !open ? `${streak ? `${streak} day streak. ` : ''}${COPY.streakLearn}` : { sleep: 'Start a streak: post today’s fit', waiting: `${streak} day streak. Post today’s fit to keep it`, kept: `${streak} day streak. Today’s fit posted` }[state];
+  return `<button type="button" class="streak-orbit is-${state}${streak && starMilestone(streak) ? ' is-milestone' : ''}" ${open ? 'data-modal="daily-fit"' : 'data-view="Learn"'} aria-label="${e(label)}"><span class="streak-star" aria-hidden="true"><svg viewBox="0 0 100 120"><defs><radialGradient id="streak-fill" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#2c1a1e"/><stop offset="1" stop-color="#130c0d"/></radialGradient></defs><path class="star-body" d="${STAR_PATH}"/><path class="star-inner" d="${STAR_PATH}" transform="translate(50 60) scale(.84) translate(-50 -60)"/><path class="star-shine" d="${STAR_PATH}" pathLength="100"/></svg><strong data-count="${streak}">${streak}</strong><i class="twinkle t1">${sparkle()}</i><i class="twinkle t2">${sparkle()}</i></span><small aria-hidden="true">Day Streak</small></button>`;
 }
 
 // One short play of the star (shine twice round the outline, each sparkle twinkles twice, the glow swells once),
@@ -1235,7 +1263,7 @@ function animateDashboard() {
   }
   const ring = root.querySelector('.meter-ring');
   const aura = Number(ring?.dataset.aura || 0);
-  const level = Number(ring?.dataset.level || 1);
+  const level = Number(ring?.dataset.level ?? 0);
   if (ring && (S.auraShown !== aura || S.levelShown !== level)) {
     // after a level-up the ring empties and refills from zero
     const from = S.levelShown != null && level > S.levelShown ? 0 : S.auraShown ?? 0;
@@ -1253,7 +1281,7 @@ function animateDashboard() {
 
 window.addEventListener('keydown', (event) => {
   if (S.modal) trapTab(event, root.querySelector('[role="dialog"]'));
-  if (event.key !== 'Escape' || S.modal === 'welcome') return; // the welcome has no way out but in
+  if (event.key !== 'Escape' || S.modal === 'calibrate') return; // the quiz has no way out but through
   if (S.modal) closeSheet();
 });
 
@@ -1275,5 +1303,14 @@ root.addEventListener('contextmenu', (event) => { if (event.target.closest?.('.s
 
 pointerEffects(root);
 touchTilt(root);
+
+// What the quiz needs from the app: a store that came back from the server, and where to go next.
+initCalibration({
+  render: () => render(),
+  adopt: (next) => { S.store = isDemo ? next : withoutRemoving(stabilizeImages(next, S.store)); },
+  toast: (message) => toast(message),
+  go: (view) => go(view),
+  startTutorial: startTutorialAfterQuiz,
+});
 
 boot().catch((error) => { root.innerHTML = `<div class="auth-loading"><span class="loading-mark">AURA</span><span>${e(error.message || 'Could not open AURA.')}</span></div>`; });

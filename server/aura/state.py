@@ -18,7 +18,7 @@ from collections.abc import Iterable, Mapping
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from . import guide, lessons, rules
+from . import guide, lessons, onboarding, rules
 from .jobs import week_prefix
 from .supabase import Supabase, SupabaseError, is_storage_path
 
@@ -36,7 +36,8 @@ CATEGORY_ICONS = {
 }
 
 PROFILE_COLUMNS = (
-    "id,username,aura_points,daily_streak,last_activity_on,last_mirror_on,avatar_path,avatar_url,style_xp,stylist_rank"
+    "id,username,aura_points,daily_streak,last_activity_on,last_mirror_on,avatar_path,avatar_url,style_xp,stylist_rank,"
+    "skill_level,motivation,aesthetic,daily_goal,calibrated_at,placement_taken_at,placement_passed"
 )
 # Players may not read each other's worn photo path or verification result,
 # so submissions are always selected with an explicit column list.
@@ -141,6 +142,7 @@ def earn_table() -> list[dict[str, str]]:
     return [
         {"label": "Finish a lesson", "amount": f"+{rules.LESSON_REWARD}", "note": f"once per lesson, {rules.LESSONS_PER_DAY} new a day"},
         {"label": "Pass a chapter exam", "amount": f"+{rules.EXAM_REWARD}", "note": "once per chapter; makes you a Judge"},
+        {"label": "Pass the placement check", "amount": f"+{rules.PLACEMENT_REWARD}", "note": "once, 3 of 3; skips Chapter I"},
         {"label": "Keep your streak", "amount": f"+{rules.streak_reward(1)}–{rules.streak_reward(rules.STREAK_MAX_DAYS)}",
          "note": "a lesson or a mirror photo a day; grows each streak day for a week"},
         {"label": "Post today's fit", "amount": f"+{rules.PHOTO_BONUS}", "note": "a mirror photo, once a day"},
@@ -429,9 +431,18 @@ def shape_store(
         for row in raw.get("mirrors", [])
         if _image(row.get("image_path"), signed)
     ]
+    school_refs = [row.get("ref") for row in raw.get("school", [])]
+    placement = onboarding.placement_state(profile, school_refs)
     school = lessons.school_progress(
-        lessons.load_manifest(), (row.get("ref") for row in raw.get("school", [])), (row.get("ref") for row in today_rewards)
+        lessons.load_manifest(), school_refs, (row.get("ref") for row in today_rewards),
+        placement_passed=placement["passed"],
     )
+    unlocks = {
+        "closet": level["level"] >= rules.CLOSET_MIN_LEVEL,
+        "clash": level["level"] >= rules.CLASH_MIN_LEVEL,
+        "duel": level["level"] >= rules.DUEL_MIN_LEVEL,
+        "layered": level["level"] >= rules.LAYERED_MIN_LEVEL,
+    }
     monday = week_start(today).isoformat()
     week: dict[str, dict[str, Any]] = {}
     for photo in mirrors:  # newest first, so the first of each day is its latest
@@ -447,29 +458,25 @@ def shape_store(
         has_piece=bool(wardrobe),
         has_look=has_look,
     )
-    starter_done = {quest["key"]: quest["done"] for quest in starter}
 
     return {
         "name": profile.get("username") or metadata.get("display_name") or email.split("@")[0],
         "userId": user["id"],
         # ``aura`` is the ring fill (percent of the current level); the totals sit beside it.
-        "aura": round(100 * level["into"] / level["cost"]),
+        "aura": 100 if level["cost"] is None else round(100 * level["into"] / level["cost"]),
         "auraPoints": aura_points,
         "level": level,
         "today": today_progress(today_rewards),
         "earn": earn_table(),
         "starter": starter,
-        "ranks": [{"level": floor, "name": name} for floor, name in rules.RANKS],
+        "ranks": [{"level": index, "name": name, "floor": floor} for index, (floor, name) in enumerate(rules.LEVELS)],
         "rankedMatches": LEADERBOARD_MIN_MATCHES,
         "duelMinLevel": rules.DUEL_MIN_LEVEL,
         "clashMinLevel": rules.CLASH_MIN_LEVEL,
-        # A UI gate: level 2, or already played (a vote, a practice vote, an entry), so nobody loses the tab.
-        "clashUnlocked": level["level"] >= rules.CLASH_MIN_LEVEL
-        or has_voted
-        or bool(practice_votes)
-        or has_look
-        or starter_done["vote"]
-        or starter_done["look"],
+        "unlocks": unlocks,
+        "clashUnlocked": unlocks["clash"],  # kept for older clients: now just the level gate
+        "calibration": onboarding.calibration(profile),
+        "placement": placement,
         "minPieces": rules.MIN_OUTFIT_PIECES,
         "recentRewards": [
             {"kind": row.get("kind"), "amount": row.get("amount") or 0, "ref": row.get("ref")}
@@ -481,7 +488,7 @@ def shape_store(
         "mirrorToday": any(row.get("taken_on") == today.isoformat() for row in raw.get("mirrors", [])),
         "school": school,
         "judge": school["judge"],
-        "canCreate": school["judge"],  # the Judge badge, not a level, opens creating clashes
+        "canCreate": unlocks["duel"],  # level 2 opens creating clashes (aura_create_duel)
         "avatarPath": _image(profile.get("avatar_path") or profile.get("avatar_url"), signed),
         "practiceVotes": practice_votes,
         "wardrobe": wardrobe,

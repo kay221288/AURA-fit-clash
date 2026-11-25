@@ -34,14 +34,13 @@ MIN_ENTRIES_TO_WIN = 2
 # Voting starts as soon as a challenge has this many looks; it keeps taking entries until it closes.
 VOTING_MIN_ENTRIES = 2
 VOTABLE_STATUSES = ("open", "voting")
-# Creating a duel now needs the Judge badge (a passed Style School exam, owner 2026-11-24);
-# aura_create_duel checks the ledger. DUEL_MIN_LEVEL is the old level gate, kept only as a
-# reference for the simulator and the frontend's duelMinLevel; nothing server-side enforces it.
-DUEL_MIN_LEVEL = 3
-# The Clash tab (voting, entering) is hidden for new players until this level (owner, 2026-11-24).
-# It is a UI gate only: the client hides the tab below it, nothing server-side enforces it, and
-# shared challenge links bypass it on purpose.
-CLASH_MIN_LEVEL = 2
+# Level gates (owner, 2026-11-24). The server enforces the closet, clash (votes and entries) and
+# layered gates with a 403; aura_create_duel enforces DUEL_MIN_LEVEL in SQL. A shared challenge
+# link bypasses the clash gate for votes in that challenge only.
+CLOSET_MIN_LEVEL = 1
+CLASH_MIN_LEVEL = 1
+DUEL_MIN_LEVEL = 2
+LAYERED_MIN_LEVEL = 3
 # A saved look (aura_save_outfit) needs this many different wardrobe pieces (owner, 2026-11-23).
 # Clash entries no longer do: a mirror photo is the entry and tagged pieces are optional.
 MIN_OUTFIT_PIECES = 2
@@ -88,10 +87,29 @@ WIN_BASE = 30
 WIN_PER_ENTRY = 5  # bigger fields pay more: a 1v1 is 40, ten or more looks is 80
 WIN_ENTRY_CAP = 10
 
-LEVEL_STEP = 50  # level n -> n+1 costs 50n - 20 (30, 80, 130 ...): the tutorial reaches level 2 ...
-LEVEL_OFFSET = 20
-LEVEL_COST_MAX = 400  # ... and later levels hold at 400
-RANKS = ((1, "Style Seeker"), (3, "Trendsetter"), (6, "Tastemaker"), (10, "Style Icon"), (15, "Fashion Legend"))
+# Lifetime AURA -> level, mirrored by aura_level_for / aura_rank_for in SQL (the newest migration)
+# and DEMO_LEVELS in src/lib/demoStore.js; test_parity.py keeps all three equal.
+# Each pair is (floor AURA, rank); a level is its index.
+LEVELS = ((0, "Observer"), (100, "Stylist"), (500, "Curator"), (1300, "Contender"), (2500, "Editorialist"), (4500, "Style Icon"))
+
+# Ledger kinds (aura_rewards_kind_check in SQL).
+REWARD_KINDS = (
+    "vote", "critique", "entry", "streak", "taste", "win", "legacy", "starter", "lesson", "exam", "photo",
+    "placement", "boss",
+)
+
+# Calibration (profiles.skill_level and friends): the four first-run questions.
+CALIBRATION = {
+    "skill": (1, 2, 3, 4),
+    "motivation": ("duels", "eye", "wardrobe", "voter"),
+    "aesthetic": ("minimalist", "retro90s", "cyberstreet", "editorial"),
+    "goal": ("casual", "regular", "runway"),
+}
+# Skill 3 and 4 may take the one-attempt placement check; 3 of 3 skips Chapter I and pays this once
+# (ledger kind ``placement``, ref ``placement``).
+PLACEMENT_MIN_SKILL = 3
+PLACEMENT_REWARD = 100
+PLACEMENT_ITEMS = 3
 
 
 def win_reward(entry_count: int) -> int:
@@ -104,22 +122,28 @@ def streak_reward(streak: int) -> int:
     return STREAK_STEP * min(max(streak, 1), STREAK_MAX_DAYS)
 
 
-def level_cost(level: int) -> int:
-    """AURA needed to go from ``level`` to ``level + 1``."""
-    return min(LEVEL_COST_MAX, LEVEL_STEP * level - LEVEL_OFFSET)
-
-
 def level_for(total: int | None) -> dict[str, Any]:
-    """Level, progress into it and its cost, from lifetime AURA."""
-    remaining, level = max(0, total or 0), 1
-    while remaining >= level_cost(level):
-        remaining -= level_cost(level)
-        level += 1
-    return {"level": level, "into": remaining, "cost": level_cost(level), "rank": rank_for(level)}
+    """Level, rank and progress from lifetime AURA.
+
+    ``floor`` is the level's first AURA, ``next`` the next level's floor and ``cost`` the gap between
+    them; at the top level ``next`` and ``cost`` are ``None``. ``into`` is AURA past the floor.
+    """
+    total = max(0, total or 0)
+    level = max(index for index, (floor, _name) in enumerate(LEVELS) if total >= floor)
+    floor = LEVELS[level][0]
+    nxt = LEVELS[level + 1][0] if level + 1 < len(LEVELS) else None
+    return {
+        "level": level,
+        "rank": LEVELS[level][1],
+        "floor": floor,
+        "next": nxt,
+        "into": total - floor,
+        "cost": None if nxt is None else nxt - floor,
+    }
 
 
 def rank_for(level: int) -> str:
-    return [name for floor, name in RANKS if level >= floor][-1]
+    return LEVELS[min(max(level, 0), len(LEVELS) - 1)][1]
 
 
 def expected_score(winner_elo: float, loser_elo: float) -> float:

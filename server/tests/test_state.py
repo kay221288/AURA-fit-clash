@@ -230,9 +230,12 @@ def test_time_left_without_end_is_ongoing():
 
 def test_aura_is_lifetime_xp_with_a_level_ring():
     store = shape({"profile": {"aura_points": 340, "daily_streak": 4, "last_mirror_on": "2026-11-14"}})
-    # 30 + 80 + 130 = 240 for levels 1-3, so level 4 with 100 of 180
-    assert store["level"] == {"level": 4, "into": 100, "cost": 180, "rank": "Trendsetter"}
-    assert (store["aura"], store["auraPoints"], store["streak"]) == (56, 340, 4)
+    # Stylist from 100, Curator from 500: 240 into a 400 AURA level
+    assert store["level"] == {"level": 1, "rank": "Stylist", "floor": 100, "next": 500, "into": 240, "cost": 400}
+    assert (store["aura"], store["auraPoints"], store["streak"]) == (60, 340, 4)
+    top = shape({"profile": {"aura_points": 9000}})
+    assert top["level"]["cost"] is None and top["level"]["next"] is None and top["aura"] == 100
+    assert shape({})["level"]["level"] == 0 and shape({})["aura"] == 0
 
 
 def test_today_progress_counts_daily_caps():
@@ -246,7 +249,8 @@ def test_today_progress_counts_daily_caps():
     assert (today["earned"], today["votes"], today["entries"], today["streakPaid"]) == (26, 3, 1, True)
     assert today["voteCap"] == 15 and today["entryCap"] == 3
     assert (today["critiqueReward"], today["streakReward"]) == (1, 10)
-    assert store["ranks"][0] == {"level": 1, "name": "Style Seeker"} and len(store["ranks"]) == 5
+    assert store["ranks"][0] == {"level": 0, "name": "Observer", "floor": 0} and len(store["ranks"]) == 6
+    assert store["ranks"][5] == {"level": 5, "name": "Style Icon", "floor": 4500}
     assert store["rankedMatches"] == 5
     assert store["recentRewards"][0] == {"kind": "entry", "amount": 10, "ref": "entry:e"}
 
@@ -279,8 +283,9 @@ def test_school_progress_and_judge_come_from_the_ledger(tmp_path, monkeypatch):
     fresh = shape()
     assert fresh["judge"] is False and fresh["school"]["current"] == "u1-l1"
     done = shape({"school": [{"ref": "lesson:u1-l1"}, {"ref": "exam:u1"}]})
-    assert done["judge"] is True and done["canCreate"] is True and done["school"]["lessonsDone"] == 1
-    assert fresh["canCreate"] is False
+    assert done["judge"] is True and done["school"]["lessonsDone"] == 1
+    assert fresh["canCreate"] is False and done["canCreate"] is False  # level 2 opens it, not the badge
+    assert shape({"profile": {"aura_points": 500}})["canCreate"] is True
     assert done["school"]["units"][0]["exam"]["passed"] is True
 
 
@@ -444,12 +449,49 @@ def test_a_waiting_duel_shows_its_clash_length():
     assert duel["duration_hours"] == 24 and duel["time"] == "Runs 24h once full"
 
 
-def test_clash_unlocks_at_level_two_or_once_the_player_has_played():
+def test_unlocks_follow_the_level():
     fresh = shape()
-    assert fresh["clashMinLevel"] == 2 and fresh["clashUnlocked"] is False
-    assert shape({"profile": {"aura_points": 30}})["clashUnlocked"] is True
-    assert shape({"votes": [{"pair_key": "a:b"}]})["clashUnlocked"] is True
-    assert shape({"practice_votes": [{"pair_key": "p1"}]})["clashUnlocked"] is True
-    assert shape({"starter": [{"ref": "starter:vote"}]})["clashUnlocked"] is True
-    assert shape({"starter": [{"ref": "starter:look"}]})["clashUnlocked"] is True
-    assert shape({"starter": [{"ref": "starter:piece"}]})["clashUnlocked"] is False
+    assert fresh["unlocks"] == {"closet": False, "clash": False, "duel": False, "layered": False}
+    assert fresh["clashMinLevel"] == 1 and fresh["duelMinLevel"] == 2 and fresh["clashUnlocked"] is False
+    assert shape({"profile": {"aura_points": 99}})["unlocks"]["clash"] is False
+    one = shape({"profile": {"aura_points": 100}})
+    assert one["unlocks"] == {"closet": True, "clash": True, "duel": False, "layered": False} and one["clashUnlocked"] is True
+    assert shape({"profile": {"aura_points": 500}})["unlocks"]["duel"] is True
+    assert shape({"profile": {"aura_points": 1300}})["unlocks"]["layered"] is True
+    # no "already played" fallback: a vote below level 1 opens nothing
+    assert shape({"votes": [{"pair_key": "a:b"}]})["unlocks"]["clash"] is False
+
+
+def test_calibration_and_placement_come_from_the_profile():
+    fresh = shape()
+    assert fresh["calibration"] == {"done": False, "skill": None, "motivation": None, "aesthetic": None, "goal": None}
+    assert fresh["placement"] == {"eligible": False, "taken": False, "passed": False}
+    profile = {"skill_level": 3, "motivation": "eye", "aesthetic": "editorial", "daily_goal": "regular",
+               "calibrated_at": "2026-11-25T10:00:00Z"}
+    store = shape({"profile": profile})
+    assert store["calibration"] == {"done": True, "skill": 3, "motivation": "eye", "aesthetic": "editorial", "goal": "regular"}
+    assert store["placement"] == {"eligible": True, "taken": False, "passed": False}
+    assert shape({"profile": {**profile, "skill_level": 2}})["placement"]["eligible"] is False
+    assert shape({"profile": profile, "school": [{"ref": "lesson:c1-l1"}]})["placement"]["eligible"] is False
+    assert shape({"profile": profile, "school": [{"ref": "lesson:c2-l1"}]})["placement"]["eligible"] is True
+    taken = shape({"profile": {**profile, "placement_taken_at": "2026-11-25T11:00:00Z", "placement_passed": False}})
+    assert taken["placement"] == {"eligible": False, "taken": True, "passed": False}
+
+
+def test_a_passed_placement_counts_chapter_one_as_done(monkeypatch):
+    from aura import lessons
+
+    manifest = {"units": [
+        {"id": "c1", "title": "One", "lessons": [{"id": "c1-l1", "title": "A", "ready": True}, {"id": "c1-l2", "title": "B", "ready": True}],
+         "exam": {"id": "c1-exam", "title": "E", "issues": [], "items": [], "ready": True}},
+        {"id": "c2", "title": "Two", "lessons": [{"id": "c2-l1", "title": "C", "ready": True}], "exam": None},
+    ]}
+    monkeypatch.setattr(lessons, "load_manifest", lambda path=None: manifest)
+    passed = shape({"profile": {"skill_level": 4, "placement_taken_at": "2026-11-25T11:00:00Z", "placement_passed": True}})
+    school = passed["school"]
+    assert school["current"] == "c2-l1" and school["lessonsDone"] == 2 and school["judge"] is False
+    c1 = school["units"][0]
+    assert c1["skipped"] is True and all(row["done"] for row in c1["lessons"]) and c1["exam"]["passed"] is True
+    assert not school["units"][1]["lessons"][0]["done"]
+    failed = shape({"profile": {"skill_level": 4, "placement_taken_at": "2026-11-25T11:00:00Z", "placement_passed": False}})
+    assert failed["school"]["current"] == "c1-l1" and "skipped" not in failed["school"]["units"][0]

@@ -56,26 +56,42 @@ def test_streak_reward_climbs_for_a_week_then_holds():
     assert [rules.streak_reward(day) for day in (0, 1, 2, 7, 30)] == [5, 5, 10, 35, 35]
 
 
-def test_level_curve():
-    assert [rules.level_cost(n) for n in (1, 2, 3, 8, 9, 20)] == [30, 80, 130, 380, 400, 400]
-    assert rules.level_for(0) == {"level": 1, "into": 0, "cost": 30, "rank": "Style Seeker"}
-    assert rules.level_for(None)["level"] == 1
-    assert rules.level_for(29)["level"] == 1 and rules.level_for(30)["level"] == 2
-    assert rules.level_for(110) == {"level": 3, "into": 0, "cost": 130, "rank": "Trendsetter"}
-    assert rules.level_for(2040)["level"] == 10 and rules.level_for(2040)["rank"] == "Style Icon"
+@pytest.mark.parametrize(
+    "total,level,rank",
+    [(0, 0, "Observer"), (99, 0, "Observer"), (100, 1, "Stylist"), (499, 1, "Stylist"), (500, 2, "Curator"),
+     (1299, 2, "Curator"), (1300, 3, "Contender"), (2499, 3, "Contender"), (2500, 4, "Editorialist"),
+     (4499, 4, "Editorialist"), (4500, 5, "Style Icon"), (99999, 5, "Style Icon"), (None, 0, "Observer"), (-5, 0, "Observer")],
+)
+def test_level_curve(total, level, rank):
+    got = rules.level_for(total)
+    assert (got["level"], got["rank"]) == (level, rank)
+    assert got["floor"] == rules.LEVELS[level][0] and got["into"] == max(0, total or 0) - got["floor"]
+
+
+def test_level_progress_and_the_top_level():
+    assert rules.level_for(250) == {"level": 1, "rank": "Stylist", "floor": 100, "next": 500, "into": 150, "cost": 400}
+    top = rules.level_for(5000)
+    assert top["next"] is None and top["cost"] is None and top["into"] == 500
 
 
 def test_ranks():
-    assert [rules.rank_for(n) for n in (1, 2, 3, 6, 10, 15, 40)] == [
-        "Style Seeker", "Style Seeker", "Trendsetter", "Tastemaker", "Style Icon", "Fashion Legend", "Fashion Legend",
+    assert [rules.rank_for(n) for n in (0, 1, 2, 3, 4, 5, 9)] == [
+        "Observer", "Stylist", "Curator", "Contender", "Editorialist", "Style Icon", "Style Icon",
     ]
 
 
-def test_the_tutorial_reaches_level_two_but_not_the_duel_level():
-    """A piece, a vote, an entry and its mirror shot: level 2 on day one, duels later."""
+def test_gates_and_placement_constants():
+    assert (rules.CLOSET_MIN_LEVEL, rules.CLASH_MIN_LEVEL, rules.DUEL_MIN_LEVEL, rules.LAYERED_MIN_LEVEL) == (1, 1, 2, 3)
+    assert (rules.PLACEMENT_REWARD, rules.PLACEMENT_MIN_SKILL) == (100, 3)
+    assert rules.CALIBRATION["skill"] == (1, 2, 3, 4)
+
+
+def test_the_first_tutorial_reaches_level_one_and_a_chapter_reaches_level_two():
+    """A piece, a vote, an entry and its mirror shot, then lessons: level 1 early, duels at 500."""
     tutorial = (rules.STARTER_REWARDS["piece"] + rules.STARTER_REWARDS["vote"] + rules.VOTE_REWARD
                 + rules.STARTER_REWARDS["look"] + rules.ENTRY_REWARD + rules.streak_reward(1))
-    assert rules.level_for(tutorial)["level"] == 2 < rules.DUEL_MIN_LEVEL
+    assert rules.level_for(tutorial)["level"] == 0 < rules.DUEL_MIN_LEVEL
+    assert rules.level_for(tutorial + rules.PLACEMENT_REWARD)["level"] == 1
 
 
 def entries():
@@ -170,6 +186,6 @@ def test_delta_is_positive_int(winner, loser):
     assert isinstance(rules.elo_delta(winner, loser), int) and rules.elo_delta(winner, loser) >= 1
 
 
-def test_first_lesson_streak_and_piece_bonus_unlock_clash():
-    tutorial_aura = rules.LESSON_REWARD + rules.streak_reward(1) + rules.STARTER_REWARDS["piece"]
-    assert rules.level_for(tutorial_aura)["level"] >= rules.CLASH_MIN_LEVEL
+def test_a_first_lesson_streak_and_piece_bonus_alone_do_not_unlock_clash():
+    first_day = rules.LESSON_REWARD + rules.streak_reward(1) + rules.STARTER_REWARDS["piece"]
+    assert rules.level_for(first_day)["level"] < rules.CLASH_MIN_LEVEL

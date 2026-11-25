@@ -29,3 +29,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - name: Production bundle carries no lesson answers
+        run: python3 scripts/check_bundle.py dist
