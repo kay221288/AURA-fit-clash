@@ -7,8 +7,8 @@ import { art } from './school.js';
 
 // ------------------------------------------------------------------------------------------------
 // Every string the first-run quiz, the placement check and the level locks show lives here, so a
-// wording change is a one-line edit. The quiz wording is the owner's own (spec 2026-11-24); the
-// strings marked "placeholder" await the owner's approval.
+// wording change is a one-line edit. The quiz wording is the owner's own (spec 2026-11-24); the rest
+// was approved by the owner on 2026-11-25.
 // ------------------------------------------------------------------------------------------------
 export const COPY = {
   quiz: [
@@ -36,7 +36,6 @@ export const COPY = {
       { value: 'runway', label: 'Runway Ready', note: '(2+ lessons + daily fit upload)' },
     ] },
   ],
-  // placeholder copy, owner approval pending
   forkTitle: 'Skip Chapter I?',
   forkCheck: 'Take the 3-look check',
   forkSkip: 'Start Chapter I',
