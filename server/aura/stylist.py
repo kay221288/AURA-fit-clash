@@ -1,0 +1,150 @@
+"""C.L.O.S.E.T.: Circuit Lord of Outfit Supremacy, Elegance, and Taste (owner, 2026-12-03).
+
+The clash-entry stylist. A camp couture villain who judges the *clothes* on the
+Inspection Rack, never the person: no jokes about bodies, size, skin, sexuality
+or identity. Lines are scripted (instant, free, always in voice); the scan
+verdict itself comes from ``verify.py``. Keep each line short (show, don't tell).
+
+``RACK_LINES`` reaches the browser through ``GET /api/state`` (``closetLines``)
+so the text lives in one place; ``callout`` turns a scan verdict into the line
+and the rack slots to light up.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+from . import rules
+from .rules import RACK_ISSUES
+
+# Live rack commentary: one bank per ``rules.rack_issues`` code, plus "ready".
+RACK_LINES: dict[str, tuple[str, ...]] = {
+    "empty": (
+        "My rack is naked, darling. Dress it.",
+        "Empty hangers? How tragically minimalist.",
+        "Feed the rack. I'm starving for silhouettes.",
+    ),
+    "need_two": (
+        "One piece is a rumour, not an outfit.",
+        "Lonely little hanger. Give it a friend.",
+        "Two pieces minimum. I don't make the rules. I do, actually.",
+    ),
+    "rack_full": (
+        "Six hangers, sweetheart. Edit like you mean it.",
+        "This isn't a clearance rail. Take some off.",
+        "Restraint is couture. Six pieces, max.",
+    ),
+    "no_base": (
+        "A top with no bottom? Scandalous. Fix it.",
+        "Where's the foundation, darling? Top and bottom, or a dress.",
+        "I see accessories. I don't see an outfit.",
+    ),
+    "dress_and_bottom": (
+        "A dress AND trousers? Bold. Possibly criminal.",
+        "Dress over a skirt? Layering, or a cry for help?",
+        "Pick a lane: dress or bottoms.",
+    ),
+    "two_bottoms": (
+        "Two bottoms on one rack? Ambitious legs.",
+        "You can only wear one pair of trousers. Usually.",
+        "Double bottoms. Choose your fighter.",
+    ),
+    "no_shoes": (
+        "No shoes? Are we walking the runway barefoot?",
+        "Footwear, darling. The look ends at the ankle.",
+        "Shoes finish the sentence. Add some.",
+    ),
+    "ready": (
+        "Now THAT is a rack. Show me the mirror.",
+        "Acceptable. Barely. Selfie, now.",
+        "Ooh. I'm intrigued. Mirror, please.",
+    ),
+}
+
+# Scan verdicts. "mismatch_unlisted": the photo shows a garment that is not on the rack.
+# "mismatch_unseen": a hanger's piece is not in the photo. "busy": the scan could not run.
+SCAN_LINES: dict[str, tuple[str, ...]] = {
+    "verified": (
+        "FIT-CHECK VERIFIED. Go ruin someone's evening.",
+        "Verified. The archive approves, and so do I.",
+        "Authentic. Now go make them jealous.",
+    ),
+    "mismatch_unlisted": (
+        "I see {piece} in that mirror. Not on my rack.",
+        "Who invited {piece}? Hang it or lose it.",
+        "{piece}? Not in the archive, darling. Busted.",
+    ),
+    "mismatch_unseen": (
+        "My rack says one thing, your mirror says another.",
+        "That hanger is lying to me. Fix it.",
+        "Something on my rack never made it to your body.",
+    ),
+    "busy": (
+        "My laser needs a moment. Try again shortly.",
+        "Even I need a breather. One minute, darling.",
+        "Scanner's warming up. Again in a minute.",
+    ),
+}
+
+LINE_MAX = 70  # characters, after {piece} is filled in with a short label
+
+
+def _pick(lines: Sequence[str], seed: str) -> str:
+    """Same seed, same line: a retry of the same rack and photo hears the same verdict."""
+    digest = hashlib.sha256(seed.encode("utf-8")).digest()
+    return lines[int.from_bytes(digest[:4], "big") % len(lines)]
+
+
+def _short(label: str) -> str:
+    """'black leather jacket (outerwear)' -> 'black leather jacket', capped so the line stays short."""
+    text = label.split(" (")[0].strip() or "that piece"
+    return text if len(text) <= 28 else text[:27].rstrip() + "…"
+
+
+def callout(verification: Mapping[str, Any], seed: str = "") -> dict[str, Any]:
+    """C.L.O.S.E.T.'s scan verdict: the line, and which rack slots (0-based) to light up rouge.
+
+    ``verification`` is ``verify.Verification.to_json()``. Slots are the pieces the
+    scan did not see; ``unlisted`` are garments in the photo that are not on the rack.
+    """
+    status = verification.get("status")
+    pieces = verification.get("pieces") or []
+    unlisted = [str(item) for item in verification.get("unlisted") or []]
+    key = seed or f"{status}|{'|'.join(unlisted)}|{'|'.join(str(p.get('label')) for p in pieces)}"
+    if status == "fail":
+        slots = [index for index, piece in enumerate(pieces) if not piece.get("seen")]
+        if unlisted:
+            line = _pick(SCAN_LINES["mismatch_unlisted"], key).format(piece=_short(unlisted[0]))
+            return {"verdict": "mismatch", "line": line, "slots": slots, "unlisted": unlisted}
+        return {"verdict": "mismatch", "line": _pick(SCAN_LINES["mismatch_unseen"], key), "slots": slots, "unlisted": []}
+    if status == "skipped":
+        return {"verdict": "busy", "line": _pick(SCAN_LINES["busy"], key), "slots": [], "unlisted": []}
+    # "pass", and "unsure" (dark or cropped photo), both let the entry in.
+    return {"verdict": "verified", "line": _pick(SCAN_LINES["verified"], key), "slots": [], "unlisted": []}
+
+
+def rack_line(code: str, seed: str = "") -> str:
+    """One line for a rack issue code (or "ready")."""
+    return _pick(RACK_LINES[code], seed or code)
+
+
+def client_lines() -> dict[str, list[str]]:
+    """The rack banks in call-out order, for ``GET /api/state``."""
+    return {code: list(RACK_LINES[code]) for code in (*RACK_ISSUES, "ready")}
+
+
+def client_payload() -> dict[str, Any]:
+    """What ``src/lib/closetLines.json`` holds: the rack limit, the blocking codes and every line bank."""
+    return {
+        "max": rules.RACK_MAX_PIECES,
+        "blocking": sorted(rules.RACK_BLOCKING),
+        "lines": client_lines(),
+        "scan": {key: list(bank) for key, bank in SCAN_LINES.items()},
+    }
+
+
+if __name__ == "__main__":
+    print(json.dumps(client_payload(), indent=2, ensure_ascii=False))

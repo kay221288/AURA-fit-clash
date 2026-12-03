@@ -9,13 +9,13 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from .. import guide, practice, rules
+from .. import guide, practice, rules, stylist
 from ..ai.gemini import Gemini
 from ..config import Settings
 from ..deps import Player, current_player, get_db, get_gemini, get_settings, service_db
 from ..state import parse_time
 from ..supabase import Supabase, SupabaseError
-from ..verify import Verification, load_reference_images, rejection_message, verify_entry
+from ..verify import load_reference_images, rejection_message, verify_entry
 from .common import (
     catalog_reader,
     clean_text,
@@ -95,6 +95,22 @@ async def _check_can_enter(db: Supabase, player: Player, challenge_id: str) -> N
         raise HTTPException(409, "This challenge is full.")
 
 
+RACK_MESSAGES = {
+    "empty": "Hang at least two pieces on the rack.",
+    "need_two": "Hang at least two pieces on the rack.",
+    "rack_full": "Six pieces at most on the rack.",
+    "no_base": "Add a top and a bottom, or a dress.",
+}
+
+
+class RackRefused(HTTPException):
+    """422 for a rack C.L.O.S.E.T. will not scan: the message, plus the line to speak."""
+
+    def __init__(self, code: str):
+        super().__init__(422, RACK_MESSAGES[code])
+        self.closet = {"verdict": "blocked", "issue": code, "line": stylist.rack_line(code)}
+
+
 async def _entry_items(db: Supabase, player: Player, outfit_id: str | None, item_ids: list[str]) -> list[dict]:
     """The wardrobe pieces in this entry, read as the player so RLS applies."""
     if outfit_id:
@@ -107,7 +123,7 @@ async def _entry_items(db: Supabase, player: Player, outfit_id: str | None, item
             raise HTTPException(422, "That look was erased. Build it again to enter.")
         item_ids = parse_uuid_list(outfits[0].get("item_ids") or [], "piece")
     if not item_ids:
-        return []  # a mirror photo alone is a valid entry
+        raise RackRefused("empty")
     items = await db.select(
         "items", player.token, "id,name,category,color,image_url,photo_url", {"id": item_ids, "user_id": player.id}
     )
@@ -133,9 +149,11 @@ async def enter_challenge(
     """Enter a challenge with a worn photo, which is verified before saving.
 
     1. Check the pieces belong to the player (RLS, as the player).
-    2. Store the worn photo in the player's private ``worn/`` folder.
-    3. Ask Gemini whether the photo shows only those pieces.
-    4. Save the entry with the server-only database function, passing the user
+    2. Refuse a rack C.L.O.S.E.T. will not scan (fewer than two pieces, too many, no
+       top and bottom or dress), before any upload or Gemini call.
+    3. Store the worn photo in the player's private ``worn/`` folder.
+    4. Ask Gemini whether the photo shows only those pieces.
+    5. Save the entry with the server-only database function, passing the user
        id that Supabase Auth confirmed, never one from the request.
     """
     await require_level(db, player, rules.CLASH_MIN_LEVEL, "enter a clash")
@@ -145,8 +163,14 @@ async def enter_challenge(
     outfit_id = parse_uuid(outfit_id, "outfit")
     # Cheap checks first, so a doomed entry never spends Gemini quota.
     await _check_can_enter(db, player, challenge_id)
-    items = await _entry_items(db, player, outfit_id, parse_uuid_list(item_ids, "piece"))
-    verifying = bool(items) and gemini is not None and gemini.enabled  # nothing tagged, nothing to check
+    try:
+        items = await _entry_items(db, player, outfit_id, parse_uuid_list(item_ids, "piece"))
+        code = rules.rack_blocked([item.get("category") for item in items])
+        if code:
+            raise RackRefused(code)
+    except RackRefused as refused:
+        return JSONResponse(status_code=422, content={"detail": refused.detail, "closet": refused.closet})
+    verifying = gemini is not None and gemini.enabled
     if verifying and any(not item.get("image_url") for item in items):
         raise HTTPException(422, "Add a photo to every piece in this look, so AURA can check your outfit.")
 
@@ -157,11 +181,8 @@ async def enter_challenge(
     worn_path = await store_image(db, prepared, player.id, "worn", player.token)
 
     try:
-        if items:
-            references = await load_reference_images(db, player.token, items, catalog_reader(settings.catalog_dir))
-            result = await verify_entry(gemini, references, prepared.data)
-        else:
-            result = Verification(status="skipped", reason="No pieces tagged.")
+        references = await load_reference_images(db, player.token, items, catalog_reader(settings.catalog_dir))
+        result = await verify_entry(gemini, references, prepared.data)
     except Exception:
         await discard_image(db, worn_path, player.token)
         raise
@@ -169,13 +190,23 @@ async def enter_challenge(
         await discard_image(db, worn_path, player.token)
         return JSONResponse(
             status_code=422,
-            content={"detail": rejection_message(result), "verification": result.to_json()},
+            content={
+                "detail": rejection_message(result),
+                "verification": result.to_json(),
+                "closet": stylist.callout(result.to_json(), seed=worn_path),
+            },
         )
     # With verification switched on, a skipped check must not let an entry in:
     # otherwise retrying until Gemini is busy would bypass it.
     if verifying and result.status == "skipped":
         await discard_image(db, worn_path, player.token)
-        raise HTTPException(503, "Verification is busy right now. Try again in a minute.")
+        return JSONResponse(
+            status_code=503,
+            content={
+                "detail": "Verification is busy right now. Try again in a minute.",
+                "closet": stylist.callout(result.to_json(), seed=worn_path),
+            },
+        )
 
     service_client, service_key = service
     try:
@@ -195,7 +226,11 @@ async def enter_challenge(
     except SupabaseError:
         await discard_image(db, worn_path, player.token)
         raise
-    return {"entry": entry, "verification": result.to_json()}
+    return {
+        "entry": entry,
+        "verification": result.to_json(),
+        "closet": stylist.callout(result.to_json(), seed=worn_path),
+    }
 
 
 class VoteIn(BaseModel):

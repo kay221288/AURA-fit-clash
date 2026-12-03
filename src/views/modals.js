@@ -6,6 +6,7 @@ import { AI_PROVIDERS, aiKey } from '../lib/aiKey.js';
 import { confetti, howToBody } from './guide.js';
 import { duelDoneBody, duelUnlockBody, tutorialDoneBody, tutorialOn } from './tutorial.js';
 import { COPY, calibrationBody } from './calibration.js';
+import { closetSheetBody } from './closet.js';
 
 // Creating a duel needs this level (server/aura/rules.py); the database refuses it below that anyway.
 // Today's fit: one mirror photo a day keeps the streak (POST /api/mirror). Any photo counts.
@@ -78,10 +79,8 @@ function renderModal() {
   if (S.modal === 'enter-challenge') {
     const challenge = S.store.challenges.find((row) => row.id === S.challengeId);
     if (!challenge) return sheet('detail-sheet', 'entry-title', '<div class="detail-body"><h2 id="entry-title">That challenge has closed.</h2></div>');
-    // One mirror photo enters. Tagging the pieces worn is optional; tagged pieces are checked by Gemini.
-    const pieces = S.store.wardrobe || [];
-    const picker = pieces.length ? `<details class="entry-tags"><summary>${I('Wardrobe', 16)} Tag what you wore <small>optional</small></summary><div class="entry-piece-picker">${pieces.map((item) => `<label class="entry-piece"><input type="checkbox" name="item_ids" value="${e(item.id)}"><span class="entry-piece-image">${item.image_url ? `<img src="${e(item.image_url)}" alt="" loading="lazy" decoding="async">` : ''}</span><span><strong>${e(item.name)}</strong><small>${e(item.category)}</small></span></label>`).join('')}</div><p class="tidy-note">${I('Check', 16)}<span>Tagged pieces are checked against your photo by Google Gemini.</span></p></details>` : '';
-    return sheet('form-modal entry-modal', 'entry-title', `<span class="fit-eyebrow">${e(challenge.theme || 'CLASH')}</span><h2 id="entry-title">${e(challenge.title)}</h2><form class="form-stack" id="enter-challenge-form"><label class="fit-drop"><span class="fit-shot" data-keep aria-hidden="true"></span><span class="fit-drop-copy"><strong>Mirror photo</strong><small>Full outfit, good light. Voters see this.</small></span><input type="file" name="worn_photo" required accept="image/png,image/jpeg,image/webp"></label><label>Name it <small>optional</small><input name="outfit_name" maxlength="60" placeholder="e.g. Night out in burgundy"></label>${picker}<button class="button primary" type="submit">Enter the clash ${I('Arrow', 16)}</button></form>`);
+    // C.L.O.S.E.T.: hang wardrobe pieces on the rack, then a mirror selfie unlocks the scan (views/closet.js).
+    return sheet('form-modal entry-modal closet-modal', 'entry-title', closetSheetBody(challenge));
   }
   if (S.modal === 'fit-result') {
     const job = (S.fitJobs || []).find((row) => row.key === S.sheetId);

@@ -1,0 +1,73 @@
+{
+  "max": 6,
+  "blocking": [
+    "empty",
+    "need_two",
+    "no_base",
+    "rack_full"
+  ],
+  "lines": {
+    "empty": [
+      "My rack is naked, darling. Dress it.",
+      "Empty hangers? How tragically minimalist.",
+      "Feed the rack. I'm starving for silhouettes."
+    ],
+    "need_two": [
+      "One piece is a rumour, not an outfit.",
+      "Lonely little hanger. Give it a friend.",
+      "Two pieces minimum. I don't make the rules. I do, actually."
+    ],
+    "rack_full": [
+      "Six hangers, sweetheart. Edit like you mean it.",
+      "This isn't a clearance rail. Take some off.",
+      "Restraint is couture. Six pieces, max."
+    ],
+    "no_base": [
+      "A top with no bottom? Scandalous. Fix it.",
+      "Where's the foundation, darling? Top and bottom, or a dress.",
+      "I see accessories. I don't see an outfit."
+    ],
+    "dress_and_bottom": [
+      "A dress AND trousers? Bold. Possibly criminal.",
+      "Dress over a skirt? Layering, or a cry for help?",
+      "Pick a lane: dress or bottoms."
+    ],
+    "two_bottoms": [
+      "Two bottoms on one rack? Ambitious legs.",
+      "You can only wear one pair of trousers. Usually.",
+      "Double bottoms. Choose your fighter."
+    ],
+    "no_shoes": [
+      "No shoes? Are we walking the runway barefoot?",
+      "Footwear, darling. The look ends at the ankle.",
+      "Shoes finish the sentence. Add some."
+    ],
+    "ready": [
+      "Now THAT is a rack. Show me the mirror.",
+      "Acceptable. Barely. Selfie, now.",
+      "Ooh. I'm intrigued. Mirror, please."
+    ]
+  },
+  "scan": {
+    "verified": [
+      "FIT-CHECK VERIFIED. Go ruin someone's evening.",
+      "Verified. The archive approves, and so do I.",
+      "Authentic. Now go make them jealous."
+    ],
+    "mismatch_unlisted": [
+      "I see {piece} in that mirror. Not on my rack.",
+      "Who invited {piece}? Hang it or lose it.",
+      "{piece}? Not in the archive, darling. Busted."
+    ],
+    "mismatch_unseen": [
+      "My rack says one thing, your mirror says another.",
+      "That hanger is lying to me. Fix it.",
+      "Something on my rack never made it to your body."
+    ],
+    "busy": [
+      "My laser needs a moment. Try again shortly.",
+      "Even I need a breather. One minute, darling.",
+      "Scanner's warming up. Again in a minute."
+    ]
+  }
+}

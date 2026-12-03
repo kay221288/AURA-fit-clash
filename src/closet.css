@@ -1,0 +1,121 @@
+/* C.L.O.S.E.T.: the clash-entry stylist, his steel Inspection Rack and the laser scan (views/closet.js).
+   Verdicts always carry a word and an icon as well as a colour. */
+.closet-modal { --rail: linear-gradient(180deg, #f6f4f1 0%, #b9b3ad 45%, #6f6964 55%, #d4cfca 100%); }
+
+.closet-stage {
+  position: relative; display: grid; gap: 10px; margin: 6px 0 14px; padding: 14px 12px 12px;
+  border-radius: var(--r-lg); background: radial-gradient(120% 90% at 50% 0%, #2a2224 0%, #141011 70%);
+  color: var(--bone); overflow: hidden; isolation: isolate;
+  --slot-w: calc((100% - 8px) / var(--slots));
+}
+
+/* He hovers over the slot being worked on, and bobs while idle. */
+.closet-bot {
+  position: relative; width: 74px; height: 62px; margin-left: calc(4px + var(--slot-w) * var(--at) + var(--slot-w) / 2 - 37px);
+  transition: margin-left .55s var(--ease-expo); --closet-eye: #e8e2dc;
+}
+.closet-bot-svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 8px 14px rgba(0, 0, 0, .45)); }
+.closet-bot .cl-visor { fill: #121011; }
+.closet-bot .cl-brow { stroke: #121011; }
+.closet-bot .cl-iris { fill: var(--closet-eye); transition: fill .3s; }
+.closet-bot .cl-bow { fill: var(--couture-rouge); }
+.closet-bot .cl-knot { fill: #6e1218; }
+.closet-bot .cl-glow { fill: var(--closet-eye); opacity: .35; }
+.closet-stage[data-scan="scanning"] .closet-bot,
+.closet-stage[data-scan="mismatch"] .closet-bot { --closet-eye: #ff4d5e; }
+.closet-stage[data-scan="verified"] .closet-bot { --closet-eye: #59c08f; }
+
+.closet-bubble {
+  position: relative; margin: 0; padding: 10px 12px; border-radius: var(--r-md);
+  background: rgba(248, 239, 233, .96); color: var(--ink); font-size: 14px; line-height: 1.35;
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-height: 44px;
+}
+.closet-bubble::before { /* the tail points up at him */
+  content: ''; position: absolute; top: -6px; left: calc(var(--slot-w) * var(--at) + var(--slot-w) / 2 - 2px);
+  width: 12px; height: 12px; background: inherit; transform: rotate(45deg); transition: left .55s var(--ease-expo);
+}
+.closet-name { font: 700 10px/1 var(--font-ui); letter-spacing: var(--track-caps-wide); color: var(--muted); }
+.closet-line { font-family: var(--font-display); font-style: italic; font-size: 15px; flex-basis: 100%; }
+.closet-seal {
+  font: 800 11px/1 var(--font-ui); letter-spacing: var(--track-caps-wide); padding: 4px 7px; border-radius: var(--r-xs);
+  border: 1.5px solid currentColor; transform: rotate(-2deg);
+}
+.closet-seal.is-ok { color: var(--atelier-emerald); }
+.closet-seal.is-bad { color: var(--couture-rouge); }
+.closet-unlisted { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; }
+.closet-unlisted em {
+  display: inline-flex; align-items: center; gap: 4px; font: 600 12px/1 var(--font-ui); font-style: normal;
+  padding: 5px 8px; border-radius: var(--r-pill); background: var(--couture-rouge); color: #fff;
+}
+
+/* The rack: a polished steel rail with six hooks. */
+.closet-rack {
+  position: relative; display: grid; grid-template-columns: repeat(var(--slots), 1fr); gap: 0;
+  list-style: none; margin: 4px 0 0; padding: 0 4px; min-height: 122px;
+}
+.closet-rail {
+  position: absolute; left: 0; right: 0; top: 6px; height: 7px; border-radius: 4px; background: var(--rail);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .6);
+}
+.closet-slot { position: relative; display: flex; flex-direction: column; align-items: center; padding-top: 2px; }
+.closet-hanger { width: 34px; height: 16px; color: #cfc9c3; position: relative; z-index: 1; }
+.closet-slot.is-empty .closet-hanger { opacity: .35; }
+.closet-garment {
+  width: min(52px, 92%); aspect-ratio: 3 / 4; margin-top: -2px; padding: 0; border: 0; border-radius: var(--r-sm);
+  background: #f3ece7; overflow: hidden; cursor: pointer; transform-origin: 50% 0;
+  box-shadow: 0 6px 12px rgba(0, 0, 0, .4); display: grid; place-items: center; color: var(--muted);
+}
+.closet-garment img { width: 100%; height: 100%; object-fit: cover; }
+.closet-garment:focus-visible { outline: 2px solid var(--bone); outline-offset: 2px; }
+.closet-tag { margin-top: 4px; font: 600 9px/1 var(--font-ui); letter-spacing: var(--track-caps); text-transform: uppercase; color: #bdb5ae; }
+.closet-stamp {
+  position: absolute; top: 18px; right: calc(50% - 32px); width: 20px; height: 20px; border-radius: 50%;
+  display: grid; place-items: center; color: #fff; z-index: 2; box-shadow: 0 0 0 2px #141011;
+}
+.closet-stamp.is-ok { background: var(--atelier-emerald); }
+.closet-stamp.is-bad { background: var(--couture-rouge); }
+.closet-slot.is-mismatch .closet-garment { box-shadow: 0 0 0 2.5px var(--couture-rouge), 0 0 18px 2px rgba(158, 27, 36, .75); }
+.closet-slot.is-stamped .closet-garment { box-shadow: 0 0 0 2.5px var(--atelier-emerald), 0 6px 12px rgba(0, 0, 0, .4); }
+
+/* The laser: a red line that sweeps the rack while the scan runs. */
+.closet-laser { position: absolute; inset: 0; pointer-events: none; opacity: 0; z-index: 3; }
+.closet-stage[data-scan="scanning"] .closet-laser { opacity: 1; }
+.closet-laser::before {
+  content: ''; position: absolute; top: 0; bottom: 0; width: 2px; left: 0;
+  background: #ff4d5e; box-shadow: 0 0 12px 3px rgba(255, 77, 94, .7);
+}
+
+/* The archive: the player's own wardrobe, tap to hang. */
+.closet-archive { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; max-height: 220px; overflow-y: auto; padding: 2px; }
+.closet-piece {
+  display: grid; gap: 4px; justify-items: center; padding: 6px 4px; border: 1.5px solid var(--hair); border-radius: var(--r-md);
+  background: var(--bone); cursor: pointer; color: var(--ink); font: inherit; transition: border-color .2s, transform .2s;
+}
+.closet-piece img { width: 52px; aspect-ratio: 3 / 4; object-fit: cover; border-radius: var(--r-xs); }
+.closet-piece small { font-size: 11px; line-height: 1.2; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.closet-piece.is-on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.closet-piece.is-on img { opacity: .45; }
+.closet-piece:disabled { opacity: .4; cursor: not-allowed; }
+
+.closet-form { margin-top: 14px; }
+.closet-mirror.is-locked { opacity: .45; filter: grayscale(1); cursor: not-allowed; }
+.closet-mirror.is-locked input { cursor: not-allowed; }
+.closet-ai { margin: 0; }
+.closet-done { display: grid; margin-top: 14px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .closet-stage[data-scan="idle"] .closet-bot-svg { animation: closet-bob 3.2s ease-in-out infinite; }
+  .closet-stage[data-scan="scanning"] .closet-laser::before { animation: closet-sweep 1.1s ease-in-out infinite alternate; }
+  .closet-slot.is-filled .closet-garment { animation: closet-hang .5s var(--ease-expo) both; }
+  .closet-slot.is-stamped .closet-stamp { animation: closet-stamp .45s var(--ease-expo) both; animation-delay: calc(var(--i) * 90ms); }
+  .closet-slot.is-mismatch .closet-garment { animation: closet-shake .4s ease-in-out 2; }
+  .closet-seal { animation: closet-stamp .5s var(--ease-expo) both; }
+}
+@keyframes closet-bob { 50% { transform: translateY(-4px); } }
+@keyframes closet-sweep { from { left: 2%; } to { left: 98%; } }
+@keyframes closet-hang { from { transform: rotate(-9deg) translateY(-6px); opacity: 0; } 60% { transform: rotate(4deg); opacity: 1; } to { transform: none; } }
+@keyframes closet-stamp { from { transform: scale(2.2) rotate(-12deg); opacity: 0; } to { transform: scale(1) rotate(-2deg); opacity: 1; } }
+@keyframes closet-shake { 25% { transform: rotate(-6deg); } 75% { transform: rotate(6deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .closet-bot, .closet-bubble::before { transition: none; }
+}

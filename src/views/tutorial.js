@@ -11,7 +11,7 @@ const STEPS = {
   lesson: { word: 'Learn', icon: 'Learn', view: 'Learn', title: 'Take lesson 1', line: 'Tap the glowing circle.' },
   piece: { word: 'Wardrobe', icon: 'Wardrobe', view: 'Wardrobe', title: 'Add a piece', line: 'Photograph something you own.' },
   vote: { word: 'Judge', icon: 'Duel', view: 'Battle', title: 'Judge a clash', line: "Pick the look you'd wear." },
-  enter: { word: 'Enter', icon: 'Crown', view: 'Battle', title: 'Enter a clash', line: 'One mirror photo.' },
+  enter: { word: 'Enter', icon: 'Crown', view: 'Battle', title: 'Enter a clash', line: 'Rack, then mirror.' },
   streak: { word: 'Streak', icon: 'Flame', view: '', title: 'Keep your streak', line: 'Tap the star.' }, // the star is on every page
 };
 const ORDER = ['lesson', 'piece', 'vote', 'enter', 'streak'];
