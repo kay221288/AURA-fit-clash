@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 
 import httpx
+import numpy as np
 import pytest
 import respx
 from fastapi.testclient import TestClient
@@ -79,8 +80,10 @@ def garbage() -> bytes:
 
 
 @pytest.fixture
-def jpeg(make_jpeg) -> bytes:
-    return make_jpeg()
+def jpeg() -> bytes:
+    """A small but textured photo: a flat colour would fail the selfie blur check."""
+    noise = np.random.default_rng(7).integers(0, 256, (48, 64, 3), dtype=np.uint8)
+    return _encode(Image.fromarray(noise, "RGB"), "JPEG", quality=95)
 
 
 # -- app and mocked Supabase -------------------------------------------------

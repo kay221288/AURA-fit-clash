@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from .. import guide, practice, rules, stylist
+from .. import guide, photo_check, practice, rules, stylist
 from ..ai.gemini import Gemini
 from ..config import Settings
 from ..deps import Player, current_player, get_db, get_gemini, get_settings, service_db
@@ -103,6 +104,16 @@ RACK_MESSAGES = {
 }
 
 
+log = logging.getLogger(__name__)
+
+PHOTO_MESSAGES = {
+    "blur": "That photo is too blurry. Retake it.",
+    "dark": "That photo is too dark. Retake it in better light.",
+    "bright": "That photo is washed out. Retake it.",
+    "cropped": "Show the whole outfit, head to toe.",
+}
+
+
 class RackRefused(HTTPException):
     """422 for a rack C.L.O.S.E.T. will not scan: the message, plus the line to speak."""
 
@@ -177,6 +188,21 @@ async def enter_challenge(
     data = await read_upload(worn_photo, settings)
     if data is None:
         raise HTTPException(422, "Add a photo of yourself wearing this look.")
+    # OpenCV pre-check: a clearly unusable selfie is refused before it is stored or sent to Gemini.
+    selfie = await asyncio.to_thread(photo_check.check_selfie, data)
+    log.info("selfie check %s %s %s", selfie.status, selfie.issue, selfie.metrics)
+    if selfie.status == "fail":
+        return JSONResponse(
+            status_code=422,
+            content={
+                "detail": PHOTO_MESSAGES[selfie.issue],
+                "closet": {
+                    "verdict": "photo",
+                    "issue": selfie.issue,
+                    "line": stylist.photo_line(selfie.issue, f"{player.id}:{challenge_id}:{selfie.issue}"),
+                },
+            },
+        )
     prepared = await prepare(data, settings)
     worn_path = await store_image(db, prepared, player.id, "worn", player.token)
 
@@ -220,7 +246,7 @@ async def enter_challenge(
                 "p_item_ids": None if outfit_id else [item["id"] for item in items],
                 "p_outfit_name": clean_text(outfit_name, 60) or "Mirror fit",
                 "p_worn_photo_path": worn_path,
-                "p_verification": result.to_json(),
+                "p_verification": {**result.to_json(), "photo_check": selfie.to_json()},
             },
         )
     except SupabaseError:

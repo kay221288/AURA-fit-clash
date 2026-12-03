@@ -100,6 +100,7 @@
 .closet-form { margin-top: 14px; }
 .closet-mirror.is-locked { opacity: .45; filter: grayscale(1); cursor: not-allowed; }
 .closet-mirror.is-locked input { cursor: not-allowed; }
+.closet-mirror.is-bad { border-color: var(--couture-rouge); background: #fbeeee; }
 .closet-ai { margin: 0; }
 .closet-done { display: grid; margin-top: 14px; }
 

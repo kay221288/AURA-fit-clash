@@ -17,10 +17,17 @@ def test_every_rack_code_has_three_lines():
 
 
 def test_every_line_fits():
-    banks = [*stylist.RACK_LINES.values(), *stylist.SCAN_LINES.values()]
+    banks = [*stylist.RACK_LINES.values(), *stylist.SCAN_LINES.values(), *stylist.PHOTO_LINES.values()]
     for bank in banks:
         for line in bank:
             assert len(line.format(piece=LABEL)) <= stylist.LINE_MAX, line
+
+
+def test_photo_banks_cover_every_selfie_issue():
+    assert set(stylist.PHOTO_LINES) == {"blur", "dark", "bright", "cropped"}
+    assert all(len(bank) >= 3 for bank in stylist.PHOTO_LINES.values())
+    assert stylist.photo_line("blur", "s") in stylist.PHOTO_LINES["blur"]
+    assert stylist.photo_line("dark", "s") == stylist.photo_line("dark", "s")
 
 
 def fail(**extra):

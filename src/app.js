@@ -949,7 +949,7 @@ function closetVerdict(job) {
     entered: () => (job.v?.status === 'pass' ? { verdict: 'verified', line: c?.line || 'Verified.' } : { verdict: 'entered', line: "You're in." }),
     rejected: () => ({ verdict: 'mismatch', line: c?.line || job.message, slots: c?.slots || unseen, unlisted: c?.unlisted || job.v?.unlisted || [] }),
     busy: () => ({ verdict: 'busy', line: c?.line || 'My laser needs a moment. Try again shortly.' }),
-    error: () => ({ verdict: 'error', line: c?.line || job.message }),
+    error: () => (c?.verdict === 'photo' ? { verdict: 'photo', line: c.line } : { verdict: 'error', line: c?.line || job.message }),
   }[job.status]();
   URL.revokeObjectURL(job.photo); S.fitJobs = S.fitJobs.filter((row) => row !== job);
   paintCloset();
@@ -966,6 +966,7 @@ function paintCloset() {
   if (!form || verdict === 'verified' || verdict === 'entered') { slot.innerHTML = closetForm(S.challengeId); return; }
   const ready = rackReady(); const busy = verdict === 'scanning';
   form.querySelector('.closet-mirror')?.classList.toggle('is-locked', !ready);
+  form.querySelector('.closet-mirror')?.classList.toggle('is-bad', verdict === 'photo');
   const input = form.querySelector('[name=worn_photo]'); if (input) input.disabled = !ready || busy;
   const submit = form.querySelector('[type=submit]');
   if (submit) { submit.disabled = !ready || busy; submit.innerHTML = busy ? 'Scanning…' : `Scan ${I('Arrow', 16)}`; }

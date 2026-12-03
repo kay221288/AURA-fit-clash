@@ -89,6 +89,30 @@ SCAN_LINES: dict[str, tuple[str, ...]] = {
     ),
 }
 
+# The mirror selfie failed the OpenCV pre-check (photo_check.py): the photo is mocked, never the player.
+PHOTO_LINES: dict[str, tuple[str, ...]] = {
+    "blur": (
+        "I can't judge a blur, darling. Hold still.",
+        "Is that couture or a smudge? Retake it.",
+        "My laser needs focus. So does your camera.",
+    ),
+    "dark": (
+        "Mood lighting is not a look. Find a lamp.",
+        "I can't scan a shadow. Turn a light on.",
+        "Dark, darling. The outfit deserves daylight.",
+    ),
+    "bright": (
+        "Overexposed. Step back from the sun.",
+        "Too much glare. Even I am squinting.",
+        "That flash ate the outfit. Dim it down.",
+    ),
+    "cropped": (
+        "Head to toe, darling. I judge the whole look.",
+        "Half an outfit is half a verdict. Step back.",
+        "Where are the shoes? Show me everything.",
+    ),
+}
+
 LINE_MAX = 70  # characters, after {piece} is filled in with a short label
 
 
@@ -131,6 +155,11 @@ def rack_line(code: str, seed: str = "") -> str:
     return _pick(RACK_LINES[code], seed or code)
 
 
+def photo_line(issue: str, seed: str = "") -> str:
+    """One line for a selfie issue ("blur", "dark", "bright" or "cropped")."""
+    return _pick(PHOTO_LINES[issue], seed or issue)
+
+
 def client_lines() -> dict[str, list[str]]:
     """The rack banks in call-out order, for ``GET /api/state``."""
     return {code: list(RACK_LINES[code]) for code in (*RACK_ISSUES, "ready")}
@@ -143,6 +172,7 @@ def client_payload() -> dict[str, Any]:
         "blocking": sorted(rules.RACK_BLOCKING),
         "lines": client_lines(),
         "scan": {key: list(bank) for key, bank in SCAN_LINES.items()},
+        "photo": {key: list(bank) for key, bank in PHOTO_LINES.items()},
     }
 
 

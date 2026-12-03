@@ -551,6 +551,21 @@ def test_entry_with_one_non_dress_piece_is_refused_before_upload(client, supabas
     assert entry_env.upload.call_count == 0 and entry_env.submit.call_count == 0 and gemini.call_count == 0
 
 
+def test_blurry_selfie_is_refused_before_upload_or_gemini(client, supabase, entry_env, jpeg):
+    import cv2
+    import numpy as np
+
+    frame = np.full((480, 360, 3), 200, np.uint8)
+    cv2.rectangle(frame, (110, 60), (250, 300), (40, 30, 90), -1)
+    blurred = cv2.GaussianBlur(frame, (0, 0), 12)
+    gemini = supabase.post(url__regex=GEMINI_ANY).mock(return_value=httpx.Response(500))
+    response = enter(client, cv2.imencode(".jpg", blurred)[1].tobytes())
+    assert response.status_code == 422 and "blurry" in response.json()["detail"]
+    closet = response.json()["closet"]
+    assert closet["verdict"] == "photo" and closet["issue"] == "blur" and closet["line"]
+    assert entry_env.upload.call_count == 0 and entry_env.submit.call_count == 0 and gemini.call_count == 0
+
+
 def test_entry_with_a_single_dress_is_accepted(client, supabase, entry_env, jpeg):
     dress = {**STORED_ITEM, "name": "Gown", "category": "dress"}
     entry_env.items.mock(return_value=httpx.Response(200, json=[dress]))
@@ -630,6 +645,7 @@ def test_entry_pass_uses_service_key_and_auth_user_id(client, supabase, entry_en
     assert args["p_outfit_name"] == "My look"
     assert args["p_worn_photo_path"] == uploaded_paths(entry_env.upload)[0]
     assert args["p_verification"]["matched"] == ["white Tee (top)", "blue Jeans (bottom)"]
+    assert args["p_verification"]["photo_check"]["status"] == "ok"
     # Reads of the player's own data used the player's token, never the service key.
     assert entry_env.items.calls.last.request.headers["authorization"] == "Bearer player-jwt"
     assert entry_env.remove.call_count == 0
