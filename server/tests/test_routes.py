@@ -555,7 +555,9 @@ def test_blurry_selfie_is_refused_before_upload_or_gemini(client, supabase, entr
     import cv2
     import numpy as np
 
-    blurred = cv2.GaussianBlur(cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR), (31, 31), 0)
+    frame = np.full((480, 360, 3), 200, np.uint8)
+    cv2.rectangle(frame, (110, 60), (250, 300), (40, 30, 90), -1)
+    blurred = cv2.GaussianBlur(frame, (0, 0), 12)
     gemini = supabase.post(url__regex=GEMINI_ANY).mock(return_value=httpx.Response(500))
     response = enter(client, cv2.imencode(".jpg", blurred)[1].tobytes())
     assert response.status_code == 422 and "blurry" in response.json()["detail"]

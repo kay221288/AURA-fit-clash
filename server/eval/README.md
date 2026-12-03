@@ -60,7 +60,7 @@ The folder holds the photos and a `labels.csv`:
 It prints a confusion matrix (rows = expected, columns = predicted; `cropped` is
 predicted as if `CROPPED_ENFORCED` were on), the false-reject rate on `ok` photos,
 and per-file sharpness, brightness, dark and bright share and person height,
-sorted by sharpness, so `BLUR_MAX`, the light thresholds and `CROPPED_MIN_HEIGHT`
+sorted by sharpness, so `EDGE_MIN` (blur), the light thresholds and `CROPPED_MIN_HEIGHT`
 can be tuned. Keep the false-reject rate near zero before enforcing `cropped`.
 
 ## Consent

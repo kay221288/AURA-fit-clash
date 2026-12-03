@@ -169,7 +169,7 @@ def run_selfie(rows: Sequence[dict[str, str]], directory: Path) -> dict[str, Any
         "errors": errors,
         "confusion": matrix,
         "false_reject_rate": _ratio(rejected, len(good)),
-        "files": sorted(files, key=lambda item: item["sharpness"]),
+        "files": sorted(files, key=lambda item: item.get("edge") or 0),
     }
 
 
@@ -291,11 +291,11 @@ def render(report: dict[str, Any]) -> str:
         for true, row in report["confusion"].items():
             lines.append(f"  {true:<8} " + " ".join(f"{p}:{n}" for p, n in row.items()))
         lines.append(f"false-reject rate on ok photos {report['false_reject_rate']:.2f}")
-        lines.append("per file, sharpest last: sharpness brightness dark bright person_height")
+        lines.append("per file, sharpest last: edge sharpness brightness dark bright person_height")
         for item in report["files"]:
             lines.append(
                 f"  {item['file']:<28} {item['expected']:<7}>{item['predicted']:<7} "
-                f"{item['sharpness']:>8} {item['brightness']:>6} {item['dark_share']:>5} {item['bright_share']:>5} {item['person_height']}"
+                f"{item.get('edge')!s:>6} {item['sharpness']:>8} {item['brightness']:>6} {item['dark_share']:>5} {item['bright_share']:>5} {item['person_height']}"
             )
         lines += [f"  error: {error}" for error in report["errors"]]
         return "\n".join(lines)

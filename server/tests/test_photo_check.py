@@ -16,13 +16,19 @@ def encode(image: np.ndarray) -> bytes:
 
 
 def textured() -> np.ndarray:
-    return np.random.default_rng(1).integers(0, 256, (480, 360, 3), dtype=np.uint8)
+    """A photo-like frame: hard-edged shapes on a light wall, with a little sensor noise."""
+    image = np.full((480, 360, 3), 200, np.uint8)
+    cv2.rectangle(image, (110, 60), (250, 300), (40, 30, 90), -1)  # a coat
+    cv2.rectangle(image, (130, 300), (230, 440), (30, 30, 30), -1)  # trousers
+    cv2.circle(image, (180, 40), 28, (120, 140, 190), -1)
+    noise = np.random.default_rng(1).integers(-6, 7, image.shape)
+    return np.clip(image.astype(int) + noise, 0, 255).astype(np.uint8)
 
 
 def test_textured_photo_is_ok():
     result = check_selfie(encode(textured()))
     assert result.status == "ok" and result.issue is None
-    assert result.metrics["sharpness"] > photo_check.BLUR_MAX
+    assert result.metrics["edge"] >= photo_check.EDGE_MIN
     assert result.to_json()["status"] == "ok"
 
 
@@ -60,7 +66,7 @@ def test_missing_opencv_is_skipped(monkeypatch):
 
 def test_cropped_is_log_only_by_default():
     assert photo_check.CROPPED_ENFORCED is False
-    metrics = {"sharpness": 500.0, "brightness": 120.0, "dark_share": 0.0, "bright_share": 0.0, "person_height": 0.2}
+    metrics = {"sharpness": 500.0, "edge": 2.0, "brightness": 120.0, "dark_share": 0.0, "bright_share": 0.0, "person_height": 0.2}
     assert photo_check.classify(metrics) is None
     assert photo_check.classify(metrics, cropped_enforced=True) == "cropped"
     assert check_selfie(encode(textured())).issue != "cropped"

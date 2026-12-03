@@ -14,12 +14,16 @@ from typing import Any
 log = logging.getLogger(__name__)
 
 LONG_EDGE = 640
-BLUR_MAX = 25.0  # Laplacian variance below this is "blur"
+# Blur: the 99th-percentile Laplacian edge over the photo's own contrast (std), so a dim but
+# focused photo scores like a bright one. Calibrated 2026-12-03 on 22 real full-body outfit
+# photos and degraded copies: focused and dim >= 0.91, slightly soft >= 0.46, heavy blur <= 0.18.
+EDGE_MIN = 0.35
 DARK_BRIGHTNESS_MAX, DARK_SHARE_MIN = 35.0, 0.6
 BRIGHT_BRIGHTNESS_MIN, BRIGHT_SHARE_MIN = 235.0, 0.6
 DARK_PIXEL, BRIGHT_PIXEL = 20, 245
 HOG_MIN_SIZE = (128, 64)  # rows, columns: the default people detector's window
-# The "whole body in frame" signal is log-only until the thresholds are calibrated.
+# The "whole body in frame" signal is log-only: on 2026-12-03 the default HOG people detector found
+# the person in only 10 of 22 sharp full-body outfit photos, far too unreliable to reject on.
 CROPPED_ENFORCED = False
 CROPPED_MIN_HEIGHT = 0.6
 
@@ -51,8 +55,10 @@ def measure(data: bytes) -> dict[str, Any]:
     if scale < 1:
         image = cv2.resize(image, (max(1, round(width * scale)), max(1, round(height * scale))), interpolation=cv2.INTER_AREA)
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    lap = cv2.Laplacian(gray, cv2.CV_64F)
     metrics: dict[str, Any] = {
-        "sharpness": round(float(cv2.Laplacian(gray, cv2.CV_64F).var()), 2),
+        "sharpness": round(float(lap.var()), 2),
+        "edge": round(float(np.percentile(np.abs(lap), 99) / max(float(gray.std()), 1e-6)), 3),
         "brightness": round(float(gray.mean()), 2),
         "dark_share": round(float((gray < DARK_PIXEL).mean()), 4),
         "bright_share": round(float((gray > BRIGHT_PIXEL).mean()), 4),
@@ -80,7 +86,7 @@ def classify(metrics: dict[str, Any], cropped_enforced: bool | None = None) -> s
         return "dark"
     if metrics["brightness"] > BRIGHT_BRIGHTNESS_MIN and metrics["bright_share"] > BRIGHT_SHARE_MIN:
         return "bright"
-    if metrics["sharpness"] < BLUR_MAX:
+    if metrics["edge"] < EDGE_MIN:
         return "blur"
     enforced = CROPPED_ENFORCED if cropped_enforced is None else cropped_enforced
     height = metrics.get("person_height")
