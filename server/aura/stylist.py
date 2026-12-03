@@ -48,7 +48,7 @@ RACK_LINES: dict[str, tuple[str, ...]] = {
         "Pick a lane: dress or bottoms.",
     ),
     "two_bottoms": (
-        "Two bottoms on one rack? Ambitious legs.",
+        "Two bottoms on one rack? Ambitious.",
         "You can only wear one pair of trousers. Usually.",
         "Double bottoms. Choose your fighter.",
     ),
@@ -80,7 +80,7 @@ SCAN_LINES: dict[str, tuple[str, ...]] = {
     "mismatch_unseen": (
         "My rack says one thing, your mirror says another.",
         "That hanger is lying to me. Fix it.",
-        "Something on my rack never made it to your body.",
+        "Something on my rack never made it into your mirror.",
     ),
     "busy": (
         "My laser needs a moment. Try again shortly.",
