@@ -69,5 +69,27 @@
       "Even I need a breather. One minute, darling.",
       "Scanner's warming up. Again in a minute."
     ]
+  },
+  "photo": {
+    "blur": [
+      "I can't judge a blur, darling. Hold still.",
+      "Is that couture or a smudge? Retake it.",
+      "My laser needs focus. So does your camera."
+    ],
+    "dark": [
+      "Mood lighting is not a look. Find a lamp.",
+      "I can't scan a shadow. Turn a light on.",
+      "Dark, darling. The outfit deserves daylight."
+    ],
+    "bright": [
+      "Overexposed. Step back from the sun.",
+      "Too much glare. Even I am squinting.",
+      "That flash ate the outfit. Dim it down."
+    ],
+    "cropped": [
+      "Head to toe, darling. I judge the whole look.",
+      "Half an outfit is half a verdict. Step back.",
+      "Where are the shoes? Show me everything."
+    ]
   }
 }

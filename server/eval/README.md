@@ -46,6 +46,23 @@ A folder with `cases.json` and the images:
 shows different or extra pieces (make some of each). Cover both so false
 accepts and false rejects can be measured.
 
+## Selfie fixtures
+
+`python -m aura.evaluate selfie --fixtures DIR` tests the OpenCV mirror-selfie
+pre-check (`aura/photo_check.py`). It needs no Gemini key and makes no network calls.
+The folder holds the photos and a `labels.csv`:
+
+| column | meaning |
+| --- | --- |
+| `file` | image file name in the same folder |
+| `expected` | `ok`, `blur`, `dark`, `bright` or `cropped` (not head to toe) |
+
+It prints a confusion matrix (rows = expected, columns = predicted; `cropped` is
+predicted as if `CROPPED_ENFORCED` were on), the false-reject rate on `ok` photos,
+and per-file sharpness, brightness, dark and bright share and person height,
+sorted by sharpness, so `BLUR_MAX`, the light thresholds and `CROPPED_MIN_HEIGHT`
+can be tuned. Keep the false-reject rate near zero before enforcing `cropped`.
+
 ## Consent
 
 Only use photos of people who agreed, in writing or by message, that their

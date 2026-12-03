@@ -11,8 +11,12 @@ Run ``python -m aura.evaluate tidy --fixtures DIR`` or
   Reports a pass/fail/unsure confusion matrix, false-accept and false-reject
   rates and latency.
 
+* ``selfie``: ``DIR/labels.csv`` has columns ``file,expected`` (ok, blur, dark,
+  bright or cropped). Runs the OpenCV pre-check only (no Gemini key needed) and
+  prints a confusion matrix, the false-reject rate on ok photos and per-file metrics.
+
 Calls run two at a time and a rate-limit (429) error is retried with backoff.
-Without ``GEMINI_API_KEY`` the command exits with status 2. The metric maths
+Without ``GEMINI_API_KEY`` the tidy and fit commands exits with status 2. The metric maths
 (``binary_metrics``, ``confusion``, ``percentile``) are pure functions.
 """
 
@@ -122,6 +126,51 @@ def load_fit_cases(directory: Path) -> list[dict[str, Any]]:
         if case.get("expected") not in ("pass", "fail"):
             raise ValueError(f"case for {case.get('worn')!r}: expected must be 'pass' or 'fail'")
     return cases
+
+
+SELFIE_LABELS = ("ok", "blur", "dark", "bright", "cropped")
+
+
+def load_selfie_labels(directory: Path) -> list[dict[str, str]]:
+    """Read ``labels.csv``: ``file,expected``."""
+    with (directory / "labels.csv").open(newline="", encoding="utf-8") as handle:
+        rows = [
+            {"file": row["file"].strip(), "expected": row["expected"].strip().lower()}
+            for row in csv.DictReader(handle)
+            if (row.get("file") or "").strip()
+        ]
+    for row in rows:
+        if row["expected"] not in SELFIE_LABELS:
+            raise ValueError(f"{row['file']}: expected must be one of {', '.join(SELFIE_LABELS)}")
+    return rows
+
+
+def run_selfie(rows: Sequence[dict[str, str]], directory: Path) -> dict[str, Any]:
+    """Measure every photo and predict its issue, with ``cropped`` switched on."""
+    from . import photo_check
+
+    files, errors = [], []
+    for row in rows:
+        try:
+            metrics = photo_check.measure((directory / row["file"]).read_bytes())
+        except (OSError, ValueError, ImportError) as error:
+            errors.append(f"{row['file']}: {error}")
+            continue
+        predicted = photo_check.classify(metrics, cropped_enforced=True) or "ok"
+        files.append({"file": row["file"], "expected": row["expected"], "predicted": predicted, **metrics})
+    matrix = {t: {p: 0 for p in SELFIE_LABELS} for t in SELFIE_LABELS}
+    for item in files:
+        matrix[item["expected"]][item["predicted"]] += 1
+    good = [item for item in files if item["expected"] == "ok"]
+    rejected = sum(item["predicted"] != "ok" for item in good)
+    return {
+        "check": "selfie",
+        "evaluated": len(files),
+        "errors": errors,
+        "confusion": matrix,
+        "false_reject_rate": _ratio(rejected, len(good)),
+        "files": sorted(files, key=lambda item: item["sharpness"]),
+    }
 
 
 # -- calling Gemini ----------------------------------------------------------
@@ -236,6 +285,20 @@ async def run_fit(
 
 def render(report: dict[str, Any]) -> str:
     """Plain-text report."""
+    if report["check"] == "selfie":
+        lines = [f"selfie evaluation: {report['evaluated']} evaluated, {len(report['errors'])} errors"]
+        lines.append("confusion (rows = expected, columns = predicted):")
+        for true, row in report["confusion"].items():
+            lines.append(f"  {true:<8} " + " ".join(f"{p}:{n}" for p, n in row.items()))
+        lines.append(f"false-reject rate on ok photos {report['false_reject_rate']:.2f}")
+        lines.append("per file, sharpest last: sharpness brightness dark bright person_height")
+        for item in report["files"]:
+            lines.append(
+                f"  {item['file']:<28} {item['expected']:<7}>{item['predicted']:<7} "
+                f"{item['sharpness']:>8} {item['brightness']:>6} {item['dark_share']:>5} {item['bright_share']:>5} {item['person_height']}"
+            )
+        lines += [f"  error: {error}" for error in report["errors"]]
+        return "\n".join(lines)
     lines = [f"{report['check']} evaluation: {report['evaluated']} evaluated, {len(report['errors'])} errors"]
     if report["check"] == "tidy":
         m = report["messy"]
@@ -261,11 +324,20 @@ def render(report: dict[str, Any]) -> str:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m aura.evaluate", description="Evaluate the Gemini checks.")
-    parser.add_argument("check", choices=["tidy", "fit"])
+    parser.add_argument("check", choices=["tidy", "fit", "selfie"])
     parser.add_argument("--fixtures", type=Path, required=True, help="folder with the labelled fixtures")
     parser.add_argument("--limit", type=int, default=None, help="only evaluate the first N items")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     args = parser.parse_args(argv)
+
+    if args.check == "selfie":
+        try:
+            report = run_selfie(load_selfie_labels(args.fixtures)[: args.limit], args.fixtures)
+        except (OSError, ValueError, KeyError) as error:
+            print(f"Could not load fixtures: {error}", file=sys.stderr)
+            return 2
+        print(json.dumps(report, indent=2) if args.json else render(report))
+        return 0
 
     settings = get_settings()
     if not settings.has_gemini:

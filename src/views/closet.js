@@ -7,7 +7,7 @@ import { RACK_MAX, closetBot, hanger, rackBlocked, rackLine, rackPieces } from '
 
 const SLOTS = RACK_MAX;
 
-// scan: { verdict: 'scanning' | 'verified' | 'mismatch' | 'busy' | 'blocked' | 'error', line, slots, unlisted }
+// scan: { verdict: 'scanning' | 'verified' | 'mismatch' | 'busy' | 'blocked' | 'photo' | 'error', line, slots, unlisted }
 export function closetStage(scan = S.closetScan) {
   const pieces = rackPieces(S.rack, S.store.wardrobe || []);
   const said = scan?.line ? { line: scan.line } : rackLine(pieces);
@@ -25,7 +25,7 @@ export function closetStage(scan = S.closetScan) {
     return `<li class="closet-slot ${state}" style="--i:${index}">${hanger}${garment}${stamp}</li>`;
   };
   const unlisted = (scan?.unlisted || []).length ? `<span class="closet-unlisted">${scan.unlisted.map((item) => `<em>${I('Close', 11)} ${e(item)}</em>`).join('')}</span>` : '';
-  const seal = verdict === 'verified' ? '<strong class="closet-seal is-ok">FIT-CHECK VERIFIED</strong>' : verdict === 'mismatch' ? '<strong class="closet-seal is-bad">ARCHIVE MISMATCH</strong>' : '';
+  const seal = verdict === 'verified' ? '<strong class="closet-seal is-ok">FIT-CHECK VERIFIED</strong>' : verdict === 'mismatch' ? '<strong class="closet-seal is-bad">ARCHIVE MISMATCH</strong>' : verdict === 'photo' ? '<strong class="closet-seal is-bad">RETAKE</strong>' : '';
   return `<div class="closet-stage" data-closet data-scan="${verdict}" style="--at:${at}; --slots:${SLOTS}">
   <div class="closet-bot">${closetBot()}</div>
   <p class="closet-bubble" role="status" aria-live="polite"><span class="closet-name">C.L.O.S.E.T.</span>${seal}<span class="closet-line">${e(said.line)}</span>${unlisted}</p>
@@ -54,7 +54,7 @@ export function closetForm(challengeId) {
   }
   const busy = verdict === 'scanning';
   return `<form class="form-stack closet-form" id="enter-challenge-form" data-closet-form>
-  <label class="fit-drop closet-mirror ${ready ? '' : 'is-locked'}"><span class="fit-shot" data-keep aria-hidden="true"></span><span class="fit-drop-copy"><strong>${ready ? 'Mirror selfie' : `${I('Lock', 14)} Mirror selfie`}</strong><small>Head to toe</small></span><input type="file" name="worn_photo" required accept="image/png,image/jpeg,image/webp" ${ready && !busy ? '' : 'disabled'}></label>
+  <label class="fit-drop closet-mirror ${ready ? '' : 'is-locked'} ${verdict === 'photo' ? 'is-bad' : ''}"><span class="fit-shot" data-keep aria-hidden="true"></span><span class="fit-drop-copy"><strong>${ready ? 'Mirror selfie' : `${I('Lock', 14)} Mirror selfie`}</strong><small>Head to toe</small></span><input type="file" name="worn_photo" required accept="image/png,image/jpeg,image/webp" ${ready && !busy ? '' : 'disabled'}></label>
   <button class="button primary" type="submit" ${ready && !busy ? '' : 'disabled'}>${busy ? 'Scanning…' : `Scan ${I('Arrow', 16)}`}</button>
   <p class="tidy-note closet-ai">${I('Check', 14)}<span>Scan by Google Gemini.</span></p>
 </form>`;
