@@ -189,3 +189,40 @@ def test_delta_is_positive_int(winner, loser):
 def test_a_first_lesson_streak_and_piece_bonus_alone_do_not_unlock_clash():
     first_day = rules.LESSON_REWARD + rules.streak_reward(1) + rules.STARTER_REWARDS["piece"]
     assert rules.level_for(first_day)["level"] < rules.CLASH_MIN_LEVEL
+
+
+@pytest.mark.parametrize(
+    "cats, expected",
+    [
+        ([], ["empty"]),
+        (["dress"], ["no_shoes"]),
+        (["top"], ["need_two", "no_base", "no_shoes"]),
+        (["top", "bottom", "shoes"], []),
+        (["dress", "bottom", "shoes"], ["dress_and_bottom"]),
+        (["top", "bottom", "bottom", "shoes"], ["two_bottoms"]),
+        (["top", "shoes"], ["no_base"]),
+    ],
+)
+def test_rack_issues(cats, expected):
+    assert rules.rack_issues(cats) == expected
+
+
+def test_rack_full_is_reported_past_six_pieces():
+    assert "rack_full" in rules.rack_issues(["top", "bottom", "shoes", "hat", "bag", "belt", "scarf"])
+    assert "rack_full" not in rules.rack_issues(["top", "bottom", "shoes", "hat", "bag", "belt"])
+
+
+@pytest.mark.parametrize(
+    "cats, blocked",
+    [
+        ([], "empty"),
+        (["top"], "need_two"),
+        (["top", "shoes"], "no_base"),
+        (["top", "bottom", "shoes", "hat", "bag", "belt", "scarf"], "rack_full"),
+        (["dress"], None),
+        (["top", "bottom"], None),
+        (["dress", "bottom", "shoes"], None),
+    ],
+)
+def test_rack_blocked(cats, blocked):
+    assert rules.rack_blocked(cats) == blocked

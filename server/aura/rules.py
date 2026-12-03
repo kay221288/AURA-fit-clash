@@ -41,9 +41,12 @@ CLOSET_MIN_LEVEL = 1
 CLASH_MIN_LEVEL = 1
 DUEL_MIN_LEVEL = 2
 LAYERED_MIN_LEVEL = 3
-# A saved look (aura_save_outfit) needs this many different wardrobe pieces (owner, 2026-11-23).
-# Clash entries no longer do: a mirror photo is the entry and tagged pieces are optional.
+# A saved look (aura_save_outfit) and a clash entry need this many different wardrobe pieces
+# (owner, 2026-11-23; entries again from 2026-12-03, the C.L.O.S.E.T. rack). A dress counts as
+# top + bottom, so a dress alone is enough (owner, 2026-11-24).
 MIN_OUTFIT_PIECES = 2
+# The Inspection Rack holds at most this many pieces: verify.MAX_REFERENCE_PIECES photos are compared.
+RACK_MAX_PIECES = 6
 DUEL_MIN_PLAYERS = 2
 DUEL_MAX_PLAYERS = 10
 # How long a duel runs, chosen by its creator. The clock starts when the last challenger enters.
@@ -254,3 +257,41 @@ def streak_now(last_mirror_day: date | None, streak: int | None, today: date) ->
     if last_mirror_day is None or last_mirror_day < today - timedelta(days=1):
         return 0
     return max(streak or 0, 0)
+
+
+# -- The C.L.O.S.E.T. Inspection Rack (owner, 2026-12-03) ----------------------
+# Issue codes in the order C.L.O.S.E.T. calls them out. BLOCKING ones keep the
+# mirror selfie locked (the server refuses them too); the rest are commentary.
+RACK_ISSUES = ("empty", "need_two", "rack_full", "no_base", "dress_and_bottom", "two_bottoms", "no_shoes")
+RACK_BLOCKING = frozenset({"empty", "need_two", "rack_full", "no_base"})
+
+
+def rack_issues(categories: Sequence[str | None]) -> list[str]:
+    """What C.L.O.S.E.T. objects to on a rack of pieces, given their categories, in call-out order.
+
+    A dress counts as top + bottom, so a dress alone is a whole outfit. An empty list
+    means the rack is ready. ``src/lib/closet.js`` mirrors this for live commentary.
+    """
+    cats = Counter((category or "").lower() for category in categories)
+    count = sum(cats.values())
+    if count == 0:
+        return ["empty"]
+    found: set[str] = set()
+    if count + (1 if cats["dress"] else 0) < MIN_OUTFIT_PIECES:
+        found.add("need_two")
+    if count > RACK_MAX_PIECES:
+        found.add("rack_full")
+    if not cats["dress"] and not (cats["top"] and cats["bottom"]):
+        found.add("no_base")
+    if cats["dress"] and cats["bottom"]:
+        found.add("dress_and_bottom")
+    if cats["bottom"] > 1:
+        found.add("two_bottoms")
+    if not cats["shoes"]:
+        found.add("no_shoes")
+    return [code for code in RACK_ISSUES if code in found]
+
+
+def rack_blocked(categories: Sequence[str | None]) -> str | None:
+    """The first blocking issue on the rack, or None when the selfie may be taken."""
+    return next((code for code in rack_issues(categories) if code in RACK_BLOCKING), None)

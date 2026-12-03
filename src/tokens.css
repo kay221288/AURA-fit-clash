@@ -19,6 +19,9 @@
   --gold-light: #ecd3a2;
   --gold-line: rgba(180, 138, 78, .55);
   --muted: #6e5f59;
+  /* verdict colours (C.L.O.S.E.T. scan): pass and fail, always with a word and an icon */
+  --atelier-emerald: #1e4d3b;
+  --couture-rouge: #9e1b24;
   --glass: rgba(160, 101, 104, .32);
   --glass-line: rgba(255, 242, 235, .68);
   /* one radius scale: xs chips, sm controls, md cards, lg panels and photos, pill tags */

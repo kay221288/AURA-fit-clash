@@ -542,13 +542,34 @@ def test_entry_with_unowned_items_is_rejected(client, entry_env, jpeg):
     assert entry_env.upload.call_count == 0 and entry_env.submit.call_count == 0
 
 
-def test_entry_with_one_piece_is_accepted(client, supabase, entry_env, jpeg):
+def test_entry_with_one_non_dress_piece_is_refused_before_upload(client, supabase, entry_env, jpeg):
     entry_env.items.mock(return_value=httpx.Response(200, json=[STORED_ITEM]))
+    gemini = supabase.post(url__regex=GEMINI_ANY).mock(return_value=httpx.Response(500))
+    response = enter(client, jpeg, item_ids=[ITEM_ID])
+    assert response.status_code == 422
+    assert response.json()["closet"]["issue"] == "need_two" and response.json()["closet"]["verdict"] == "blocked"
+    assert entry_env.upload.call_count == 0 and entry_env.submit.call_count == 0 and gemini.call_count == 0
+
+
+def test_entry_with_a_single_dress_is_accepted(client, supabase, entry_env, jpeg):
+    dress = {**STORED_ITEM, "name": "Gown", "category": "dress"}
+    entry_env.items.mock(return_value=httpx.Response(200, json=[dress]))
     supabase.post(url__regex=GEMINI_ANY).mock(
         return_value=gemini_reply({"verdict": "pass", "reason": "Match.", "matched_pieces": [0], "unlisted_items": []})
     )
     response = enter(client, jpeg, item_ids=[ITEM_ID])
     assert response.status_code == 200 and entry_env.submit.call_count == 1
+
+
+def test_blocking_rack_is_refused_before_upload_or_gemini(client, supabase, entry_env, jpeg):
+    shoes = {**STORED_ITEM2, "name": "Boots", "category": "shoes"}
+    entry_env.items.mock(return_value=httpx.Response(200, json=[STORED_ITEM, shoes]))
+    gemini = supabase.post(url__regex=GEMINI_ANY).mock(return_value=httpx.Response(500))
+    response = enter(client, jpeg)
+    assert response.status_code == 422 and "top and a bottom" in response.json()["detail"]
+    closet = response.json()["closet"]
+    assert closet["issue"] == "no_base" and closet["line"]
+    assert entry_env.upload.call_count == 0 and entry_env.submit.call_count == 0 and gemini.call_count == 0
 
 
 def test_entry_with_a_removed_outfit_is_refused_before_upload_or_gemini(client, supabase, entry_env, jpeg):
@@ -564,30 +585,27 @@ def test_entry_with_a_removed_outfit_is_refused_before_upload_or_gemini(client, 
     assert entry_env.upload.call_count == 0 and entry_env.submit.call_count == 0 and gemini.call_count == 0
 
 
-def test_mirror_photo_alone_is_an_entry_and_never_calls_gemini(client, supabase, entry_env, jpeg):
+def test_no_pieces_is_refused_before_upload_or_gemini(client, supabase, entry_env, jpeg):
     gemini = supabase.post(url__regex=GEMINI_ANY).mock(return_value=httpx.Response(500))
     response = client.post(
         "/api/entries", headers=AUTH, data={"challenge_id": CHALLENGE_ID}, files={"worn_photo": photo(jpeg)}
     )
-    assert response.status_code == 200, response.text
-    verification = response.json()["verification"]
-    assert verification["status"] == "skipped" and verification["reason"] == "No pieces tagged."
-    assert gemini.call_count == 0
-    args = body_of(entry_env.submit)
-    assert args["p_item_ids"] == [] and args["p_outfit_name"] == "Mirror fit"
-    assert args["p_user_id"] == "11111111-1111-4111-8111-111111111111"
+    assert response.status_code == 422 and "at least two pieces" in response.json()["detail"]
+    assert response.json()["closet"]["issue"] == "empty"
+    assert entry_env.upload.call_count == 0 and entry_env.submit.call_count == 0 and gemini.call_count == 0
 
 
 def test_entry_that_fails_verification_is_rejected_and_photo_removed(client, supabase, entry_env, jpeg):
     supabase.post(url__regex=GEMINI_ANY).mock(
         return_value=gemini_reply(
-            {"verdict": "fail", "reason": "Nice jacket.", "matched_pieces": [1, 2], "unlisted_items": ["denim jacket"]}
+            {"verdict": "fail", "reason": "Nice jacket.", "matched_pieces": [2], "unlisted_items": ["denim jacket"]}
         )
     )
     response = enter(client, jpeg)
     assert response.status_code == 422
     body = response.json()
     assert body["verification"]["status"] == "fail" and "denim jacket" in body["detail"]
+    assert body["closet"]["verdict"] == "mismatch" and body["closet"]["slots"] == [0]
     (worn,) = uploaded_paths(entry_env.upload)
     assert worn.startswith(f"{USER_ID}/worn/")
     assert body_of(entry_env.remove) == {"prefixes": [worn]}
@@ -602,6 +620,7 @@ def test_entry_pass_uses_service_key_and_auth_user_id(client, supabase, entry_en
     response = enter(client, jpeg, user_id=OTHER_USER, p_user_id=OTHER_USER, outfit_name="  My   look ")
     assert response.status_code == 200
     assert response.json()["entry"] == {"id": "e1"} and response.json()["verification"]["status"] == "pass"
+    assert response.json()["closet"]["verdict"] == "verified"
 
     request = entry_env.submit.calls.last.request
     assert request.headers["authorization"] == "Bearer service"
@@ -670,6 +689,7 @@ def test_busy_verification_refuses_entry_instead_of_letting_it_in(client, supaba
     supabase.post(url__regex=GEMINI_ANY).mock(return_value=httpx.Response(429))
     response = enter(client, jpeg)
     assert response.status_code == 503 and "Try again" in response.json()["detail"]
+    assert response.json()["closet"]["verdict"] == "busy"
     assert entry_env.submit.call_count == 0
     assert body_of(entry_env.remove) == {"prefixes": uploaded_paths(entry_env.upload)}
 

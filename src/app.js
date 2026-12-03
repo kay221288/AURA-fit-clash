@@ -17,6 +17,7 @@ import './battle.css';
 import './game.css';
 import './school.css';
 import './calibration.css';
+import './closet.css';
 import { heroPhoto, heroPhotoAvif } from './lib/media.js';
 import { CATEGORIES, MAX_PHOTOS, NOT_A_PHOTO, fillQueue, queuedForms, releasePiece, resetQueue, withRetry } from './lib/pieceQueue.js';
 import { AI_PROVIDERS, aiKey, clearAiKey, saveAiKey } from './lib/aiKey.js';
@@ -28,6 +29,8 @@ import { battlePage, getMatchup } from './views/battle.js';
 import { leaderboardPage, historyPage } from './views/ranked.js';
 import { profilePage } from './views/profile.js';
 import { learnPage } from './views/school.js';
+import { closetForm, closetPicker, closetStage, rackReady } from './views/closet.js';
+import { RACK_MAX, demoScan, rackPieces } from './lib/closet.js';
 import { initSchool, loadLessons, schoolAction, schoolInput, schoolKey } from './lib/school.js';
 import { fitReport, renderModal } from './views/modals.js';
 import { COPY, calibrationAction, calibrationKey, calibrationOpen, initCalibration, startCalibration } from './views/calibration.js';
@@ -295,7 +298,7 @@ function openSheet(name, trigger, id = '') {
   if (name === 'daily-fit' && !closetOpen()) { go('Learn'); return; }
   if ((name === 'add-item' && !closetOpen()) || (name === 'enter-challenge' && !clashOpen())) { toast(COPY.lockToast); return; }
   S.opener = trigger;
-  if (name === 'enter-challenge') S.challengeId = id;
+  if (name === 'enter-challenge') { if (S.rackFor !== id) { S.rack = []; S.rackFor = id; } S.closetScan = null; S.challengeId = id; }
   if (name === 'add-item') S.addQueue = false;
   if (name === 'daily-fit' && tutorialOn() && !S.tutorial.star) saveTutorial({ ...S.tutorial, star: true }); // the tutorial's last step
   if (URL_SHEETS.has(name)) { history.pushState({ sheet: true }, '', urlFor(S.view, name, id)); S.sheetPushed = true; }
@@ -668,6 +671,7 @@ const aiTidy = async (file) => {
 };
 root.addEventListener('change', (event) => {
   if (event.target.name !== 'worn_photo') return;
+  if (event.target.closest('[data-closet-form]') && S.closetScan && S.closetScan.verdict !== 'scanning') { S.closetScan = null; paintCloset(); }
   const shot = event.target.closest('.fit-drop')?.querySelector('.fit-shot'); const file = event.target.files?.[0];
   if (!shot) return;
   shot.querySelector('img') && URL.revokeObjectURL(shot.querySelector('img').src);
@@ -767,6 +771,7 @@ async function actionClick(event, node) {
   else if (action === 'watch-challenge') { S.focusChallenge = id; leaveTo('Battle'); }
   else if (action === 'fit-retry') { const job = S.fitJobs.find((row) => row.key === id); if (job) { if (S.modal) closeSheet(); runFitCheck(job); } }
   else if (action === 'dismiss-fit') dismissFit(id);
+  else if (action === 'rack-toggle') toggleRack(id);
   else if (action === 'comment-tag' && S.commentPick) {
     const tags = S.commentPick.tags; const tag = node.dataset.tag;
     S.commentPick.tags = tags.includes(tag) ? tags.filter((item) => item !== tag) : [...tags, tag];
@@ -887,15 +892,19 @@ let fitSeq = 0;
 function enterChallenge(event) {
   event.preventDefault();
   const formNode = event.target; const form = withoutEmptyFiles(new FormData(formNode));
-  if (!form.get('worn_photo')) { toast('Add a photo of yourself wearing this look.'); return; }
+  if (!rackReady()) return; // the rack isn't a whole outfit yet: C.L.O.S.E.T. is already saying why
+  if (!form.get('worn_photo')) { toast('Add a mirror selfie.'); return; }
   form.set('challenge_id', S.challengeId);
-  const ids = form.getAll('item_ids');
-  const labels = ids.map((id) => S.store.wardrobe.find((item) => item.id === id)?.name).filter(Boolean);
+  // The rack's hanging order is the order the server reports unseen slots in.
+  const pieces = rackPieces(S.rack, S.store.wardrobe || []);
+  form.delete('item_ids'); pieces.forEach((piece) => form.append('item_ids', piece.id));
+  const labels = pieces.map((piece) => piece.name);
   const challenge = S.store.challenges.find((row) => row.id === S.challengeId);
   S.fitJobs.filter((row) => row.challengeId === S.challengeId).forEach((row) => dismissFit(row.key, false));
-  const job = { key: `fit-${fitSeq += 1}`, challengeId: S.challengeId, title: challenge?.title || 'the challenge', form, labels, photo: URL.createObjectURL(form.get('worn_photo')), status: 'checking' };
+  // The scan plays in the sheet; if the player closes it mid-scan, the background notice takes over.
+  const job = { key: `fit-${fitSeq += 1}`, challengeId: S.challengeId, title: challenge?.title || 'the challenge', form, labels, pieces, inSheet: true, photo: URL.createObjectURL(form.get('worn_photo')), status: 'checking' };
   S.fitJobs = [...S.fitJobs, job];
-  dismissSheet();
+  S.closetScan = { verdict: 'scanning' }; paintCloset();
   runFitCheck(job);
   // Asked during the tap, so the browser allows the prompt. Older Safari returns no promise.
   try { if (window.Notification?.permission === 'default') Notification.requestPermission()?.catch?.(() => { }); } catch { /* no prompt: the in-app notice still shows */ }
@@ -912,18 +921,61 @@ async function runFitCheck(job) {
   job.status = 'checking'; job.message = ''; paintNotices();
   try {
     if (isDemo) {
-      await new Promise((done) => setTimeout(done, 1800));
-      job.demo = true; job.v = { status: 'pass', unlisted: [], pieces: job.labels.map((label) => ({ label, seen: true })) };
-    } else job.v = (await api('/entries', { method: 'POST', form: job.form })).verification;
+      await new Promise((done) => setTimeout(done, 2200));
+      const fake = demoScan(job.pieces || []); job.demo = true; job.v = fake.v; job.closet = fake.closet;
+      if (fake.v.status === 'fail') { const error = new Error('Archive mismatch.'); error.status = 422; error.data = { verification: fake.v, closet: fake.closet }; throw error; }
+    } else { const made = await api('/entries', { method: 'POST', form: job.form }); job.v = made.verification; job.closet = made.closet; }
     job.status = 'entered';
   } catch (error) {
+    job.closet = error.data?.closet || null;
     if (error.status === 422 && error.data?.verification) { job.status = 'rejected'; job.v = error.data.verification; job.message = error.message; }
     else if (error.status === 503) job.status = 'busy';
     else { job.status = 'error'; job.message = error.message || 'That could not be saved.'; }
   }
   if (job.status === 'entered' && !isDemo) await refresh(true).catch(showError); // skipped while the player is busy; the next refresh catches up
+  if (closetWatching(job)) { closetVerdict(job); return; }
+  job.inSheet = false;
   paintNotices();
   notifyFit(job);
+}
+
+// Is the player still looking at C.L.O.S.E.T. for this job? Then the verdict plays in the sheet, not a notice.
+const closetWatching = (job) => job.inSheet && S.modal === 'enter-challenge' && S.challengeId === job.challengeId;
+
+function closetVerdict(job) {
+  const c = job.closet;
+  const unseen = (job.v?.pieces || []).map((piece, index) => (piece.seen ? -1 : index)).filter((index) => index >= 0);
+  S.closetScan = {
+    entered: () => (job.v?.status === 'pass' ? { verdict: 'verified', line: c?.line || 'Verified.' } : { verdict: 'entered', line: "You're in." }),
+    rejected: () => ({ verdict: 'mismatch', line: c?.line || job.message, slots: c?.slots || unseen, unlisted: c?.unlisted || job.v?.unlisted || [] }),
+    busy: () => ({ verdict: 'busy', line: c?.line || 'My laser needs a moment. Try again shortly.' }),
+    error: () => ({ verdict: 'error', line: c?.line || job.message }),
+  }[job.status]();
+  URL.revokeObjectURL(job.photo); S.fitJobs = S.fitJobs.filter((row) => row !== job);
+  paintCloset();
+}
+
+// Repaint only C.L.O.S.E.T.'s stage and the archive; the form is patched in place so the chosen selfie survives.
+function paintCloset() {
+  const stage = root.querySelector('[data-closet]'); if (!stage) return;
+  Idiomorph.morph(stage, closetStage(), { morphStyle: 'outerHTML' });
+  const picker = root.querySelector('[data-closet-picker]');
+  if (picker) Idiomorph.morph(picker, closetPicker(), { morphStyle: 'outerHTML' });
+  const slot = root.querySelector('[data-closet-form-slot]'); if (!slot) return;
+  const form = slot.querySelector('form'); const verdict = S.closetScan?.verdict;
+  if (!form || verdict === 'verified' || verdict === 'entered') { slot.innerHTML = closetForm(S.challengeId); return; }
+  const ready = rackReady(); const busy = verdict === 'scanning';
+  form.querySelector('.closet-mirror')?.classList.toggle('is-locked', !ready);
+  const input = form.querySelector('[name=worn_photo]'); if (input) input.disabled = !ready || busy;
+  const submit = form.querySelector('[type=submit]');
+  if (submit) { submit.disabled = !ready || busy; submit.innerHTML = busy ? 'Scanning…' : `Scan ${I('Arrow', 16)}`; }
+}
+
+// A tap hangs a piece or takes it off; any change after a verdict clears the rouge so the player can try again.
+function toggleRack(id) {
+  if (S.closetScan?.verdict === 'scanning' || S.closetScan?.verdict === 'verified' || S.closetScan?.verdict === 'entered') return;
+  S.rack = S.rack.includes(id) ? S.rack.filter((row) => row !== id) : S.rack.length < RACK_MAX ? [...S.rack, id] : S.rack;
+  S.closetScan = null; paintCloset();
 }
 
 const FIT_NOTE = {
@@ -951,14 +1003,15 @@ function dismissFit(key, repaint = true) {
 
 // One card per check, bottom right: a scan while it runs, then the verdict and what to do next.
 function fitNotices() {
-  if (!S.fitJobs.length) return '';
+  const jobs = S.fitJobs.filter((job) => !closetWatching(job));
+  if (!jobs.length) return '';
   const close = (job) => (job.status === 'checking' ? '' : `<button class="fit-notice-close" data-action="dismiss-fit" data-id="${e(job.key)}" aria-label="Dismiss">${I('Close', 15)}</button>`);
   const actions = (job) => ({
     entered: `<button class="link-button" data-modal="fit-result" data-id="${e(job.key)}">Report</button><button class="link-button" data-action="watch-challenge" data-id="${e(job.challengeId)}">Go to Battle</button>`,
     rejected: `<button class="link-button" data-modal="fit-result" data-id="${e(job.key)}">See why</button>`,
     busy: `<button class="link-button" data-action="fit-retry" data-id="${e(job.key)}">Try again</button>`,
   }[job.status] || '');
-  return `<div class="fit-notices" role="status" aria-live="polite">${S.fitJobs.map((job) => { const [title, line] = FIT_NOTE[job.status](job); return `<article class="fit-notice is-${job.status}" id="${e(job.key)}"><span class="fit-notice-shot"><img src="${e(job.photo)}" alt="">${job.status === 'checking' ? '<i class="scan-line" aria-hidden="true"></i>' : ''}</span><div class="fit-notice-copy"><strong>${e(title)}</strong><small>${e(line)}</small><span class="fit-notice-actions">${actions(job)}</span></div>${close(job)}</article>`; }).join('')}</div>`;
+  return `<div class="fit-notices" role="status" aria-live="polite">${jobs.map((job) => { const [title, line] = FIT_NOTE[job.status](job); return `<article class="fit-notice is-${job.status}" id="${e(job.key)}"><span class="fit-notice-shot"><img src="${e(job.photo)}" alt="">${job.status === 'checking' ? '<i class="scan-line" aria-hidden="true"></i>' : ''}</span><div class="fit-notice-copy"><strong>${e(title)}</strong><small>${e(line)}</small><span class="fit-notice-actions">${actions(job)}</span></div>${close(job)}</article>`; }).join('')}</div>`;
 }
 
 function saveAiTidy(event) {

@@ -6,7 +6,7 @@ import { e, I, sparkle } from '../lib/ui.js';
 const MOVES = [
   { key: 'lesson', word: 'Learn', icon: 'Learn', line: 'Two-minute lessons: colour, fit, proportion.' },
   { key: 'vote', word: 'Judge', icon: 'Duel', line: "Pick the look you'd wear, and say why." },
-  { key: 'look', word: 'Enter', icon: 'Crown', line: 'One mirror photo enters a clash. Most picks wins.' },
+  { key: 'look', word: 'Enter', icon: 'Crown', line: 'Hang your pieces, snap a mirror selfie. Most picks wins.' },
 ];
 
 // First visit (and from the menu after that): the whole game in three moves.
