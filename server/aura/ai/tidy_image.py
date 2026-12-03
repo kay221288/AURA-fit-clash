@@ -25,11 +25,19 @@ OPENAI_URL = "https://api.openai.com/v1/images/edits"
 TIMEOUT_S = 60.0
 MAX_KEY_LENGTH = 300
 
+# v2 (owner-tested on Higgsfield, 2026-12-03): v1-style prompts kept mud on boots and invented an
+# exposed button fly on jeans, so the permanent design is pinned, only temporary mess is cleaned,
+# and the framing matches the 3:4 wardrobe cards.
 PROMPT = (
-    "Turn this photo of one clothing item into a clean e-commerce product photo: the same garment, "
-    "neatly laid flat or on an invisible mannequin, centered on a plain white background, soft even "
-    "light, square framing. Keep its exact colour, pattern, print, logo, fabric, buttons and shape. "
-    "Do not add or remove details, other items, people, text or props."
+    "Turn the garment in this photo into a clean e-commerce product photo of the same single item. "
+    "Keep its permanent design exactly: colour and shade, fabric, pattern, print, logos, distressing, "
+    "buttons, zips, stitching, pockets, hems and cut. Do not add, remove or move any design detail. "
+    "Show fastenings exactly as they exist on the garment; never invent visible buttons, zips or pockets. "
+    "Clean away temporary mess only: dirt, mud, stains, lint, fluff and creases. "
+    "Remove the person, hands, hanger, furniture, floor, room and any other clothing. "
+    "Front view, laid flat or on an invisible mannequin, centred, filling about 85% of a portrait 3:4 frame, "
+    "on a plain seamless white background with soft even studio light and a faint shadow. "
+    "True-to-life colour. No text, no watermark, no props."
 )
 
 

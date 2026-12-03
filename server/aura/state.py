@@ -279,6 +279,8 @@ def shape_store(
             "category": title_case(item.get("category")),
             "color": item.get("color") or "",
             "image_url": _image(item.get("image_url"), signed),
+            # The shown photo is an AI tidy version; the real one (photo_url) stays private for checks.
+            "ai_tidy": bool(item.get("photo_url")),
             "icon": icon_for(item.get("category")),
             "count": used_counts.get(item["id"], 0),
         }

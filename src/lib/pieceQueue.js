@@ -91,7 +91,11 @@ async function tidyRow(piece, status, thumb, aiTidy) {
     thumb.dataset.original = thumb.dataset.cut || thumb.dataset.original; // "original" is now the real cut-out
     thumb.dataset.cut = url; thumb.querySelector('img').src = url;
     thumb.disabled = false; thumb.classList.add('is-ai');
-    status.textContent = 'AI product photo made. Tap it to compare with your real photo, which is kept either way.';
+    // AI can invent details (an exposed button fly, a new pocket), so the player picks with both in view.
+    const pick = `<div class="queue-pick" role="group" aria-label="Photo to show">${[['ai', url, 'AI photo', true], ['mine', thumb.dataset.original, 'My photo', false]]
+      .map(([choice, src, label, on]) => `<button type="button" class="queue-choice" data-choice="${choice}" aria-pressed="${on}"><img src="${src}" alt="">${label}</button>`).join('')}</div>`;
+    status.insertAdjacentHTML('beforebegin', pick);
+    status.textContent = 'Same piece? Pick one. Your real photo is kept for checks.';
   } catch (error) {
     status.textContent = `${before} (No AI photo: ${error.message || 'it failed'}.)`;
   } finally { thumb.classList.remove('is-working'); }
@@ -146,14 +150,22 @@ async function fill(files, list, { detect, remote, aiTidy = null, fallbackCatego
   const mine = batch;
   if (!list.dataset.bound) { // the list node is data-keep, so these survive re-renders
     list.dataset.bound = '1';
-    list.addEventListener('click', (event) => {
-      const thumb = event.target.closest('button.queue-thumb');
-      if (!thumb || !thumb.dataset.cut) return;
-      const original = thumb.getAttribute('aria-pressed') !== 'true';
+    // The big thumb toggles; on an AI row the two choice buttons set it directly and stay in sync.
+    const showOriginal = (thumb, original) => {
       thumb.setAttribute('aria-pressed', String(original));
       thumb.setAttribute('aria-label', original ? 'Show the clean cut-out' : 'Show the original photo');
       thumb.classList.toggle('is-original', original);
       thumb.querySelector('img').src = original ? thumb.dataset.original : thumb.dataset.cut;
+      thumb.closest('.queue-row')?.querySelectorAll('.queue-choice').forEach((button) => {
+        button.setAttribute('aria-pressed', String((button.dataset.choice === 'mine') === original));
+      });
+    };
+    list.addEventListener('click', (event) => {
+      const choice = event.target.closest('button.queue-choice');
+      if (choice) { showOriginal(choice.closest('.queue-row').querySelector('.queue-thumb'), choice.dataset.choice === 'mine'); return; }
+      const thumb = event.target.closest('button.queue-thumb');
+      if (!thumb || !thumb.dataset.cut) return;
+      showOriginal(thumb, thumb.getAttribute('aria-pressed') !== 'true');
     });
     list.addEventListener('change', (event) => {
       if (event.target.type !== 'checkbox') return;

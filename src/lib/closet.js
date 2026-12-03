@@ -11,7 +11,7 @@ const BLOCKING = new Set(CLOSET.blocking);
 // Pieces on the rack, in hanging order (the order the server reports slots in).
 export const rackPieces = (ids, wardrobe) => ids
   .map((id) => wardrobe.find((item) => item.id === id)).filter(Boolean)
-  .sort((a, b) => ORDER.indexOf(a.category) - ORDER.indexOf(b.category));
+  .sort((a, b) => ORDER.indexOf(String(a.category).toLowerCase()) - ORDER.indexOf(String(b.category).toLowerCase()));
 
 export function rackIssues(categories) {
   const cats = {}; categories.forEach((c) => { const key = String(c || '').toLowerCase(); cats[key] = (cats[key] || 0) + 1; });
@@ -39,7 +39,7 @@ export const rackLine = (pieces) => {
 // Design preview only: fake the scan. A rack with outerwear "fails" (the coat isn't in the photo
 // and a denim jacket is), so both verdicts can be seen without a server.
 export function demoScan(pieces) {
-  const coat = pieces.findIndex((p) => p.category === 'outerwear');
+  const coat = pieces.findIndex((p) => String(p.category).toLowerCase() === 'outerwear');
   const v = { status: coat < 0 ? 'pass' : 'fail', unlisted: coat < 0 ? [] : ['denim jacket'], pieces: pieces.map((p, i) => ({ label: p.name, seen: i !== coat })) };
   const closet = coat < 0
     ? { verdict: 'verified', line: pick(CLOSET.scan.verified, pieces.map((p) => p.id).join()), slots: [], unlisted: [] }

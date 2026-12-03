@@ -225,7 +225,7 @@ function sampleGame() {
   return {
     auraPoints: 95, streak: 3, mirrorToday: true,
     wardrobe: ['Velvet blazer', 'Silk slip', 'Wool coat', 'Pleated trousers', 'Crimson knit'].map((name, index) => ({
-      id: `w${index}`, name, category: ['outerwear', 'dress', 'outerwear', 'bottom', 'top'][index], color: ['Burgundy', 'Ivory', 'Charcoal', 'Black', 'Crimson'][index], image_url: photo[index % 2], count: index % 3,
+      id: `w${index}`, name, category: ['outerwear', 'dress', 'outerwear', 'bottom', 'top'][index], color: ['Burgundy', 'Ivory', 'Charcoal', 'Black', 'Crimson'][index], image_url: photo[index % 2], count: index % 3, ai_tidy: index === 0,
     })),
     outfits: [{ id: 'o0', name: 'Burgundy after hours', pieces: ['w0', 'w3', 'w4'], savedAt: Date.now() }],
     entries,
