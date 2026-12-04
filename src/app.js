@@ -8,6 +8,7 @@ import { hasSupabaseConfig, supabase } from './lib/supabase.js';
 import { api, apiBlob, loadAuraState, subscribeToAura } from './lib/api.js';
 import { demoGrant, demoSplit, demoStore, isDemo } from './lib/demoStore.js';
 import { arrive, dayAction, sendAway, wearLine } from './lib/closetDay.js';
+import { keptToday, playStamp, sealArt, sealFace } from './lib/seal.js';
 import { coachLesson } from './lib/coachGuide.js';
 import { toggleMute } from './lib/closetVoice.js';
 import './styles.css';
@@ -21,6 +22,9 @@ import './game.css';
 import './school.css';
 import './calibration.css';
 import './closet.css';
+import './room.css';
+import { roomLayer, section, slideTo } from './views/room.js';
+import { initSwing } from './lib/swing.js';
 import { heroPhoto, heroPhotoAvif } from './lib/media.js';
 import { CATEGORIES, MAX_PHOTOS, NOT_A_PHOTO, fillQueue, queuedForms, releasePiece, resetQueue, withRetry } from './lib/pieceQueue.js';
 import { AI_PROVIDERS, aiKey, clearAiKey, saveAiKey } from './lib/aiKey.js';
@@ -120,16 +124,6 @@ async function refresh(isBackground = false) {
     if (prevAura != null && data.auraPoints > prevAura) rewardNote = celebrate(data.auraPoints - prevAura, prevLevel, prevRefs);
     if (justOpened && S.modal !== 'reward') rewardNote = rewardNote ? `${rewardNote} · ${COPY.allOpen}` : COPY.allOpen; // a level-up says it in its sheet
 
-    if (
-      S.store.tasteMatch?.unlocked &&
-      S.store.tasteMatch.votes >= 20 &&
-      S.store.tasteMatch.votes !== S.voteCountSeen &&
-      S.store.tasteMatch.votes % 20 === 0
-    ) {
-      S.voteCountSeen = S.store.tasteMatch.votes;
-      S.modal = 'taste';
-    }
-
     const win = unseenWin();
     if (win) { S.win = win; S.modal = 'win'; }
 
@@ -157,7 +151,7 @@ function unseenWin() {
   return fresh[0];
 }
 
-const REWARD_LABELS = { vote: 'Vote', critique: 'Critique', entry: 'Look entered', streak: 'Daily streak', taste: 'Taste Match unlocked', starter: 'Starter quest', win: 'Challenge won', legacy: 'AURA' };
+const REWARD_LABELS = { vote: 'Vote', critique: 'Critique', entry: 'Look entered', streak: 'Daily streak', taste: 'Vote', starter: 'Starter quest', win: 'Challenge won', legacy: 'AURA' };
 
 // Small gains get a toast; a level-up or a win gets the full reward sheet.
 // Returns the toast text, shown after the next render.
@@ -264,6 +258,9 @@ function applyLocation() {
 // kind "page" fades the content up; kind "grow" leaves the page still and morphs one named element.
 function transition(update, kind = 'page') {
   if (!document.startViewTransition || reduced()) { update(); return Promise.resolve(); }
+  // a move to another section of the wall slides it; anything within one section cross-fades
+  const slide = kind === 'page' ? slideTo(root.querySelector('.app-shell')?.dataset.section) : '';
+  if (slide) kind = `slide-${slide}`;
   document.documentElement.dataset.vt = kind;
   const vt = document.startViewTransition(update);
   vt.ready.catch(() => { }); // a newer transition skipped this one: nothing to do
@@ -286,7 +283,7 @@ function go(view, { keepQuery = false } = {}) {
   if (!viewOpen(asked)) { toast(COPY.lockToast); return Promise.resolve(); } // a locked page never opens
   const next = asked;
   const changed = next !== S.view;
-  if (changed) S.closetCalled = false;
+  if (changed) { S.closetCalled = false; S.wardrobeQuery = ''; }
   if (changed && S.view === 'Learn') { S.lesson = null; S.exam = null; }
   S.view = next;
   if (DEFAULT_FILTER[next]) S.filter = DEFAULT_FILTER[next];
@@ -378,8 +375,9 @@ function render() {
   if (S.modal || (S.view === 'Learn' && (S.lesson || S.exam))) S.closetCalled = false; // a sheet or a lesson takes over
   const firstPaint = !S.countersShown;
   // A new id per page means the page's nodes are new, so its entrance plays once; re-renders morph in place.
-  paint(`<div class="app-shell">
+  paint(`<div class="app-shell" data-section="${section()}">
     <a class="skip-link" href="#main-content">Skip to content</a>
+    ${roomLayer()}
     ${isPhone() ? '' : sidebar(firstPaint)}
     <main class="main-area" id="main-content"><header class="topbar">
 
@@ -405,11 +403,21 @@ function markEntrancesDone() {
   }), 1800);
 }
 
+// A rail that swipes (phones) opens on the lesson being studied, the diary on today; after that the player's scroll is theirs.
+function showCurrentTag() {
+  root.querySelectorAll('.tags:not([data-js-placed]), .diary-week:not([data-js-placed])').forEach((rail) => {
+    rail.dataset.jsPlaced = '1';
+    const tag = rail.querySelector('.tag.is-now, .tag.is-rest, .tag.is-current, li.is-today');
+    if (tag) rail.scrollLeft += tag.getBoundingClientRect().left + tag.offsetWidth / 2 - (rail.getBoundingClientRect().left + rail.clientWidth / 2);
+  });
+}
+
 function afterRender() {
   if (S.view === 'Learn') loadLessons();
   keepToast();
   placeTabInk();
   markEntrancesDone();
+  showCurrentTag();
   const closed = shownModal && !S.modal ? shownModal : '';
   shownModal = S.modal;
   if (S.modal) enterDialog(root.querySelector('[role="dialog"]'), S.opener);
@@ -487,7 +495,7 @@ function sidebar(firstPaint = false) {
   const nav = views().map((label) => (tabLocked(label)
     ? `<button class="nav-item is-locked" data-action="tab-locked" aria-disabled="true" aria-label="${e(COPY.lockedLabel(NAV_LABELS[label] || label))}">${I(label, 23)}<span>${NAV_LABELS[label] || label}</span><i class="nav-lock" aria-hidden="true">${I('Lock', 11)}<b>${e(COPY.lockBadge)}</b></i></button>`
     : `<button class="nav-item ${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 23)}<span>${NAV_LABELS[label] || label}</span></button>`)).join('');
-  return `<aside id="side-menu" class="sidebar ${firstPaint ? 'is-first' : ''}"><button class="brand-mark" data-view="Learn"><span>AURA:</span><em>Fit &amp; Clash</em></button>${streakStar(S.store.streak || 0, !!S.store.mirrorToday)}<nav class="side-nav" aria-label="Main navigation">${nav}</nav>${auraMeter()}<div class="sidebar-bottom"><button data-modal="how-to">${I('Help', 17)} How to play</button><button data-modal="sign-out">${I('Profile', 17)} Sign out</button></div></aside>`;
+  return `<aside id="side-menu" class="sidebar ${firstPaint ? 'is-first' : ''}"><button class="brand-mark" data-view="Learn"><span>AURA:</span><em>Fit &amp; Clash</em></button>${streakSeal(S.store.streak || 0)}<nav class="side-nav" aria-label="Main navigation">${nav}</nav>${auraMeter()}<div class="sidebar-bottom"><button data-modal="how-to">${I('Help', 17)} How to play</button><button data-modal="sign-out">${I('Profile', 17)} Sign out</button></div></aside>`;
 }
 
 // Wardrobe and Clash are locked slots below level 1: they keep their place, muted, and only say why.
@@ -499,13 +507,13 @@ function auraMeter() {
   return `<button class="aura-meter-side" data-modal="ranks" aria-label="AURA level ${level.level}, ${e(level.rank)}. See all AURA levels"><span class="meter-label">AURA</span><div class="meter-ring" role="img" aria-label="${atTop(level) ? `Level ${level.level}, top level` : `Level ${level.level}, ${level.into} of ${level.cost} AURA to the next level`}" data-aura="${S.store.aura || 0}" data-level="${level.level}" style="--aura-pct:${S.auraShown ?? 0}"><span data-count="${level.level}">${S.countersShown ? level.level : 0}</span></div>${atTop(level) ? '' : `<small>${level.into} / ${level.cost}</small>`}<p>${e(level.rank)}</p></button>`;
 }
 
-// Phones: Learn · Clash · ★ · Wardrobe · Me. Locked tabs hold their slot, so the star stays centred.
+// Phones: Learn · Clash · seal · Wardrobe · Me. Locked tabs hold their slot, so the seal stays centred.
 function mobileTabs() {
   if (!isPhone()) return '';
   const tab = (label) => tabLocked(label)
     ? `<button class="is-locked" data-action="tab-locked" aria-disabled="true" aria-label="${e(COPY.lockedLabel(NAV_LABELS[label] || label))}">${I(label, 21)}<i class="tab-lock" aria-hidden="true">${I('Lock', 10)}<b>${e(COPY.lockBadge)}</b></i><span>${NAV_LABELS[label] || label}</span></button>`
     : `<button class="${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 21)}<span>${NAV_LABELS[label] || label}</span></button>`;
-  return `<nav class="mobile-tabbar" aria-label="Main navigation">${tab('Learn')}${tab('Battle')}<div class="tab-star">${streakStar(S.store.streak || 0, !!S.store.mirrorToday)}</div>${tab('Wardrobe')}${tab('Profile')}</nav>`;
+  return `<nav class="mobile-tabbar" aria-label="Main navigation">${tab('Learn')}${tab('Battle')}<div class="tab-seal">${streakSeal(S.store.streak || 0)}</div>${tab('Wardrobe')}${tab('Profile')}</nav>`;
 }
 
 function renderPage() {
@@ -714,6 +722,8 @@ root.addEventListener('submit', (event) => { const handler = SUBMITS[event.targe
 
 root.addEventListener('input', (event) => {
   const { id, value } = event.target;
+  if (id === 'wardrobe-search') { S.wardrobeQuery = value; render(); }
+  if (id === 'wardrobe-sort') { const pick = () => { S.wardrobeSort = value; render(); }; flip(() => root, '.wardrobe-card', pick); }
   if (id === 'theme-search' || id === 'explore-search') {
     S.query = value;
     clearTimeout(S.searchTimer);
@@ -1168,7 +1178,6 @@ async function castVote(direction) {
     S.store = demoGrant(S.store, 'starter', 10, 'starter:vote');
     if (votes === 20 && !pair.practice) S.store = demoGrant(S.store, 'taste', 25, 'taste');
     const note = S.store.auraPoints > prevAura ? celebrate(S.store.auraPoints - prevAura, prevLevel, prevRefs) : '';
-    if (votes === 20 && !pair.practice && S.modal !== 'reward') S.modal = 'taste';
     await stamp;
     S.voteBusy = false; S.sessionPicks += 1; S.dealIn = true;
     notePick(voteId, winner, demoSplit(forecast(winner.elo, loser.elo), S.sessionPicks));
@@ -1287,52 +1296,18 @@ function tween(from, to, duration, paint) {
   requestAnimationFrame(step);
 }
 
-// The sidebar streak: a four-point star that opens Today's fit. It sleeps at 0, dims its centre while today
-// is still to post, glows once today is kept, and turns gold on milestone days.
-const STAR_PATH = 'M50 2C53.5 40 64 54 98 60C64 66 53.5 80 50 118C46.5 80 36 66 2 60C36 54 46.5 40 50 2Z';
-const starMilestone = (n) => n === 7 || n === 30 || (n >= 100 && n % 100 === 0);
-function streakStar(streak, today) {
-  const state = !streak ? 'sleep' : today ? 'kept' : 'waiting';
-  // Below level 1 the mirror fit is locked with the Wardrobe: the star leads to a lesson, which keeps the streak too.
-  const open = closetOpen();
-  const label = !open ? `${streak ? `${streak} day streak. ` : ''}${COPY.streakLearn}` : { sleep: 'Start a streak: post today’s fit', waiting: `${streak} day streak. Post today’s fit to keep it`, kept: `${streak} day streak. Today’s fit posted` }[state];
-  return `<button type="button" class="streak-orbit is-${state}${streak && starMilestone(streak) ? ' is-milestone' : ''}" ${open ? 'data-modal="daily-fit"' : 'data-view="Learn"'} aria-label="${e(label)}"><span class="streak-star" aria-hidden="true"><svg viewBox="0 0 100 120"><defs><radialGradient id="streak-fill" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#2c1a1e"/><stop offset="1" stop-color="#130c0d"/></radialGradient></defs><path class="star-body" d="${STAR_PATH}"/><path class="star-inner" d="${STAR_PATH}" transform="translate(50 60) scale(.84) translate(-50 -60)"/><path class="star-shine" d="${STAR_PATH}" pathLength="100"/></svg><strong data-count="${streak}">${streak}</strong><i class="twinkle t1">${sparkle()}</i><i class="twinkle t2">${sparkle()}</i></span><small aria-hidden="true">Day Streak</small></button>`;
+// The sidebar streak: a wax seal that opens Today's fit (lib/seal.js draws and moves it).
+function streakSeal(streak) {
+  const kept = keptToday(); const face = sealFace(streak, kept);
+  // Below level 1 the mirror fit is locked with the Wardrobe: the seal leads to a lesson, which keeps the streak too.
+  const open = closetOpen(); const count = `${streak} day streak`;
+  const label = streak && kept ? count : !open ? `${streak ? `${count}. ` : ''}${COPY.streakLearn}` : streak ? `${count}. Post today’s fit to keep it` : 'Start a streak: post today’s fit';
+  return `<button type="button" class="streak-orbit is-${face.state}${face.gold ? ' is-milestone' : ''}" ${open ? 'data-modal="daily-fit"' : 'data-view="Learn"'} aria-label="${e(label)}">${sealArt(face.count)}<small aria-hidden="true">Day Streak</small></button>`;
 }
-
-// One short play of the star (shine twice round the outline, each sparkle twinkles twice, the glow swells once),
-// then it rests. Runs on first paint, on hover or focus, and with a settling pop when the streak goes up.
-let starPlaying = false;
-function playStar({ pop = false } = {}) {
-  const orbit = root.querySelector('.streak-orbit');
-  if (!orbit || starPlaying || reduced()) return;
-  const svg = orbit.querySelector('svg');
-  const rest = getComputedStyle(svg).filter;
-  const glow = rest === 'none' ? '' : `${rest} `;
-  const anims = [
-    orbit.querySelector('.star-shine').animate([{ strokeDashoffset: 0, opacity: 0 }, { opacity: 1, offset: .15 }, { opacity: 1, offset: .85 }, { strokeDashoffset: -100, opacity: 0 }], { duration: 1800, iterations: 2, easing: 'cubic-bezier(.45, 0, .55, 1)' }),
-    svg.animate([{ filter: rest }, { filter: `${glow}brightness(1.5)`, offset: .45 }, { filter: rest }], { duration: 1600, easing: 'ease-in-out' }),
-    ...[...orbit.querySelectorAll('.twinkle')].map((spark, index) => {
-      const still = getComputedStyle(spark).opacity;
-      return spark.animate([{ transform: 'scale(1) rotate(0deg)', opacity: still }, { transform: 'scale(.4) rotate(36deg)', opacity: .2, offset: .4 }, { transform: 'scale(1) rotate(90deg)', opacity: 1, offset: .8 }, { transform: 'scale(1) rotate(90deg)', opacity: still }], { duration: 1200, iterations: 2, delay: index * 600, easing: 'ease-in-out' });
-    }),
-  ];
-  // no overshoot: only the crown overshoots (DESIGN.md)
-  if (pop) anims.push(orbit.querySelector('.streak-star').animate([{ transform: 'scale(.94)', filter: 'brightness(1.5)' }, { transform: 'scale(1)', filter: 'brightness(1)' }], { duration: 600, easing: 'cubic-bezier(.22, 1, .36, 1)' }));
-  starPlaying = true;
-  Promise.all(anims.map((anim) => anim.finished.catch(() => {}))).then(() => { starPlaying = false; });
-}
-const starHover = (event) => { const orbit = event.target.closest?.('.streak-orbit'); if (orbit && !orbit.contains(event.relatedTarget)) playStar(); };
-document.addEventListener('pointerover', starHover);
-document.addEventListener('focusin', starHover);
 
 // The sidebar AURA ring fills whenever the value changes; totals count up on first paint.
 function animateDashboard() {
-  const streak = Number(S.store.streak || 0);
-  if (root.querySelector('.streak-orbit')) {
-    if (S.streakShown == null) playStar();
-    else if (streak > S.streakShown) playStar({ pop: true });
-    S.streakShown = streak;
-  }
+  playStamp(root);
   const ring = root.querySelector('.meter-ring');
   const aura = Number(ring?.dataset.aura || 0);
   const level = Number(ring?.dataset.level ?? 0);
@@ -1381,6 +1356,7 @@ root.addEventListener('pointercancel', endHint);
 root.addEventListener('contextmenu', (event) => { if (event.target.closest?.('.stat-card[data-hint]')) event.preventDefault(); });
 
 pointerEffects(root);
+initSwing();
 touchTilt(root);
 
 // What the quiz needs from the app: a store that came back from the server, and where to go next.

@@ -51,37 +51,32 @@ body { font-size: 14px; }
 }
 .nav-item.active::before { content: ""; position: absolute; right: 16px; top: 50%; width: 6px; height: 6px; background: var(--gold-light); transform: translateY(-50%) rotate(45deg); }
 
-/* Day Streak: a four-point star that opens Today's fit. At rest it is still; motion plays once from app.js (playStar). */
+/* Day Streak: a wax seal that opens Today's fit. At rest it is still; lib/seal.js stamps and shines it. */
 .streak-orbit {
-  --streak-ink: #e8a3b4; --streak-glow: #e8708f;
-  position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); width: calc(100% - 12px);
-  margin: 0 6px var(--space-2); padding: 10px var(--space-2) var(--space-2); background: none; border: 0; border-top: 1px solid #3d2c29; border-bottom: 1px solid #3d2c29;
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); width: calc(100% - 12px);
+  margin: 0 6px var(--space-2); padding: 12px var(--space-2) var(--space-2); background: none; border: 0; border-top: 1px solid #3d2c29; border-bottom: 1px solid #3d2c29;
   color: #f9eeea; font: inherit; cursor: pointer;
 }
-.streak-orbit.is-milestone { --streak-ink: var(--gold-light); --streak-glow: var(--gold-light); }
-.streak-star { position: relative; display: grid; place-items: center; width: 76px; height: 90px; }
-.streak-star svg { grid-area: 1 / 1; width: 100%; height: 100%; overflow: visible; opacity: .5; transition: opacity .2s ease-out; }
-.star-body { fill: url(#streak-fill); stroke: rgba(233, 214, 204, .35); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
-.star-inner { fill: none; stroke: rgba(233, 214, 204, .18); stroke-width: .75; vector-effect: non-scaling-stroke; }
-.star-shine { fill: none; stroke: #fff4f6; stroke-width: 2; stroke-linecap: round; vector-effect: non-scaling-stroke; stroke-dasharray: 7 93; opacity: 0; }
-.streak-star strong { grid-area: 1 / 1; position: relative; font: 600 26px/1 var(--font-display); font-variant-numeric: lining-nums tabular-nums; text-box: trim-both cap alphabetic; color: #fbf1ec; transition: opacity .2s ease-out; }
-@supports not (text-box: trim-both cap alphabetic) { .streak-star strong { translate: 0 -2px; } }
+.streak-seal { --seal-size: 84px; position: relative; display: grid; place-items: center; width: var(--seal-size); height: var(--seal-size); }
+.streak-seal svg { grid-area: 1 / 1; width: 100%; height: 100%; overflow: visible; }
+.seal-edge { stroke: #b8475c; stroke-width: 1; }
+.seal-boss { stroke: #a8394f; stroke-width: 1; }
+.seal-press { fill: none; stroke: #360712; stroke-width: 1.6; filter: drop-shadow(0 1px 0 #c0566a80); }
+.seal-ring-in { fill: none; stroke: var(--gold-light); stroke-width: 1.8; opacity: 0; }
+.seal-shine { opacity: 0; }
+.streak-seal strong { grid-area: 1 / 1; position: relative; font: 700 calc(var(--seal-size) * .38)/1 var(--font-display); font-variant-numeric: lining-nums tabular-nums; text-box: trim-both cap alphabetic; color: #f1d89c; text-shadow: 0 -1px 0 #fff3c966, 0 2px 1px #2a040cd9; }
+@supports not (text-box: trim-both cap alphabetic) { .streak-seal strong { translate: 0 -2px; } }
+.seal-spread { position: absolute; inset: 0; border: 2px solid var(--gold-light); border-radius: 50%; opacity: 0; pointer-events: none; }
 .streak-orbit small { font: italic 16px/1.1 var(--font-display); color: #e9d6cc; letter-spacing: var(--track-ui); white-space: nowrap; }
-.twinkle { position: absolute; display: block; line-height: 0; color: var(--streak-ink); opacity: .25; }
-.twinkle .sparkle { width: 100%; height: 100%; }
-.twinkle.t1 { width: 12px; height: 12px; right: -18px; top: 18px; }
-.twinkle.t2 { width: 9px; height: 9px; left: -16px; bottom: 26px; color: var(--gold-light); }
-/* waiting: the outline is lit, the centre dims until today's fit is posted */
-.streak-orbit.is-waiting .star-body, .streak-orbit.is-kept .star-body { stroke: var(--streak-ink); }
-.streak-orbit.is-waiting .star-inner, .streak-orbit.is-kept .star-inner { stroke: color-mix(in srgb, var(--streak-ink) 40%, transparent); }
-.streak-orbit.is-waiting .streak-star strong { opacity: .6; }
-.streak-orbit.is-waiting .twinkle { opacity: .35; }
-/* kept: today is done, so the star glows */
-.streak-orbit.is-kept .streak-star svg { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--streak-glow) 75%, transparent)) drop-shadow(0 0 18px color-mix(in srgb, var(--streak-glow) 45%, transparent)); }
-.streak-orbit.is-kept .streak-star strong { text-shadow: 0 0 10px #f6c3d040; }
-.streak-orbit.is-kept .twinkle { opacity: .6; }
-.streak-orbit:hover .streak-star svg { opacity: .8; }
-.streak-orbit:hover .streak-star strong { opacity: 1; }
+/* sleep: matte and dim. waiting: gold inner ring, number dimmed. kept: full colour and a warm glow. */
+.streak-orbit.is-sleep .streak-seal svg { filter: saturate(.35) brightness(.7); }
+.streak-orbit.is-sleep .streak-seal strong { color: #bfa9a0; opacity: .6; text-shadow: none; }
+.streak-orbit.is-waiting .seal-ring-in { opacity: 1; }
+.streak-orbit.is-waiting .streak-seal strong { opacity: .55; }
+.streak-orbit.is-kept .streak-seal svg { filter: drop-shadow(0 0 7px #e8906a99) drop-shadow(0 0 18px #c8506066); }
+/* 7, 30 and every hundredth day: a gold wax edge */
+.streak-orbit.is-milestone .seal-edge { stroke: var(--gold-light); stroke-width: 6; paint-order: stroke; }
+.streak-orbit.is-milestone .seal-boss { stroke: var(--gold); }
 
 .aura-meter-side { margin: auto auto 0; padding-top: 14px; display: flex; align-items: center; flex-direction: column; }
 .meter-label { font: 600 26px/1 var(--font-display); letter-spacing: var(--track-display); color: var(--gold-light); margin-bottom: 10px; text-shadow: 0 0 18px #e8708f40; }
@@ -101,18 +96,14 @@ body { font-size: 14px; }
 .mobile-tabbar button.active .icon { color: var(--gold-light); filter: none; }
 .mobile-tabbar button { position: relative; }
 .mobile-tabbar button.active::after { content: ""; position: absolute; top: 3px; width: 5px; height: 5px; background: var(--gold-light); transform: rotate(45deg); }
-/* Phones: the streak star rides in the middle of the bottom bar, raised on its own dark disc. */
+/* Phones: the seal rides in the middle of the bottom bar, raised above it. */
 .mobile-tabbar > button { flex: 1 1 0; }
-.tab-star { position: relative; flex: 0 0 76px; }
-.tab-star .streak-orbit { position: absolute; left: 50%; bottom: 12px; width: 70px; margin: 0; padding: 0; border: 0; transform: translateX(-50%); }
-.tab-star .streak-orbit::before { content: ""; position: absolute; left: 50%; top: 50%; width: 74px; height: 74px; border-radius: 50%; background: rgba(22, 15, 15, .97); border-top: 1px solid #755057; transform: translate(-50%, -50%); z-index: -1; }
-.tab-star .streak-star { width: 54px; height: 64px; }
-.tab-star .streak-star strong { font-size: 20px; }
-.tab-star .streak-orbit:focus-visible { outline: 0; }
-.tab-star .streak-orbit:focus-visible::before { box-shadow: 0 0 0 3px var(--gold-light); }
-.tab-star .streak-orbit small { display: none; }
-.tab-star .twinkle.t1 { right: -12px; top: 10px; }
-.tab-star .twinkle.t2 { left: -10px; bottom: 16px; }
+.tab-seal { position: relative; flex: 0 0 76px; }
+.tab-seal .streak-orbit { position: absolute; left: 50%; bottom: 8px; width: 70px; margin: 0; padding: 0; border: 0; transform: translateX(-50%); }
+.tab-seal .streak-seal { --seal-size: 54px; border-radius: 50%; }
+.tab-seal .streak-orbit:focus-visible { outline: 0; }
+.tab-seal .streak-orbit:focus-visible .streak-seal { box-shadow: 0 0 0 3px var(--gold-light); }
+.tab-seal .streak-orbit small { display: none; }
 /* Clash before level 2: the slot stays, greyed, with a small lock */
 .mobile-tabbar .is-locked { opacity: .5; }
 .tab-lock { position: absolute; top: 4px; left: calc(50% + 5px); display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: #3a2a2c; color: #f3e4dd; }

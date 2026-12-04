@@ -26,3 +26,7 @@ catalog/*.onnx
 .playwright-mcp/
 .vite/
 .DS_Store
+
+# Redesign originals and local assistant output: never commit (large files, account-linked URLs)
+ui-redesign/
+Claude outputs/

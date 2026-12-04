@@ -48,7 +48,7 @@ export function closetStage(scan = S.closetScan, full = !(S.store.wardrobe || []
 }
 
 // A lesson or exam keeps its own top bar clear: he isn't offered while one is playing.
-export const closetCallButton = () => (S.view === 'Learn' && (S.lesson || S.exam) ? '' : `<button type="button" class="closet-call" data-action="closet-call" aria-label="Call C.L.O.S.E.T." title="Call C.L.O.S.E.T." aria-expanded="${Boolean(S.closetCalled)}">${I('Hanger', 22)}</button>`);
+export const closetCallButton = () => (S.view === 'Learn' && (S.lesson || S.exam) ? '' : `<button type="button" class="closet-call" data-action="closet-call" aria-label="Call C.L.O.S.E.T." title="Call C.L.O.S.E.T." aria-expanded="${Boolean(S.closetCalled)}"><img src="/room/robot-button.webp" alt="" width="52" height="53" draggable="false" data-no-develop></button>`);
 
 // C.L.O.S.E.T. when called, outside the entry sheet. The live region stays in the page while he
 // is away, so a screen reader hears the line when he arrives.

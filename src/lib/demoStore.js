@@ -90,7 +90,9 @@ export function demoStore() {
   }
   if (forced != null && forced >= 0 && new URLSearchParams(location.search).get('seed') !== 'new') game.auraPoints = forced;
   const level = demoLevel(game.auraPoints);
-  return withGuide({ ...game, level, aura: ringPct(level), today: { ...base.today, earned: 15, streakPaid: true, streakReward: 15 } });
+  // a brand-new player has kept no day yet
+  const today = game.streak ? { ...base.today, earned: 15, streakPaid: true, streakReward: 15 } : base.today;
+  return withGuide({ ...game, level, aura: ringPct(level), today });
 }
 
 // Preview copy of rules.level_for: {level, rank, floor, next, into, cost}; next and cost are null at the top.
@@ -124,7 +126,10 @@ export function demoLearn(store, ref, amount) {
   if (!fresh) return withGuide(store); // a replay pays nothing and is not a streak day (aura_grant_lesson)
   const log = [...(store.lessonLog || []), { ref, day: today }];
   const next = { ...store, lessonRefs: [...refs, ref], lessonLog: log, streak, streakDay: today };
-  return amount ? demoGrant(next, ref.split(':')[0], amount, ref) : withGuide(next);
+  // as on the server, the day's first new lesson also pays the streak reward, which marks today kept
+  const reward = 5 * Math.min(Math.max(streak, 1), 7);
+  const kept = store.today?.streakPaid ? next : { ...demoGrant(next, 'streak', reward, `streak:${today}`), today: { ...next.today, streakPaid: true, streakReward: reward } };
+  return amount ? demoGrant(kept, ref.split(':')[0], amount, ref) : withGuide(kept);
 }
 
 // Preview-only copy of server/aura/guide.py: the starter quests and the first few next moves.
@@ -146,7 +151,7 @@ function withGuide(store) {
   const level = store.level?.level ?? 0;
   const unlocks = { closet: level >= CLOSET_MIN_LEVEL, clash: level >= CLASH_MIN_LEVEL, duel: level >= DUEL_MIN_LEVEL, layered: level >= LAYERED_MIN_LEVEL };
   const gated = !(unlocks.closet && unlocks.clash); // below level 1 every move leads to Learn
-  const lessonMove = { key: 'lesson', title: 'Take a lesson', body: 'Two minutes. Tap the glowing circle.', cta: 'Start', reward: '+10 AURA', view: 'Learn' };
+  const lessonMove = { key: 'lesson', title: 'Take a lesson', body: 'Two minutes. Tap the glowing tag.', cta: 'Start', reward: '+10 AURA', view: 'Learn' };
   const nextMove = gated ? (store.lessonRefs?.length ? { key: 'return', title: "That's today done", body: 'Come back tomorrow for your streak bonus.', cta: 'See your lessons', reward: '', view: 'Learn' } : lessonMove)
     : todo.vote && duels ? step(todo.vote, 'Judge a clash', { view: 'Battle' })
     : todo.piece ? step(todo.piece, 'Add a piece', { modal: 'add-item' })

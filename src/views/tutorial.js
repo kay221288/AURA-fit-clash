@@ -8,11 +8,11 @@ import { e, I, sparkle } from '../lib/ui.js';
 // taps the star. On/done lives in the browser. The quiz (calibration.js) is full screen, not a coach step.
 // Every player who hasn't finished it starts it after the quiz; there is no skip.
 const STEPS = {
-  lesson: { word: 'Learn', icon: 'Learn', view: 'Learn', title: 'Take lesson 1', line: 'Tap the glowing circle.' },
+  lesson: { word: 'Learn', icon: 'Learn', view: 'Learn', title: 'Take lesson 1', line: 'Tap the glowing tag.' },
   piece: { word: 'Wardrobe', icon: 'Wardrobe', view: 'Wardrobe', title: 'Add a piece', line: 'Photograph something you own.' },
   vote: { word: 'Judge', icon: 'Duel', view: 'Battle', title: 'Judge a clash', line: "Pick the look you'd wear." },
   enter: { word: 'Enter', icon: 'Crown', view: 'Battle', title: 'Enter a clash', line: 'Rack, then mirror.' },
-  streak: { word: 'Streak', icon: 'Flame', view: '', title: 'Keep your streak', line: 'Tap the star.' }, // the star is on every page
+  streak: { word: 'Streak', icon: 'Flame', view: '', title: 'Keep your streak', line: 'Tap the seal.' }, // the seal is on every page
 };
 const ORDER = ['lesson', 'piece', 'vote', 'enter', 'streak'];
 
@@ -97,7 +97,7 @@ function coachPlan(step) {
     const button = `${where} [data-view="${nav}"]`;
     return { holes: button, point: button };
   }
-  if (step.key === 'lesson') return { holes: '.trail-node.is-now .node-dot', point: '.trail-node.is-now .node-dot' };
+  if (step.key === 'lesson') return { holes: '.tag.is-now .tag-card', point: '.tag.is-now .tag-card' };
   if (step.key === 'piece') return { holes: '.page-actions [data-modal="add-item"], .wardrobe-grid .empty-state [data-modal="add-item"]', point: '.page-actions [data-modal="add-item"]' };
   if (step.key === 'create') return { holes: '.lobby-toolbar [data-modal="new-challenge"], .arena-actions [data-modal="new-challenge"]', point: '.lobby-toolbar [data-modal="new-challenge"], .arena-actions [data-modal="new-challenge"]' };
   if (step.key === 'own') {

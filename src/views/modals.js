@@ -48,11 +48,6 @@ function renderModal() {
     const confetti = Array.from({ length: 18 }, (_, i) => `<i style="--a:${(i * 20) % 360}deg;--d:${90 + (i % 4) * 26}px;--t:${i % 3}"></i>`).join('');
     return sheet('win-modal', 'win-title', `<div class="win-burst" aria-hidden="true">${confetti}</div><div class="win-crown" aria-hidden="true">${I('Crown', 34)}</div>${win.winnerImage ? `<figure class="win-photo"><img src="${e(win.winnerImage)}" alt="" data-no-develop></figure>` : ''}<p class="win-kicker">${e(win.challenge)}</p><h2 id="win-title">You won.</h2><p class="win-reward"><b>+${Number(win.reward) || 0}</b> AURA</p><button class="button primary" data-action="close-modal" autofocus>Collect ${I('Arrow', 16)}</button>`);
   }
-  if (S.modal === 'taste') {
-    const pct = S.store.tasteMatch.match_percent;
-    const votes = S.store.tasteMatch.votes || 20;
-    return sheet('summary-modal reward-modal', 'taste-title', `${pct == null ? `<div class="reward-ring is-locked" role="img" aria-label="Taste Match unlocked">${sparkle()}</div>` : ring(0, pct, `Taste Match ${pct}%`, '%')}<h2 id="taste-title">${plural(votes, 'vote')}. Taste Match unlocked.</h2><p>${pct == null ? 'Shows once your pairs get 3+ crowd votes.' : 'How often you agree with the crowd.'}</p><button class="button primary" data-action="close-modal">Back to the battle ${I('Arrow', 16)}</button>`);
-  }
   if (S.modal === 'calibrate') return calibrationBody(); // full screen, no backdrop to close it
   if (S.modal === 'tutorial-done') return sheet('summary-modal reward-modal', 'tutorial-done-title', tutorialDoneBody(), confetti());
   if (S.modal === 'duel-unlock') return sheet('summary-modal reward-modal', 'duel-unlock-title', duelUnlockBody(), confetti());

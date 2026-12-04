@@ -30,6 +30,8 @@ export const S = {
   lastView: '',
   filter: 'All pieces',
   query: '',
+  wardrobeQuery: '',
+  wardrobeSort: 'newest',
   modal: '',
   challengeId: '',
   focusChallenge: '', // the challenge picked in Explore; Battle shows its duel first
@@ -64,7 +66,6 @@ export const S = {
   tutorialPick: null,  // { round, winner }: a tutorial-clash pick waiting for its comment
 
   // one-off animation bookkeeping
-  voteCountSeen: 0,
   countersShown: false,
   auraShown: null,     // ring fill (percent of the level) the sidebar last displayed
   levelShown: null,    // level the sidebar ring last displayed

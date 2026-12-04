@@ -1,37 +1,4 @@
-/* Style Academy: the Learn page (chapter trails) and the lesson / exam player (src/views/school.js). */
-
-.learn-page { max-width: 720px; margin: 0 auto; padding-bottom: 96px; }
-.learn-head { display: flex; align-items: center; gap: 12px; margin: 8px 0 28px; }
-.learn-head h1 { font-family: var(--font-display); font-size: clamp(34px, 6vw, 48px); line-height: 1; margin: 0; }
-.learn-head h1 em { color: var(--crimson); }
-.learn-streak { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; border-radius: var(--r-pill); border: 1px solid var(--hair); color: var(--muted); font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
-.learn-streak.is-hot { color: var(--crimson); border-color: var(--crimson); background: rgba(139, 20, 54, .06); }
-.judge-badge { display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border-radius: var(--r-pill); background: var(--ink); color: var(--gold-light); font-size: 12px; font-weight: 700; letter-spacing: var(--track-caps); text-transform: uppercase; }
-.learn-empty { color: var(--muted); display: flex; gap: 8px; align-items: center; }
-
-.learn-unit { margin-bottom: 40px; }
-.learn-unit h2 { display: flex; flex-direction: column; gap: 2px; font-family: var(--font-display); font-size: 28px; margin: 0 0 18px; padding: 14px 18px; border-radius: var(--r-lg); background: var(--field); color: var(--on-field); }
-.learn-unit h2 span { font-family: var(--font-ui); font-size: 11px; letter-spacing: var(--track-caps-wide); text-transform: uppercase; color: var(--accent-on-field); }
-
-/* The trail zig-zags: each node is offset along a gentle wave. */
-.learn-trail { list-style: none; margin: 0; padding: 8px 0; display: flex; flex-direction: column; align-items: center; gap: 18px; }
-.trail-node { --wave: 0px; display: flex; flex-direction: column; align-items: center; gap: 6px; transform: translateX(var(--wave)); }
-.trail-node:nth-child(4n + 2) { --wave: 56px; }
-.trail-node:nth-child(4n + 4) { --wave: -56px; }
-.node-dot { width: 68px; height: 68px; border-radius: 50%; display: grid; place-items: center; border: 2px solid var(--hair); background: var(--bone); color: var(--muted); font: 700 22px var(--font-display); font-variant-numeric: lining-nums; box-shadow: 0 5px 0 var(--hair); cursor: pointer; transition: transform 160ms var(--ease-expo), box-shadow 160ms var(--ease-expo); }
-.node-dot:disabled { cursor: default; }
-.node-dot b { font: inherit; }
-.node-dot:not(:disabled):active { transform: translateY(4px); box-shadow: 0 1px 0 var(--hair); }
-.is-done .node-dot { background: var(--crimson); border-color: var(--crimson-deep); color: var(--bone); box-shadow: 0 5px 0 var(--crimson-deep); }
-.is-now .node-dot { background: var(--gold-light); border-color: var(--gold); color: var(--ink); box-shadow: 0 5px 0 var(--gold); animation: node-pulse 2.2s ease-in-out infinite; }
-.is-locked .node-dot { opacity: .55; }
-.is-soon .node-dot { border-style: dashed; opacity: .5; box-shadow: none; }
-.is-exam .node-dot { width: 84px; height: 84px; }
-.is-exam.is-done .node-dot { background: var(--ink); border-color: var(--ink); color: var(--gold-light); box-shadow: 0 5px 0 #000; }
-.node-label { display: flex; flex-direction: column; align-items: center; font-size: 13px; font-weight: 600; text-align: center; max-width: 150px; }
-.node-label small { display: inline-flex; align-items: center; gap: 4px; color: var(--crimson); font-size: 11px; letter-spacing: var(--track-caps); text-transform: uppercase; }
-.node-label small svg { width: 12px; height: 12px; }
-@keyframes node-pulse { 0%, 100% { outline: 0 solid rgba(180, 138, 78, .45); } 50% { outline: 10px solid rgba(180, 138, 78, 0); } }
+/* Style Academy: the lesson and exam player (the Learn page itself is in room.css) (src/views/school.js). */
 
 /* -- the player ------------------------------------------------------------ */
 .learn-page.is-playing { max-width: 640px; min-height: calc(100dvh - 140px); display: flex; flex-direction: column; padding-bottom: 0; }
@@ -116,28 +83,14 @@
 .review-note span { display: block; font-size: 11px; letter-spacing: var(--track-caps); text-transform: uppercase; color: var(--muted); }
 
 @media (max-width: 520px) {
-  .trail-node:nth-child(4n + 2) { --wave: 40px; }
-  .trail-node:nth-child(4n + 4) { --wave: -40px; }
   .lesson-art .swatch-art { height: 130px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .is-now .node-dot, .is-wrong, .lesson-foot.is-right, .lesson-foot.is-wrong { animation: none; }
+  .is-wrong, .lesson-foot.is-right, .lesson-foot.is-wrong { animation: none; }
   .lesson-bar i { transition: none; }
 }
 
-/* -- Style Academy: today's slots, plates and drawn art ----------------------- */
-.learn-today { display: flex; align-items: center; gap: 12px; margin: -12px 0 24px; }
-.today-pips { display: inline-flex; gap: 6px; }
-.today-pips i { width: 26px; height: 8px; border-radius: var(--r-pill); background: var(--gold); }
-.today-pips i.is-used { background: var(--hair); }
-.learn-today .button b { font-variant-numeric: lining-nums tabular-nums; }
-.learn-today .button.ghost { color: var(--crimson); border-color: var(--crimson); }
-.learn-today .button.ghost:hover { background: rgba(139, 20, 54, .06); }
-.node-plate { font: 600 10px var(--font-ui); font-style: normal; letter-spacing: var(--track-caps-wide); color: var(--gold-ink); }
-.is-rest .node-dot { background: var(--tile); border-style: dashed; color: var(--muted); box-shadow: none; }
-.node-label small { color: var(--crimson); }
-.is-rest .node-label small { color: var(--muted); }
-
+/* -- Style Academy: drawn art ------------------------------------------------ */
 /* Drawn art (aura/figures.py) is inline SVG: labels use currentColor, the plate is paper. */
 .drawn-art { display: block; width: 100%; color: var(--ink-2); }
 .drawn-art svg { display: block; width: 100%; height: 100%; }

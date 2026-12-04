@@ -7,15 +7,7 @@
 }
 
 
-/* wardrobe + builder photography */
-.wardrobe-visual .wardrobe-photo { filter: grayscale(.42) sepia(.14) contrast(1.05); }
-.wardrobe-visual:after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(0deg, #2a17131f, transparent 46%);
-}
+/* wardrobe photography */
 .wardrobe-photo { transition: transform .6s var(--ease-out); }
 .auth-photo {
   position: absolute;

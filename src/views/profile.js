@@ -1,6 +1,7 @@
 import { S, clashOpen } from '../state.js';
-import { e, I, avatar, sparkle, plural, levelOf, atTop, toGo } from '../lib/ui.js';
+import { e, I, avatar, sparkle, plural, levelOf, atTop } from '../lib/ui.js';
 import { settledCard } from './challenges.js';
+import { weekButtons } from './school.js';
 
 const TABS = ['Vote history', 'My looks'];
 const ago = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
@@ -15,26 +16,19 @@ const initial = (name) => `<span class="duel-initial" aria-hidden="true">${e((na
 
 function profilePage() {
   const level = levelOf(S.store);
-  const earn = S.store.earn || [];
+  const earn = (S.store.earn || []).filter((row) => !/taste match/i.test(row.label));
   const votes = S.store.voteHistory || [];
   const mine = (S.store.entries || []).filter((entry) => entry.user_id === S.store.userId);
-  const taste = S.store.tasteMatch || { unlocked: false, votes: 0, match_percent: null };
   const tab = TABS.includes(S.filter) ? S.filter : TABS[0];
-  const tasteChip = taste.unlocked && taste.match_percent != null ? `<b>${taste.match_percent}%</b> Taste Match` : `<b>${Math.min(taste.votes || 0, 20)}/20</b> votes to Taste Match`;
+  const badges = S.store.judge ? `<ul class="badges" aria-label="Badges"><li class="judge-badge">${I('Crown', 15)} Judge</li></ul>` : '';
   return `<div class="page profile-page">
-  <section class="profile-hero rise" style="--i:0">
-    <div class="profile-id">
-      <div class="profile-ring">${avatar(S.store.avatarPath, S.store.name)}<span class="profile-level">LV ${level.level}</span></div>
-      <div class="profile-who">
-        <div class="profile-name-row"><h1>${e(S.store.name || 'AURA member')}</h1><span class="profile-rank">${I('Trophy', 14)} ${e(level.rank)} · Level ${level.level}</span></div>
-        <p class="profile-quote">“Style is an attitude. Judge the outfit, not the person.”</p>
-        <div class="profile-chips"><span>${I('Check', 14)} <b data-countup="${votes.length}">${votes.length}</b> ${votes.length === 1 ? 'vote' : 'votes'} this week</span><span>${I('Wardrobe', 14)} <b data-countup="${mine.length}">${mine.length}</b> ${mine.length === 1 ? 'look' : 'looks'} entered</span><span>${sparkle()} ${tasteChip}</span><span class="profile-since">Member since ${new Date(S.user.created_at).getFullYear()}</span></div>
-      </div>
-      <div class="profile-actions"><button class="button profile-edit" data-modal="edit-profile">Edit profile</button></div>
-    </div>
-    <div class="profile-cards">${eloCard(mine)}${meterCard(level)}${streakCard()}</div>
+  <section class="name-board rise" style="--i:0">
+    <div class="name-avatar">${avatar(S.store.avatarPath, S.store.name)}</div>
+    <div class="name-who"><div class="name-row"><h1>${e(S.store.name || 'AURA member')}</h1><span class="name-rank">${I('Trophy', 14)} ${e(level.rank)} · Level ${level.level}</span></div><p class="name-quote">“Style is an attitude. Judge the outfit, not the person.”</p>${badges}</div>
+    <button class="button name-edit" data-modal="edit-profile">Edit profile</button>
   </section>
-  ${mirrorGallery()}
+  <div class="me-rail">${meterCard(level)}${streakCard()}${eloCard(mine)}</div>
+  ${styleDiary()}
   <div class="filter-pills profile-tabs" role="group" aria-label="Profile sections">${TABS.map((name) => `<button class="${tab === name ? 'chosen' : ''}" data-filter="${name}" aria-pressed="${tab === name}">${name === TABS[0] ? I('Arrow', 15) : I('Trophy', 15)} ${name === TABS[0] ? '7-day vote history' : 'My looks &amp; results'}</button>`).join('')}<span class="chip-ink" aria-hidden="true"></span></div>
   ${tab === TABS[0] ? historyPanel(votes) : looksPanel(mine)}
   ${earn.length ? `<div class="subsection-head profile-subhead"><h2>How to earn AURA</h2></div><ul class="earn-list">${earn.map((row) => `<li><strong>${e(row.amount)}</strong><span>${e(row.label)}<small>${e(row.note)}</small></span></li>`).join('')}</ul>` : ''}
@@ -50,45 +44,66 @@ const HINTS = {
 const hinted = (key) => `tabindex="0" data-hint aria-describedby="hint-${key}"`;
 const hint = (key) => `<span class="stat-hint" role="tooltip" id="hint-${key}">${HINTS[key]}</span>`;
 
+// The three cards that hang from the rail.
+const statCard = (key, title, body) => `<article class="stat-card" ${hinted(key)}>${hint(key)}<h2>${title}</h2>${body}</article>`;
+
 // Your strongest entry: its rating, and where it sits on the board.
 function eloCard(mine) {
   const best = [...mine].sort((a, b) => b.elo - a.elo)[0];
-  const place = best ? (S.store.leaderboard || []).indexOf(best.id) + 1 : 0;
-  const ranked = best && best.matches >= S.store.rankedMatches && place > 0;
-  return `<article class="stat-card is-dark" ${hinted('rating')}>${hint('rating')}<span class="stat-label"><span class="label-long">Best look rating</span><span class="label-short">Rating</span></span>${best ? `<strong class="stat-big"><span data-countup="${best.elo}">${best.elo}</span><small> RATING</small></strong><div class="stat-foot"><span>${e(best.outfit)}</span><span class="stat-chip">${ranked ? `#${place} on the board` : `${Math.max(0, S.store.rankedMatches - best.matches)} matches to rank`}</span></div>` : `<strong class="stat-big">—</strong><div class="stat-foot"><span>Enter a look to get rated.</span><button class="stat-chip" data-view="Explore">Explore</button></div>`}</article>`;
+  if (!best) return statCard('rating', 'Best Look Rating', `<strong class="stat-big" aria-hidden="true">—</strong><p>No rated looks yet</p><button class="button outline" data-view="${clashOpen() ? 'Battle' : 'Learn'}">Rate my first look</button>`);
+  const place = (S.store.leaderboard || []).indexOf(best.id) + 1;
+  const ranked = best.matches >= S.store.rankedMatches && place > 0;
+  return statCard('rating', 'Best Look Rating', `<strong class="stat-big"><span data-countup="${best.elo}">${best.elo}</span></strong><p>${e(best.outfit)}</p><span class="stat-chip">${ranked ? `#${place} on the board` : `${Math.max(0, S.store.rankedMatches - best.matches)} matches to rank`}</span>`);
 }
 
 function meterCard(level) {
   const top = atTop(level);
   const fill = top ? 1 : Math.min(1, level.into / Math.max(1, level.cost));
-  return `<article class="stat-card" ${hinted('aura')}>${hint('aura')}<div class="stat-top"><span class="stat-label"><span class="label-long">AURA meter</span><span class="label-short">AURA · LV ${level.level}</span></span><span class="stat-tier">${e(level.rank)}</span></div><strong class="stat-big">${top ? `<span data-countup="${S.store.auraPoints || 0}">${S.store.auraPoints || 0}</span>` : `<span data-countup="${level.into}">${level.into}</span><small> / ${level.cost} to level ${level.level + 1}</small>`}</strong><div class="meter-track" role="progressbar" aria-label="${top ? 'Top level' : `AURA toward level ${level.level + 1}`}" aria-valuemin="0" aria-valuemax="${top ? 1 : level.cost}" aria-valuenow="${top ? 1 : level.into}"><i style="--fill:${fill.toFixed(3)}"></i></div><div class="stat-foot"><span>${S.store.auraPoints || 0} AURA earned in total</span><span>${top ? 'Top level' : `${toGo(level)} to go`}</span></div></article>`;
+  const points = S.store.auraPoints || 0;
+  return statCard('aura', 'AURA Meter', `<strong class="stat-big">${top ? `<span data-countup="${points}">${points}</span>` : `<span data-countup="${level.into}">${level.into}</span><small> / ${level.cost}</small>`}</strong><div class="meter-track" role="progressbar" aria-label="${top ? 'Top level' : `AURA toward level ${level.level + 1}`}" aria-valuemin="0" aria-valuemax="${top ? 1 : level.cost}" aria-valuenow="${top ? 1 : level.into}"><i style="--fill:${fill.toFixed(3)}"></i></div><p>${points} AURA in total</p>`);
 }
 
-// Seven dots for the week-long streak bonus; the last lit one is today's.
 function streakCard() {
-  const streak = S.store.streak || 0; const lit = Math.min(streak, 7); const today = S.store.today || {};
-  return `<article class="stat-card" ${hinted('streak')}>${hint('streak')}<div class="stat-top"><span class="stat-label"><span class="label-long">Daily streak</span><span class="label-short">Streak</span></span><span class="stat-tier is-soft">${I('Flame', 13)} Day <span data-countup="${streak}">${streak}</span></span></div><strong class="stat-big stat-phone">${streak}<small> ${streak === 1 ? 'day' : 'days'}</small></strong><ol class="streak-dots" aria-label="${plural(streak, 'day')} in a row">${Array.from({ length: 7 }, (_, index) => `<li class="${index < lit ? 'is-lit' : ''} ${index === lit - 1 ? 'is-today' : ''}" style="--i:${index}">${index < lit ? I('Check', 12) : ''}</li>`).join('')}</ol><div class="stat-foot"><span>${S.store.mirrorToday ? 'Kept today' : 'Today’s fit keeps it'}</span>${S.store.mirrorToday ? `<span class="stat-chip">+${today.streakReward || 0} AURA</span>` : `<button class="stat-chip" data-modal="daily-fit">${I('Plus', 12)} Today’s fit</button>`}</div></article>`;
+  const streak = S.store.streak || 0; const today = S.store.today || {};
+  const keep = S.store.mirrorToday ? `<span class="stat-chip">Kept today · +${today.streakReward || 0} AURA</span>` : `<button class="button outline" data-modal="daily-fit">${I('Plus', 14)} Today’s fit</button>`;
+  return statCard('streak', 'Daily Streak', `<span class="stat-chip">${I('Flame', 14)} Day <span data-countup="${streak}">${streak}</span></span>${weekButtons(streak)}${keep}`);
 }
 
 // Then vs Now: the first diary photo beside the latest, once a player has passed an exam.
 // The self-check (what you'd fix in today's fit, in the rule tags) stays in this browser.
+const shortDay = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const SELF_TAGS = ['Color', 'Proportion', 'Silhouette', 'Fit', 'Occasion'];
 function readSelfCheck(id) { try { return JSON.parse(localStorage.getItem(`aura-selfcheck:${id}`) || '[]'); } catch { return []; } }
 function thenVsNow(photos) {
   if (!S.store.judge || photos.length < 2) return '';
   const now = photos[0]; const then = photos[photos.length - 1];
   const checked = readSelfCheck(now.image.split('?')[0]);
-  const day = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-  return `<section class="then-now" aria-labelledby="then-now-title"><h2 id="then-now-title">Then <em>vs</em> Now</h2><div class="then-now-pair"><figure><img src="${e(then.image)}" alt="Your first diary fit" loading="lazy"><figcaption>${e(day(then.date))}</figcaption></figure><span aria-hidden="true">${sparkle()}</span><figure><img src="${e(now.image)}" alt="Your latest diary fit" loading="lazy"><figcaption>${e(day(now.date))}</figcaption></figure></div><div class="self-check" role="group" aria-label="What would you fix in today's fit?"><strong>Judge yourself: what would you fix today?</strong><div class="comment-chips">${SELF_TAGS.map((tag) => `<button type="button" data-action="self-check" data-id="${e(now.image.split('?')[0])}" data-tag="${tag.toLowerCase()}" aria-pressed="${checked.includes(tag.toLowerCase())}">${tag}</button>`).join('')}</div></div></section>`;
+  return `<section class="then-now" aria-labelledby="then-now-title"><h2 id="then-now-title">Then <em>vs</em> Now</h2><div class="then-now-pair"><figure><img src="${e(then.image)}" alt="Your first diary fit" loading="lazy"><figcaption>${e(shortDay(then.date))}</figcaption></figure><span aria-hidden="true">${sparkle()}</span><figure><img src="${e(now.image)}" alt="Your latest diary fit" loading="lazy"><figcaption>${e(shortDay(now.date))}</figcaption></figure></div><div class="self-check" role="group" aria-label="What would you fix in today's fit?"><strong>Judge yourself: what would you fix today?</strong><div class="comment-chips">${SELF_TAGS.map((tag) => `<button type="button" data-action="self-check" data-id="${e(now.image.split('?')[0])}" data-tag="${tag.toLowerCase()}" aria-pressed="${checked.includes(tag.toLowerCase())}">${tag}</button>`).join('')}</div></div></section>`;
 }
 
-// Every mirror fit the player posted, newest first: Today's fit uploads and clash mirror shots.
-function mirrorGallery() {
+const mirrorShot = (photo, index) => `<figure class="mirror-shot" style="--i:${Math.min(index, 12)}"><img src="${e(photo.image)}" alt="Mirror fit, ${e(shortDay(photo.date))}" loading="lazy" decoding="async"><figcaption><time datetime="${e(photo.date)}">${e(shortDay(photo.date))}</time></figcaption></figure>`;
+
+// This week's mirror fits, Monday to Sunday on the game's UTC day (aura/state.py). Everything
+// else the player posted, earlier weeks and second photos of a day, follows underneath.
+function styleDiary(now = new Date()) {
   const photos = S.store.mirrors || [];
-  const day = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-  const add = S.store.mirrorToday ? '' : `<button class="mirror-add" data-modal="daily-fit" aria-label="Post today’s fit">${I('Plus', 26)}<span>Today</span></button>`;
-  const shots = photos.map((photo, index) => `<figure class="mirror-shot" style="--i:${Math.min(index, 12)}"><img src="${e(photo.image)}" alt="Mirror fit, ${e(day(photo.date))}" loading="lazy" decoding="async"><figcaption><time datetime="${e(photo.date)}">${e(day(photo.date))}</time></figcaption></figure>`).join('');
-  return `<section class="mirror-gallery" aria-labelledby="mirror-title"><div class="subsection-head profile-subhead"><h2 id="mirror-title">Style Diary</h2><span class="mirror-count">${I('Flame', 14)} ${photos.length}</span></div><div class="mirror-grid">${add}${shots}</div></section>${thenVsNow(photos)}`;
+  const today = now.toISOString().slice(0, 10);
+  const monday = Date.parse(`${today}T00:00:00Z`) - ((now.getUTCDay() + 6) % 7) * 86400000;
+  const shown = new Set();
+  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((name, index) => {
+    const date = new Date(monday + index * 86400000).toISOString().slice(0, 10);
+    const photo = photos.find((row) => row.date === date);
+    if (photo) shown.add(photo);
+    const isToday = date === today;
+    let slot = '<span class="day-blank"></span>';
+    if (photo) slot = mirrorShot(photo, index);
+    else if (isToday && !S.store.mirrorToday) slot = `<button class="mirror-add" data-modal="daily-fit">${I('Plus', 24)}<span>Add today’s fit</span></button>`;
+    else if (isToday) slot = `<span class="day-blank is-kept">${I('Check', 22)}<span class="sr-only">Posted</span></span>`;
+    return `<li class="${isToday ? 'is-today' : ''}"><h3>${name}${isToday ? '<span class="sr-only"> (today)</span>' : ''}</h3>${slot}</li>`;
+  }).join('');
+  const rest = photos.filter((photo) => !shown.has(photo));
+  const older = rest.length ? `<h3 class="diary-more">More fits <span>${rest.length}</span></h3><div class="mirror-grid">${rest.map(mirrorShot).join('')}</div>` : '';
+  return `<section class="style-diary" aria-labelledby="mirror-title"><h2 id="mirror-title">Weekly Style Diary</h2><ol class="diary-week">${days}</ol>${older}</section>${thenVsNow(photos)}`;
 }
 
 function historyPanel(votes) {
