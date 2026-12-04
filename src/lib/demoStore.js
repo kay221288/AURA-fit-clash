@@ -82,7 +82,7 @@ export function demoStore() {
   if (new URLSearchParams(location.search).get('seed') === 'duel') game.auraPoints = 520;
   // ?seed=new: a brand-new player on a quiet runway, warming up on practice looks
   if (new URLSearchParams(location.search).get('seed') === 'new') {
-    Object.assign(game, { calibration: base.calibration, auraPoints: forced ?? 0, streak: 0, mirrorToday: false, mirrors: [], wardrobe: [], outfits: [], entries: [], matchups: [], leaderboard: [], topPicks: [], weekActivity: [], settledResults: [], practiceVotes: [] });
+    Object.assign(game, { calibration: base.calibration, auraPoints: forced ?? 0, closet: null, streak: 0, mirrorToday: false, mirrors: [], wardrobe: [], outfits: [], entries: [], matchups: [], leaderboard: [], topPicks: [], weekActivity: [], settledResults: [], practiceVotes: [] });
     const photo = ['/media/hero.webp', '/media/hero-inset.webp'];
     game.practiceLooks = Object.fromEntries([['met-01', 'Crimson armour', 'Met Gala'], ['met-02', 'Liquid silver', 'Met Gala'], ['run-01', 'Sharp tailoring', 'Paris runway'], ['run-02', 'Soft column', 'Paris runway']]
       .map(([id, title, event], index) => [id, { image: photo[index % 2], title, event }]));
@@ -228,6 +228,7 @@ function sampleGame() {
   const day = (offset) => new Date(Date.now() - offset * 86400000).toISOString().slice(0, 10);
   return {
     auraPoints: 95, streak: 3, mirrorToday: true,
+    closet: { mood: 'smug', line: 'A streak? I take full credit.' },
     wardrobe: ['Velvet blazer', 'Silk slip', 'Wool coat', 'Pleated trousers', 'Crimson knit'].map((name, index) => ({
       id: `w${index}`, name, category: ['outerwear', 'dress', 'outerwear', 'bottom', 'top'][index], color: ['Burgundy', 'Ivory', 'Charcoal', 'Black', 'Crimson'][index], image_url: photo[index % 2], count: index % 3, ai_tidy: index === 0,
     })),

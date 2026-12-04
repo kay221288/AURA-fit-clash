@@ -27,6 +27,9 @@ catalog/*.onnx
 .vite/
 .DS_Store
 
+# Account-linked URLs and local renders
+higgsfield/
+
 # Original image renders: large; only the built webps (and small JPEG lesson sources) are committed
 practice/renders/
 lessons/src/**/*.png

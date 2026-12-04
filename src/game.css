@@ -198,6 +198,21 @@
 @keyframes coach-bob { from { transform: translateY(-6px); } to { transform: translateY(4px); } }
 @keyframes coach-nudge { 25%, 75% { transform: translateY(var(--jab)); } 50% { transform: none; } }
 .has-coach-veil .coach-dock { z-index: 45; }
+/* C.L.O.S.E.T. the guide (lib/coachGuide.js): his rail, himself and the arm that stretches to the target. */
+.coach-rail, .coach-guide, .coach-reach { position: fixed; z-index: 50; top: 0; left: 0; pointer-events: none; display: none; }
+.coach-rail.is-on, .coach-guide.is-on, .coach-reach.is-on { display: block; }
+.coach-rail { right: 0; height: 5px; z-index: 49; background: linear-gradient(180deg, #f6f4f1 0%, #b9b3ad 45%, #6f6964 55%, #d4cfca 100%); box-shadow: 0 2px 5px #0009; }
+.coach-guide closet-3d { pointer-events: none; }
+.coach-reach { width: 100vw; height: 100vh; z-index: 51; overflow: visible; filter: drop-shadow(0 3px 4px #000a); }
+.coach-reach path { fill: none; stroke-linecap: round; }
+.coach-reach .reach-edge { stroke: #6e4a14; stroke-width: 11; }
+.coach-reach .reach-gold { stroke: #c4934f; stroke-width: 8.5; }
+.coach-reach .reach-joint { stroke: #845f2e; stroke-width: 11; stroke-linecap: butt; stroke-dasharray: 3 23; }
+.coach-reach .reach-shine { stroke: #ffe9b0; stroke-width: 2; transform: translate(-1px, -2px); opacity: .85; }
+.coach-reach .reach-finger-edge { stroke: #6e4a14; stroke-width: 7.5; stroke-linejoin: round; }
+.coach-reach .reach-finger { stroke: #cb9c5a; stroke-width: 5.5; stroke-linejoin: round; }
+.coach-reach :is(.reach-palm, .reach-shoulder) { fill: #c4934f; stroke: #6e4a14; stroke-width: 1.2; }
+.coach-reach .reach-seam { stroke: #6e4a14; stroke-width: 1; }
 @media (prefers-reduced-motion: reduce) { .coach-arrow, .coach-arrow.is-nudge { animation: none; } }
 @media (max-width: 920px) { :root[data-coach-low] .coach-dock { bottom: auto; top: calc(70px + env(safe-area-inset-top)); } }
 

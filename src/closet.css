@@ -11,9 +11,13 @@
 
 /* He hovers over the slot being worked on, and bobs while idle. */
 .closet-bot {
-  position: relative; width: 96px; height: 80px; margin-left: calc(4px + var(--slot-w) * var(--at) + var(--slot-w) / 2 - 48px);
+  position: relative; z-index: 1; width: 124px; height: 124px; margin-left: clamp(-4px, calc(4px + var(--slot-w) * var(--at) + var(--slot-w) / 2 - 62px), calc(100% - 118px));
   transition: margin-left .55s var(--ease-expo); --closet-eye: var(--gold-light);
 }
+closet-3d { display: block; width: 100%; height: 100%; }
+/* The rail he hangs from; his hook sits just under the top of his box. */
+.closet-stage::before { content: ''; position: absolute; left: 0; right: 0; top: 18px; height: 5px; background: var(--rail, #b9b3ad); box-shadow: 0 2px 4px rgba(0, 0, 0, .5); }
+.closet-stage:has(.closet-bot.is-full)::before { top: 20px; }
 .closet-bot-svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 8px 14px rgba(0, 0, 0, .45)); }
 .closet-bot .cl-visor { fill: #121011; }
 .closet-bot .cl-pupil { fill: #121011; }
@@ -30,7 +34,7 @@
 .closet-stage:is([data-scan="verified"], [data-scan="entered"]) .cl-lid { transform: translateY(-7px) rotate(-6deg); }
 .closet-stage:is([data-scan="verified"], [data-scan="entered"]) .cl-under { transform: translateY(-8px); }
 .closet-stage[data-scan="photo"] .cl-lid { transform: translateY(18px); }
-.closet-bot.is-full { width: 176px; height: 176px; margin: 0 auto; }
+.closet-bot.is-full { width: 216px; height: 216px; margin: 0 auto; }
 .closet-bot .cl-tux { fill: #1d1719; stroke: var(--bone); stroke-width: 1.4; }
 .closet-bot .cl-shirt { fill: var(--bone); }
 .closet-bot .cl-lapel { fill: #3a2f32; stroke: #6f6264; stroke-width: .8; stroke-linejoin: round; }
@@ -123,10 +127,21 @@
 .closet-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .closet-called {
   position: fixed; z-index: 24; top: 76px; right: 16px; width: min(380px, calc(100vw - 24px)); display: grid;
-  grid-template-columns: 96px minmax(0, 1fr) 44px; align-items: center; gap: 10px; padding: 12px 6px 12px 10px;
+  grid-template-columns: 104px minmax(0, 1fr) 44px; align-items: center; gap: 10px; padding: 12px 6px 12px 10px;
   border-radius: var(--r-lg); background: radial-gradient(120% 90% at 20% 0%, #2a2224 0%, #141011 70%); box-shadow: var(--shadow-3);
 }
-.closet-called .closet-bot { margin: 0; transition: none; }
+.closet-called { overflow: hidden auto; max-height: calc(100dvh - 150px); } /* he slides in from behind its edge */
+.closet-day { grid-column: 1 / -1; display: grid; gap: 8px; padding-right: 6px; color: var(--bone); font-size: 13px; }
+.closet-day p { margin: 0; }
+.closet-day ul { display: flex; gap: 8px; margin: 0; padding: 0; list-style: none; overflow-x: auto; }
+.closet-day li { flex: none; width: 72px; display: grid; gap: 4px; justify-items: center; text-align: center; }
+.closet-day img { width: 72px; height: 72px; object-fit: cover; border-radius: var(--r-md); background: var(--bone); }
+.closet-day div { display: flex; flex-wrap: wrap; gap: 8px; }
+.closet-day .button:not(.primary), .closet-wear { background: var(--bone); color: var(--ink); }
+.closet-wear { justify-self: center; margin-top: 10px; }
+.closet-mute { grid-column: 1 / -1; justify-self: end; min-height: 32px; padding: 0 10px; border: 0; border-radius: var(--r-md); background: none; color: var(--bone); font-size: 12px; text-decoration: underline; }
+.closet-called .closet-bot { margin: 0; transition: none; width: 104px; height: 104px; }
+.closet-called .closet-bot::before { content: ''; position: absolute; left: 4px; right: 4px; top: 3px; height: 4px; border-radius: 2px; background: linear-gradient(180deg, #f6f4f1, #6f6964); }
 .closet-called .closet-bubble::before { display: none; }
 .closet-dismiss { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--bone); display: grid; place-items: center; }
 .has-coach-veil .closet-call { visibility: hidden; } /* he is already pointing */
@@ -155,7 +170,7 @@
   .closet-called .closet-bot-svg { animation: closet-bob 3.2s ease-in-out infinite; }
   .closet-called .cl-blink { animation: closet-blink 5.5s ease-in-out infinite; }
 }
-@keyframes closet-arrive { from { transform: translateY(-10px); opacity: 0; } }
+@keyframes closet-arrive { from { opacity: 0; } }
 @keyframes closet-bob { 50% { transform: translateY(-4px); } }
 @keyframes closet-blink { 0%, 94%, 100% { transform: translateY(0); } 97% { transform: translateY(14px); } }
 @keyframes closet-sweep { from { left: 2%; } to { left: 98%; } }

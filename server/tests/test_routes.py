@@ -1115,6 +1115,37 @@ def test_mirror_photo_is_removed_when_recording_fails(client, supabase, upload, 
     assert body_of(storage_remove) == {"prefixes": uploaded_paths(upload)}
 
 
+# -- C.L.O.S.E.T.: today's outfit and "Wearing this" ------------------------------
+
+PIECE = "22222222-2222-4222-8222-222222222222"
+
+
+def test_today_works_before_the_wear_table_exists(client, supabase):
+    rows = [{"id": "t", "name": "Tee", "category": "top"}, {"id": "b", "name": "Jean", "category": "bottom"}]
+    supabase.get(f"{REST}/items").mock(return_value=httpx.Response(200, json=rows))
+    supabase.get(f"{REST}/aura_wears").mock(return_value=httpx.Response(404, json={"code": "PGRST205", "message": "no table"}))
+    response = client.get("/api/closet/today", headers=AUTH)
+    assert response.status_code == 200 and sorted(response.json()["itemIds"]) == ["b", "t"]
+
+
+def test_wear_records_only_the_players_own_pieces(client, supabase):
+    owned = supabase.get(f"{REST}/items").mock(return_value=httpx.Response(200, json=[]))
+    record = supabase.post(f"{REST}/rpc/aura_record_wear").mock(return_value=httpx.Response(204))
+    assert client.post("/api/wears", json={"item_ids": [PIECE]}, headers=AUTH).status_code == 422
+    assert record.call_count == 0
+    owned.mock(return_value=httpx.Response(200, json=[{"id": PIECE}]))
+    assert client.post("/api/wears", json={"item_ids": [PIECE]}, headers=AUTH).status_code == 200
+    assert json.loads(record.calls.last.request.content) == {"p_user_id": USER_ID, "p_item_ids": [PIECE]}
+
+
+def test_wear_says_so_before_the_wear_table_exists(client, supabase):
+    supabase.get(f"{REST}/items").mock(return_value=httpx.Response(200, json=[{"id": PIECE}]))
+    supabase.post(f"{REST}/rpc/aura_record_wear").mock(return_value=httpx.Response(404, json={"code": "PGRST202", "message": "no function"}))
+    response = client.post("/api/wears", json={"item_ids": [PIECE]}, headers=AUTH)
+    assert response.status_code == 503
+    assert "I can't remember outfits yet. Try again later." in response.text
+
+
 # -- the /about landing page ---------------------------------------------------------
 
 from aura.landing import CHALLENGE_TABLE  # noqa: E402

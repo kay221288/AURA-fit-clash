@@ -113,5 +113,55 @@
       "You rang? I was judging a cardigan.",
       "Back so soon? The rack missed you."
     ]
+  },
+  "day": {
+    "today": [
+      "Today's look, darling. Don't argue.",
+      "I pulled this. You're welcome.",
+      "Wear this. Walk like you meant it."
+    ],
+    "cold": [
+      "It's cold. A coat, not a cry for help.",
+      "Layer up, darling. Goosebumps clash."
+    ],
+    "rain": [
+      "Rain is coming. Protect the shoes.",
+      "Wet forecast. Leave the suede ego home."
+    ],
+    "forgotten": [
+      "{piece} misses you. Tragically.",
+      "Remember {piece}? It remembers you."
+    ],
+    "memory": [
+      "{piece} again? Third time this week.",
+      "{piece}, again. We're in a relationship now?"
+    ],
+    "gap": [
+      "One more {piece} would unlock {count} outfits."
+    ],
+    "no_outfit": [
+      "I need a top and bottom, or a dress.",
+      "I can't style air. Add a base piece."
+    ],
+    "worn": [
+      "Noted. The archive never forgets.",
+      "Logged. Now go be seen in it."
+    ],
+    "smug": [
+      "A streak? I take full credit.",
+      "Look who keeps showing up. Delicious."
+    ],
+    "dramatic": [
+      "You left me on this rail for DAYS.",
+      "Oh, you remember I exist. How kind."
+    ],
+    "offended": [
+      "Unhand me. This velvet bruises.",
+      "Poke me again and I pick Crocs."
+    ],
+    "sulk": [
+      "Fine. I was mid-sentence.",
+      "Rude. I had more."
+    ]
   }
 }

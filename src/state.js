@@ -47,6 +47,8 @@ export const S = {
   rack: [],           // C.L.O.S.E.T. Inspection Rack: wardrobe piece ids for the entry being built
   rackFor: '',        // the challenge that rack belongs to
   closetCalled: false, // C.L.O.S.E.T. summoned from the top bar, on this page
+  closetDay: null,    // "Dress me": the outfit he is suggesting
+  closetGreet: null,  // his smug or dramatic hello
   closetTurn: -1,     // counts the calls, so the line changes
   closetScan: null,   // { verdict, line, slots, unlisted }: the scan state shown in the entry sheet
   fitJobs: [],         // background Fit Authenticator checks: { key, challengeId, title, form, labels, photo, status, v, message }
