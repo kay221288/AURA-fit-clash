@@ -55,6 +55,14 @@ def test_wardrobe_counts_use_in_outfits_and_title_cases_category():
     assert jeans["image_url"] == "" and jeans["color"] == ""
     assert store["outfits"][0]["pieces"] == ["i1", "i2"]
     assert store["outfits"][1]["savedAt"] == 0
+    assert tee["ai_tidy"] is False and jeans["ai_tidy"] is False
+
+
+def test_ai_tidy_piece_is_flagged_and_its_real_photo_stays_private():
+    raw = {"items": [{"id": "i1", "name": "Tee", "category": "top", "image_url": "/catalog/tee.png", "photo_url": "u/wardrobe/real.webp"}]}
+    piece = shape(raw)["wardrobe"][0]
+    assert piece["ai_tidy"] is True
+    assert "photo_url" not in piece  # the real photo is for checks only, never sent to the browser
 
 
 def test_erased_looks_leave_saved_list_and_counts_but_entries_keep_their_name():
