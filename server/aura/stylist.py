@@ -113,6 +113,15 @@ PHOTO_LINES: dict[str, tuple[str, ...]] = {
     ),
 }
 
+# What he says when the player calls him, by page (the keys are the browser's; "other" covers the rest).
+CALL_LINES: dict[str, tuple[str, ...]] = {
+    "learn": ("Study the seam, darling. It tells on everyone.", "One lesson. Your hemlines are begging."),
+    "wardrobe": ("Photograph the whole piece. No mystery sleeves.", "Shoes count. Add the shoes."),
+    "challenges": ("Read the theme. Then dress for it, not around it.", "Pick a clash. Your rack is getting bored."),
+    "battle": ("Judge the outfit. The lighting is not on trial.", "Look at the shoes before you vote."),
+    "other": ("You rang? I was judging a cardigan.", "Back so soon? The rack missed you."),
+}
+
 LINE_MAX = 70  # characters, after {piece} is filled in with a short label
 
 
@@ -173,6 +182,7 @@ def client_payload() -> dict[str, Any]:
         "lines": client_lines(),
         "scan": {key: list(bank) for key, bank in SCAN_LINES.items()},
         "photo": {key: list(bank) for key, bank in PHOTO_LINES.items()},
+        "call": {key: list(bank) for key, bank in CALL_LINES.items()},
     }
 
 

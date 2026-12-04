@@ -3,12 +3,14 @@
 // stage and the picker on a tap, so the chosen selfie file survives.
 import { S } from '../state.js';
 import { e, I } from '../lib/ui.js';
-import { RACK_MAX, closetBot, hanger, rackBlocked, rackLine, rackPieces } from '../lib/closet.js';
+import { RACK_MAX, callLine, closetBot, hanger, rackBlocked, rackLine, rackPieces } from '../lib/closet.js';
 
 const SLOTS = RACK_MAX;
+// Rack tags must fit a phone-width slot at 11px.
+const SHORT_TAG = { outerwear: 'outer', accessory: 'extra' };
 
 // scan: { verdict: 'scanning' | 'verified' | 'mismatch' | 'busy' | 'blocked' | 'photo' | 'error', line, slots, unlisted }
-export function closetStage(scan = S.closetScan) {
+export function closetStage(scan = S.closetScan, full = !(S.store.wardrobe || []).length) {
   const pieces = rackPieces(S.rack, S.store.wardrobe || []);
   const said = scan?.line ? { line: scan.line } : rackLine(pieces);
   const verdict = scan?.verdict || 'idle';
@@ -19,19 +21,30 @@ export function closetStage(scan = S.closetScan) {
     const piece = pieces[index];
     const state = piece ? (bad.has(index) ? 'is-mismatch' : verdict === 'verified' ? 'is-stamped' : 'is-filled') : 'is-empty';
     const garment = piece
-      ? `<button type="button" class="closet-garment" data-action="rack-toggle" data-id="${e(piece.id)}" aria-label="Take ${e(piece.name)} off the rack" ${['scanning', 'verified', 'entered'].includes(verdict) ? 'disabled' : ''}>${piece.image_url ? `<img src="${e(piece.image_url)}" alt="" loading="lazy" decoding="async">` : I('Wardrobe', 22)}</button><span class="closet-tag">${e(piece.category)}</span>`
+      ? `<button type="button" class="closet-garment" data-action="rack-toggle" data-id="${e(piece.id)}" aria-label="Take ${e(piece.name)} off the rack" ${['scanning', 'verified', 'entered'].includes(verdict) ? 'disabled' : ''}>${piece.image_url ? `<img src="${e(piece.image_url)}" alt="" loading="lazy" decoding="async">` : I('Wardrobe', 22)}</button><span class="closet-tag">${e(SHORT_TAG[String(piece.category).toLowerCase()] || piece.category)}</span>`
       : '';
     const stamp = state === 'is-stamped' ? `<span class="closet-stamp is-ok" aria-hidden="true">${I('Check', 12)}</span>` : state === 'is-mismatch' ? `<span class="closet-stamp is-bad" aria-hidden="true">${I('Close', 12)}</span>` : '';
     return `<li class="closet-slot ${state}" style="--i:${index}">${hanger}${garment}${stamp}</li>`;
   };
   const unlisted = (scan?.unlisted || []).length ? `<span class="closet-unlisted">${scan.unlisted.map((item) => `<em>${I('Close', 11)} ${e(item)}</em>`).join('')}</span>` : '';
   const seal = verdict === 'verified' ? '<strong class="closet-seal is-ok">FIT-CHECK VERIFIED</strong>' : verdict === 'mismatch' ? '<strong class="closet-seal is-bad">ARCHIVE MISMATCH</strong>' : verdict === 'photo' ? '<strong class="closet-seal is-bad">RETAKE</strong>' : '';
-  return `<div class="closet-stage" data-closet data-scan="${verdict}" style="--at:${at}; --slots:${SLOTS}">
-  <div class="closet-bot">${closetBot()}</div>
+  return `<div class="closet-stage" data-closet data-scan="${verdict}"${rackBlocked(pieces.map((p) => p.category)) ? '' : ' data-ready'} style="--at:${at}; --slots:${SLOTS}">
+  <div class="closet-bot ${full ? 'is-full' : ''}">${closetBot(full)}</div>
   <p class="closet-bubble" role="status" aria-live="polite"><span class="closet-name">C.L.O.S.E.T.</span>${seal}<span class="closet-line">${e(said.line)}</span>${unlisted}</p>
   <ol class="closet-rack" aria-label="Inspection rack, ${pieces.length} of ${SLOTS}"><span class="closet-rail" aria-hidden="true"></span>${Array.from({ length: SLOTS }, (_, index) => slot(index)).join('')}</ol>
   <span class="closet-laser" aria-hidden="true"></span>
 </div>`;
+}
+
+// A lesson or exam keeps its own top bar clear: he isn't offered while one is playing.
+export const closetCallButton = () => (S.view === 'Learn' && (S.lesson || S.exam) ? '' : `<button type="button" class="closet-call" data-action="closet-call" aria-label="Call C.L.O.S.E.T." title="Call C.L.O.S.E.T." aria-expanded="${Boolean(S.closetCalled)}">${I('Hanger', 22)}</button>`);
+
+// C.L.O.S.E.T. when called, outside the entry sheet. The live region stays in the page while he
+// is away, so a screen reader hears the line when he arrives.
+export function closetCalled() {
+  const line = S.closetCalled ? callLine(S.view, S.closetTurn) : '';
+  const panel = line ? `<div class="closet-called"><div class="closet-bot">${closetBot()}</div><p class="closet-bubble"><span class="closet-name">C.L.O.S.E.T.</span><span class="closet-line" aria-hidden="true">${e(line)}</span></p><button type="button" class="closet-dismiss" data-action="closet-dismiss" aria-label="Send C.L.O.S.E.T. away">${I('Close', 16)}</button></div>` : '';
+  return `<div class="closet-summon"><span class="closet-said" role="status">${e(line)}</span>${panel}</div>`;
 }
 
 // The player's own archive. Pieces without a photo can't be scanned, so they can't be hung.

@@ -46,6 +46,8 @@ export const S = {
   builder: null,
   rack: [],           // C.L.O.S.E.T. Inspection Rack: wardrobe piece ids for the entry being built
   rackFor: '',        // the challenge that rack belongs to
+  closetCalled: false, // C.L.O.S.E.T. summoned from the top bar, on this page
+  closetTurn: -1,     // counts the calls, so the line changes
   closetScan: null,   // { verdict, line, slots, unlisted }: the scan state shown in the entry sheet
   fitJobs: [],         // background Fit Authenticator checks: { key, challengeId, title, form, labels, photo, status, v, message }
   lastPick: null,      // { voteId, name, split, noted, tags }: what the last vote did, shown under the duel
