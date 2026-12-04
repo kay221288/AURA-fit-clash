@@ -594,10 +594,13 @@ def school_progress(
     ``lesson:<lesson id>`` in the ledger means a lesson is done, ``exam:<chapter id>`` a passed exam.
     A passed placement check (``placement_passed``) counts Chapter I as done in full, its exam
     included, so the next chapter opens. It pays nothing extra and does not make a Judge.
+
+    A chapter is ``open`` once every earlier one is finished: its ready lessons done and its exam,
+    if it has a ready one, passed. ``current`` never points into a closed chapter.
     """
     paid = set(paid_refs)
     units = []
-    next_exam: str | None = None
+    is_open = True
     current: str | None = None
     done_count = 0
     judge = False
@@ -612,7 +615,7 @@ def school_progress(
             if lesson.get("plate"):
                 row["plate"] = lesson["plate"]["no"]
             lessons.append(row)
-            if current is None and ready and not done:
+            if is_open and current is None and ready and not done:
                 current = lesson["id"]
         ready_lessons = [lesson for lesson in lessons if lesson["ready"]]
         exam = None
@@ -620,14 +623,16 @@ def school_progress(
             real = f"exam:{unit['id']}" in paid
             passed = skipped or real
             judge = judge or real
-            unlocked = bool(ready_lessons) and all(lesson["done"] for lesson in ready_lessons)
+            unlocked = (is_open or passed) and bool(ready_lessons) and all(lesson["done"] for lesson in ready_lessons)
             exam = {"id": unit["exam"]["id"], "title": unit["exam"]["title"], "ready": bool(unit["exam"].get("ready")),
                     "unlocked": unlocked, "passed": passed}
-            if next_exam is None and current is None and exam["ready"] and unlocked and not passed:
-                next_exam = exam["id"]
-        units.append({"id": unit["id"], "no": unit.get("no"), "title": unit["title"], "lessons": lessons, "exam": exam,
+            if current is None and is_open and exam["ready"] and unlocked and not passed:
+                current = exam["id"]
+        units.append({"id": unit["id"], "no": unit.get("no"), "title": unit["title"], "lessons": lessons, "exam": exam, "open": is_open,
                       **({"skipped": True} if skipped else {})})
-    return {"units": units, "current": current or next_exam, "judge": judge, "lessonsDone": done_count,
+        exam_due = bool(ready_lessons) and exam is not None and exam["ready"] and not exam["passed"]
+        is_open = is_open and all(lesson["done"] for lesson in ready_lessons) and not exam_due
+    return {"units": units, "current": current, "judge": judge, "lessonsDone": done_count,
             "newLeft": new_left(today_refs)}
 
 

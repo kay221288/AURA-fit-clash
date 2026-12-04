@@ -361,9 +361,11 @@ def test_progress_exam_unlocks_then_passes_and_judge_flips():
     refs = ["lesson:c1-l1", "lesson:c1-l2"]
     progress = lessons.school_progress(two_chapter_manifest(), refs)
     assert progress["units"][0]["exam"]["unlocked"] is True
-    assert progress["current"] == "c2-l1"  # a ready lesson comes before an exam
-    all_lessons = lessons.school_progress(two_chapter_manifest(), refs + ["lesson:c2-l1"])
-    assert all_lessons["current"] == "c1-exam" and all_lessons["judge"] is False
+    assert progress["current"] == "c1-exam" and progress["units"][1]["open"] is False
+    skipped_ahead = lessons.school_progress(two_chapter_manifest(), refs + ["lesson:c2-l1"])
+    assert skipped_ahead["current"] == "c1-exam" and skipped_ahead["judge"] is False
+    opened = lessons.school_progress(two_chapter_manifest(), refs + ["exam:c1"])
+    assert opened["current"] == "c2-l1" and opened["units"][1]["open"] is True
     passed = lessons.school_progress(two_chapter_manifest(), refs + ["lesson:c2-l1", "exam:c1"])
     assert passed["current"] is None and passed["judge"] is True
     assert passed["units"][0]["exam"]["passed"] is True and passed["lessonsDone"] == 3
@@ -762,3 +764,19 @@ def test_vite_lessons_proxy_leaves_the_bundled_outline_alone():
         assert proxied("/lessons/c2-l1-q4.webp")
         assert not proxied("/lessons/outline.json?import")
         assert not proxied("/lessons/manifest.json?import")
+
+
+@pytest.mark.parametrize("paid, placed, status", [
+    ([], False, 403), (["lesson:c1-l1", "lesson:c1-l2"], False, 403),
+    (["lesson:c1-l1", "lesson:c1-l2", "exam:c1"], False, 200), ([], True, 200),
+    (["lesson:c2-l1"], False, 200),  # a replay stays open
+])
+def test_a_chapter_opens_only_after_the_exam_before_it(client, supabase, monkeypatch, paid, placed, status):
+    data = two_chapter_manifest()
+    monkeypatch.setattr(lessons, "load_manifest", lambda path=None: data)
+    read_rewards(supabase, paid)
+    supabase.get("/rest/v1/profiles").respond(json=[{"placement_passed": placed}])
+    route = grant(supabase)
+    response = client.post("/api/lessons/c2-l1/complete", headers=AUTH, json={"answers": {"c2-l1-s1": "B"}})
+    assert response.status_code == status, response.json()
+    assert route.called is (status == 200)

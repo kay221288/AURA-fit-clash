@@ -40,19 +40,21 @@ export const SKIPPABLE_UNIT = 'c1'; // server/aura/lessons.py SKIPPABLE_UNIT: a 
 // Preview copy of server/aura/lessons.py school_progress (with new_left).
 export function schoolProgress(manifest, refs = [], todayRefs = [], placementPassed = false) {
   const paid = new Set(refs);
-  let current = null; let nextExam = null;
+  let current = null; let open = true;
   let judge = false;
   const units = manifest.units.map((unit) => {
     const skipped = placementPassed && unit.id === SKIPPABLE_UNIT;
     const rows = unit.lessons.map((lesson) => ({ id: lesson.id, title: lesson.title, ready: lesson.ready, done: skipped || paid.has(`lesson:${lesson.id}`), ...(lesson.plate ? { plate: lesson.plate } : {}) }));
-    rows.forEach((row) => { if (!current && row.ready && !row.done) current = row.id; });
+    rows.forEach((row) => { if (open && !current && row.ready && !row.done) current = row.id; });
     const ready = rows.filter((row) => row.ready);
-    const exam = unit.exam ? { id: unit.exam.id, title: unit.exam.title, ready: unit.exam.ready, unlocked: ready.length > 0 && ready.every((row) => row.done), passed: skipped || paid.has(`exam:${unit.id}`) } : null;
+    const exam = unit.exam ? { id: unit.exam.id, title: unit.exam.title, ready: unit.exam.ready, unlocked: (open || skipped || paid.has(`exam:${unit.id}`)) && ready.length > 0 && ready.every((row) => row.done), passed: skipped || paid.has(`exam:${unit.id}`) } : null;
     judge = judge || paid.has(`exam:${unit.id}`);
-    if (exam && !nextExam && !current && exam.ready && exam.unlocked && !exam.passed) nextExam = exam.id;
-    return { id: unit.id, no: unit.no, title: unit.title, lessons: rows, exam, ...(skipped ? { skipped: true } : {}) };
+    if (exam && !current && open && exam.ready && exam.unlocked && !exam.passed) current = exam.id;
+    const row = { id: unit.id, no: unit.no, title: unit.title, lessons: rows, exam, open, ...(skipped ? { skipped: true } : {}) };
+    open = open && ready.every((lesson) => lesson.done) && !(ready.length && exam && exam.ready && !exam.passed);
+    return row;
   });
   const lessonsDone = units.flatMap((unit) => unit.lessons).filter((row) => row.done).length;
   const fresh = todayRefs.filter((ref) => /^(lesson|exam):/.test(ref)).length;
-  return { units, current: current || nextExam, judge, lessonsDone, newLeft: Math.max(0, LESSONS_PER_DAY - fresh) };
+  return { units, current, judge, lessonsDone, newLeft: Math.max(0, LESSONS_PER_DAY - fresh) };
 }
