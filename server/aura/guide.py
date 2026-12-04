@@ -168,7 +168,7 @@ def tutorial(store: Mapping[str, Any]) -> dict[str, Any]:
     a wardrobe piece, a vote and a clash entry, in that order.
 
     Below level 1 only ``calibrate`` and ``lesson`` are listed, so the coach never points at a
-    locked tab; lessons earn the first 100 AURA (``rules.CLASH_MIN_LEVEL``).
+    locked tab; the first lesson and its one-time bonus (``rules.FIRST_LESSON_BONUS``) reach it on day one.
 
     Each step is done from what the player has, never from a flag, so a player who
     did a step before the tutorial existed (or in another tab) finds it ticked.
