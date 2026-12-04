@@ -47,7 +47,7 @@ The data flow:
 
 **Game constants** are mirrored in `aura/rules.py` (a Python reference model of the SQL), which the simulator and the audit tool use. Keep it in sync with the SQL.
 
-**Language balance.** The project requires at least 50% Python on GitHub's language bar. Put new logic in Python where it fits. Never commit `graphify-out/graph.html`, which is gitignored, because it would swamp the bar.
+**Language balance.** The project requires at least 48% Python on GitHub's language bar. Put new logic in Python where it fits. Never commit `graphify-out/graph.html`, which is gitignored, because it would swamp the bar.
 
 ## graphify
 

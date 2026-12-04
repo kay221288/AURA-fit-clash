@@ -30,3 +30,10 @@ catalog/*.onnx
 # Redesign originals and local assistant output: never commit (large files, account-linked URLs)
 ui-redesign/
 Claude outputs/
+
+# Account-linked URLs and local renders
+higgsfield/
+
+# Original image renders: large; only the built webps (and small JPEG lesson sources) are committed
+practice/renders/
+lessons/src/**/*.png

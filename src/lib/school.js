@@ -124,10 +124,13 @@ async function saveLesson() {
     if (isDemo) {
       const ref = `lesson:${run.lesson.id}`; const done = S.store.lessonRefs?.includes(ref);
       if (!done && !S.store.school?.newLeft) throw new Error('Two new lessons a day. More tomorrow.');
+      const before = S.store.auraPoints || 0; const wasKept = S.store.today?.streakPaid;
       S.store = demoLearn(S.store, ref, done ? 0 : 10);
-      run.result = { paid: done ? 0 : 10, streak: S.store.streak };
+      const kept = !wasKept && S.store.today?.streakPaid ? S.store.today.streakReward : 0; // its own reward, not the lesson's
+      run.result = { paid: (S.store.auraPoints || 0) - before - kept, streak: S.store.streak };
     } else {
       run.result = await api(`/lessons/${encodeURIComponent(run.lesson.id)}/complete`, { method: 'POST', json: { answers: run.final } });
+      run.result.paid += run.result.bonus || 0; // the first lesson's one-time bonus
       await ctx.refresh();
     }
     if (run.result.paid) ctx.rewardToast(`+${run.result.paid} AURA · Plate ${run.lesson.plate?.no || ''}`.trim());

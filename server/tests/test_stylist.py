@@ -1,6 +1,7 @@
 """C.L.O.S.E.T.'s lines and verdicts. Pure, no network."""
 
 import json
+import runpy
 from pathlib import Path
 
 import pytest
@@ -73,6 +74,13 @@ def test_every_call_bank_has_short_lines():
     assert set(stylist.CALL_LINES) == {"learn", "wardrobe", "challenges", "battle", "other"}
     for bank in stylist.CALL_LINES.values():
         assert len(bank) >= 2 and all(len(line) <= stylist.LINE_MAX for line in bank)
+
+
+def test_every_fixed_line_has_a_clip():
+    """The browser asks for a clip for any fixed line, so a missing one is a 404."""
+    voice = runpy.run_path(str(ROOT / "scripts" / "closet_voice.py"))
+    missing = [line for line in voice["fixed_lines"]() if not (voice["OUT"] / voice["file_name"](line)).exists()]
+    assert missing == []
 
 
 def test_browser_json_is_current():

@@ -11,6 +11,7 @@ export const isDemo = import.meta.env.VITE_DEMO === '1';
 export const DEMO_LEVELS = [[0, 'Observer'], [100, 'Stylist'], [500, 'Curator'], [1300, 'Contender'], [2500, 'Editorialist'], [4500, 'Style Icon']];
 const CLOSET_MIN_LEVEL = 1; const CLASH_MIN_LEVEL = 1; const DUEL_MIN_LEVEL = 2; const LAYERED_MIN_LEVEL = 3;
 const PLACEMENT_REWARD = 100;
+const FIRST_LESSON_BONUS = 90; // server/aura/rules.py FIRST_LESSON_BONUS
 
 const seeded = () => typeof location !== 'undefined' && new URLSearchParams(location.search).has('seed');
 
@@ -129,7 +130,10 @@ export function demoLearn(store, ref, amount) {
   // as on the server, the day's first new lesson also pays the streak reward, which marks today kept
   const reward = 5 * Math.min(Math.max(streak, 1), 7);
   const kept = store.today?.streakPaid ? next : { ...demoGrant(next, 'streak', reward, `streak:${today}`), today: { ...next.today, streakPaid: true, streakReward: reward } };
-  return amount ? demoGrant(kept, ref.split(':')[0], amount, ref) : withGuide(kept);
+  if (!amount) return withGuide(kept);
+  const paid = demoGrant(kept, ref.split(':')[0], amount, ref);
+  const first = !refs.length && ref.startsWith('lesson:'); // aura_grant_lesson's one-time bonus
+  return first ? demoGrant(paid, 'starter', FIRST_LESSON_BONUS, 'starter:lesson') : paid;
 }
 
 // Preview-only copy of server/aura/guide.py: the starter quests and the first few next moves.
@@ -151,7 +155,7 @@ function withGuide(store) {
   const level = store.level?.level ?? 0;
   const unlocks = { closet: level >= CLOSET_MIN_LEVEL, clash: level >= CLASH_MIN_LEVEL, duel: level >= DUEL_MIN_LEVEL, layered: level >= LAYERED_MIN_LEVEL };
   const gated = !(unlocks.closet && unlocks.clash); // below level 1 every move leads to Learn
-  const lessonMove = { key: 'lesson', title: 'Take a lesson', body: 'Two minutes. Tap the glowing tag.', cta: 'Start', reward: '+10 AURA', view: 'Learn' };
+  const lessonMove = { key: 'lesson', title: 'Take a lesson', body: 'Two minutes. Tap the glowing tag.', cta: 'Start', reward: store.lessonRefs?.length ? '+10 AURA' : `+${10 + FIRST_LESSON_BONUS} AURA`, view: 'Learn' };
   const nextMove = gated ? (store.lessonRefs?.length ? { key: 'return', title: "That's today done", body: 'Come back tomorrow for your streak bonus.', cta: 'See your lessons', reward: '', view: 'Learn' } : lessonMove)
     : todo.vote && duels ? step(todo.vote, 'Judge a clash', { view: 'Battle' })
     : todo.piece ? step(todo.piece, 'Add a piece', { modal: 'add-item' })

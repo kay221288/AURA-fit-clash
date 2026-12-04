@@ -77,3 +77,10 @@ def test_demo_store_levels_match_rules():
         pytest.skip("DEMO_LEVELS is not in src/lib/demoStore.js yet (the client change adds it)")
     pairs = re.findall(r"\[\s*(\d+)\s*,\s*'([^']+)'\s*\]", match.group(1))
     assert [(int(floor), name) for floor, name in pairs] == list(rules.LEVELS)
+
+
+def test_sql_first_lesson_bonus_matches_rules_and_opens_level_one():
+    body = function_body(newest_defining(r"function public\.aura_grant_lesson\("), "aura_grant_lesson")
+    assert f"first_bonus constant integer := {rules.FIRST_LESSON_BONUS};" in body
+    assert "'starter', 'starter:lesson', first_bonus" in body
+    assert rules.LESSON_REWARD + rules.FIRST_LESSON_BONUS >= rules.LEVELS[rules.CLASH_MIN_LEVEL][0]

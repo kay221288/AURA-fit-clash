@@ -611,9 +611,9 @@ def school(monkeypatch):
 TODAY = datetime.now(timezone.utc).date().isoformat()
 
 
-def grant(supabase, paid=10, streak=2, left=1):
+def grant(supabase, paid=10, streak=2, left=1, **extra):
     return supabase.post(f"{REST}/rpc/aura_grant_lesson").mock(
-        return_value=httpx.Response(200, json={"paid": paid, "streak": streak, "left": left, "replay": paid == 0})
+        return_value=httpx.Response(200, json={"paid": paid, "streak": streak, "left": left, "replay": paid == 0, **extra})
     )
 
 
@@ -649,13 +649,20 @@ def test_complete_pays_for_the_token_user_with_the_right_ref_and_amount(client, 
     route = grant(supabase, paid=10, streak=3, left=1)
     response = client.post("/api/lessons/c1-l1/complete", headers=AUTH, json={**DONE, "p_user_id": OTHER, "user_id": OTHER})
     assert response.status_code == 200
-    assert response.json() == {"paid": 10, "streak": 3, "left": 1, "correct": 2, "total": 2}
+    assert response.json() == {"paid": 10, "bonus": 0, "streak": 3, "left": 1, "correct": 2, "total": 2}
     request = route.calls.last.request
     assert request.headers["authorization"] == "Bearer service"
     assert json.loads(request.content) == {"p_user_id": USER_ID, "p_ref": "lesson:c1-l1", "p_amount": rules.LESSON_REWARD}
     params = reads.calls.last.request.url.params
     assert params["user_id"] == f"eq.{USER_ID}" and params["kind"] == 'in.("lesson","exam")'
     assert reads.calls.last.request.headers["authorization"] == "Bearer player-jwt"
+
+
+def test_the_first_lesson_bonus_is_passed_through(client, supabase, school):
+    read_rewards(supabase, [])
+    grant(supabase, bonus=rules.FIRST_LESSON_BONUS)
+    body = client.post("/api/lessons/c1-l1/complete", headers=AUTH, json=DONE).json()
+    assert (body["paid"], body["bonus"]) == (10, 90)
 
 
 def test_a_third_new_lesson_today_is_429_and_pays_nothing(client, supabase, school):
@@ -780,3 +787,83 @@ def test_a_chapter_opens_only_after_the_exam_before_it(client, supabase, monkeyp
     response = client.post("/api/lessons/c2-l1/complete", headers=AUTH, json={"answers": {"c2-l1-s1": "B"}})
     assert response.status_code == status, response.json()
     assert route.called is (status == 200)
+
+
+# -- build: photos in a drawn chapter -----------------------------------------
+
+PHOTO_CHAPTER = """
+[chapter]
+id = "c1"
+no = 1
+title = "The Cutting Room"
+
+[[lessons]]
+id = "c1-l1"
+plate = "I.1"
+title = "The Canvas"
+caption = "Long verticals lengthen."
+rule = "proportion"
+concept = [
+  { photo = "one.png", label = "Verticals", mark = "yes" },
+  { photo = "two.png", label = "Horizontals", mark = "no" },
+]
+
+[[lessons.stages]]
+mechanic = "choice"
+prompt = "Which reads taller?"
+why = "One tone."
+photos = ["one.png", "two.png"]
+answer = "A"
+
+[exam]
+title = "Synthesis"
+issues = ["Puddling hem", "Shoe too light"]
+
+[[exam.items]]
+id = "c1-x1"
+photo = "one.png"
+issue = "Puddling hem"
+fixes = ["Hem it", "Belt it"]
+fix = "Hem it"
+why = "Piled fabric."
+"""
+
+
+def photo_source(tmp_path, toml=PHOTO_CHAPTER, files=("one.png", "two.png")):
+    photos = tmp_path / "src" / "chapter-1" / "photos"
+    photos.mkdir(parents=True)
+    (photos.parent / "chapter.toml").write_text(toml)
+    for name in files:
+        Image.new("RGB", (600, 800), "red").save(photos / name)
+    return tmp_path / "src", tmp_path / "out"
+
+
+def test_build_encodes_the_photos_a_drawn_chapter_names(tmp_path):
+    src, out = photo_source(tmp_path)
+    manifest, errors = lessons.build(src, out)
+    assert errors == []
+    unit = manifest["units"][0]
+    lesson = unit["lessons"][0]
+    plate, pick = lesson["stages"]
+    assert plate["params"] == {"caption": "Long verticals lengthen.", "panels": [
+        {"image": {"file": "c1-l1-s1-p1.webp"}, "label": "Verticals", "mark": "yes"},
+        {"image": {"file": "c1-l1-s1-p2.webp"}, "label": "Horizontals", "mark": "no"},
+    ]}
+    assert pick["params"]["type"] == "pick" and pick["params"]["options"] == ["A", "B"]
+    assert pick["params"]["images"] == [{"file": "c1-l1-s2-a.webp"}, {"file": "c1-l1-s2-b.webp"}]
+    assert unit["exam"]["items"][0]["image"] == {"file": "c1-x1.webp"}
+    assert lesson["ready"] and unit["exam"]["ready"]
+    public = lessons.public_manifest(manifest)["units"][0]["lessons"][0]["stages"][0]["params"]
+    assert public["panels"][0]["image"] == {"url": "/lessons/c1-l1-s1-p1.webp"}
+    (out / "images" / "c1-l1-s1-p2.webp").unlink()
+    again, _ = lessons.validate(manifest, out / "images")
+    assert again["units"][0]["lessons"][0]["ready"] is False
+
+
+def test_build_reports_a_missing_photo_and_one_on_a_drawn_only_stage(tmp_path):
+    src, out = photo_source(tmp_path, files=("one.png",))
+    _, errors = lessons.build(src, out)
+    assert any(error.startswith("c1-l1:") and "two.png" in error for error in errors)
+    src, out = photo_source(tmp_path / "b", PHOTO_CHAPTER.replace('mechanic = "choice"', 'mechanic = "slider"'))
+    _, errors = lessons.build(src, out)
+    assert any("only choice stages take photos" in error for error in errors)

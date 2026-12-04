@@ -107,7 +107,7 @@ async def complete_lesson(
         await _check_open(db, player, lesson_id, paid)
     _check_cap(ref, paid, today_refs)
     result = await _grant(service, player, ref, rules.LESSON_REWARD)
-    return {"paid": result["paid"], "streak": result["streak"], "left": result.get("left"),
+    return {"paid": result["paid"], "bonus": result.get("bonus", 0), "streak": result["streak"], "left": result.get("left"),
             "correct": graded["correct"], "total": graded["total"]}
 
 

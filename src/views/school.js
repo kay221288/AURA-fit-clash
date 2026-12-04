@@ -103,6 +103,12 @@ function progressBar(done, total, onQuit = 'lesson-quit') {
   return `<div class="lesson-top"><button class="lesson-quit" data-action="${onQuit}" aria-label="Leave">${I('Close', 20)}</button><span class="lesson-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}"><i style="--fill:${share.toFixed(3)}"></i></span>${S.lesson?.streakRun >= 2 ? `<span class="lesson-run" aria-label="${S.lesson.streakRun} right in a row">${I('Flame', 14)}${S.lesson.streakRun}</span>` : ''}</div>`;
 }
 
+// A photo plate: pictures side by side, each labelled and marked (four sit two by two).
+function platePanels(panels, title) {
+  const mark = (kind) => (kind ? `<i class="plate-mark is-${kind}" role="img" aria-label="${kind === 'yes' ? 'Works' : 'Does not work'}">${kind === 'yes' ? I('Check', 13) : '✕'}</i>` : '');
+  return `<div class="plate-panels ${panels.length > 3 ? 'is-quad' : ''}" style="--cols:${panels.length > 3 ? 2 : panels.length}">${panels.map((panel) => `<figure>${art(panel.image, [title, panel.label].filter(Boolean).join(': '))}<figcaption>${panel.label ? `<span>${e(panel.label)}</span>` : ''}${mark(panel.mark)}</figcaption></figure>`).join('')}</div>`;
+}
+
 // Stage 1: the editorial plate.
 function conceptPlate(stage, lesson) {
   const plateNo = lesson.plate?.no;
@@ -110,6 +116,7 @@ function conceptPlate(stage, lesson) {
     <span class="rule-kicker">${plateNo ? `Plate ${e(plateNo)}` : `${sparkle()}The rule`}</span>
     <h2 id="plate-title" class="focus-title" tabindex="-1">${e(stage.title)}</h2>
     ${stage.params.art ? `<div class="plate-art">${art(stage.params.art, stage.title)}</div>` : ''}
+    ${stage.params.panels ? `<div class="plate-art">${platePanels(stage.params.panels, stage.title)}</div>` : ''}
     <p>${e(stage.params.caption)}</p>
     <button class="button primary" data-action="lesson-begin" autofocus>Got it ${I('Arrow', 16)}</button></section>`;
 }

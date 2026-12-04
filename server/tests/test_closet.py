@@ -79,6 +79,13 @@ def test_mood():
     assert closet.mood(0, None, TODAY) is None
 
 
+def test_mood_starts_at_exactly_three_days():
+    assert closet.mood(2, TODAY, TODAY) is None
+    assert closet.mood(3, TODAY, TODAY)["mood"] == "smug"
+    assert closet.mood(0, TODAY - timedelta(days=2), TODAY) is None
+    assert closet.mood(0, TODAY - timedelta(days=3), TODAY)["mood"] == "dramatic"
+
+
 def test_day_lines_fit_the_bubble():
     for bank in stylist.DAY_LINES:
         for index in range(12):

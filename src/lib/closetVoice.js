@@ -1,5 +1,10 @@
 // C.L.O.S.E.T.'s voice: a recorded clip per fixed line (scripts/closet_voice.py), played when the
 // line appears. No clip (a line naming a piece, or written live by a scan) means he stays quiet.
+import CLOSET from './closetLines.json';
+
+// Only fixed lines are recorded; asking for any other clip would log a 404.
+const strings = (node) => (typeof node === 'string' ? [node] : Object.values(node).flatMap(strings));
+const RECORDED = new Set(strings(CLOSET).filter((line) => !line.includes('{')));
 const KEY = 'aura.closet.muted';
 let muted = false; let said = ''; let clip = null;
 try { muted = localStorage.getItem(KEY) === '1'; } catch { /* private mode */ }
@@ -21,9 +26,9 @@ function listen() {
   if (line === said) return;
   said = line; clip?.pause();
   // Browsers only allow sound after the player has tapped or typed.
-  if (!line || muted || navigator.userActivation?.hasBeenActive === false) return;
+  if (!RECORDED.has(line) || muted || navigator.userActivation?.hasBeenActive === false) return;
   clip = new Audio(file(line));
-  clip.play().catch(() => { /* no clip for this line */ });
+  clip.play().catch(() => { /* blocked or offline: the line is on screen anyway */ });
 }
 
 if (typeof MutationObserver === 'function' && typeof document !== 'undefined') {
