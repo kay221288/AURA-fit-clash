@@ -1,5 +1,7 @@
 # Chapter I: The Cutting Room. Approved by the owner on 2026-11-24 (lessons/CHAPTER_1_DRAFT.md).
-# Every picture is drawn in code by server/aura/figures.py, so this chapter has no photos.
+# The tap, slider and swap stages and plates I.2 and I.4 are drawn in code (server/aura/figures.py),
+# because their frames must match to the pixel. The other plates, the picks and the exam are photos
+# (`photo` or `photos`, files in photos/).
 # Build: cd server && .venv/bin/python -m aura.lessons build ../lessons/src --out ../lessons
 #
 # A look is a table of parts (top, layer, bottom, shoes, belt); see the figures.py docstring.
@@ -187,31 +189,6 @@ top = { kind = "knit", color = "#e9dfcf", tuck = true, texture = "knit" }
 bottom = { color = "#5a4a3a", width = "wide", rise = 0.34, hem = 1 }
 shoes = { kind = "flipflop", color = "#c9b79c" }
 
-[looks.x-untucked-low]
-top = { kind = "shirt", color = "#f5f2ec", length = 0.56 }
-bottom = { color = "#1f2a44", rise = 0.46, hem = 1 }
-shoes = { kind = "sneaker", color = "#f5f2ec" }
-
-[looks.x-blazer-wide]
-top = { kind = "blazer", color = "#6b4f3a", seam = "wide", length = 0.5 }
-bottom = { color = "#e9dfcf", rise = 0.36, hem = 1 }
-shoes = { kind = "loafer", color = "#6b4f3a" }
-
-[looks.x-puddle]
-top = { kind = "knit", color = "#8c8c8c", tuck = true }
-bottom = { color = "#1c1c1c", width = "slim", hem = 4 }
-shoes = { kind = "loafer", color = "#1c1c1c" }
-
-[looks.x-volume]
-top = { kind = "knit", color = "#c19a6b", fit = "oversized", length = 0.55, texture = "knit" }
-bottom = { color = "#3b3b3b", width = "wide", hem = 2 }
-shoes = { kind = "sneaker", color = "#f5f2ec" }
-
-[looks.x-light-shoe]
-top = { kind = "tee", color = "#1c1c1c", fit = "slim", tuck = true }
-bottom = { color = "#8c8c8c", width = "wide", rise = 0.34, hem = 1 }
-shoes = { kind = "sandal", color = "#c9b79c" }
-
 # -- lessons ------------------------------------------------------------------
 # Stage 1 (the concept plate) is drawn from `concept` panels; stages 2 and 3 follow.
 
@@ -222,8 +199,8 @@ title = "The Canvas"
 caption = "Long verticals lengthen. Hard horizontals cut."
 rule = "proportion"
 concept = [
-  { look = "column-open", label = "Verticals", mark = "yes" },
-  { look = "belted-stripes", label = "Horizontals", mark = "no" },
+  { photo = "column-open.jpg", label = "Verticals", mark = "yes" },
+  { photo = "belted-stripes.jpg", label = "Horizontals", mark = "no" },
 ]
 
 [[lessons.stages]]
@@ -243,8 +220,7 @@ hotspots = [
 mechanic = "choice"
 prompt = "Which reads taller?"
 why = "One tone keeps the eye moving up and down."
-looks = ["tonal-grey", "split-bw"]
-labels = ["Grey top and grey trousers", "White top and black trousers"]
+photos = ["tonal-grey.jpg", "split-bw.jpg"]
 answer = "A"
 
 [[lessons]]
@@ -293,10 +269,10 @@ title = "The Seam"
 caption = "Tailored seams end where the shoulder bone ends."
 rule = "fit"
 concept = [
-  { look = "blazer-natural", crop = "shoulder", label = "Natural", mark = "yes" },
-  { look = "blazer-padded", crop = "shoulder", label = "Padded" },
-  { look = "blazer-raglan", crop = "shoulder", label = "Raglan" },
-  { look = "blazer-drop", crop = "shoulder", label = "Drop" },
+  { photo = "blazer-natural.jpg", label = "Natural", mark = "yes" },
+  { photo = "blazer-padded.jpg", label = "Padded" },
+  { photo = "blazer-raglan.jpg", label = "Raglan" },
+  { photo = "blazer-drop.jpg", label = "Drop" },
 ]
 
 [[lessons.stages]]
@@ -316,8 +292,7 @@ hotspots = [
 mechanic = "choice"
 prompt = "Which coat fits?"
 why = "Same rule, heavier cloth."
-looks = ["coat-natural", "coat-wide", "coat-narrow"]
-labels = ["Seam on the shoulder bone", "Seam past the shoulder", "Seam pulled in"]
+photos = ["coat-natural.jpg", "coat-wide.jpg", "coat-narrow.jpg"]
 answer = "A"
 
 [[lessons]]
@@ -368,9 +343,9 @@ title = "Volume"
 caption = "Pair one volume with one slim line."
 rule = "silhouette"
 concept = [
-  { look = "big-top-slim", label = "Big · slim", mark = "yes" },
-  { look = "slim-top-wide", label = "Slim · big", mark = "yes" },
-  { look = "big-big", label = "Big · big", mark = "no" },
+  { photo = "big-top-slim.jpg", label = "Big · slim", mark = "yes" },
+  { photo = "slim-top-wide.jpg", label = "Slim · big", mark = "yes" },
+  { photo = "big-big.jpg", label = "Big · big", mark = "no" },
 ]
 
 [[lessons.stages]]
@@ -390,8 +365,7 @@ rack = [
 mechanic = "choice"
 prompt = "Which top balances it?"
 why = "Volume below, so keep the top close."
-looks = ["wide-fitted-tee", "wide-puffer"]
-labels = ["Fitted tee, tucked", "Oversized puffer"]
+photos = ["wide-fitted-tee.jpg", "wide-puffer.jpg"]
 answer = "A"
 
 [[lessons]]
@@ -401,9 +375,9 @@ title = "Weight"
 caption = "Heavy hems need heavy shoes."
 rule = "proportion"
 concept = [
-  { look = "wide-lug", crop = "hem", label = "Heavy", mark = "yes" },
-  { look = "wide-sandal", crop = "hem", label = "Light", mark = "no" },
-  { look = "slim-loafer", crop = "hem", label = "Sleek", mark = "yes" },
+  { photo = "wide-lug.jpg", label = "Heavy", mark = "yes" },
+  { photo = "wide-sandal.jpg", label = "Light", mark = "no" },
+  { photo = "slim-loafer.jpg", label = "Sleek", mark = "yes" },
 ]
 
 [[lessons.stages]]
@@ -440,7 +414,7 @@ issues = ["Broken vertical", "Halves, not thirds", "Seam off the shoulder", "Pud
 
 [[exam.items]]
 id = "c1-x1"
-look = "x-untucked-low"
+photo = "x-untucked-low.jpg"
 issue = "Halves, not thirds"
 fixes = ["Front-tuck at the waist", "Add a longer coat", "Swap to chunkier shoes"]
 fix = "Front-tuck at the waist"
@@ -448,7 +422,7 @@ why = "A long shirt on a low rise splits the body in half."
 
 [[exam.items]]
 id = "c1-x2"
-look = "x-blazer-wide"
+photo = "x-blazer-wide.jpg"
 issue = "Seam off the shoulder"
 fixes = ["Size down or tailor the shoulder", "Roll the sleeves", "Add a belt"]
 fix = "Size down or tailor the shoulder"
@@ -456,7 +430,7 @@ why = "The seam hangs past the bone, so the sleeve dents."
 
 [[exam.items]]
 id = "c1-x3"
-look = "x-puddle"
+photo = "x-puddle.jpg"
 issue = "Puddling hem"
 fixes = ["Hem to a slight break", "Wear a longer top", "Add a wide belt"]
 fix = "Hem to a slight break"
@@ -464,7 +438,7 @@ why = "Fabric piled at the ankle shortens the leg."
 
 [[exam.items]]
 id = "c1-x4"
-look = "x-volume"
+photo = "x-volume.jpg"
 issue = "Volume everywhere"
 fixes = ["Swap to slim straight trousers", "Add a puffer on top", "Swap to wider trousers"]
 fix = "Swap to slim straight trousers"
@@ -472,7 +446,7 @@ why = "Big on top and big below leaves no line to follow."
 
 [[exam.items]]
 id = "c1-x5"
-look = "x-light-shoe"
+photo = "x-light-shoe.jpg"
 issue = "Shoe too light"
 fixes = ["Swap to a lug-sole loafer", "Swap to a thinner sandal", "Untuck the tee"]
 fix = "Swap to a lug-sole loafer"
