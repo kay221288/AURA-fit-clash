@@ -29,7 +29,7 @@ import { battlePage, getMatchup } from './views/battle.js';
 import { leaderboardPage, historyPage } from './views/ranked.js';
 import { profilePage } from './views/profile.js';
 import { learnPage } from './views/school.js';
-import { closetForm, closetPicker, closetStage, rackReady } from './views/closet.js';
+import { closetCallButton, closetCalled, closetForm, closetPicker, closetStage, rackReady } from './views/closet.js';
 import { RACK_MAX, demoScan, rackPieces } from './lib/closet.js';
 import { initSchool, loadLessons, schoolAction, schoolInput, schoolKey } from './lib/school.js';
 import { fitReport, renderModal } from './views/modals.js';
@@ -248,6 +248,7 @@ const DEFAULT_FILTER = { Wardrobe: 'All pieces', Leaderboard: 'All themes', Chal
 
 function applyLocation() {
   const where = readLocation();
+  if (where.view !== S.view) S.closetCalled = false;
   if (where.view !== S.view && DEFAULT_FILTER[where.view]) S.filter = DEFAULT_FILTER[where.view];
   S.view = where.view;
   S.modal = S.modal === 'calibrate' ? 'calibrate' : URL_SHEETS.has(where.sheet) ? where.sheet : ''; // Back doesn't leave the quiz
@@ -282,6 +283,7 @@ function go(view, { keepQuery = false } = {}) {
   if (!viewOpen(asked)) { toast(COPY.lockToast); return Promise.resolve(); } // a locked page never opens
   const next = asked;
   const changed = next !== S.view;
+  if (changed) S.closetCalled = false;
   if (changed && S.view === 'Learn') { S.lesson = null; S.exam = null; }
   S.view = next;
   if (DEFAULT_FILTER[next]) S.filter = DEFAULT_FILTER[next];
@@ -370,6 +372,7 @@ function render() {
   if (S.tutorialFor !== S.user.id) { S.tutorial = readTutorial(); S.duelTutorial = readDuelTutorial(); S.duelOffered = false; S.tutorialFor = S.user.id; openCalibration(); }
   // Locked pages wait for the unlock; a stale /battle or /wardrobe link lands on Learn without a Back bounce.
   if (!viewOpen(S.view)) { S.view = 'Learn'; history.replaceState(null, '', urlFor('Learn')); }
+  if (S.modal || (S.view === 'Learn' && (S.lesson || S.exam))) S.closetCalled = false; // a sheet or a lesson takes over
   const firstPaint = !S.countersShown;
   // A new id per page means the page's nodes are new, so its entrance plays once; re-renders morph in place.
   paint(`<div class="app-shell">
@@ -380,8 +383,9 @@ function render() {
       <span class="mobile-brand">AURA <i>Fit &amp; Clash</i></span><div class="topbar-spacer"></div>
       ${clashOpen() ? `<label class="search-box">${I('Search', 17)}<input id="theme-search" type="search" placeholder="Search challenges…" aria-label="Search challenges" value="${e(S.query)}"></label><button class="search-jump" data-action="search" aria-label="Search challenges">${I('Search', 19)}</button>
       <button class="spark-button" aria-label="Play a round" title="Play a round" data-view="Battle">${sparkle()}</button>` : ''}
+      ${closetCallButton()}
       <span class="avatar-wrap"><button class="avatar-button" data-action="profile" aria-label="Open profile, level ${levelOf(S.store).level}">${avatar(S.store.avatarPath, S.store.name)}</button><span class="level-pip" aria-hidden="true">${levelOf(S.store).level}</span></span>
-    </header><div class="content-wrap view-enter" id="page-${pageKey()}">${renderPage()}</div>${coachDock()}${mobileTabs()}</main>
+    </header><div class="content-wrap view-enter" id="page-${pageKey()}">${renderPage()}</div>${closetCalled()}${coachDock()}${mobileTabs()}</main>
     ${fitNotices()}${S.modal ? renderModal() : ''}<div id="toast-region" aria-live="polite" data-keep></div>
   </div>`);
   afterRender();
@@ -740,6 +744,8 @@ async function actionClick(event, node) {
     closeSheet();
   }
   else if (action === 'tab-locked') toast(COPY.lockToast);
+  else if (action === 'closet-call') { if (S.closetCalled) dismissCloset(); else { S.closetCalled = true; S.closetTurn += 1; render(); } }
+  else if (action === 'closet-dismiss') dismissCloset();
   else if (action === 'profile') go('Profile');
   else if (action === 'tutorial-start') {
     saveTutorial({ mode: 'on', skip: [], clash: 0, star: false });
@@ -1337,7 +1343,14 @@ window.addEventListener('keydown', (event) => {
   if (S.modal) trapTab(event, root.querySelector('[role="dialog"]'));
   if (event.key !== 'Escape' || S.modal === 'calibrate') return; // the quiz has no way out but through
   if (S.modal) closeSheet();
+  else if (S.closetCalled) dismissCloset();
 });
+
+// Sending him away hands focus back to the button that called him.
+function dismissCloset() {
+  S.closetCalled = false; render();
+  root.querySelector('.closet-call')?.focus({ preventScroll: true });
+}
 
 // Press and hold a profile stat card to read what it means; a mouse gets it on hover (profile.css).
 let hintTimer = 0;

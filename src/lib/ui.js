@@ -12,6 +12,7 @@ const iconPaths = {
   Plus: '<path d="M12 5v14M5 12h14"/>',
   Menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   Close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  Hanger: '<path d="M12 10V9a2.6 2.6 0 1 0-2.6-2.6M12 10l-8.600 6.400c-.9.700-.400 1.600.6 1.600h16c1 0 1.500-.900.6-1.600z"/>',
   Eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/>',
   Trophy: '<path d="M7 4h10v5a5 5 0 0 1-10 0V4Zm0 2H4v2a4 4 0 0 0 4 4m9-6h3v2a4 4 0 0 1-4 4m-4 3v4m-4 2h8m-7 0v-2h6v2"/>',
   Duel: '<rect x="3.5" y="5.5" width="8" height="13" rx="1.5" transform="rotate(-8 7.5 12)"/><rect x="12.5" y="5.5" width="8" height="13" rx="1.5" transform="rotate(8 16.5 12)"/>',

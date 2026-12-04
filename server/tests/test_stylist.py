@@ -69,6 +69,12 @@ def test_client_lines_keys_in_call_out_order():
     assert list(stylist.client_lines()) == [*rules.RACK_ISSUES, "ready"]
 
 
+def test_every_call_bank_has_short_lines():
+    assert set(stylist.CALL_LINES) == {"learn", "wardrobe", "challenges", "battle", "other"}
+    for bank in stylist.CALL_LINES.values():
+        assert len(bank) >= 2 and all(len(line) <= stylist.LINE_MAX for line in bank)
+
+
 def test_browser_json_is_current():
     path = ROOT / "src" / "lib" / "closetLines.json"
     assert json.loads(path.read_text(encoding="utf-8")) == stylist.client_payload(), (
