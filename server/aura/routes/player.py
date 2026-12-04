@@ -15,11 +15,11 @@ from ..ai.gemini import CATEGORIES, Gemini, GeminiUnavailable
 from ..ai.removebg import CutoutUnavailable, RemoveBg
 from ..ai.tidy_image import TidyImageError, generate as generate_tidy_image
 from ..config import Settings
-from .. import guide, rules
+from .. import closet, guide, rules, stylist
 from ..deps import Player, current_player, get_db, get_gemini, get_http, get_removebg, get_settings, get_weather, service_db
 from ..images import for_ai
 from ..matchmaking import add_rankings
-from ..state import load_store
+from ..state import load_store, optional_select
 from ..supabase import Supabase, SupabaseError, is_storage_path
 from ..tidy import REJECTED, run_tidy_check
 from ..weather import CityNotFound, WeatherService, WeatherUnavailable
@@ -308,6 +308,58 @@ async def post_mirror(
         await discard_image(db, path, player.token)
         raise
     return {"path": path, "streak": streak}
+
+
+# -- C.L.O.S.E.T.: today's outfit and what was worn -----------------------------
+
+WEAR_HISTORY = 120  # days of records are plenty for "neglected" and "overworn"
+
+
+@router.get("/closet/today")
+async def closet_today(
+    turn: int = Query(0, ge=0, le=500),
+    temp: float | None = Query(None, ge=-90, le=60),
+    rain: int | None = Query(None, ge=0, le=100),
+    player: Player = Depends(current_player),
+    db: Supabase = Depends(get_db),
+) -> dict:
+    """An outfit from the player's own pieces. Works without the wear table; memory just stays quiet."""
+    items, wears = await asyncio.gather(
+        db.select("items", player.token, "id,name,category,created_at", {"user_id": player.id}),
+        optional_select(
+            db, "aura_wears", player.token, "worn_on,item_ids", {"user_id": player.id},
+            order="worn_on.desc", extra={"limit": str(WEAR_HISTORY)},
+        ),
+    )
+    today = datetime.now(timezone.utc).date()
+    return closet.today_look(items, wears, today, turn=turn, temp=temp, rain=rain, seed=player.id)
+
+
+class WearBody(BaseModel):
+    item_ids: list[str] = Field(default_factory=list, max_length=rules.RACK_MAX_PIECES)
+
+
+@router.post("/wears")
+async def post_wear(
+    body: WearBody,
+    player: Player = Depends(current_player),
+    db: Supabase = Depends(get_db),
+    service: tuple[Supabase, str] = Depends(service_db),
+) -> dict:
+    """"Wearing this": today's record of the player's own pieces."""
+    ids = parse_uuid_list(body.item_ids, "piece")
+    if not ids:
+        raise HTTPException(422, "Choose the pieces you're wearing.")
+    owned = await db.select("items", player.token, "id", {"id": ids, "user_id": player.id})
+    if len(owned) != len(ids):
+        raise HTTPException(422, "Those pieces aren't all in your wardrobe.")
+    service_client, service_key = service
+    try:
+        await service_client.rpc("aura_record_wear", service_key, {"p_user_id": player.id, "p_item_ids": ids})
+    except SupabaseError as exc:
+        log.warning("Wear not recorded: %s", exc.message)
+        raise HTTPException(503, "I can't remember outfits yet. Try again later.") from exc
+    return {"line": stylist.day_line("worn", "|".join(ids))}
 
 
 # -- erase account -------------------------------------------------------------

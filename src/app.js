@@ -7,6 +7,9 @@ import { crownBeat, develop, flip, fly, flyAura, forecast, pointerEffects, reduc
 import { hasSupabaseConfig, supabase } from './lib/supabase.js';
 import { api, apiBlob, loadAuraState, subscribeToAura } from './lib/api.js';
 import { demoGrant, demoSplit, demoStore, isDemo } from './lib/demoStore.js';
+import { arrive, dayAction, sendAway, wearLine } from './lib/closetDay.js';
+import { coachLesson } from './lib/coachGuide.js';
+import { toggleMute } from './lib/closetVoice.js';
 import './styles.css';
 import './motion.css';
 import './explore.css';
@@ -420,6 +423,7 @@ function afterRender() {
   root.querySelectorAll('[data-tween]').forEach((el) => !tweened.has(el) && tweened.add(el) && tween(Number(el.dataset.from || 0), Number(el.dataset.tween), 1200, (value) => { el.textContent = String(Math.round(value)); }));
   S.dealIn = false;
   coachAfterRender();
+  coachLesson(S.view === 'Learn' && !S.exam && !S.modal ? S.lesson : null);
   openSharedChallenge();
 }
 
@@ -744,8 +748,11 @@ async function actionClick(event, node) {
     closeSheet();
   }
   else if (action === 'tab-locked') toast(COPY.lockToast);
-  else if (action === 'closet-call') { if (S.closetCalled) dismissCloset(); else { S.closetCalled = true; S.closetTurn += 1; render(); } }
-  else if (action === 'closet-dismiss') dismissCloset();
+  else if (action === 'closet-call') { if (S.closetCalled) sendAway(dismissCloset); else { S.closetCalled = true; S.closetTurn += 1; arrive(); render(); } }
+  else if (action === 'closet-dismiss') sendAway(dismissCloset);
+  else if (action === 'closet-mute') toggleMute();
+  else if (action.startsWith('closet-day-')) dayAction(action, paintCalled);
+  else if (action === 'closet-wear-rack') wearLine(S.rack).then(toast, showError);
   else if (action === 'profile') go('Profile');
   else if (action === 'tutorial-start') {
     saveTutorial({ mode: 'on', skip: [], clash: 0, star: false });
@@ -959,6 +966,11 @@ function closetVerdict(job) {
   }[job.status]();
   URL.revokeObjectURL(job.photo); S.fitJobs = S.fitJobs.filter((row) => row !== job);
   paintCloset();
+}
+
+function paintCalled() {
+  const node = root.querySelector('.closet-summon');
+  if (node) Idiomorph.morph(node, closetCalled(), { morphStyle: 'outerHTML' });
 }
 
 // Repaint only C.L.O.S.E.T.'s stage and the archive; the form is patched in place so the chosen selfie survives.

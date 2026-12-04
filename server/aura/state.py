@@ -18,7 +18,7 @@ from collections.abc import Iterable, Mapping
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from . import guide, lessons, onboarding, rules
+from . import closet, guide, lessons, onboarding, rules
 from .jobs import week_prefix
 from .supabase import Supabase, SupabaseError, is_storage_path
 
@@ -504,6 +504,12 @@ def shape_store(
         # This week's strip: one mirror photo a day, the latest of each day.
         "weekActivity": list(week.values()),
         "mirrors": mirrors,
+        # C.L.O.S.E.T.'s greeting: dramatic after days away, smug on a streak.
+        "closet": closet.mood(
+            rules.streak_now(last_mirror, profile.get("daily_streak"), today),
+            max(filter(None, (last_mirror, parse_day(profile.get("last_activity_on")))), default=None),
+            today,
+        ),
     }
 
 

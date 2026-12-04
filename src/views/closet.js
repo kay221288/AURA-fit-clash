@@ -4,10 +4,17 @@
 import { S } from '../state.js';
 import { e, I } from '../lib/ui.js';
 import { RACK_MAX, callLine, closetBot, hanger, rackBlocked, rackLine, rackPieces } from '../lib/closet.js';
+import '../lib/closet3d.js';
+import { dayPanel } from '../lib/closetDay.js';
+import { muteButton } from '../lib/closetVoice.js';
 
 const SLOTS = RACK_MAX;
 // Rack tags must fit a phone-width slot at 11px.
 const SHORT_TAG = { outerwear: 'outer', accessory: 'extra' };
+// Which 3D face goes with each scan state; before a scan it depends on the rack being a whole outfit.
+const FACE = { scanning: 'scanning', mismatch: 'mismatch', blocked: 'mismatch', verified: 'verified', entered: 'verified', photo: 'retake', busy: 'retake', error: 'retake' };
+// The flat drawing stays inside as the fallback where WebGL is off.
+const bot = (mood, who, full = false) => `<closet-3d mood="${mood}" data-who="${who}" aria-hidden="true">${closetBot(full)}</closet-3d>`;
 
 // scan: { verdict: 'scanning' | 'verified' | 'mismatch' | 'busy' | 'blocked' | 'photo' | 'error', line, slots, unlisted }
 export function closetStage(scan = S.closetScan, full = !(S.store.wardrobe || []).length) {
@@ -28,10 +35,14 @@ export function closetStage(scan = S.closetScan, full = !(S.store.wardrobe || []
   };
   const unlisted = (scan?.unlisted || []).length ? `<span class="closet-unlisted">${scan.unlisted.map((item) => `<em>${I('Close', 11)} ${e(item)}</em>`).join('')}</span>` : '';
   const seal = verdict === 'verified' ? '<strong class="closet-seal is-ok">FIT-CHECK VERIFIED</strong>' : verdict === 'mismatch' ? '<strong class="closet-seal is-bad">ARCHIVE MISMATCH</strong>' : verdict === 'photo' ? '<strong class="closet-seal is-bad">RETAKE</strong>' : '';
-  return `<div class="closet-stage" data-closet data-scan="${verdict}"${rackBlocked(pieces.map((p) => p.category)) ? '' : ' data-ready'} style="--at:${at}; --slots:${SLOTS}">
-  <div class="closet-bot ${full ? 'is-full' : ''}">${closetBot(full)}</div>
+  const ready = !rackBlocked(pieces.map((p) => p.category));
+  const mood = FACE[verdict] || (ready ? 'ready' : 'idle');
+  return `<div class="closet-stage" data-closet data-scan="${verdict}"${ready ? ' data-ready' : ''} style="--at:${at}; --slots:${SLOTS}">
+  <div class="closet-bot ${full ? 'is-full' : ''}">${bot(mood, 'stage', full)}</div>
   <p class="closet-bubble" role="status" aria-live="polite"><span class="closet-name">C.L.O.S.E.T.</span>${seal}<span class="closet-line">${e(said.line)}</span>${unlisted}</p>
   <ol class="closet-rack" aria-label="Inspection rack, ${pieces.length} of ${SLOTS}"><span class="closet-rail" aria-hidden="true"></span>${Array.from({ length: SLOTS }, (_, index) => slot(index)).join('')}</ol>
+  ${ready && verdict !== 'scanning' ? '<button type="button" class="button closet-wear" data-action="closet-wear-rack">Wearing this</button>' : ''}
+  ${muteButton()}
   <span class="closet-laser" aria-hidden="true"></span>
 </div>`;
 }
@@ -42,8 +53,8 @@ export const closetCallButton = () => (S.view === 'Learn' && (S.lesson || S.exam
 // C.L.O.S.E.T. when called, outside the entry sheet. The live region stays in the page while he
 // is away, so a screen reader hears the line when he arrives.
 export function closetCalled() {
-  const line = S.closetCalled ? callLine(S.view, S.closetTurn) : '';
-  const panel = line ? `<div class="closet-called"><div class="closet-bot">${closetBot()}</div><p class="closet-bubble"><span class="closet-name">C.L.O.S.E.T.</span><span class="closet-line" aria-hidden="true">${e(line)}</span></p><button type="button" class="closet-dismiss" data-action="closet-dismiss" aria-label="Send C.L.O.S.E.T. away">${I('Close', 16)}</button></div>` : '';
+  const line = S.closetCalled ? S.closetDay?.line || S.closetGreet?.line || callLine(S.view, S.closetTurn) : '';
+  const panel = line ? `<div class="closet-called"><div class="closet-bot">${bot(S.closetGreet?.face || 'idle', 'called')}</div><p class="closet-bubble"><span class="closet-name">C.L.O.S.E.T.</span><span class="closet-line" aria-hidden="true">${e(line)}</span></p><button type="button" class="closet-dismiss" data-action="closet-dismiss" aria-label="Send C.L.O.S.E.T. away">${I('Close', 16)}</button>${muteButton()}${dayPanel()}</div>` : '';
   return `<div class="closet-summon"><span class="closet-said" role="status">${e(line)}</span>${panel}</div>`;
 }
 

@@ -122,6 +122,23 @@ CALL_LINES: dict[str, tuple[str, ...]] = {
     "other": ("You rang? I was judging a cardigan.", "Back so soon? The rack missed you."),
 }
 
+# What he says when he dresses you, remembers, or changes mood (closet.py picks the bank).
+# New on 2026-12-04: awaiting owner approval. "offended" and "sulk" are about being poked or dismissed.
+DAY_LINES: dict[str, tuple[str, ...]] = {
+    "today": ("Today's look, darling. Don't argue.", "I pulled this. You're welcome.", "Wear this. Walk like you meant it."),
+    "cold": ("It's cold. A coat, not a cry for help.", "Layer up, darling. Goosebumps clash."),
+    "rain": ("Rain is coming. Protect the shoes.", "Wet forecast. Leave the suede ego home."),
+    "forgotten": ("{piece} misses you. Tragically.", "Remember {piece}? It remembers you."),
+    "memory": ("{piece} again? Third time this week.", "{piece}, again. We're in a relationship now?"),
+    "gap": ("One more {piece} would unlock {count} outfits.",),
+    "no_outfit": ("I need a top and bottom, or a dress.", "I can't style air. Add a base piece."),
+    "worn": ("Noted. The archive never forgets.", "Logged. Now go be seen in it."),
+    "smug": ("A streak? I take full credit.", "Look who keeps showing up. Delicious."),
+    "dramatic": ("You left me on this rail for DAYS.", "Oh, you remember I exist. How kind."),
+    "offended": ("Unhand me. This velvet bruises.", "Poke me again and I pick Crocs."),
+    "sulk": ("Fine. I was mid-sentence.", "Rude. I had more."),
+}
+
 LINE_MAX = 70  # characters, after {piece} is filled in with a short label
 
 
@@ -135,6 +152,13 @@ def _short(label: str) -> str:
     """'black leather jacket (outerwear)' -> 'black leather jacket', capped so the line stays short."""
     text = label.split(" (")[0].strip() or "that piece"
     return text if len(text) <= 28 else text[:27].rstrip() + "…"
+
+
+def day_line(bank: str, seed: str = "", **words: Any) -> str:
+    """One line from ``DAY_LINES``, with ``{piece}`` shortened to fit."""
+    if "piece" in words:
+        words["piece"] = _short(str(words["piece"]))
+    return _pick(DAY_LINES[bank], seed or bank).format(**words)
 
 
 def callout(verification: Mapping[str, Any], seed: str = "") -> dict[str, Any]:
@@ -183,6 +207,7 @@ def client_payload() -> dict[str, Any]:
         "scan": {key: list(bank) for key, bank in SCAN_LINES.items()},
         "photo": {key: list(bank) for key, bank in PHOTO_LINES.items()},
         "call": {key: list(bank) for key, bank in CALL_LINES.items()},
+        "day": {key: list(bank) for key, bank in DAY_LINES.items()},
     }
 
 
