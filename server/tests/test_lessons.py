@@ -762,3 +762,83 @@ def test_vite_lessons_proxy_leaves_the_bundled_outline_alone():
         assert proxied("/lessons/c2-l1-q4.webp")
         assert not proxied("/lessons/outline.json?import")
         assert not proxied("/lessons/manifest.json?import")
+
+
+# -- build: photos in a drawn chapter -----------------------------------------
+
+PHOTO_CHAPTER = """
+[chapter]
+id = "c1"
+no = 1
+title = "The Cutting Room"
+
+[[lessons]]
+id = "c1-l1"
+plate = "I.1"
+title = "The Canvas"
+caption = "Long verticals lengthen."
+rule = "proportion"
+concept = [
+  { photo = "one.png", label = "Verticals", mark = "yes" },
+  { photo = "two.png", label = "Horizontals", mark = "no" },
+]
+
+[[lessons.stages]]
+mechanic = "choice"
+prompt = "Which reads taller?"
+why = "One tone."
+photos = ["one.png", "two.png"]
+answer = "A"
+
+[exam]
+title = "Synthesis"
+issues = ["Puddling hem", "Shoe too light"]
+
+[[exam.items]]
+id = "c1-x1"
+photo = "one.png"
+issue = "Puddling hem"
+fixes = ["Hem it", "Belt it"]
+fix = "Hem it"
+why = "Piled fabric."
+"""
+
+
+def photo_source(tmp_path, toml=PHOTO_CHAPTER, files=("one.png", "two.png")):
+    photos = tmp_path / "src" / "chapter-1" / "photos"
+    photos.mkdir(parents=True)
+    (photos.parent / "chapter.toml").write_text(toml)
+    for name in files:
+        Image.new("RGB", (600, 800), "red").save(photos / name)
+    return tmp_path / "src", tmp_path / "out"
+
+
+def test_build_encodes_the_photos_a_drawn_chapter_names(tmp_path):
+    src, out = photo_source(tmp_path)
+    manifest, errors = lessons.build(src, out)
+    assert errors == []
+    unit = manifest["units"][0]
+    lesson = unit["lessons"][0]
+    plate, pick = lesson["stages"]
+    assert plate["params"] == {"caption": "Long verticals lengthen.", "panels": [
+        {"image": {"file": "c1-l1-s1-p1.webp"}, "label": "Verticals", "mark": "yes"},
+        {"image": {"file": "c1-l1-s1-p2.webp"}, "label": "Horizontals", "mark": "no"},
+    ]}
+    assert pick["params"]["type"] == "pick" and pick["params"]["options"] == ["A", "B"]
+    assert pick["params"]["images"] == [{"file": "c1-l1-s2-a.webp"}, {"file": "c1-l1-s2-b.webp"}]
+    assert unit["exam"]["items"][0]["image"] == {"file": "c1-x1.webp"}
+    assert lesson["ready"] and unit["exam"]["ready"]
+    public = lessons.public_manifest(manifest)["units"][0]["lessons"][0]["stages"][0]["params"]
+    assert public["panels"][0]["image"] == {"url": "/lessons/c1-l1-s1-p1.webp"}
+    (out / "images" / "c1-l1-s1-p2.webp").unlink()
+    again, _ = lessons.validate(manifest, out / "images")
+    assert again["units"][0]["lessons"][0]["ready"] is False
+
+
+def test_build_reports_a_missing_photo_and_one_on_a_drawn_only_stage(tmp_path):
+    src, out = photo_source(tmp_path, files=("one.png",))
+    _, errors = lessons.build(src, out)
+    assert any(error.startswith("c1-l1:") and "two.png" in error for error in errors)
+    src, out = photo_source(tmp_path / "b", PHOTO_CHAPTER.replace('mechanic = "choice"', 'mechanic = "slider"'))
+    _, errors = lessons.build(src, out)
+    assert any("only choice stages take photos" in error for error in errors)

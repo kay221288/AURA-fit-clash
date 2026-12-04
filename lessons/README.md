@@ -4,6 +4,7 @@ Duolingo-style fashion lessons and a unit exam. The server serves the manifest a
 
 - `manifest.json` lists units, lessons (a card plus questions) and each unit's exam. The schema and the checks are in `server/aura/lessons.py`.
 - `images/` holds the 900x1200 webp photos.
+- In a drawn chapter (`chapter.toml`), a concept panel and an exam item can name a `photo`, and a choice stage can list `photos`, from the chapter's `photos/` folder. Chapter I's are AI-generated on Higgsfield. The tap, slider and swap stages stay drawn.
 
 Build both from a folder holding `questions.csv` and `photos/`:
 

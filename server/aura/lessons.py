@@ -236,6 +236,25 @@ def _params_autopsy(params: Mapping[str, Any]) -> dict[str, Any]:
     return {"card": _image(params.get("card"), "card"), "tag": params["tag"], "rack": rack}
 
 
+def _panels(value: Any) -> list[dict[str, Any]]:
+    """A photo plate: up to 5 pictures side by side, each with an optional label and tick or cross."""
+    if not isinstance(value, list) or not 1 <= len(value) <= 5:
+        raise Invalid("a plate has 1 to 5 panels")
+    panels = []
+    for index, raw in enumerate(value):
+        if not isinstance(raw, dict):
+            raise Invalid(f"panels[{index}] must be an object")
+        panel: dict[str, Any] = {"image": _image(raw.get("image"), f"panels[{index}].image")}
+        if raw.get("label"):
+            panel["label"] = _text(raw["label"], f"panels[{index}].label", 40)
+        if raw.get("mark") is not None:
+            if raw["mark"] not in ("yes", "no"):
+                raise Invalid(f"panels[{index}].mark must be yes or no")
+            panel["mark"] = raw["mark"]
+        panels.append(panel)
+    return panels
+
+
 def _stage(raw: Any) -> dict[str, Any]:
     if not isinstance(raw, dict):
         raise Invalid("must be an object")
@@ -259,6 +278,8 @@ def _stage(raw: Any) -> dict[str, Any]:
         stage["params"] = {"caption": _text(params.get("caption"), "caption", 600)}
         if params.get("art") is not None:
             stage["params"]["art"] = _image(params["art"], "art")
+        if params.get("panels") is not None:
+            stage["params"]["panels"] = _panels(params["panels"])
         return stage
     stage["prompt"] = _text(raw.get("prompt"), "prompt")
     stage["why"] = _text(raw.get("why"), "why", WHY_MAX)
@@ -325,6 +346,8 @@ def _images_of(stage: Mapping[str, Any]) -> Iterable[Mapping[str, Any]]:
     yield from params.get("frames", [])
     if params.get("art"):
         yield params["art"]
+    for panel in params.get("panels", []):
+        yield panel["image"]
     if params.get("card"):
         yield params["card"]
     for piece in params.get("rack", []):
@@ -480,6 +503,8 @@ def _public_params(params: Mapping[str, Any]) -> dict[str, Any]:
     for key in ("art", "card"):
         if key in out:
             out[key] = _public_image(out[key])
+    if "panels" in out:
+        out["panels"] = [{**panel, "image": _public_image(panel["image"])} for panel in out["panels"]]
     if "rack" in out:
         out["rack"] = [{**piece, "thumb": _public_image(piece["thumb"]), "after": _public_image(piece["after"])} for piece in out["rack"]]
     return out
@@ -749,18 +774,38 @@ def _swap(look: Mapping[str, Any], piece: Mapping[str, Any]) -> dict[str, Any]:
 CROP_FOR = {"top": "waist", "layer": "waist", "bottom": "legs", "shoes": "hem"}
 
 
-def _drawn_stage(raw: Mapping[str, Any], looks: Mapping[str, Any], sid: str, kind: str, rule: str) -> dict[str, Any]:
-    """Turn one ``[[lessons.stages]]`` table into a STAGE, drawing its art."""
+def _toml_photo(name: Any, ident: str, suffix: str, photos: Path, images: Path) -> dict[str, Any]:
+    """A ``photo`` named in chapter.toml, encoded from the chapter's ``photos/`` folder."""
+    if not isinstance(name, str) or not FILE_RE.match(name):
+        raise Invalid(f"{ident}: photo must be a plain file name")
+    return _image_cell(name, ident, suffix, photos, images)
+
+
+def _photo_panels(panels: Sequence[Mapping[str, Any]], sid: str, photos: Path, images: Path) -> list[dict[str, Any]]:
+    return [{"image": _toml_photo(panel.get("photo"), sid, f"-p{index}", photos, images),
+             "label": panel.get("label"), "mark": panel.get("mark")}
+            for index, panel in enumerate(panels, start=1)]
+
+
+def _drawn_stage(raw: Mapping[str, Any], looks: Mapping[str, Any], sid: str, kind: str, rule: str,
+                 photos: Path, images_dir: Path) -> dict[str, Any]:
+    """Turn one ``[[lessons.stages]]`` table into a STAGE, drawing its art or encoding its photos."""
     mechanic = raw.get("mechanic")
     stage: dict[str, Any] = {"id": sid, "kind": kind, "mechanic": mechanic, "rule": raw.get("rule", rule),
                              "prompt": raw.get("prompt"), "why": raw.get("why"), "answer": raw.get("answer")}
     labels = raw.get("labels") or []
+    if raw.get("photos") and mechanic != "choice":
+        raise Invalid(f"{sid}: only choice stages take photos; the others need drawn frames")
     if mechanic == "choice":
+        files = raw.get("photos") or []
         names = raw.get("looks") or []
-        images = [{"svg": figures.look_svg(_look(looks, name, sid), labels[i] if i < len(labels) else f"Look {chr(65 + i)}")}
-                  for i, name in enumerate(names)]
-        options = raw.get("options") or [chr(65 + i) for i in range(len(names))]
-        stage["params"] = {"type": "pick" if names else "list", "images": images, "options": options}
+        if files:
+            images = [_toml_photo(name, sid, f"-{chr(97 + i)}", photos, images_dir) for i, name in enumerate(files)]
+        else:
+            images = [{"svg": figures.look_svg(_look(looks, name, sid), labels[i] if i < len(labels) else f"Look {chr(65 + i)}")}
+                      for i, name in enumerate(names)]
+        options = raw.get("options") or [chr(65 + i) for i in range(len(images))]
+        stage["params"] = {"type": "pick" if images else "list", "images": images, "options": options}
     elif mechanic == "loupe":
         names = raw.get("looks") or []
         if len(names) != 2:
@@ -802,26 +847,32 @@ def _drawn_stage(raw: Mapping[str, Any], looks: Mapping[str, Any], sid: str, kin
     return stage
 
 
-def _drawn_chapter(spec: Mapping[str, Any], chapter: dict[str, Any], errors: list[str]) -> None:
-    """Add a chapter.toml's lessons (plate, then stages) and exam to ``chapter``."""
+def _drawn_chapter(spec: Mapping[str, Any], chapter: dict[str, Any], errors: list[str], photos: Path, images: Path) -> None:
+    """Add a chapter.toml's lessons (plate, then stages) and exam to ``chapter``.
+
+    A concept panel, a choice stage or an exam item may name photos instead of looks.
+    """
     looks = spec.get("looks") or {}
     for raw in spec.get("lessons") or []:
         lid = raw.get("id")
         try:
             rule = raw.get("rule", "proportion")
-            panels = []
-            for panel in raw.get("concept") or []:
-                panels.append({**panel, "look": _look(looks, panel.get("look"), str(lid))})
+            concept_raw = raw.get("concept") or []
+            photographed = any("photo" in panel for panel in concept_raw)
+            if photographed:
+                art = {"panels": _photo_panels(concept_raw, f"{lid}-s1", photos, images)}
+            else:
+                panels = [{**panel, "look": _look(looks, panel.get("look"), str(lid))} for panel in concept_raw]
+                art = {"art": {"svg": figures.plate_svg(panels, raw.get("title") or "Plate")}} if panels else {}
             plate_no = raw.get("plate")
             concept = {
                 "id": f"{lid}-s1", "kind": "concept", "mechanic": "concept", "rule": rule, "title": raw.get("title"),
-                "params": {"caption": raw.get("caption"),
-                           **({"art": {"svg": figures.plate_svg(panels, raw.get("title") or "Plate")}} if panels else {})},
+                "params": {"caption": raw.get("caption"), **art},
             }
             stages = [concept]
             for index, stage_raw in enumerate(raw.get("stages") or [], start=2):
                 kind = stage_raw.get("kind", "diagnostic" if index == 2 else "transfer")
-                stages.append(_drawn_stage(stage_raw, looks, f"{lid}-s{index}", kind, rule))
+                stages.append(_drawn_stage(stage_raw, looks, f"{lid}-s{index}", kind, rule, photos, images))
         except (Invalid, figures.LookError) as exc:
             errors.append(f"{lid}: {exc}")
             continue
@@ -832,13 +883,16 @@ def _drawn_chapter(spec: Mapping[str, Any], chapter: dict[str, Any], errors: lis
     if isinstance(exam, Mapping):
         items = []
         for raw in exam.get("items") or []:
+            ident = str(raw.get("id"))
             try:
-                look = _look(looks, raw.get("look"), str(raw.get("id")))
+                if "photo" in raw:
+                    image = _toml_photo(raw["photo"], ident, "", photos, images)
+                else:
+                    image = {"svg": figures.look_svg(_look(looks, raw.get("look"), ident), "The look to judge")}
             except (Invalid, figures.LookError) as exc:
-                errors.append(f"{raw.get('id')}: {exc}")
+                errors.append(f"{ident}: {exc}")
                 continue
-            items.append({**{key: value for key, value in raw.items() if key != "look"},
-                          "image": {"svg": figures.look_svg(look, "The look to judge")}})
+            items.append({**{key: value for key, value in raw.items() if key not in ("look", "photo")}, "image": image})
         chapter["exam"] = {"id": f"{chapter['id']}-exam", "title": exam.get("title"), "issues": exam.get("issues"), "items": items}
 
 
@@ -876,7 +930,7 @@ def build(src: Path, out: Path) -> tuple[dict[str, Any], list[str]]:
         if not isinstance(chapter["id"], str) or not UNIT_RE.match(chapter["id"]) or not isinstance(chapter["no"], int):
             errors.append(f"{folder.name}/chapter.toml: [chapter] needs id like c1 and a whole-number no")
             continue
-        _drawn_chapter(spec, chapter, errors)
+        _drawn_chapter(spec, chapter, errors, folder / "photos", images)
         _read_csv(folder, images, chapter, errors, rows_by_id)
         _number_plates(chapter)
         chapters.append(chapter)

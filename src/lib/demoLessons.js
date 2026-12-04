@@ -17,6 +17,7 @@ export async function loadDemoLessons() {
     ...(p.looks ? { looks: p.looks.map(image) } : {}),
     ...(p.frames ? { frames: p.frames.map(image) } : {}),
     ...(p.art ? { art: image(p.art) } : {}),
+    ...(p.panels ? { panels: p.panels.map((panel) => ({ ...panel, image: image(panel.image) })) } : {}),
     ...(p.card ? { card: image(p.card) } : {}),
   });
   return { units: manifest.units.map((unit) => ({
