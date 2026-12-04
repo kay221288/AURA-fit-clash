@@ -26,3 +26,6 @@ catalog/*.onnx
 .playwright-mcp/
 .vite/
 .DS_Store
+
+# Account-linked URLs and local renders
+higgsfield/

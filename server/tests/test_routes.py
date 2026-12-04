@@ -1138,6 +1138,14 @@ def test_wear_records_only_the_players_own_pieces(client, supabase):
     assert json.loads(record.calls.last.request.content) == {"p_user_id": USER_ID, "p_item_ids": [PIECE]}
 
 
+def test_wear_says_so_before_the_wear_table_exists(client, supabase):
+    supabase.get(f"{REST}/items").mock(return_value=httpx.Response(200, json=[{"id": PIECE}]))
+    supabase.post(f"{REST}/rpc/aura_record_wear").mock(return_value=httpx.Response(404, json={"code": "PGRST202", "message": "no function"}))
+    response = client.post("/api/wears", json={"item_ids": [PIECE]}, headers=AUTH)
+    assert response.status_code == 503
+    assert "I can't remember outfits yet. Try again later." in response.text
+
+
 # -- the /about landing page ---------------------------------------------------------
 
 from aura.landing import CHALLENGE_TABLE  # noqa: E402

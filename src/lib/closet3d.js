@@ -356,11 +356,13 @@ class Closet3D extends Base {
   disconnectedCallback() { live.delete(this); this.io?.disconnect(); this.ro?.disconnect(); if (this.state) this.state.gone = performance.now(); }
 
   // A poke swings him; three in three seconds offend him; a drag slides him along the rail and back.
+  // Under reduced motion only the offended line is left.
   touch(event) {
     this.poke = 1;
-    if (still.matches || this.hasAttribute('reach')) return;
+    if (this.hasAttribute('reach')) return;
     const now = performance.now(); this.pokes = [...(this.pokes || []).filter((at) => now - at < 3000), now];
-    if (this.pokes.length > 2) { this.pokes = []; start(this.state, 'offended'); this.dispatchEvent(new CustomEvent('closet-offended', { bubbles: true })); }
+    if (this.pokes.length > 2) { this.pokes = []; if (!still.matches) start(this.state, 'offended'); this.dispatchEvent(new CustomEvent('closet-offended', { bubbles: true })); }
+    if (still.matches) return; // reduced motion keeps what he says, not the movement
     const canvas = this.canvas; const from = event.clientX;
     const move = (ev) => { this.style.transform = `translateX(${Math.max(-70, Math.min(70, ev.clientX - from))}px)`; };
     const drop = () => {
