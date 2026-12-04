@@ -6,7 +6,6 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - Setup: `npm install`, then `cd server && uv venv && uv pip install -e ".[dev]"`. Python 3.12+ is required.
 - `npm run dev:api`: the FastAPI server on :8000, with reload.
-- `npm run dev`: Vite on :5173. It proxies `/api` and `/catalog` to :8000 (`vite.config.js`).
 - `npm test`: the whole Python suite, which needs no network. To run one test: `cd server && .venv/bin/pytest tests/test_matchmaking.py -q -k ordering`.
 - `npm run build`: builds `dist/`. In production `npm start` (or the `Dockerfile`) serves `dist/` and the API from one process.
 - `VITE_DEMO=1 npm run dev`: the UI only, with no Supabase or server (`src/lib/demoStore.js`).
@@ -31,10 +30,6 @@ There are three layers, and each rule lives in the lowest layer that can enforce
 3. **The browser** (`src/`) renders, handles gestures and does auth/realtime only.
 
 The data flow:
-- `GET /api/state` runs `state.load_store`: parallel queries, one batched image-signing call, then `shape_store`.
-- `matchmaking.add_rankings` adds `matchups`, `leaderboard`, `topPicks` and `lobby`.
-- The browser keeps the result in `S.store` (`src/state.js`), and `src/app.js` re-renders `#root` via `innerHTML`.
-- Realtime events trigger a debounced `refresh()`.
 - The views (`src/views/*.js`) build HTML strings. Escape user text with `e()`.
 - Interactions are `data-view`, `data-modal`, `data-filter` and `data-action` attributes, handled in `bind` and `actionClick`.
 - Writes go through `api()` in `src/lib/api.js`.
