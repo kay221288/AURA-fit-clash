@@ -1,1 +1,76 @@
-{"looks": []}
+{
+  "looks": [
+    {
+      "id": "met-01",
+      "file": "met-01.webp",
+      "title": "Crimson armour",
+      "event": "Met Gala"
+    },
+    {
+      "id": "met-02",
+      "file": "met-02.webp",
+      "title": "Silver bloom",
+      "event": "Met Gala"
+    },
+    {
+      "id": "met-03",
+      "file": "met-03.webp",
+      "title": "Ink sculpture",
+      "event": "Met Gala"
+    },
+    {
+      "id": "oscars-01",
+      "file": "oscars-01.webp",
+      "title": "Champagne column",
+      "event": "Oscars"
+    },
+    {
+      "id": "oscars-02",
+      "file": "oscars-02.webp",
+      "title": "Velvet tux",
+      "event": "Oscars"
+    },
+    {
+      "id": "oscars-03",
+      "file": "oscars-03.webp",
+      "title": "Emerald drape",
+      "event": "Oscars"
+    },
+    {
+      "id": "runway-01",
+      "file": "runway-01.webp",
+      "title": "Oversized tailoring",
+      "event": "Runway"
+    },
+    {
+      "id": "runway-02",
+      "file": "runway-02.webp",
+      "title": "Sheer layers",
+      "event": "Runway"
+    },
+    {
+      "id": "runway-03",
+      "file": "runway-03.webp",
+      "title": "Colour block",
+      "event": "Runway"
+    },
+    {
+      "id": "street-01",
+      "file": "street-01.webp",
+      "title": "Trench and denim",
+      "event": "Street style"
+    },
+    {
+      "id": "street-02",
+      "file": "street-02.webp",
+      "title": "Clashing prints",
+      "event": "Street style"
+    },
+    {
+      "id": "street-03",
+      "file": "street-03.webp",
+      "title": "All-black utility",
+      "event": "Street style"
+    }
+  ]
+}

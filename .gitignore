@@ -26,3 +26,7 @@ catalog/*.onnx
 .playwright-mcp/
 .vite/
 .DS_Store
+
+# Original image renders: large; only the built webps (and small JPEG lesson sources) are committed
+practice/renders/
+lessons/src/**/*.png
