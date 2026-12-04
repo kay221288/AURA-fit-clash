@@ -609,9 +609,9 @@ def school(monkeypatch):
 TODAY = datetime.now(timezone.utc).date().isoformat()
 
 
-def grant(supabase, paid=10, streak=2, left=1):
+def grant(supabase, paid=10, streak=2, left=1, **extra):
     return supabase.post(f"{REST}/rpc/aura_grant_lesson").mock(
-        return_value=httpx.Response(200, json={"paid": paid, "streak": streak, "left": left, "replay": paid == 0})
+        return_value=httpx.Response(200, json={"paid": paid, "streak": streak, "left": left, "replay": paid == 0, **extra})
     )
 
 
@@ -647,13 +647,20 @@ def test_complete_pays_for_the_token_user_with_the_right_ref_and_amount(client, 
     route = grant(supabase, paid=10, streak=3, left=1)
     response = client.post("/api/lessons/c1-l1/complete", headers=AUTH, json={**DONE, "p_user_id": OTHER, "user_id": OTHER})
     assert response.status_code == 200
-    assert response.json() == {"paid": 10, "streak": 3, "left": 1, "correct": 2, "total": 2}
+    assert response.json() == {"paid": 10, "bonus": 0, "streak": 3, "left": 1, "correct": 2, "total": 2}
     request = route.calls.last.request
     assert request.headers["authorization"] == "Bearer service"
     assert json.loads(request.content) == {"p_user_id": USER_ID, "p_ref": "lesson:c1-l1", "p_amount": rules.LESSON_REWARD}
     params = reads.calls.last.request.url.params
     assert params["user_id"] == f"eq.{USER_ID}" and params["kind"] == 'in.("lesson","exam")'
     assert reads.calls.last.request.headers["authorization"] == "Bearer player-jwt"
+
+
+def test_the_first_lesson_bonus_is_passed_through(client, supabase, school):
+    read_rewards(supabase, [])
+    grant(supabase, bonus=rules.FIRST_LESSON_BONUS)
+    body = client.post("/api/lessons/c1-l1/complete", headers=AUTH, json=DONE).json()
+    assert (body["paid"], body["bonus"]) == (10, 90)
 
 
 def test_a_third_new_lesson_today_is_429_and_pays_nothing(client, supabase, school):
