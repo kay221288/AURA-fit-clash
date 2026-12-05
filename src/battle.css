@@ -123,13 +123,6 @@
 }
 .arena-scene > :first-child { justify-self: end; }
 .arena-scene > :last-child { justify-self: start; }
-.ghost-frame {
-  position: relative; width: min(100%, calc(var(--card-h) * .615)); aspect-ratio: 3 / 4; border-radius: var(--r-lg); border: 1px dashed rgba(236, 211, 162, .32);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: rgba(236, 211, 162, .62);
-  background: radial-gradient(60% 50% at 50% 0%, rgba(255, 236, 205, .08), transparent 75%);
-}
-.ghost-frame .sparkle { width: 24px; height: 24px; }
-.ghost-frame span { font-size: 12px; font-weight: 600; letter-spacing: var(--track-caps-wide); text-transform: uppercase; text-align: center; padding: 0 12px; }
 .arena-scene.is-waiting { grid-template-columns: auto minmax(260px, 400px); justify-content: center; column-gap: clamp(32px, 5vw, 72px); }
 .arena-scene.is-waiting .scene-copy { text-align: left; }
 .arena-scene.is-waiting .scene-copy p { margin-left: 0; }
@@ -172,9 +165,7 @@
   .duel-stage .vs-glow { animation: vs-glow 900ms var(--ease-out) 640ms backwards; }
 
   .content-wrap.view-enter .arena { animation: stage-in .7s var(--ease-expo) .05s backwards; }
-  .content-wrap.view-enter .duel-lane::before, .content-wrap.view-enter .ghost-frame { animation: lights-up 1.2s ease-out .35s backwards; }
-  /* waiting: the empty challenger frame breathes softly */
-  .arena-scene.is-empty .ghost-right { animation: lights-up 1.2s ease-out .35s backwards, breathe 3.2s ease-in-out 1.6s infinite; }
+  .content-wrap.view-enter .duel-lane::before { animation: lights-up 1.2s ease-out .35s backwards; }
   .content-wrap.view-enter .vote-pick, .content-wrap.view-enter .scene-copy { animation: rise .6s var(--ease-expo) .6s backwards; }
 }
 
@@ -184,7 +175,6 @@
   .arena-scene > :first-child { order: 1; justify-self: end; }
   .arena-scene > :last-child { order: 2; justify-self: start; }
   .scene-copy { order: 3; grid-column: 1 / -1; padding: 14px 8px 0; }
-  .ghost-frame { width: min(100%, calc(var(--card-h) * .5)); }
   .arena-scene.is-waiting .scene-copy { order: 2; grid-column: auto; padding: 0; }
 }
 @media (max-width: 920px) {
@@ -213,7 +203,6 @@
   .duel-stage[data-result="left"] .duel-card-front, .duel-stage[data-result="right"] .duel-card-back { transform: translateY(8px) scale(.95); }
   .arena-scene { gap: 10px; }
   .arena-scene > :first-child, .arena-scene > :last-child { justify-self: stretch; }
-  .ghost-frame { width: 100%; aspect-ratio: 4 / 3.4; }
   .arena-scene.is-waiting { grid-template-columns: 1fr; row-gap: 20px; }
   .arena-scene.is-waiting .duel-lane { width: min(100%, 320px); justify-self: center; }
   .arena-scene.is-waiting .scene-copy { text-align: center; }

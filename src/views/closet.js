@@ -86,6 +86,9 @@ export function closetPicker() {
 
 export const rackReady = () => !rackBlocked(rackPieces(S.rack, S.store.wardrobe || []).map((p) => p.category));
 
+// A snapshot from the Clash mirror stands in for a chosen file until the player picks another.
+export const heldShot = () => (S.mirrorShot ? `<img src="${e(S.mirrorShotUrl)}" alt="">` : '');
+
 // The mirror drop and the submit stay locked until the rack is a whole outfit.
 export function closetForm(challengeId) {
   const ready = rackReady(); const verdict = S.closetScan?.verdict;
@@ -94,7 +97,7 @@ export function closetForm(challengeId) {
   }
   const busy = verdict === 'scanning';
   return `<form class="form-stack closet-form" id="enter-challenge-form" data-closet-form>
-  <label class="fit-drop closet-mirror ${ready ? '' : 'is-locked'} ${verdict === 'photo' ? 'is-bad' : ''}"><span class="fit-shot" data-keep aria-hidden="true"></span><span class="fit-drop-copy"><strong>${ready ? 'Mirror selfie' : `${I('Lock', 14)} Mirror selfie`}</strong><small>Head to toe</small></span><input type="file" name="worn_photo" required accept="image/png,image/jpeg,image/webp" ${ready && !busy ? '' : 'disabled'}></label>
+  <label class="fit-drop closet-mirror ${ready ? '' : 'is-locked'} ${verdict === 'photo' ? 'is-bad' : ''}"><span class="fit-shot" data-keep aria-hidden="true">${heldShot()}</span><span class="fit-drop-copy"><strong>${ready ? 'Mirror selfie' : `${I('Lock', 14)} Mirror selfie`}</strong><small>Head to toe</small></span><input type="file" name="worn_photo" ${S.mirrorShot ? '' : 'required'} accept="image/png,image/jpeg,image/webp" ${ready && !busy ? '' : 'disabled'}></label>
   <button class="button primary" type="submit" ${ready && !busy ? '' : 'disabled'}>${busy ? 'Scanning…' : `Scan ${I('Arrow', 16)}`}</button>
   <p class="tidy-note closet-ai">${I('Check', 14)}<span>Scan by Google Gemini.</span></p>
 </form>`;

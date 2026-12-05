@@ -31,6 +31,9 @@ def test_security_headers_on_every_response(client):
     assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
     # Home's weather card asks for the player's location, so the site itself may use it.
     assert "geolocation=(self)" in response.headers["permissions-policy"]
+    # The Clash tab's live mirror shows the player's own camera; no sound is ever asked for.
+    assert "camera=(self)" in response.headers["permissions-policy"]
+    assert "microphone=()" in response.headers["permissions-policy"]
     assert "strict-transport-security" not in response.headers
 
 

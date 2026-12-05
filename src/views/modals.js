@@ -6,7 +6,7 @@ import { AI_PROVIDERS, aiKey } from '../lib/aiKey.js';
 import { confetti, howToBody } from './guide.js';
 import { duelDoneBody, duelUnlockBody, tutorialDoneBody, tutorialOn } from './tutorial.js';
 import { COPY, calibrationBody } from './calibration.js';
-import { closetSheetBody } from './closet.js';
+import { closetSheetBody, heldShot } from './closet.js';
 import { keptToday } from '../lib/seal.js';
 import { EXPRESSIONS, closet2dTag } from '../lib/closet2d.js';
 
@@ -16,7 +16,7 @@ function dailyFitBody() {
   const streak = S.store.streak || 0; const next = keptToday() ? streak : streak + 1;
   const reward = 5 * Math.min(Math.max(next, 1), 7);
   const gain = keptToday() ? `${I('Check', 16)} Day ${streak} kept` : `${I('Flame', 16)} Day ${next} · +${reward} AURA`;
-  return `<h2 id="daily-fit-title">Today’s fit</h2><form class="form-stack" id="daily-fit-form"><label class="fit-drop mirror-drop"><span class="fit-shot" data-keep aria-hidden="true"></span><span class="fit-drop-copy"><strong>Mirror photo</strong><small>Head to toe</small></span><input type="file" name="worn_photo" required accept="image/png,image/jpeg,image/webp"></label><p class="reward-gain daily-gain">${gain}</p><button class="button primary" type="submit">Post ${I('Arrow', 16)}</button></form>`;
+  return `<h2 id="daily-fit-title">Today’s fit</h2><form class="form-stack" id="daily-fit-form"><label class="fit-drop mirror-drop"><span class="fit-shot" data-keep aria-hidden="true">${heldShot()}</span><span class="fit-drop-copy"><strong>Mirror photo</strong><small>Head to toe</small></span><input type="file" name="worn_photo" ${S.mirrorShot ? '' : 'required'} accept="image/png,image/jpeg,image/webp"></label><p class="reward-gain daily-gain">${gain}</p><button class="button primary" type="submit">Post ${I('Arrow', 16)}</button></form>`;
 }
 
 // Creating a clash needs the duel level (level 2) and, like entering, Chapter I (the server refuses both).

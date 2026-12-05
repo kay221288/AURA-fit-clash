@@ -74,5 +74,9 @@ export const S = {
   sessionPicks: 0,     // votes cast since the page opened
   dealIn: false,       // the next render deals a fresh pair onto the stage
   reward: null,        // { from, to } for the AURA win moment
+  mirrorCam: 'off',    // the Clash mirror: 'off' | 'starting' | 'live' | 'denied' (lib/liveMirror.js)
+  mirrorCount: 0,      // the countdown before its shutter
+  mirrorShot: null,    // the snapshot held for an entry or Today's fit, and its object URL
+  mirrorShotUrl: '',
   justOpened: '',      // what the last refresh unlocked: the reward sheet or a toast says so
 };

@@ -32,6 +32,7 @@ import { heroPhoto, heroPhotoAvif } from './lib/media.js';
 import { CATEGORIES, MAX_PHOTOS, NOT_A_PHOTO, fillQueue, queuedForms, releasePiece, resetQueue, withRetry } from './lib/pieceQueue.js';
 import { AI_PROVIDERS, aiKey, clearAiKey, saveAiKey } from './lib/aiKey.js';
 import { NAV_LABELS, S, TAB_FEATURE, closetOpen, enterOpen, featureOpen, viewOpen, views } from './state.js';
+import { clearShot, openMirror, snapMirror, syncMirror } from './lib/liveMirror.js';
 import { e, I, sparkle, avatar, levelOf, atTop } from './lib/ui.js';
 import { wardrobePage } from './views/wardrobe.js';
 import { challengesPage, countdown } from './views/challenges.js';
@@ -361,7 +362,7 @@ const MORPH = {
     beforeAttributeUpdated: (name, _node, kind) => !(kind === 'remove' && name.startsWith('data-js-')),
   },
 };
-const paint = (html) => { Idiomorph.morph(root, html, MORPH); develop(root); };
+const paint = (html) => { Idiomorph.morph(root, html, MORPH); develop(root); syncMirror(root); };
 const pageKey = () => (S.view || 'Learn').toLowerCase().replace(/\s+/g, '-');
 let shownModal = '';
 const tweened = new WeakSet(); // a tween plays once per node, not on every morph
@@ -559,6 +560,7 @@ function renderPage() {
 
 function renderAuth() {
   hideVeil();
+  clearShot(); // a snapshot never outlives its player
   if (!hasSupabaseConfig && !isDemo) {
     paint(`<main class="auth-shell"><section class="auth-screen setup-screen"><div class="auth-card"><h2>Connect Supabase to start.</h2><p>Copy <code>.env.example</code> to <code>.env.local</code>, add your project URL and publishable key, then restart the dev server.</p><div class="auth-demo-note">Previewing the interface only? Run with <code>VITE_DEMO=1</code>.</div></div></section></main>`);
     return;
@@ -718,8 +720,10 @@ root.addEventListener('change', (event) => {
   if (event.target.closest('[data-closet-form]') && S.closetScan && S.closetScan.verdict !== 'scanning') { S.closetScan = null; paintCloset(); }
   const shot = event.target.closest('.fit-drop')?.querySelector('.fit-shot'); const file = event.target.files?.[0];
   if (!shot) return;
-  shot.querySelector('img') && URL.revokeObjectURL(shot.querySelector('img').src);
-  shot.innerHTML = file ? `<img src="${URL.createObjectURL(file)}" alt="">` : '';
+  const old = shot.querySelector('img')?.getAttribute('src');
+  if (old && old !== S.mirrorShotUrl) URL.revokeObjectURL(old);
+  const src = file ? URL.createObjectURL(file) : S.mirrorShotUrl; // clearing the picker brings the mirror shot back
+  shot.innerHTML = src ? `<img src="${src}" alt="">` : '';
 });
 
 // Add piece: each photo becomes one review row per garment (see lib/pieceQueue.js).
@@ -774,6 +778,14 @@ async function actionClick(event, node) {
   const action = node.dataset.action;
   const id = node.dataset.id;
   if (/^(lesson|exam)-/.test(action) && schoolAction(action, id)) return; // Style School (src/lib/school.js)
+  if (action === 'mirror-open') { openMirror(render); return; }
+  if (action === 'mirror-snap') { snapMirror(render); return; }
+  if (action === 'mirror-retake') { clearShot(); openMirror(render); return; }
+  if (action === 'mirror-enter') { // the shot waits in S while the player picks a clash below
+    if (!enterOpen()) openSheet('locked-entry', node);
+    else root.querySelector('.clash-lobby')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
   if (calibrationAction(action, id)) return; // the first-run quiz and placement check (src/views/calibration.js)
   if (action === 'flip-card') { flipCard(node.closest('.stat-card')); return; }
   if (action === 'self-check') { // Then vs Now: tags kept in this browser only
@@ -955,6 +967,8 @@ function enterChallenge(event) {
   event.preventDefault();
   const formNode = event.target; const form = withoutEmptyFiles(new FormData(formNode));
   if (!rackReady()) return; // the rack isn't a whole outfit yet: C.L.O.S.E.T. is already saying why
+  const held = !form.get('worn_photo') && S.mirrorShot;
+  if (held) form.set('worn_photo', held);
   if (!form.get('worn_photo')) { toast('Add a mirror selfie.'); return; }
   form.set('challenge_id', S.challengeId);
   // The rack's hanging order is the order the server reports unseen slots in.
@@ -964,7 +978,7 @@ function enterChallenge(event) {
   const challenge = S.store.challenges.find((row) => row.id === S.challengeId);
   S.fitJobs.filter((row) => row.challengeId === S.challengeId).forEach((row) => dismissFit(row.key, false));
   // The scan plays in the sheet; if the player closes it mid-scan, the background notice takes over.
-  const job = { key: `fit-${fitSeq += 1}`, challengeId: S.challengeId, title: challenge?.title || 'the challenge', form, labels, pieces, inSheet: true, photo: URL.createObjectURL(form.get('worn_photo')), status: 'checking' };
+  const job = { key: `fit-${fitSeq += 1}`, challengeId: S.challengeId, title: challenge?.title || 'the challenge', form, labels, pieces, inSheet: true, photo: URL.createObjectURL(form.get('worn_photo')), usedShot: Boolean(held), status: 'checking' };
   S.fitJobs = [...S.fitJobs, job];
   S.closetScan = { verdict: 'scanning' }; paintCloset();
   runFitCheck(job);
@@ -988,6 +1002,7 @@ async function runFitCheck(job) {
       if (fake.v.status === 'fail') { const error = new Error('Archive mismatch.'); error.status = 422; error.data = { verification: fake.v, closet: fake.closet }; throw error; }
     } else { const made = await api('/entries', { method: 'POST', form: job.form }); job.v = made.verification; job.closet = made.closet; }
     job.status = 'entered';
+    if (job.usedShot) clearShot();
   } catch (error) {
     job.closet = error.data?.closet || null;
     if (error.status === 422 && error.data?.verification) { job.status = 'rejected'; job.v = error.data.verification; job.message = error.message; }
@@ -1095,7 +1110,8 @@ function saveAiTidy(event) {
 // Today's fit: a mirror photo keeps the streak and joins the profile gallery. The preview fakes it locally.
 async function postMirror(event) {
   event.preventDefault();
-  const formNode = event.target; const file = formNode.querySelector('[name=worn_photo]')?.files?.[0];
+  const formNode = event.target; const picked = formNode.querySelector('[name=worn_photo]')?.files?.[0];
+  const file = picked || S.mirrorShot;
   if (!file) { toast('Add a mirror photo of today’s outfit.'); return; }
   const kept = S.store.mirrorToday; const before = S.store.streak || 0;
   if (isDemo) {
@@ -1103,12 +1119,13 @@ async function postMirror(event) {
     const streak = kept ? before : before + 1; const reward = 5 * Math.min(Math.max(streak, 1), 7);
     let store = { ...S.store, mirrors: [photo, ...(S.store.mirrors || [])], mirrorToday: true, streak, weekActivity: kept ? S.store.weekActivity : [...(S.store.weekActivity || []), photo] };
     if (!kept) { store = demoGrant(store, 'streak', reward, `streak:${date}`); store.today = { ...store.today, streakPaid: true, streakReward: reward }; }
-    S.store = store; dismissSheet(); render(); if (!kept) rewardToast(`+${reward} AURA · Day ${streak}`);
+    S.store = store; if (!picked) clearShot(); dismissSheet(); render(); if (!kept) rewardToast(`+${reward} AURA · Day ${streak}`);
     return;
   }
   await submitting(formNode, async () => {
     const form = new FormData(); form.set('photo', file, file.name || 'mirror.jpg');
     const made = await api('/mirror', { method: 'POST', form });
+    if (!picked) clearShot();
     dismissSheet(); await refresh();
     if (!kept) rewardToast(`Day ${Number(made?.streak) || before + 1}`);
   });
