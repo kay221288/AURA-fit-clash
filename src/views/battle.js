@@ -1,4 +1,4 @@
-import { S, clashOpen } from '../state.js';
+import { battleOpen, S, clashOpen } from '../state.js';
 import { e, I, sparkle, plural } from '../lib/ui.js';
 import { challengeCard, countdown, lobbyOf } from './challenges.js';
 import { duelLocked } from './modals.js';
@@ -45,14 +45,14 @@ const entriesById = (ids = []) => {
 function outfitBoard(entry, side) {
   const pieces = entry.image ? [] : (entry.pieces || []).slice(0, 4);
   const place = pieces.length ? pieces.map((piece) => `<span class="board-piece">${piece.image_url ? `<img src="${e(piece.image_url)}" alt="" draggable="false" decoding="async">` : ''}<small>${e(piece.name)}</small></span>`).join('') : '<span class="board-neutral"><small>Look details</small></span>';
-  return `<article class="duel-card duel-card-${side}" data-side="${side}" aria-label="${e(entry.name)}: ${e(entry.outfit)}"><div class="duel-image">${entry.image ? `<img class="duel-fill" src="${e(entry.image)}" alt="" draggable="false" decoding="async" aria-hidden="true" data-no-develop><img class="duel-photo" src="${e(entry.image)}" alt="" draggable="false" decoding="async">${entry.practice || entry.sample ? '' : `<button class="duel-zoom" data-modal="zoom" data-id="${e(entry.id)}" aria-label="See ${e(entry.name)}’s look full size">${I('Expand', 16)}</button>`}` : `<div class="fit-board ${pieces.length ? `fit-${Math.min(4, pieces.length)}` : 'fit-neutral'}">${place}</div>`}</div><div class="duel-card-foot"><span class="voter-avatar">${e((entry.name || '?')[0].toUpperCase())}</span>${entry.practice || entry.sample ? `<span class="practice-name"><strong>${e(entry.name)}</strong><small>${e(entry.outfit)} · ${entry.sample ? 'Sample look' : 'AI-generated'}</small></span>` : `<strong>${e(entry.name)}${entry.isOwn ? ' <em class="own-tag">you</em>' : ''}</strong>`}</div><span class="vote-stamp" aria-hidden="true">${sparkle()}Chosen</span></article>`;
+  return `<article class="duel-card duel-card-${side}" data-side="${side}" aria-label="${e(entry.name)}: ${e(entry.outfit)}"><div class="duel-image">${entry.image ? `<img class="duel-fill" src="${e(entry.image)}" alt="" draggable="false" decoding="async" aria-hidden="true" data-no-develop><img class="duel-photo" src="${e(entry.image)}" alt="" draggable="false" decoding="async">${entry.practice || entry.sample ? '' : `<button class="duel-zoom" data-modal="zoom" data-id="${e(entry.id)}" aria-label="See ${e(entry.name)}’s look full size">${I('Expand', 16)}</button>`}` : `<div class="fit-board ${pieces.length ? `fit-${Math.min(4, pieces.length)}` : 'fit-neutral'}">${place}</div>`}</div><div class="duel-card-foot"><span class="voter-avatar">${e((entry.name || '?')[0].toUpperCase())}</span>${entry.practice || entry.sample ? `<span class="practice-name"><strong>${e(entry.name)}</strong><small><span class="piece-of">${e(entry.outfit)} · </span>${entry.sample ? 'Sample look' : 'AI-generated'}</small></span>` : `<strong>${e(entry.name)}${entry.isOwn ? ' <em class="own-tag">you</em>' : ''}</strong>`}</div><span class="vote-stamp" aria-hidden="true">${sparkle()}Chosen</span></article>`;
 }
 
 // an empty spot on the runway, waiting for a look
 const ghostFrame = (label, side) => `<div class="ghost-frame ghost-${side}" aria-hidden="true">${sparkle()}<span>${e(label)}</span></div>`;
 
 function liveStage(pair) {
-  const lane = (entry, side, action, number, cls) => `<div class="duel-lane lane-${side}">${outfitBoard(entry, side === 'left' ? 'back' : 'front')}<button class="vote-pick ${cls}" data-action="${action}" aria-label="Pick look ${number}, ${e(entry.name)}">${side === 'left' ? `<kbd aria-hidden="true">${I('Arrow', 15, 'flip')}</kbd>` : ''}<span>Pick look ${number}</span>${side === 'right' ? `<kbd aria-hidden="true">${I('Arrow', 15)}</kbd>` : ''}</button></div>`;
+  const lane = (entry, side, action, number, cls) => `<div class="duel-lane lane-${side}">${outfitBoard(entry, side === 'left' ? 'back' : 'front')}<button class="vote-pick ${cls}" data-action="${action}" aria-label="Vote: pick look ${number}, ${e(entry.name)}">${side === 'left' ? `<kbd aria-hidden="true">${I('Arrow', 15, 'flip')}</kbd>` : ''}<span class="pick-long">Pick look ${number}</span><span class="pick-short">Vote</span>${side === 'right' ? `<kbd aria-hidden="true">${I('Arrow', 15)}</kbd>` : ''}</button></div>`;
   const practice = duelHead(pair);
   return `${practice}<div class="duel-stage ${S.dealIn ? 'deal-in' : ''}" id="duel-${e(pair.pairKey)}" data-drag="none">${lane(pair.left, 'left', 'vote-left', '01', 'vote-no')}<div class="vs-burst" aria-hidden="true"><i class="vs-glow"></i><span>VS</span></div>${lane(pair.right, 'right', 'vote-right', '02', 'vote-yes')}</div>${S.lastPick || pair.tutorial ? '' : '<p class="arena-hint"><span>Double-tap or drag a look to pick it</span><span class="hint-keys">or press <kbd>←</kbd> <kbd>→</kbd></span></p>'}`;
 }
@@ -117,10 +117,16 @@ function pickRow() {
 function openClashes() {
   const open = (S.store.challenges || []).filter((row) => row.status !== 'settled' && !lobbyOf(row.id).stalled);
   const create = duelLocked() ? '' : `<button class="button ghost" data-modal="new-challenge">${I('Plus', 14)} Create a clash</button>`;
-  return `<section class="clash-lobby lobby-board" aria-labelledby="clash-lobby-title"><div class="lobby-board-head"><h2 id="clash-lobby-title">Open clashes</h2><div class="arena-actions">${create}${open.length > 4 ? `<button class="text-link" data-view="Challenges">See all ${I('Arrow', 14)}</button>` : ''}</div></div>${open.length ? `<div class="challenge-list">${open.slice(0, 4).map((row, index) => challengeCard(row, index)).join('')}</div>` : `<p class="clash-lobby-empty">${sparkle()}New themes open every week.</p>`}</section>`;
+  return `<section class="clash-lobby lobby-board" aria-labelledby="clash-lobby-title"><div class="lobby-board-head"><h2 id="clash-lobby-title">Open clashes</h2><div class="arena-actions"><button class="button ghost lobby-search" data-action="search" aria-label="Search challenges">${I('Search', 18)}</button>${create}${open.length > 4 ? `<button class="text-link" data-view="Challenges">See all ${I('Arrow', 14)}</button>` : ''}</div></div>${open.length ? `<div class="challenge-list">${open.slice(0, 4).map((row, index) => challengeCard(row, index)).join('')}</div>` : `<p class="clash-lobby-empty">${sparkle()}New themes open every week.</p>`}</section>`;
 }
 
+// Phones, below level 1: the draped mirrors. It reads only the level and loads no clash data.
+const lockedScene = () => `<div class="page battle-page is-locked-scene"><header class="room-board"><h1>Fit Clash</h1></header>
+  <img class="locked-mirrors" src="/room/clash-locked.webp" alt="" width="1200" height="892">
+  <section class="locked-card" aria-labelledby="locked-title"><h2 id="locked-title">Locked</h2><p>Reach Level ${S.store.clashMinLevel || 1} to unlock Clash</p><button class="button primary" data-view="Learn">Go to Learn</button></section></div>`;
+
 function battlePage() {
+  if (!battleOpen()) return lockedScene(); // an open clash, or the one a shared link opened, comes first
   const pair = getMatchup();
   // a look in a settled challenge is no longer on the runway
   const live = pair ? [] : (S.store.entries || []).filter((entry) => entry.user_id === S.store.userId && entry.challenge_status !== 'settled');

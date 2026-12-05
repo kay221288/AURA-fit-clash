@@ -7,13 +7,14 @@ import { confetti, howToBody } from './guide.js';
 import { duelDoneBody, duelUnlockBody, tutorialDoneBody, tutorialOn } from './tutorial.js';
 import { COPY, calibrationBody } from './calibration.js';
 import { closetSheetBody } from './closet.js';
+import { keptToday } from '../lib/seal.js';
 
 // Creating a duel needs this level (server/aura/rules.py); the database refuses it below that anyway.
 // Today's fit: one mirror photo a day keeps the streak (POST /api/mirror). Any photo counts.
 function dailyFitBody() {
-  const streak = S.store.streak || 0; const next = S.store.mirrorToday ? streak : streak + 1;
+  const streak = S.store.streak || 0; const next = keptToday() ? streak : streak + 1;
   const reward = 5 * Math.min(Math.max(next, 1), 7);
-  const gain = S.store.mirrorToday ? `${I('Check', 16)} Day ${streak} kept` : `${I('Flame', 16)} Day ${next} · +${reward} AURA`;
+  const gain = keptToday() ? `${I('Check', 16)} Day ${streak} kept` : `${I('Flame', 16)} Day ${next} · +${reward} AURA`;
   return `<h2 id="daily-fit-title">Today’s fit</h2><form class="form-stack" id="daily-fit-form"><label class="fit-drop mirror-drop"><span class="fit-shot" data-keep aria-hidden="true"></span><span class="fit-drop-copy"><strong>Mirror photo</strong><small>Head to toe</small></span><input type="file" name="worn_photo" required accept="image/png,image/jpeg,image/webp"></label><p class="reward-gain daily-gain">${gain}</p><button class="button primary" type="submit">Post ${I('Arrow', 16)}</button></form>`;
 }
 

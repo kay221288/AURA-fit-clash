@@ -1,0 +1,168 @@
+/* The phone display (ui-redesign/PHONE_UI_PROMPT.md): everywhere the bottom bar shows. Desktop keeps
+   room.css; every rule here stays inside this media query. */
+/* phone-only parts, hidden on desktop */
+.pick-short, .lobby-search, .locked-mirrors { display: none; }
+
+@media (max-width: 920px) {
+  :root { --floor-h: 46px; --bar-h: calc(68px + env(safe-area-inset-bottom)); }
+  .app-shell:has(.is-playing) { --floor-h: 22px; }
+  html { scroll-padding-bottom: calc(var(--floor-h) + var(--bar-h) + 16px); }
+  body { overflow-x: clip; }
+
+  /* the room: curtain top left, two lamps, the floor above the bar */
+  .room { inset: 0 0 var(--bar-h) 0; }
+  .room-front { bottom: var(--bar-h); }
+  .room-lamps, [data-section="learn"] .room-lamps, [data-section="me"] .room-lamps { inset: -22px 20% auto 28%; }
+  .room-lamps i { width: 30px; height: 47px; }
+  .room-lamps i:nth-child(n + 3) { display: none; }
+  .room-curtain { width: 104px; }
+  .room .room-curtain.curtain-start { opacity: 1; }
+  .room .room-curtain.curtain-end { display: none; }
+
+  /* no top bar: only the robot button, top right */
+  .app-shell .topbar { position: absolute; inset: env(safe-area-inset-top) 0 auto; height: 0; padding: 0; border: 0; }
+  .app-shell .topbar > :not(.closet-call) { display: none; }
+  .app-shell .topbar .closet-call { position: absolute; top: 8px; right: 12px; width: 48px; height: 48px; }
+  .app-shell .closet-called { top: 62px; }
+  .app-shell .content-wrap { padding-inline: 16px; }
+  .app-shell .content-wrap > .page { max-width: 440px; margin-inline: auto; padding-top: calc(58px + env(safe-area-inset-top)); padding-bottom: calc(var(--floor-h) + 36px); }
+
+  /* the bottom bar: Learn, Clash, seal, Wardrobe, Me */
+  .app-shell .mobile-tabbar { height: var(--bar-h); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; background: linear-gradient(180deg, #33261c, #1d1512); border-top: 1px solid #7a5f3c; }
+  .app-shell .mobile-tabbar > button { min-height: 52px; margin: 0 2px; border: 1px solid transparent; border-radius: var(--r-md); }
+  .app-shell .mobile-tabbar > button.active { background: linear-gradient(180deg, #b5283d, #741022); border-color: #d9607a; }
+  .app-shell .mobile-tabbar > button.active::after { display: none; }
+  .app-shell .tab-seal { flex: 0 0 72px; }
+  .app-shell .tab-seal .streak-orbit { bottom: 6px; width: 72px; }
+  .app-shell .tab-seal .streak-seal { --seal-size: 66px; }
+
+  /* Learn: one rail, then two columns of tags, each hung by a chain from what is above it */
+  .learn-page .room-board { width: min(100%, 320px); min-width: 0; min-height: 84px; padding: 12px 30px; }
+  .learn-page .room-board h2 { font-size: 24px; }
+  .learn-page .tag-rail { width: min(100%, 340px); margin: 8px auto 0; padding: 0; }
+  .learn-page .tag-rail::before { display: block; height: 36px; border-width: 0 34px; }
+  .learn-page .tags { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); justify-content: normal; gap: 22px 20px; margin: 0 auto; max-width: 320px; padding: 38px 0 0; overflow: visible; }
+  .learn-page .tag { padding: 0; filter: drop-shadow(0 7px 6px rgba(66, 38, 20, .24)); transform-origin: 50% -26px; }
+  .learn-page .tag::after { content: none; }
+  .learn-page .tag::before { top: -28px; width: 16px; height: 40px; background: url(/room/chain.webp) center / 100% 100% no-repeat; }
+  .learn-page .tag-card { width: 100%; min-height: 0; aspect-ratio: 400 / 256; justify-content: flex-start; gap: 2px; padding: 15px 6px 7px; border-radius: 0; clip-path: none; background: url(/room/tag-ivory.webp) center / 100% 100% no-repeat; }
+  .learn-page .tag-card::before { top: 5px; width: 8px; height: 8px; background: #6b4a24; }
+  .learn-page .is-now:not(.is-exam) .tag-card { background-image: url(/room/tag-gold.webp); }
+  .learn-page .is-locked:not(.is-exam) .tag-card, .learn-page .is-rest:not(.is-exam) .tag-card, .learn-page .is-soon:not(.is-exam) .tag-card { filter: saturate(.65) brightness(.95); }
+  .learn-page .tag-no { font-size: 19px; padding-bottom: 1px; border-bottom-width: 1px; }
+  .learn-page .tag-title { font-size: 13px; line-height: 1.1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .learn-page .tag-state { min-width: 24px; height: 24px; font-size: 12px; }
+  .learn-page .is-now .tag-state { padding: 0 20px; }
+  .learn-page .tag-note { display: none; }
+  /* the exam: a wide leather board on two of the same chains */
+  .learn-page .tag.is-exam { grid-column: 1 / -1; transform: none; }
+  .learn-page .tag.is-exam::before, .learn-page .tag.is-exam::after { content: ''; position: absolute; top: -28px; left: calc(25% - 5px); width: 16px; height: 40px; transform: translateX(-50%); background: url(/room/chain.webp) center / 100% 100% no-repeat; z-index: 1; pointer-events: none; }
+  .learn-page .tag.is-exam::after { left: calc(75% + 5px); }
+  /* an odd count of lessons leaves the right column short: that chain reaches one row higher */
+  .learn-page .tags:has(> .is-exam:nth-child(even)) > .is-exam::after { top: -136px; height: 148px; background-size: 16px 40px; background-repeat: repeat-y; z-index: 0; }
+  .learn-page .tag.is-exam .tag-card { flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; aspect-ratio: auto; min-height: 66px; padding: 10px 22px; background: url(/room/board.webp) center / 100% 100% no-repeat; color: var(--bone); }
+  .learn-page .tag.is-exam .tag-card::before { display: none; }
+  .learn-page .tag.is-exam .tag-title { flex: 1; font-size: 21px; }
+  .learn-page .tag.is-exam .tag-state { margin: 0; min-width: 34px; height: 34px; }
+
+  .learn-page .streak-panel { flex-wrap: wrap; gap: 8px 6px; width: min(100%, 340px); margin-top: 18px; padding: 10px 8px; }
+  .learn-page .streak-panel h2 { font-size: 18px; }
+  .learn-page .week { gap: 3px; }
+  .learn-page .week li { font-size: 10px; letter-spacing: 0; gap: 4px; }
+  .learn-page .sew { width: 30px; height: 30px; }
+  .learn-page .today-pips { display: none; }
+  .learn-page .streak-side:not(:has(button)) { display: none; }
+
+  /* Clash: a theme board, two arched brass mirrors, the VS medallion and a Vote under each */
+  .app-shell .battle-page .arena { min-height: 0; margin: 0; padding: 0; background: none; box-shadow: none; border: 0; overflow: visible; color: var(--wall-ink); }
+  .app-shell .battle-page .arena::before, .app-shell .battle-page .arena::after { display: none; }
+  .battle-page .duel-head, .battle-page .room-board { display: flex; flex-direction: column; align-items: center; justify-content: center; width: min(100%, 320px); min-width: 0; min-height: 84px; margin: 0 auto 16px; padding: 10px 30px; text-align: center; color: var(--bone); background: url(/room/board.webp) center / 100% 100% no-repeat; filter: drop-shadow(0 10px 12px rgba(66, 24, 14, .3)); }
+  .battle-page .duel-head span { font: 700 11px var(--font-ui); letter-spacing: var(--track-caps-wide); text-transform: uppercase; color: var(--gold-light); }
+  .battle-page .duel-head strong { font: italic 600 26px/1.15 var(--font-display); color: var(--bone); }
+  .app-shell .battle-page .duel-stage { --card-h: clamp(270px, calc(100svh - 420px), 470px); grid-template-rows: auto; height: auto; column-gap: 14px; }
+  .battle-page .duel-card { position: relative; height: var(--card-h); overflow: hidden; border: 5px solid transparent; border-radius: 50% 50% 12px 12px / 20% 20% 12px 12px; background: linear-gradient(#2a1a14, #17100d) padding-box, var(--brass) border-box; box-shadow: 0 14px 20px rgba(66, 24, 14, .3); }
+  .battle-page .duel-image { position: absolute; inset: 0; height: auto; border-radius: inherit; overflow: hidden; }
+  .battle-page .duel-card::before, .battle-page .duel-card::after { display: none; }
+  .battle-page .duel-zoom { top: auto; bottom: 8px; right: 8px; }
+  /* no names under the mirrors; sample and AI looks keep their label */
+  .battle-page .duel-card-foot { top: 18px; bottom: auto; height: auto; justify-content: center; padding: 0; background: none; }
+  .battle-page .duel-card-foot > :not(.practice-name), .battle-page .practice-name strong, .battle-page .piece-of { display: none; }
+  .battle-page .practice-name small { padding: 4px 12px; border-radius: var(--r-pill); background: var(--card); color: var(--wall-ink); font-weight: 700; }
+  .battle-page .duel-stage .vs-burst { top: calc(var(--card-h) / 2); width: 54px; height: 54px; border: 2px solid #8d6324; background: radial-gradient(circle at 36% 28%, #ffe9ac, #d8a43d 55%, #9a6c22); color: #4d0a1a; font-size: 20px; box-shadow: 0 6px 10px rgba(66, 24, 14, .4); }
+  .battle-page .duel-stage .vs-burst .vs-glow { display: none; }
+  .app-shell .battle-page .duel-lane { display: flex; flex-direction: column; height: auto; }
+  .app-shell .battle-page .vote-pick:nth-child(n) { position: static; inset: auto; height: auto; padding: 0 8px; overflow: visible; clip-path: none; white-space: nowrap; transform: none; width: 100%; min-height: 50px; margin-top: 12px; border: 2px solid #d9ad52; border-radius: var(--r-pill); background: linear-gradient(180deg, #a3203a, var(--leather-deep)); color: var(--bone); font: italic 600 21px var(--font-display); letter-spacing: 0; text-transform: none; }
+  .battle-page .pick-long { display: none; }
+  .battle-page .pick-short { display: inline; }
+  .app-shell .battle-page .vote-pick:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .app-shell .battle-page .arena-hint { margin: 10px 0 0; color: #6a544a; }
+  .app-shell .battle-page .clash-lobby { margin-top: 56px; }
+  .lobby-search { display: inline-flex; min-width: 44px; }
+
+  /* the other stage scenes (critique, waiting, all judged) were drawn for a dark runway */
+  .app-shell .battle-page .arena-scene { padding: 16px 14px 18px; border-radius: var(--r-lg); background: linear-gradient(160deg, #2a1218, #160d0d); color: var(--bone); }
+  .app-shell .mobile-tabbar > button.is-locked.active { opacity: 1; }
+
+  /* below level 1 */
+  .battle-page .room-board h1 { margin: 0; font: italic 600 28px var(--font-display); }
+  .battle-page .locked-mirrors { display: block; width: min(100%, 360px); height: auto; margin: 0 auto 14px; }
+  .locked-card { max-width: 340px; margin: 0 auto; padding: 18px 20px 20px; border-radius: var(--r-lg); background: var(--card); box-shadow: 0 0 0 1px var(--card-edge), var(--shadow-1); text-align: center; color: var(--wall-ink); }
+  .locked-card h2 { margin: 0; font: italic 600 34px var(--font-display); color: var(--leather); }
+  .locked-card p { margin: 6px 0 14px; font: italic 600 16px var(--font-display); }
+  .locked-card .button { width: 100%; min-height: 48px; font-size: 15px; }
+
+  /* Wardrobe: the controls sit on the wall; only the pieces are framed */
+  .app-shell .wardrobe-page .wall-case { padding: 0; border: 0; background: none; box-shadow: none; }
+  .wardrobe-page .room-board { width: min(100%, 320px); justify-self: center; }
+  .wardrobe-page .wardrobe-toolbar { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
+  .wardrobe-page .wardrobe-toolbar > .filter-pills { grid-column: 1 / -1; min-width: 0; }
+  .wardrobe-page .wardrobe-sort { justify-self: start; }
+  .wardrobe-page .wardrobe-toolbar .page-actions { margin: 0; padding: 0; }
+  .wardrobe-page .wardrobe-grid { padding: 10px; border: 4px solid transparent; border-radius: 18px; background: linear-gradient(160deg, var(--leather-deep), #35050e) padding-box, var(--brass) border-box; box-shadow: 0 14px 26px rgba(66, 24, 14, .28); }
+  .wardrobe-page .wardrobe-grid :focus-visible { outline: 2px solid var(--leather); outline-offset: -4px; }
+
+  /* Me: name board, two cards on the rail, the leather streak panel, a seven-day diary */
+  .profile-page .name-board { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 14px; max-width: 340px; margin-inline: auto; padding: 20px 24px; text-align: center; }
+  .profile-page .name-avatar { grid-row: 1; width: 72px; height: 72px; }
+  .profile-page .name-who { display: contents; }
+  .profile-page .name-row { grid-column: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding-left: 14px; border-left: 1px solid rgba(236, 211, 162, .4); text-align: left; }
+  .profile-page .name-row h1 { margin: 0; font-size: 24px; overflow-wrap: anywhere; }
+  .profile-page .name-quote, .profile-page .badges, .profile-page .name-edit { grid-column: 1 / -1; justify-self: center; }
+  .profile-page .name-quote { margin: 0; font-size: 13px; }
+  .profile-page .badges { margin: 0; }
+  .profile-page .me-rail { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; max-width: 360px; margin: 14px auto 0; padding: 46px 8px 0; }
+  .profile-page .me-rail::before { display: block; height: 36px; border-width: 0 34px; }
+  .profile-page .me-rail .stat-card { margin: 0; padding: 18px 8px 14px; gap: 8px; }
+  .profile-page .me-rail .stat-card::before { top: -34px; width: 20px; height: 46px; }
+  .profile-page .me-rail .stat-card::after { content: none; }
+  .profile-page .me-rail .stat-card h2 { font-size: 16px; }
+  .profile-page .me-rail .stat-card .stat-big { font-size: 30px; }
+  .profile-page .me-rail .stat-card > .button { padding-inline: 8px; white-space: normal; }
+  .profile-page .me-rail .stat-card:nth-child(3) { grid-column: 1 / -1; margin-top: 4px; padding: 14px 8px; background: linear-gradient(160deg, var(--leather), var(--leather-deep)); box-shadow: inset 0 0 0 5px var(--leather-deep), inset 0 0 0 6px rgba(245, 214, 170, .45), 0 12px 18px rgba(66, 38, 20, .25); color: var(--bone); }
+  .profile-page .me-rail .stat-card:nth-child(3)::before { content: none; }
+  .profile-page .me-rail .stat-card:nth-child(3) h2 { font-size: 22px; }
+  .profile-page .me-rail .stat-card:nth-child(3) > :is(.stat-chip, .button) { display: none; }
+  .profile-page .me-rail .week { gap: 5px; }
+  .profile-page .me-rail .week li { color: var(--bone); font-size: 10px; text-transform: uppercase; }
+  .profile-page .me-rail .week .sew { width: 32px; height: 32px; }
+  .profile-page .me-rail .week .sew::before { transform: scale(.9); }
+  .profile-page .me-rail .week .is-lit .sew { background: var(--gold-light); color: var(--leather-deep); }
+  .profile-page .style-diary { max-width: 360px; margin: 18px auto 0; padding: 14px 8px; }
+  .profile-page .style-diary h2 { font-size: 21px; color: var(--leather); }
+  .profile-page .diary-week { grid-auto-flow: row; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; overflow: visible; padding: 0; }
+  .profile-page .diary-week li { padding: 4px 1px; border-radius: var(--r-sm); }
+  .profile-page .diary-week h3 { margin-bottom: 4px; font-size: 11px; }
+  .profile-page .diary-week .mirror-add { min-height: 76px; padding-inline: 0; gap: 2px; font-size: 10px; letter-spacing: -.02em; line-height: 1.15; border-width: 1px; }
+  .profile-page .diary-week .day-blank, .profile-page .diary-week .mirror-shot img { width: 100%; min-width: 0; height: 76px; min-height: 76px; aspect-ratio: auto; }
+
+  /* 44px touch targets */
+  .wardrobe-page .dots-button { min-width: 44px; min-height: 44px; }
+  .wardrobe-page .wardrobe-sort, .wardrobe-page .wardrobe-sort select { min-height: 44px; }
+  .profile-page .profile-signout .link-button { min-height: 44px; }
+
+  /* the clash search page: the field takes its own line, wide enough to type in */
+  .app-shell .lobby-toolbar .explore-search { flex: 1 1 100%; min-width: 0; margin: 0; }
+
+  /* the open-clashes board is light on phones, so its quiet buttons need dark ink */
+  .app-shell .battle-page .lobby-board-head .button.ghost { color: var(--leather); border-color: var(--leather); background: transparent; }
+}

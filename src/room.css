@@ -25,20 +25,6 @@ html { scroll-padding-bottom: calc(var(--floor-h) + 16px); }
   .app-shell .closet-called { top: 82px; }
 }
 .app-shell:not([data-section="clash"]) .search-box, .app-shell:not([data-section="clash"]) .search-jump { display: none; }
-@media (max-width: 920px) {
-  :root { --floor-h: 46px; }
-  .app-shell:has(.is-playing) { --floor-h: 22px; }
-  html { scroll-padding-bottom: calc(var(--floor-h) + 84px); }
-  .room { inset: 0 0 calc(66px + env(safe-area-inset-bottom)) 0; }
-  .room-front { bottom: calc(66px + env(safe-area-inset-bottom)); }
-  .room-lamps, [data-section="learn"] .room-lamps, [data-section="me"] .room-lamps { inset: -20px 28% auto; }
-  .room-lamps i { width: 28px; height: 44px; }
-  .room-lamps i:nth-child(n + 3) { display: none; }
-  .room-curtain { display: none; }
-  .app-shell .content-wrap > .page { padding-top: 54px; }
-  .app-shell:not([data-section="clash"]) .content-wrap > .page { padding-top: 6px; padding-bottom: calc(var(--floor-h) + 36px); }
-}
-
 /* A move between sections slides the wall's contents; the wall, sidebar and bars stay put. */
 ::view-transition-group(room), ::view-transition-old(room), ::view-transition-new(room) { animation: none; }
 :root[data-vt^="slide"] .content-wrap { view-transition-name: wall; }
@@ -95,19 +81,13 @@ html { scroll-padding-bottom: calc(var(--floor-h) + 16px); }
 .tag.is-exam .tag-crown { color: var(--gold-light); }
 .tag.is-exam .tag-state { background: rgba(248, 239, 233, .16); color: var(--gold-light); }
 .tag.is-exam.is-now .tag-state { background: var(--gold-light); color: var(--ink); }
-@media (max-width: 1040px) {
-  /* narrow screens: one rail to swipe along, with the next tag peeking in from the edge */
+@media (min-width: 921px) and (max-width: 1040px) {
+  /* a narrow desktop window: one rail to swipe along, with the next tag peeking in from the edge */
   .tag-rail { margin-inline: -15px; padding-top: 0; }
   .tags { grid-auto-columns: 128px; justify-content: start; justify-content: safe center; padding: 47px 18px 18px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; }
   .tags::-webkit-scrollbar { display: none; }
   .tag { scroll-snap-align: center; }
   .tag-card { min-height: clamp(150px, 24vh, 200px); }
-}
-
-@media (max-width: 700px) {
-  /* the rail runs off both edges, so its brackets never crowd a tag */
-  .tag-rail { margin-inline: -48px; }
-  .tags { padding-inline: 52px; scroll-padding-inline: 52px; }
 }
 
 /* The week's streak as sewing buttons, with Practice and today's two new lessons. */
@@ -124,12 +104,6 @@ html { scroll-padding-bottom: calc(var(--floor-h) + 16px); }
 .today-pips { display: inline-flex; gap: 6px; }
 .today-pips i { width: 14px; height: 14px; border-radius: 50%; background: var(--leather); }
 .today-pips i.is-used { background: var(--wall-low); box-shadow: inset 0 0 0 2px #b9a08c; }
-@media (max-width: 700px) {
-  .streak-panel { width: 100%; padding: 14px 10px; }
-  .week { gap: 6px; }
-  .week li { font-size: 10px; letter-spacing: 0; }
-  .sew { width: 34px; height: 34px; }
-}
 @media (prefers-reduced-motion: reduce) { .tag-card, .room-curtain { transition: none; } }
 /* the room is the page's background, so nothing above it paints its own */
 .app-shell .main-area { background: none; }

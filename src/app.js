@@ -23,6 +23,7 @@ import './school.css';
 import './calibration.css';
 import './closet.css';
 import './room.css';
+import './phone.css';
 import { roomLayer, section, slideTo } from './views/room.js';
 import { initSwing } from './lib/swing.js';
 import { heroPhoto, heroPhotoAvif } from './lib/media.js';
@@ -510,9 +511,13 @@ function auraMeter() {
 // Phones: Learn · Clash · seal · Wardrobe · Me. Locked tabs hold their slot, so the seal stays centred.
 function mobileTabs() {
   if (!isPhone()) return '';
-  const tab = (label) => tabLocked(label)
-    ? `<button class="is-locked" data-action="tab-locked" aria-disabled="true" aria-label="${e(COPY.lockedLabel(NAV_LABELS[label] || label))}">${I(label, 21)}<i class="tab-lock" aria-hidden="true">${I('Lock', 10)}<b>${e(COPY.lockBadge)}</b></i><span>${NAV_LABELS[label] || label}</span></button>`
-    : `<button class="${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 21)}<span>${NAV_LABELS[label] || label}</span></button>`;
+  const tab = (label) => {
+    const locked = tabLocked(label); const name = NAV_LABELS[label] || label;
+    const badge = locked ? `<i class="tab-lock" aria-hidden="true">${I('Lock', 10)}<b>${e(COPY.lockBadge)}</b></i>` : '';
+    // a locked tab only says why, except Clash, which opens its locked scene
+    if (locked && label !== 'Battle') return `<button class="is-locked" data-action="tab-locked" aria-disabled="true" aria-label="${e(COPY.lockedLabel(name))}">${I(label, 21)}${badge}<span>${name}</span></button>`;
+    return `<button class="${isActiveView(label) ? 'active' : ''} ${locked ? 'is-locked' : ''}" data-view="${label}" ${locked ? `aria-label="${e(COPY.lockedLabel(name))}"` : ''} aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 21)}${badge}<span>${name}</span></button>`;
+  };
   return `<nav class="mobile-tabbar" aria-label="Main navigation">${tab('Learn')}${tab('Battle')}<div class="tab-seal">${streakSeal(S.store.streak || 0)}</div>${tab('Wardrobe')}${tab('Profile')}</nav>`;
 }
 
@@ -1114,10 +1119,10 @@ function notePick(voteId, winner, split) {
   S.commentPick = winner.practice ? null : { voteId, winner, tags: [], body: '' };
 }
 
-// Where earned AURA lands: the sidebar ring on desktop, the level pip by the avatar on phones.
+// Where earned AURA lands: the sidebar ring on desktop, the Me tab on phones.
 function auraTarget() {
   const ring = root.querySelector('.meter-ring'); const box = ring?.getBoundingClientRect();
-  return box && box.width && box.right > 0 && box.left < window.innerWidth ? ring : root.querySelector('.level-pip');
+  return box && box.width && box.right > 0 && box.left < window.innerWidth ? ring : root.querySelector('.mobile-tabbar [data-view="Profile"]');
 }
 
 // Optimistic: the card goes at once and the request runs behind it; a failure puts it back.
@@ -1249,6 +1254,7 @@ window.addEventListener('keydown', (event) => {
 
 window.addEventListener('keydown', (event) => {
   if (S.view !== 'Battle' || S.modal || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (!root.querySelector('.duel-stage')) return; // nothing on the stage to judge (the locked scene)
   if (event.target.matches('input,textarea,select')) return;
   if (event.key === 'ArrowLeft') { event.preventDefault(); castVote(-1); }
   if (event.key === 'ArrowRight') { event.preventDefault(); castVote(1); }

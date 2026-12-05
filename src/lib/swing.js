@@ -6,9 +6,11 @@ const STIFF = 55; const DAMP = 4.5; const MAX = 12;
 const bodies = new Map(); // swinging tag -> { angle, speed }
 let frame = 0; let then = 0;
 const within = (value, limit) => Math.max(-limit, Math.min(limit, value));
+const narrow = () => window.matchMedia('(max-width: 920px)').matches;
 
 function push(tag, speed) {
-  if (!tag?.classList.contains('tag') || reduced()) return;
+  const chained = narrow(); // phones: tags hang in a chain, so they swing less and the exam board stays put
+  if (!tag?.classList.contains('tag') || reduced() || (chained && tag.classList.contains('is-exam'))) return;
   const heavy = tag.matches('.is-locked, .is-rest, .is-soon') ? 0.5 : 1;
   const body = bodies.get(tag) || { angle: 0, speed: 0 };
   body.speed = within(body.speed + speed * heavy, 100 * heavy);
@@ -20,7 +22,7 @@ function step(now) {
   const dt = Math.min(0.032, Math.max(0, now - then) / 1000); then = now;
   for (const [tag, body] of bodies) {
     body.speed -= (STIFF * body.angle + DAMP * body.speed) * dt;
-    body.angle = within(body.angle + body.speed * dt, MAX);
+    body.angle = within(body.angle + body.speed * dt, narrow() ? 5 : MAX);
     const rest = !tag.isConnected || (Math.abs(body.angle) < 0.1 && Math.abs(body.speed) < 1);
     tag.style.rotate = rest ? '' : `${body.angle.toFixed(2)}deg`;
     if (rest) bodies.delete(tag);
@@ -41,6 +43,15 @@ export function initSwing(root = document) {
     push(tag, speed); push(tag.previousElementSibling, speed * 0.2); push(tag.nextElementSibling, speed * 0.2);
   }, { passive: true });
   root.addEventListener('pointerdown', (event) => { if (event.pointerType !== 'mouse') push(tagOf(event.target), 55); }, { passive: true });
+  // a sideways finger across the tags; passive, so the page still scrolls
+  let finger = null;
+  root.addEventListener('touchstart', (event) => { finger = event.touches[0].clientX; }, { passive: true });
+  root.addEventListener('touchmove', (event) => {
+    const { clientX: x, clientY: y } = event.touches[0];
+    const tag = tagOf(document.elementFromPoint(x, y) || document.body);
+    const moved = x - (finger ?? x); finger = x;
+    if (tag && Math.abs(moved) > 2) push(tag, -within(moved * 4, 40));
+  }, { passive: true });
   // swiping the rail: the tags trail behind the way their hooks move
   root.addEventListener('scroll', (event) => {
     const rail = event.target;

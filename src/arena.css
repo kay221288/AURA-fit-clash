@@ -58,25 +58,23 @@ body { font-size: 14px; }
   color: #f9eeea; font: inherit; cursor: pointer;
 }
 .streak-seal { --seal-size: 84px; position: relative; display: grid; place-items: center; width: var(--seal-size); height: var(--seal-size); }
-.streak-seal svg { grid-area: 1 / 1; width: 100%; height: 100%; overflow: visible; }
-.seal-edge { stroke: #b8475c; stroke-width: 1; }
-.seal-boss { stroke: #a8394f; stroke-width: 1; }
-.seal-press { fill: none; stroke: #360712; stroke-width: 1.6; filter: drop-shadow(0 1px 0 #c0566a80); }
-.seal-ring-in { fill: none; stroke: var(--gold-light); stroke-width: 1.8; opacity: 0; }
-.seal-shine { opacity: 0; }
-.streak-seal strong { grid-area: 1 / 1; position: relative; font: 700 calc(var(--seal-size) * .38)/1 var(--font-display); font-variant-numeric: lining-nums tabular-nums; text-box: trim-both cap alphabetic; color: #f1d89c; text-shadow: 0 -1px 0 #fff3c966, 0 2px 1px #2a040cd9; }
+.seal-wax, .seal-gleam { position: absolute; inset: 0; }
+.seal-wax { background: url(/room/seal-gold.webp) center / contain no-repeat; filter: drop-shadow(0 3px 4px #1a0a0699); }
+/* the shine is clipped to the wax by the same image */
+.seal-gleam { overflow: hidden; -webkit-mask: url(/room/seal-gold.webp) center / contain no-repeat; mask: url(/room/seal-gold.webp) center / contain no-repeat; }
+.seal-shine { position: absolute; top: -30%; bottom: -30%; left: 0; width: 42%; opacity: 0; background: linear-gradient(90deg, transparent, rgba(255, 252, 235, .85), transparent); }
+.streak-seal strong { position: relative; font: 800 calc(var(--seal-size) * .34)/1 var(--font-display); font-variant-numeric: lining-nums tabular-nums; text-box: trim-both cap alphabetic; color: #4d0a1a; text-shadow: 0 1px 0 #ffeab4b3, 0 -1px 0 #3a1c0066; }
 @supports not (text-box: trim-both cap alphabetic) { .streak-seal strong { translate: 0 -2px; } }
 .seal-spread { position: absolute; inset: 0; border: 2px solid var(--gold-light); border-radius: 50%; opacity: 0; pointer-events: none; }
 .streak-orbit small { font: italic 16px/1.1 var(--font-display); color: #e9d6cc; letter-spacing: var(--track-ui); white-space: nowrap; }
-/* sleep: matte and dim. waiting: gold inner ring, number dimmed. kept: full colour and a warm glow. */
-.streak-orbit.is-sleep .streak-seal svg { filter: saturate(.35) brightness(.7); }
-.streak-orbit.is-sleep .streak-seal strong { color: #bfa9a0; opacity: .6; text-shadow: none; }
-.streak-orbit.is-waiting .seal-ring-in { opacity: 1; }
-.streak-orbit.is-waiting .streak-seal strong { opacity: .55; }
-.streak-orbit.is-kept .streak-seal svg { filter: drop-shadow(0 0 7px #e8906a99) drop-shadow(0 0 18px #c8506066); }
-/* 7, 30 and every hundredth day: a gold wax edge */
-.streak-orbit.is-milestone .seal-edge { stroke: var(--gold-light); stroke-width: 6; paint-order: stroke; }
-.streak-orbit.is-milestone .seal-boss { stroke: var(--gold); }
+/* sleep: grey and dim. waiting: a little dim, number faded. kept: full gold and a warm glow. */
+.streak-orbit.is-sleep .seal-wax { filter: saturate(.2) brightness(.66); }
+.streak-orbit.is-sleep .streak-seal strong { opacity: .6; text-shadow: none; }
+.streak-orbit.is-waiting .seal-wax { filter: saturate(.82) brightness(.86) drop-shadow(0 3px 4px #1a0a0699); }
+.streak-orbit.is-waiting .streak-seal strong { opacity: .6; }
+.streak-orbit.is-kept .seal-wax { filter: drop-shadow(0 0 6px #ffd678b3) drop-shadow(0 0 16px #e8a43c66); }
+/* a milestone day wears a thin ring of light */
+.streak-orbit.is-milestone .streak-seal::after { content: ''; position: absolute; inset: -5px; border: 1.5px solid #fff1c4; border-radius: 50%; box-shadow: 0 0 8px #ffd67899; }
 
 .aura-meter-side { margin: auto auto 0; padding-top: 14px; display: flex; align-items: center; flex-direction: column; }
 .meter-label { font: 600 26px/1 var(--font-display); letter-spacing: var(--track-display); color: var(--gold-light); margin-bottom: 10px; text-shadow: 0 0 18px #e8708f40; }

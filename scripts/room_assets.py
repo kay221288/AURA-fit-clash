@@ -19,6 +19,8 @@ OUT = ROOT / "public" / "room"
 
 # name -> output width in pixels
 CUTOUTS = {"board": 1280, "curtain": 720, "spotlight": 150, "clash-locked": 1200, "robot-button": 112}
+# the phone display's own art, in ui-redesign/assets/phone/
+PHONE = {"tag-ivory": 400, "tag-gold": 400, "chain": 48, "seal-gold": 192}
 FLOOR_TOP = 0.953  # where the boards start in room-bg.png, as a share of its height
 
 
@@ -62,6 +64,8 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     for name, width in CUTOUTS.items():
         save(trim(clean(Image.open(SOURCE / f"{name}.png"))), name, width)
+    for name, width in PHONE.items():
+        save(trim(clean(Image.open(SOURCE / "phone" / f"{name}.png"))), name, width)
     rail, ring = bands(clean(Image.open(SOURCE / "rail.png")))
     save(rail, "rail", 1600)
     save(ring, "ring", 40)

@@ -16,7 +16,9 @@ export const clashOpen = () => featureOpen('clash');
 export const closetOpen = () => featureOpen('closet');
 export const battleOpen = () => clashOpen() || Boolean(S.clashPass);
 // Can this page be shown now? (Learn and Me are always open.)
-export const viewOpen = (view) => (view === 'Wardrobe' ? closetOpen() : view === 'Battle' ? battleOpen() : CLASH_VIEWS.has(view) ? clashOpen() : true);
+// Is this the phone layout (phone.css)? There Clash has a locked scene below level 1; desktop keeps the toast.
+export const lockedSceneHere = () => Boolean(globalThis.matchMedia?.('(max-width: 920px)').matches);
+export const viewOpen = (view) => (view === 'Wardrobe' ? closetOpen() : view === 'Battle' ? battleOpen() || lockedSceneHere() : CLASH_VIEWS.has(view) ? clashOpen() : true);
 export const views = () => ['Learn', 'Battle', 'Wardrobe', 'Profile'];
 
 export const S = {

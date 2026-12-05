@@ -1,7 +1,8 @@
-import { S, clashOpen } from '../state.js';
+import { lockedSceneHere, S, clashOpen } from '../state.js';
 import { e, I, avatar, sparkle, plural, levelOf, atTop } from '../lib/ui.js';
 import { settledCard } from './challenges.js';
 import { weekButtons } from './school.js';
+import { keptToday } from '../lib/seal.js';
 
 const TABS = ['Vote history', 'My looks'];
 const ago = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
@@ -27,13 +28,16 @@ function profilePage() {
     <div class="name-who"><div class="name-row"><h1>${e(S.store.name || 'AURA member')}</h1><span class="name-rank">${I('Trophy', 14)} ${e(level.rank)} · Level ${level.level}</span></div><p class="name-quote">“Style is an attitude. Judge the outfit, not the person.”</p>${badges}</div>
     <button class="button name-edit" data-modal="edit-profile">Edit profile</button>
   </section>
-  <div class="me-rail">${meterCard(level)}${streakCard()}${eloCard(mine)}</div>
+  <div class="me-rail">${meCards(level, mine)}</div>
   ${styleDiary()}
   <div class="filter-pills profile-tabs" role="group" aria-label="Profile sections">${TABS.map((name) => `<button class="${tab === name ? 'chosen' : ''}" data-filter="${name}" aria-pressed="${tab === name}">${name === TABS[0] ? I('Arrow', 15) : I('Trophy', 15)} ${name === TABS[0] ? '7-day vote history' : 'My looks &amp; results'}</button>`).join('')}<span class="chip-ink" aria-hidden="true"></span></div>
   ${tab === TABS[0] ? historyPanel(votes) : looksPanel(mine)}
   ${earn.length ? `<div class="subsection-head profile-subhead"><h2>How to earn AURA</h2></div><ul class="earn-list">${earn.map((row) => `<li><strong>${e(row.amount)}</strong><span>${e(row.label)}<small>${e(row.note)}</small></span></li>`).join('')}</ul>` : ''}
   <div class="profile-signout"><button class="link-button" data-modal="how-to">${I('Help', 15)} How to play</button><button class="link-button" data-modal="ranks">${sparkle()} AURA levels</button><button class="button outline" data-modal="sign-out">${I('Profile', 16)} Sign out</button><button class="link-button erase-link" data-modal="erase-account">Erase account</button></div></div>`;
 }
+
+// Phones hang two cards from the rail and lay the streak panel under them (phone.css), so it comes last.
+const meCards = (level, mine) => (lockedSceneHere() ? [meterCard(level), eloCard(mine), streakCard()] : [meterCard(level), streakCard(), eloCard(mine)]).join('');
 
 // Hover, focus or press-and-hold a stat card for what it means (the hold is wired in app.js).
 const HINTS = {
@@ -65,7 +69,7 @@ function meterCard(level) {
 
 function streakCard() {
   const streak = S.store.streak || 0; const today = S.store.today || {};
-  const keep = S.store.mirrorToday ? `<span class="stat-chip">Kept today · +${today.streakReward || 0} AURA</span>` : `<button class="button outline" data-modal="daily-fit">${I('Plus', 14)} Today’s fit</button>`;
+  const keep = keptToday() ? `<span class="stat-chip">Kept today · +${today.streakReward || 0} AURA</span>` : `<button class="button outline" data-modal="daily-fit">${I('Plus', 14)} Today’s fit</button>`;
   return statCard('streak', 'Daily Streak', `<span class="stat-chip">${I('Flame', 14)} Day <span data-countup="${streak}">${streak}</span></span>${weekButtons(streak)}${keep}`);
 }
 
