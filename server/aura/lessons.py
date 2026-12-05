@@ -38,7 +38,7 @@ a ``chapter.toml`` (lessons drawn with ``figures``, plus the exam) and optionall
 
 The server never trusts the player's score. ``grade_lesson`` and ``grade_exam`` check the
 answers again before ``aura_grant_lesson`` pays, and that function allows ``rules.LESSONS_PER_DAY``
-new lessons a day.
+new lessons a day after Chapter I.
 """
 
 from __future__ import annotations
@@ -599,8 +599,10 @@ def grade_exam(exam: Mapping[str, Any], answers: Mapping[str, Mapping[str, str]]
 
 
 def new_left(today_refs: Iterable[str]) -> int:
-    """New lessons still open today, from the refs paid today (``lesson:`` and ``exam:`` count)."""
-    fresh = sum(1 for ref in today_refs if isinstance(ref, str) and ref.split(":", 1)[0] in ("lesson", "exam"))
+    """New lessons still open today, from the refs paid today (``lesson:`` and ``exam:`` count, except
+    Chapter I's, which have no daily limit)."""
+    fresh = sum(1 for ref in today_refs if isinstance(ref, str) and ref.split(":", 1)[0] in ("lesson", "exam")
+                and not re.match(rules.CHAPTER_ONE_REF, ref))
     return max(0, rules.LESSONS_PER_DAY - fresh)
 
 

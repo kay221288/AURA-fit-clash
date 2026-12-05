@@ -16,4 +16,4 @@ export function slideTo(from, to = section()) {
 }
 
 // Decoration only. Idiomorph keeps this node across renders, so its images never reload.
-export const roomLayer = () => `<div class="room" id="room" aria-hidden="true"><div class="room-lamps">${'<i></i>'.repeat(6)}</div><span class="room-curtain curtain-start"></span><span class="room-curtain curtain-end"></span><div class="room-floor"></div></div><div class="room-front" id="room-front" aria-hidden="true"></div>`;
+export const roomLayer = () => `<div class="room" id="room" aria-hidden="true"><div class="room-lamps">${'<i></i>'.repeat(7)}</div><div class="room-floor"></div></div><div class="room-front" id="room-front" aria-hidden="true"></div><div class="room-drape" id="room-drape" aria-hidden="true"><span class="room-curtain curtain-start"></span><span class="room-curtain curtain-end"></span></div>`;

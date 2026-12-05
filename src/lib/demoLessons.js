@@ -36,6 +36,7 @@ export async function loadDemoPlacement() {
   return { prompt, items: items.map((item) => ({ id: item.id, options: item.images.map((image, index) => ({ id: String(index + 1), image })) })) };
 }
 
+export const CHAPTER_ONE_REF = /^(lesson:c1-l[0-9]+|exam:c1)$/; // server/aura/rules.py CHAPTER_ONE_REF
 export const SKIPPABLE_UNIT = 'c1'; // server/aura/lessons.py SKIPPABLE_UNIT: a passed placement check skips it
 
 // Preview copy of server/aura/lessons.py school_progress (with new_left).
@@ -56,6 +57,6 @@ export function schoolProgress(manifest, refs = [], todayRefs = [], placementPas
     return row;
   });
   const lessonsDone = units.flatMap((unit) => unit.lessons).filter((row) => row.done).length;
-  const fresh = todayRefs.filter((ref) => /^(lesson|exam):/.test(ref)).length;
+  const fresh = todayRefs.filter((ref) => /^(lesson|exam):/.test(ref) && !CHAPTER_ONE_REF.test(ref)).length;
   return { units, current, judge, lessonsDone, newLeft: Math.max(0, LESSONS_PER_DAY - fresh) };
 }

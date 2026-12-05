@@ -33,7 +33,7 @@ body { font-size: 14px; }
 .page-header p { font-size: 14px; }
 .form-modal h2, .summary-modal h2 { margin-top: 2px; letter-spacing: var(--track-display); }
 .modal-intro { margin: -10px 0 18px; }
-.card-meta { display: flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 700; letter-spacing: var(--track-caps); text-transform: uppercase; color: #7a5a55; }
+.card-meta { display: flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 700; letter-spacing: var(--track-caps); text-transform: uppercase; color: var(--muted); }
 .card-meta.is-theme { color: var(--crimson); }
 .card-meta.is-theme::before { content: ""; width: 6px; height: 6px; background: var(--gold); transform: rotate(45deg); }
 .stat-label { display: block; font-size: 11px; font-weight: 700; letter-spacing: var(--track-caps); text-transform: uppercase; color: #85404d; }
@@ -45,8 +45,8 @@ body { font-size: 14px; }
 .nav-item:hover { color: #fff; background: rgba(255, 255, 255, .05); border-color: transparent; box-shadow: none; }
 .nav-item.active {
   color: #fff;
-  background: #621528;
-  border-color: rgba(236, 211, 162, .32);
+  background: var(--nav-active);
+  border-color: rgba(251, 198, 106, .45);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 12px 24px -16px #000;
 }
 .nav-item.active::before { content: ""; position: absolute; right: 16px; top: 50%; width: 6px; height: 6px; background: var(--gold-light); transform: translateY(-50%) rotate(45deg); }
@@ -86,6 +86,8 @@ body { font-size: 14px; }
 .meter-ring::before { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: radial-gradient(circle at 50% 30%, #241817, #140e0e 70%); }
 .meter-ring::after { content: ""; position: absolute; inset: -7px; border-radius: 50%; border: 1px solid rgba(236, 211, 162, .16); }
 /* Trim the line box to the cap height so the figure's ink, not its em box, sits on the ring's centre. */
+.meter-ring { flex-direction: column; align-content: center; }
+.meter-level { position: relative; margin-bottom: 4px; font: 700 11px/1 var(--font-ui); font-style: normal; letter-spacing: var(--track-caps); text-transform: uppercase; color: var(--gold-light); }
 .meter-ring span { position: relative; font: 500 36px/1 var(--font-display); font-variant-numeric: lining-nums tabular-nums; text-box: trim-both cap alphabetic; color: #fbf1ec; }
 @supports not (text-box: trim-both cap alphabetic) { .meter-ring span { translate: 0 -2px; } }
 .aura-meter-side > small { font-size: 12px; color: #bfaea6; }

@@ -3,22 +3,19 @@
 // invented at assignment time.
 
 // Tabs: Learn (Style School), Clash (judge + open clashes), Wardrobe, Me (profile, diary).
-// Level 1 opens Wardrobe and Clash (server store.unlocks: aura/state.py); below it both tabs show as
-// locked slots and tapping one only says so. It is a UI gate on top of the server's own 403s.
-// A shared challenge link (S.clashPass = that clash's id) lets the visitor judge THAT clash only:
-// battleOpen() lets the Battle page render, pairsFor() in views/battle.js narrows it to the clash.
+// Level 1 opens the Wardrobe; below it its tab is a locked slot. Voting is open to everyone. Entering and
+// creating a clash open after Chapter I (server store.unlocks.clash: aura/state.py). A UI gate over the 403s.
 export const NAV_LABELS = { Battle: 'Clash', Profile: 'Me' };
 export const CLASH_VIEWS = new Set(['Battle', 'Challenges', 'Leaderboard', 'Vote History']);
-export const TAB_FEATURE = { Wardrobe: 'closet', Battle: 'clash' };
-const OPEN_BY_DEFAULT = { closet: true, clash: true, duel: false, layered: false };
+export const TAB_FEATURE = { Wardrobe: 'closet' };
+const OPEN_BY_DEFAULT = { closet: true, clash: true, duel: false, layered: false }; // clash = may enter
 export const featureOpen = (feature) => Boolean({ ...OPEN_BY_DEFAULT, ...(S.store?.unlocks || {}) }[feature]);
-export const clashOpen = () => featureOpen('clash');
+export const enterOpen = () => featureOpen('clash');
 export const closetOpen = () => featureOpen('closet');
-export const battleOpen = () => clashOpen() || Boolean(S.clashPass);
-// Can this page be shown now? (Learn and Me are always open.)
-// Is this the phone layout (phone.css)? There Clash has a locked scene below level 1; desktop keeps the toast.
+// Is this the phone layout (phone.css)? Me orders its cards differently there.
 export const lockedSceneHere = () => Boolean(globalThis.matchMedia?.('(max-width: 920px)').matches);
-export const viewOpen = (view) => (view === 'Wardrobe' ? closetOpen() : view === 'Battle' ? battleOpen() || lockedSceneHere() : CLASH_VIEWS.has(view) ? clashOpen() : true);
+// Can this page be shown now? Only the Wardrobe has a locked page.
+export const viewOpen = (view) => view !== 'Wardrobe' || closetOpen();
 export const views = () => ['Learn', 'Battle', 'Wardrobe', 'Profile'];
 
 export const S = {
@@ -50,6 +47,9 @@ export const S = {
   builder: null,
   rack: [],           // C.L.O.S.E.T. Inspection Rack: wardrobe piece ids for the entry being built
   rackFor: '',        // the challenge that rack belongs to
+  rackQuery: '',      // what the player is searching the entry sheet for
+  rackCat: 'All pieces', // and the category chip there
+  addFor: false,      // add-piece was opened from the entry sheet, so it goes back there
   closetCalled: false, // C.L.O.S.E.T. summoned from the top bar, on this page
   closetDay: null,    // "Dress me": the outfit he is suggesting
   closetGreet: null,  // his smug or dramatic hello
@@ -74,6 +74,5 @@ export const S = {
   sessionPicks: 0,     // votes cast since the page opened
   dealIn: false,       // the next render deals a fresh pair onto the stage
   reward: null,        // { from, to } for the AURA win moment
-  clashPass: '',       // id of the clash a shared invite link opened: its matchups may be judged below level 1
-  clashJustOpened: false, // the last refresh unlocked Clash: the reward sheet or a toast says so
+  justOpened: '',      // what the last refresh unlocked: the reward sheet or a toast says so
 };

@@ -23,10 +23,9 @@ from .common import (
     discard_image,
     parse_uuid,
     parse_uuid_list,
-    player_level,
     prepare,
     read_upload,
-    require_level,
+    require_clash,
     store_image,
 )
 
@@ -50,7 +49,8 @@ class DuelIn(BaseModel):
 
 @router.post("/challenges")
 async def create_duel(body: DuelIn, player: Player = Depends(current_player), db: Supabase = Depends(get_db)) -> dict:
-    """Open a duel for 2 to 10 players (Judge badge). Once it is full, its clock of ``hours`` starts."""
+    """Open a duel for 2 to 10 players (level 2, after Chapter I). Once full, its clock of ``hours`` starts."""
+    await require_clash(db, player, "create a clash")
     theme = clean_text(body.theme, 40).lower()
     if theme not in DUEL_THEMES:
         theme = "everyday"
@@ -167,7 +167,7 @@ async def enter_challenge(
     5. Save the entry with the server-only database function, passing the user
        id that Supabase Auth confirmed, never one from the request.
     """
-    await require_level(db, player, rules.CLASH_MIN_LEVEL, "enter a clash")
+    await require_clash(db, player, "enter a clash")
     challenge_id = parse_uuid(challenge_id, "challenge")
     if not challenge_id:
         raise HTTPException(422, "Choose a challenge to enter.")
@@ -263,22 +263,6 @@ class VoteIn(BaseModel):
     left: str
     right: str
     winner: str
-    # The clash id from the invite link the player opened. Only a vote on that clash's own pair
-    # gets past the level gate (owner, 2026-11-24: invite links bypass the level 0 gate).
-    shared: str | None = None
-
-
-async def _check_can_vote(db: Supabase, player: Player, body: VoteIn, pair: dict) -> None:
-    """403 below the clash level, unless the pair belongs to the clash named in ``shared``."""
-    if await player_level(db, player) >= rules.CLASH_MIN_LEVEL:
-        return
-    shared = parse_uuid(body.shared, "clash") if body.shared else None
-    if shared:
-        ids = [value for value in pair.values() if value]
-        rows = await db.select("submissions", player.token, "id,clash_id", {"id": ids}) if len(ids) == 2 else []
-        if len(rows) == 2 and all(row.get("clash_id") == shared for row in rows):
-            return
-    raise HTTPException(403, f"Reach level {rules.CLASH_MIN_LEVEL} to judge clashes.")
 
 
 @router.post("/votes")
@@ -290,7 +274,6 @@ async def cast_vote(body: VoteIn, player: Player = Depends(current_player), db: 
     decoration: if it cannot be read, the vote still stands and ``split`` is None.
     """
     pair = {"p_left": parse_uuid(body.left, "look"), "p_right": parse_uuid(body.right, "look")}
-    await _check_can_vote(db, player, body, pair)
     vote = await db.rpc("aura_cast_vote", player.token, {**pair, "p_winner": parse_uuid(body.winner, "look")})
     try:
         split = guide.crowd_split(await db.rpc("aura_pair_split", player.token, pair))
@@ -310,7 +293,6 @@ async def cast_practice_vote(
 
     The vote function is server-only, so the manifest check here cannot be skipped.
     """
-    await require_level(db, player, rules.CLASH_MIN_LEVEL, "judge clashes")
     service_client, service_key = service
     known = {look["id"] for look in practice.load_manifest()}
     if body.left not in known or body.right not in known or body.left == body.right or body.winner not in (body.left, body.right):

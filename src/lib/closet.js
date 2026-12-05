@@ -55,8 +55,7 @@ export function demoScan(pieces) {
 const CHROME = `<defs><linearGradient id="cl-chrome" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbfaf8"/><stop offset=".42" stop-color="#b9b4ae"/><stop offset=".5" stop-color="#77716b"/><stop offset=".62" stop-color="#cfcac4"/><stop offset="1" stop-color="#8c8680"/></linearGradient>
 <radialGradient id="cl-eye" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff"/><stop offset=".35" style="stop-color: var(--closet-eye)"/><stop offset="1" style="stop-color: var(--closet-eye); stop-opacity: 0"/></radialGradient>
 <clipPath id="cl-socket"><circle cx="60" cy="45" r="12"/></clipPath></defs>`;
-const HEAD = `<path class="cl-hook" d="M60 22V14c0-5 4-8 8.5-8S77 9 77 13.5 73.5 19 70 19" fill="none" stroke="url(#cl-chrome)" stroke-width="3.2" stroke-linecap="round"/>
-<rect class="cl-head" x="16" y="22" width="88" height="46" rx="23" fill="url(#cl-chrome)"/>
+const HEAD = `<rect class="cl-head" x="16" y="22" width="88" height="46" rx="23" fill="url(#cl-chrome)"/>
 <rect class="cl-visor" x="25" y="31" width="70" height="28" rx="14"/>
 <circle cx="60" cy="45" r="15" fill="url(#cl-eye)" opacity=".4"/>
 <g clip-path="url(#cl-socket)"><circle class="cl-iris" cx="60" cy="45" r="9.5"/><circle class="cl-pupil" cx="60" cy="46" r="4"/><circle cx="63.5" cy="45" r="1.7" fill="#fff"/>

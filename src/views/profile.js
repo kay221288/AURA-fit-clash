@@ -1,8 +1,9 @@
-import { lockedSceneHere, S, clashOpen } from '../state.js';
+import { lockedSceneHere, S } from '../state.js';
 import { e, I, avatar, sparkle, plural, levelOf, atTop } from '../lib/ui.js';
 import { settledCard } from './challenges.js';
 import { weekButtons } from './school.js';
 import { keptToday } from '../lib/seal.js';
+import { EXPRESSIONS, closet2dTag } from '../lib/closet2d.js';
 
 const TABS = ['Vote history', 'My looks'];
 const ago = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
@@ -28,7 +29,7 @@ function profilePage() {
     <div class="name-who"><div class="name-row"><h1>${e(S.store.name || 'AURA member')}</h1><span class="name-rank">${I('Trophy', 14)} ${e(level.rank)} · Level ${level.level}</span></div><p class="name-quote">“Style is an attitude. Judge the outfit, not the person.”</p>${badges}</div>
     <button class="button name-edit" data-modal="edit-profile">Edit profile</button>
   </section>
-  <div class="me-rail">${meCards(level, mine)}</div>
+  <div class="me-rail">${meCards(level, mine)}</div><p class="sr-only" id="flip-status" role="status"></p>
   ${styleDiary()}
   <div class="filter-pills profile-tabs" role="group" aria-label="Profile sections">${TABS.map((name) => `<button class="${tab === name ? 'chosen' : ''}" data-filter="${name}" aria-pressed="${tab === name}">${name === TABS[0] ? I('Arrow', 15) : I('Trophy', 15)} ${name === TABS[0] ? '7-day vote history' : 'My looks &amp; results'}</button>`).join('')}<span class="chip-ink" aria-hidden="true"></span></div>
   ${tab === TABS[0] ? historyPanel(votes) : looksPanel(mine)}
@@ -36,25 +37,45 @@ function profilePage() {
   <div class="profile-signout"><button class="link-button" data-modal="how-to">${I('Help', 15)} How to play</button><button class="link-button" data-modal="ranks">${sparkle()} AURA levels</button><button class="button outline" data-modal="sign-out">${I('Profile', 16)} Sign out</button><button class="link-button erase-link" data-modal="erase-account">Erase account</button></div></div>`;
 }
 
+// The three cards that hang from the rail. A click turns one over to what it means (the texts follow
+// aura/rules.py and the SQL behind it).
+const EXPLAIN = {
+  aura: 'Your lifetime AURA from lessons, mirror fits, votes, entries and wins. It is never spent. The bar fills toward your next level.',
+  streak: 'A new lesson, a passed exam or a mirror fit keeps the day and pays 5 AURA × your streak day, up to 35. Miss a whole day (UTC) and it drops to 0.',
+  rating: 'The highest rating among your looks. Each starts at 1000 and a won vote takes points from the other look, more when the other look is rated higher. Ranked after 5 matches.',
+};
+const flipped = new Set();
 // Phones hang two cards from the rail and lay the streak panel under them (phone.css), so it comes last.
 const meCards = (level, mine) => (lockedSceneHere() ? [meterCard(level), eloCard(mine), streakCard()] : [meterCard(level), streakCard(), eloCard(mine)]).join('');
+const face = (side, title, body, hidden, label) => `<div class="face face-${side}"${hidden ? ' inert' : ''}><button type="button" class="card-hit" data-action="flip-card" aria-label="${label}"></button><h2>${title}</h2>${body}</div>`;
+function statCard(key, title, body) {
+  const over = flipped.has(key);
+  return `<article class="stat-card${over ? ' is-flipped' : ''}" data-card="${key}"><div class="flip">${face('front', title, body, over, `${title}: what it means`)}${face('back', title, `<p class="face-text">${EXPLAIN[key]}</p>`, !over, `${title}: turn back`)}</div></article>`;
+}
 
-// Hover, focus or press-and-hold a stat card for what it means (the hold is wired in app.js).
-const HINTS = {
-  rating: 'How your best look scores in duels. Wins push it up, losses pull it down.',
-  aura: 'AURA is never spent. Everything you earn counts toward your level; the meter shows this level’s progress.',
-  streak: 'Days in a row with a lesson or a mirror fit. Miss a day and it drops to 0.',
-};
-const hinted = (key) => `tabindex="0" data-hint aria-describedby="hint-${key}"`;
-const hint = (key) => `<span class="stat-hint" role="tooltip" id="hint-${key}">${HINTS[key]}</span>`;
+// Turns a card in place: a full render would restart the count-ups.
+function flipCard(card, over = !card.classList.contains('is-flipped')) {
+  const key = card.dataset.card; const side = over ? 'back' : 'front';
+  if (over) flipped.add(key); else flipped.delete(key);
+  card.classList.toggle('is-flipped', over);
+  for (const each of card.querySelectorAll('.face')) each.inert = !each.classList.contains(`face-${side}`);
+  card.querySelector(`.face-${side} .card-hit`).focus({ preventScroll: true });
+  const status = document.getElementById('flip-status');
+  if (status) status.textContent = over ? EXPLAIN[key] : `${card.querySelector('h2').textContent}: front`;
+}
 
-// The three cards that hang from the rail.
-const statCard = (key, title, body) => `<article class="stat-card" ${hinted(key)}>${hint(key)}<h2>${title}</h2>${body}</article>`;
+// Escape turns the card in hand back, or else every card that is showing its back. True if one turned.
+function unflipCards() {
+  const turned = [...document.querySelectorAll('.stat-card.is-flipped')];
+  const held = turned.find((card) => card.contains(document.activeElement));
+  for (const card of held ? [held] : turned) flipCard(card, false);
+  return turned.length > 0;
+}
 
 // Your strongest entry: its rating, and where it sits on the board.
 function eloCard(mine) {
   const best = [...mine].sort((a, b) => b.elo - a.elo)[0];
-  if (!best) return statCard('rating', 'Best Look Rating', `<strong class="stat-big" aria-hidden="true">—</strong><p>No rated looks yet</p><button class="button outline" data-view="${clashOpen() ? 'Battle' : 'Learn'}">Rate my first look</button>`);
+  if (!best) return statCard('rating', 'Best Look Rating', `<strong class="stat-big" aria-hidden="true">—</strong><p>No rated looks yet</p><button class="button outline" data-view="Battle">Rate my first look</button>`);
   const place = (S.store.leaderboard || []).indexOf(best.id) + 1;
   const ranked = best.matches >= S.store.rankedMatches && place > 0;
   return statCard('rating', 'Best Look Rating', `<strong class="stat-big"><span data-countup="${best.elo}">${best.elo}</span></strong><p>${e(best.outfit)}</p><span class="stat-chip">${ranked ? `#${place} on the board` : `${Math.max(0, S.store.rankedMatches - best.matches)} matches to rank`}</span>`);
@@ -111,7 +132,7 @@ function styleDiary(now = new Date()) {
 }
 
 function historyPanel(votes) {
-  if (!votes.length) return `<div class="empty-state profile-empty">${sparkle()}<strong>Your next favorite is one vote away.</strong><span>Last 7 days of picks.</span>${clashOpen() ? `<button class="button primary" data-view="Battle">Judge clashes ${I('Arrow', 15)}</button>` : `<button class="button primary" data-view="Learn">Take a lesson ${I('Arrow', 15)}</button>`}</div>`;
+  if (!votes.length) return `<div class="empty-state profile-empty">${closet2dTag(EXPRESSIONS.empty, { kind: 'c2-spot' })}<strong>Your next favorite is one vote away.</strong><span>Last 7 days of picks.</span><button class="button primary" data-view="Battle">Judge clashes ${I('Arrow', 15)}</button></div>`;
   return `<div class="duel-feed">${votes.slice(0, 12).map((vote, index) => {
     const photo = firstPhoto(vote.winnerPieces) || vote.winnerImage; const other = firstPhoto(vote.loserPieces);
     return `<article class="duel-row deal" style="--i:${Math.min(index, 8)}">
@@ -132,10 +153,10 @@ function looksPanel(mine) {
       <figure class="duel-side is-pick" data-grow>${photo ? `<img src="${e(photo)}" alt="" loading="lazy">` : initial(entry.outfit)}<figcaption>${e(entry.number)}</figcaption></figure>
       <div class="duel-info"><span class="duel-when">${e(entry.theme)} · ${STATUS[entry.challenge_status] || 'Entered'}${entry.entered ? ` · ${new Date(entry.entered).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}</span><h3>${e(entry.outfit)}</h3><p>${plural(entry.matches, 'match', 'matches')} · ${plural(entry.votes || 0, 'vote')}</p></div>
       <div class="duel-tags"><span class="duel-chip is-win">Rating ${entry.elo}</span><span class="duel-chip">${ranked ? `#${place} on the board` : `${Math.max(0, S.store.rankedMatches - entry.matches)} to rank`}</span></div></article>`;
-  }).join('')}</div>` : `<div class="empty-state profile-empty">${sparkle()}<strong>No looks on the runway yet.</strong><span>Enter a challenge to get your first rating.</span>${clashOpen() ? `<button class="button primary" data-view="Explore">Explore challenges ${I('Arrow', 15)}</button>` : `<button class="button primary" data-view="Learn">Take a lesson ${I('Arrow', 15)}</button>`}</div>`;
+  }).join('')}</div>` : `<div class="empty-state profile-empty">${closet2dTag(EXPRESSIONS.empty, { kind: 'c2-spot' })}<strong>No looks on the runway yet.</strong><span>Enter a challenge to get your first rating.</span><button class="button primary" data-view="Explore">Explore challenges ${I('Arrow', 15)}</button></div>`;
   const settled = results.length ? `<div class="subsection-head profile-subhead"><h2>Settled results</h2></div><div class="settled-list">${results.map((row) => settledCard(row, 22)).join('')}</div>` : '';
   return looks + settled;
 }
 
 
-export { profilePage };
+export { profilePage, flipCard, unflipCards };

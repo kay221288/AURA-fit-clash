@@ -1,4 +1,4 @@
-import { S } from '../state.js';
+import { S, enterOpen } from '../state.js';
 import { e, I, sparkle, plural } from '../lib/ui.js';
 import { challengeSheetBody, ranksPanel } from './challenges.js';
 import { CATEGORIES, MAX_PHOTOS } from '../lib/pieceQueue.js';
@@ -8,6 +8,7 @@ import { duelDoneBody, duelUnlockBody, tutorialDoneBody, tutorialOn } from './tu
 import { COPY, calibrationBody } from './calibration.js';
 import { closetSheetBody } from './closet.js';
 import { keptToday } from '../lib/seal.js';
+import { EXPRESSIONS, closet2dTag } from '../lib/closet2d.js';
 
 // Creating a duel needs this level (server/aura/rules.py); the database refuses it below that anyway.
 // Today's fit: one mirror photo a day keeps the streak (POST /api/mirror). Any photo counts.
@@ -18,8 +19,8 @@ function dailyFitBody() {
   return `<h2 id="daily-fit-title">Today’s fit</h2><form class="form-stack" id="daily-fit-form"><label class="fit-drop mirror-drop"><span class="fit-shot" data-keep aria-hidden="true"></span><span class="fit-drop-copy"><strong>Mirror photo</strong><small>Head to toe</small></span><input type="file" name="worn_photo" required accept="image/png,image/jpeg,image/webp"></label><p class="reward-gain daily-gain">${gain}</p><button class="button primary" type="submit">Post ${I('Arrow', 16)}</button></form>`;
 }
 
-// Creating a clash needs the duel level (store.unlocks.duel, level 2; the database refuses it below that anyway).
-export const duelLocked = () => !(S.store.unlocks?.duel ?? S.store.canCreate);
+// Creating a clash needs the duel level (level 2) and, like entering, Chapter I (the server refuses both).
+export const duelLocked = () => !(S.store.unlocks?.duel ?? S.store.canCreate) || !enterOpen();
 
 const sheet = (kind, labelId, body, behind = '') => `<div class="modal-backdrop" data-action="close-modal">${behind}<section class="${kind}" data-stop role="dialog" aria-modal="true" aria-labelledby="${labelId}"><button class="modal-close" data-action="close-modal" aria-label="Close">${I('Close')}</button>${body}</section></div>`;
 
@@ -27,14 +28,21 @@ const sheet = (kind, labelId, body, behind = '') => `<div class="modal-backdrop"
 // `shown` is the number in the middle when it differs from the fill (a level).
 const ring = (from, to, label, suffix = '', shown = to, shownFrom = from) => `<div class="reward-ring" style="--from:${from};--to:${to}" role="img" aria-label="${e(label)}"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="ring-track" cx="60" cy="60" r="52"/><circle class="ring-fill" cx="60" cy="60" r="52" pathLength="100"/></svg><strong data-tween="${shown}" data-from="${shownFrom}">${shown}</strong><small>${suffix}</small></div>`;
 
+// Entering before Chapter I: the padlock card.
+const lockedMirror = '<div class="locked-mirror" aria-hidden="true"><span class="mirror-art"></span><span class="mirror-knobs"></span></div>';
+const lockedEntryBody = () => `<div class="locked-wall">${lockedMirror}${lockedMirror}<img class="locked-lock" src="/room/padlock.webp" alt="" width="360" height="329">
+  <section class="locked-card"><h2 id="locked-title">Locked</h2><p>${e(COPY.entryLock)}</p><button class="button vote-art" data-view="Learn">Go to Learn</button></section></div>`;
+
 function renderModal() {
+  // an entry link or the back button can ask for the entry sheet directly, past openSheet's gate
+  if (S.modal === 'locked-entry' || (S.modal === 'enter-challenge' && !enterOpen())) return sheet('summary-modal locked-sheet', 'locked-title', lockedEntryBody());
   if (S.modal === 'reward' && S.reward) {
     const { from, to, gain, won, levelUp, level, sources = [], unlocked } = S.reward;
-    const title = won ? 'Challenge won.' : `Level ${level.level}.`;
+    const title = won ? 'Challenge won.' : levelUp || !unlocked ? `Level ${level.level}.` : `${unlocked.note}.`;
     const line = won
       ? `The community crowned your look.${levelUp ? ` You reached level ${level.level}: ${level.rank}.` : ''}`
       : `You’re a ${level.rank} now.${level.cost == null ? '' : ` ${level.cost - level.into} AURA to level ${level.level + 1}.`}`;
-    return sheet('summary-modal reward-modal', 'reward-title', `${ring(from, to, level.cost == null ? `Level ${level.level}, top level` : `Level ${level.level}, ${level.into} of ${level.cost} AURA`, 'Level', level.level, levelUp ? level.level - 1 : level.level)}<h2 id="reward-title">${e(title)}</h2><p class="reward-gain">${sparkle()} +${e(gain)} AURA</p>${sources.length ? `<p class="reward-sources">${sources.map((source) => e(source)).join(' · ')}</p>` : ''}<p>${e(line)}</p>${unlocked ? `<p class="reward-unlock">${I('Battle', 16)} ${e(COPY.allOpen)}</p><button class="button primary" data-view="Battle">Open Clash ${I('Arrow', 16)}</button><button class="link-button sheet-aside" data-action="close-modal">Later</button>` : `<button class="button primary" data-action="close-modal">Keep playing ${I('Arrow', 16)}</button>`}`, confetti());
+    return sheet('summary-modal reward-modal', 'reward-title', `${closet2dTag(EXPRESSIONS.perfect, { kind: 'c2-spot' })}${ring(from, to, level.cost == null ? `Level ${level.level}, top level` : `Level ${level.level}, ${level.into} of ${level.cost} AURA`, 'Level', level.level, levelUp ? level.level - 1 : level.level)}<h2 id="reward-title">${e(title)}</h2><p class="reward-gain">${sparkle()} +${e(gain)} AURA</p>${sources.length ? `<p class="reward-sources">${sources.map((source) => e(source)).join(' · ')}</p>` : ''}<p>${e(line)}</p>${unlocked ? `${won || levelUp ? `<p class="reward-unlock">${I('Battle', 16)} ${e(unlocked.note)}</p>` : ''}<button class="button primary" data-view="${unlocked.view}">${unlocked.view === 'Battle' ? 'Open Clash' : 'Open Wardrobe'} ${I('Arrow', 16)}</button><button class="link-button sheet-aside" data-action="close-modal">Later</button>` : `<button class="button primary" data-action="close-modal">Keep playing ${I('Arrow', 16)}</button>`}`, confetti());
   }
   if (S.modal === 'zoom') {
     const look = (S.store.entries || []).find((entry) => entry.id === S.sheetId);
@@ -71,7 +79,7 @@ function renderModal() {
     return sheet('detail-sheet', 'piece-title', `<div class="detail-photo grow-target ${e(item.icon)}">${item.image_url ? `<img src="${e(item.image_url)}" alt="${e(item.name)}, ${e(item.category)}" loading="lazy" decoding="async">` : ''}</div><div class="detail-body"><span class="detail-eyebrow">${e(item.category)}${item.ai_tidy ? ' · AI tidy photo' : ''}</span><h2 id="piece-title">${e(item.name)}</h2><dl class="detail-facts"><div><dt>Color</dt><dd>${e(item.color || 'Not set')}</dd></div><div><dt>Worn in</dt><dd>${plural(item.count || 0, 'look')}</dd></div></dl></div>`);
   }
   if (S.modal === 'add-item') return sheet('form-modal', 'add-item-title', `<h2 id="add-item-title">Add to your wardrobe</h2><form class="form-stack ${S.addQueue ? 'has-queue' : ''}" id="add-item-form" ><label class="file-field">Photos<small>One piece per photo, or an outfit selfie: AURA finds each piece. Up to ${MAX_PHOTOS} at a time.</small><input type="file" name="image" multiple accept="image/png,image/jpeg,image/webp"></label><ul class="piece-queue" data-keep aria-label="Pieces to add"></ul><div class="manual-fields"><label>Piece name<input name="name" required maxlength="80" placeholder="e.g. Vintage leather jacket" ${S.addQueue ? 'disabled' : ''}></label><div class="form-row"><label>Category<select name="category" required ${S.addQueue ? 'disabled' : ''}>${CATEGORIES.map((x) => `<option value="${x}" ${S.sheetId === x ? 'selected' : ''}>${x[0].toUpperCase() + x.slice(1)}</option>`).join('')}</select></label><label>Color<input name="color" maxlength="50" placeholder="e.g. Burgundy" ${S.addQueue ? 'disabled' : ''}></label></div></div><div class="tidy-note">${sparkle()}<span>Background cut by remove.bg, names by Google Gemini. Nothing saves until you tap Save.</span></div>${aiLine()}<button class="button primary" type="submit">Save ${I('Arrow', 16)}</button></form>`);
-  if (S.modal === 'new-challenge') return sheet('form-modal', 'new-challenge-title', `<h2 id="new-challenge-title">Create a clash</h2><form class="form-stack" id="new-challenge-form">${duelLocked() ? `<div class="tidy-note">${I('Trophy', 16)}<span><strong>${e(COPY.duelLock)}</strong>You can still judge and join open clashes.</span></div>` : ''}<div class="form-row"><label>Theme<select name="theme"><option>Night out</option><option>Street style</option><option>Everyday</option><option>Color story</option></select></label><label>Players<select name="max_players">${Array.from({ length: 9 }, (_, index) => `<option value="${index + 2}">${index + 2}${index ? '' : ' (1v1)'}</option>`).join('')}</select></label></div><fieldset class="length-chips"><legend>Clash length</legend>${[[1, '1h'], [6, '6h'], [24, '24h'], [72, '3 days'], [168, '7 days']].map(([hours, label]) => `<label><input type="radio" name="hours" value="${hours}" ${hours === 24 ? 'checked' : ''}><span>${label}</span></label>`).join('')}</fieldset><div class="tidy-note">${I('Trophy', 16)}<span>The clock starts when the duel fills.</span></div><button class="button primary" type="submit" ${duelLocked() ? 'disabled' : ''}>Create duel ${I('Arrow', 16)}</button></form>`);
+  if (S.modal === 'new-challenge') return sheet('form-modal', 'new-challenge-title', `<h2 id="new-challenge-title">Create a clash</h2><form class="form-stack" id="new-challenge-form">${duelLocked() ? `<div class="tidy-note">${I('Trophy', 16)}<span><strong>${e(enterOpen() ? COPY.duelLock : COPY.entryLock)}</strong>You can still judge.</span></div>` : ''}<div class="form-row"><label>Theme<select name="theme"><option>Night out</option><option>Street style</option><option>Everyday</option><option>Color story</option></select></label><label>Players<select name="max_players">${Array.from({ length: 9 }, (_, index) => `<option value="${index + 2}">${index + 2}${index ? '' : ' (1v1)'}</option>`).join('')}</select></label></div><fieldset class="length-chips"><legend>Clash length</legend>${[[1, '1h'], [6, '6h'], [24, '24h'], [72, '3 days'], [168, '7 days']].map(([hours, label]) => `<label><input type="radio" name="hours" value="${hours}" ${hours === 24 ? 'checked' : ''}><span>${label}</span></label>`).join('')}</fieldset><div class="tidy-note">${I('Trophy', 16)}<span>The clock starts when the duel fills.</span></div><button class="button primary" type="submit" ${duelLocked() ? 'disabled' : ''}>Create duel ${I('Arrow', 16)}</button></form>`);
   if (S.modal === 'enter-challenge') {
     const challenge = S.store.challenges.find((row) => row.id === S.challengeId);
     if (!challenge) return sheet('detail-sheet', 'entry-title', '<div class="detail-body"><h2 id="entry-title">That challenge has closed.</h2></div>');

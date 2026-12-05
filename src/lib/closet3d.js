@@ -1,14 +1,15 @@
+import { MOOD_FACES } from './closet2d.js';
 // C.L.O.S.E.T. in 3D: <closet-3d mood="idle|ready|scanning|mismatch|verified|retake">.
 // No dependencies. He is drawn by one shared WebGL context (a signed-distance-field shader) and
 // copied into each element's own canvas, so repaints never pile up contexts or recompile.
-// The element's children (the flat SVG) stay visible when WebGL is not available.
+// The element's child (a <closet-2d>, lib/closet2d.js) shows when WebGL is not available.
 
 const VERT = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
 
 const FRAG = `precision highp float;
 uniform vec2 uRes; uniform mat3 uRot; uniform float uTime, uMode, uLid, uTilt, uVee, uBeam, uSwing;
 uniform vec2 uLook; uniform vec3 uBrow[5]; uniform vec3 uL[13]; uniform vec3 uR[13]; uniform vec3 uHang;
-const vec3 HEAD=vec3(0.,.5,0.), EYE=vec3(.065,.45,.40), PIVOT=vec3(0.,1.52,0.), BODY=vec3(0.,-.445,0.);
+const vec3 HEAD=vec3(0.,.5,0.), EYE=vec3(.065,.45,.40), PIVOT=vec3(0.,.15,0.), BODY=vec3(0.,-.445,0.);
 float sph(vec3 p,float r){return length(p)-r;}
 float cap(vec3 p,vec3 a,vec3 b,float r){vec3 pa=p-a,ba=b-a;float h=clamp(dot(pa,ba)/max(dot(ba,ba),1e-5),0.,1.);return length(pa-ba*h)-r;}
 float ell(vec3 p,vec3 r){float k0=length(p/r),k1=length(p/(r*r));return k0*(k0-1.)/k1;}
@@ -67,11 +68,6 @@ vec2 map(vec3 p){
   r=U(r,lidShell(p),2.);
   float br=1e5; for(int i=0;i<4;i++) br=smin(br,cap(p,uBrow[i],uBrow[i+1],.046),.025);
   r=U(r,br,2.);
-  // hook he hangs by
-  float hk=cap(p,vec3(0.,1.07,0.),vec3(0.,1.33,0.),.028);
-  vec3 h=p-vec3(.095,1.40,0.); hk=min(hk,max(torZ(h,.095,.026),-h.y-.045));
-  hk=min(hk,cap(p,vec3(0.,1.33,0.),vec3(0.,1.40,0.),.027));
-  r=U(r,min(hk,sph(p-vec3(0.,1.08,0.),.07)),2.);
   // body, collar, bow tie
   r=U(r,ell(p-BODY,vec3(.615,.55,.52)),4.);
   r=U(r,max(ell(p-BODY,vec3(.648,.583,.558)),(collarEdge(p.x)-p.y)*.75),5.);
@@ -223,7 +219,7 @@ const targets = (name, reaching = false) => {
 };
 
 // ---- habits and reactions: what he does with himself (never under reduced motion) ----
-const ACTS = { polish: 2.6, tie: 1.8, twirl: 1.4, gasp: 1, clap: 2.4, offended: 2.8 };
+const ACTS = { polish: 2.6, tie: 1.8, twirl: 1.4, preen: 2.4, gasp: 1, clap: 2.4, offended: 2.8 };
 const HABITS = ['polish', 'tie', 'twirl'];
 const NAP = 60; // quiet seconds before he dozes
 let stirred = 0; // when the player last tapped, typed or scrolled
@@ -245,7 +241,7 @@ function behave(s, mood, reach, time, dt) {
   if (!free || dozing || quiet < 3) s.next = 0;
   else if (!s.act) {
     if (!s.next) s.next = time + 5 + Math.random() * 12;
-    else if (time > s.next) { s.next = 0; start(s, HABITS[Math.floor(Math.random() * HABITS.length)]); }
+    else if (time > s.next) { const habits = model ? [...HABITS, 'preen'] : HABITS; s.next = 0; start(s, habits[Math.floor(Math.random() * habits.length)]); }
   }
   return s.act === 'offended' ? 'mismatch' : dozing ? 'idle' : mood;
 }
@@ -264,6 +260,7 @@ function perform(goal, s, reach) {
     }
   };
   if (s.act === 'gasp') { goal[0] = 0; for (let i = 4; i < 18; i += 3) goal[i] += 0.09 * ease; }
+  if (s.act === 'preen') { goal[0] += (0.62 - goal[0]) * ease; for (let i = 4; i < 18; i += 3) goal[i] += 0.05 * ease; } // chin up, unimpressed
   if (reach) return;
   if (s.act === 'polish') move(LEFT.face.flat(), Math.sin(t * 10) * 0.05, 0.2 + Math.cos(t * 10) * 0.035);
   if (s.act === 'tie') move(LEFT.chest.flat(), Math.sin(t * 14) * 0.025, 0.17);
@@ -304,19 +301,40 @@ function renderer() {
   return R;
 }
 
+// ?closet=glb draws him from the Blender model instead (remembered; ?closet=shader goes back).
+// Until it loads, or if it can't, the shader draws him as before.
+let model = null;
+function wantsModel() {
+  if (typeof location === 'undefined') return false;
+  const asked = new URLSearchParams(location.search).get('closet');
+  try {
+    if (asked) localStorage.setItem('aura.closet', asked);
+    return (asked || localStorage.getItem('aura.closet')) === 'glb';
+  } catch { return asked === 'glb'; }
+}
+if (wantsModel()) {
+  import('./closetGlb.js').then((glb) => glb.loadCloset()).then((loaded) => {
+    model = loaded;
+    loaded.canvas.addEventListener('webglcontextlost', () => { model = null; });
+    live.forEach((el) => el.draw(performance.now() / 1000, 0));
+  }).catch((error) => console.warn('closet-3d: the model did not load.', error));
+}
+
 const live = new Set();
 const memory = new Map(); // keeps his pose across the app's innerHTML repaints
 const pointer = { x: 0, y: 0, seen: false };
 const still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
-let frame = 0; let last = 0; let entrances = 0;
+let frame = 0; let last = 0;
 
 export const canCloset3D = () => Boolean(renderer());
+// Whether the guide can draw him as one 3D body, arm and all (?closet=glb, once it has loaded).
+export const modelReady = () => Boolean(model);
 
 function loop(now) {
   frame = 0;
-  if (now - last >= 30) { // about 30 frames a second is plenty, and easy on a phone
+  if (now - last >= (model ? 0 : 30)) { // about 30 frames a second is plenty for the shader, and easy on a phone
     const dt = Math.min((now - last) / 1000, 0.1); last = now;
-    live.forEach((el) => { if (el.visible) el.draw(now / 1000, dt); });
+    live.forEach((el) => { if (el.visible && !(el.guided && model)) el.draw(now / 1000, dt); });
   }
   schedule();
 }
@@ -343,7 +361,7 @@ class Closet3D extends Base {
     memory.set(key, this.state);
     // A repaint swaps the element in the same instant; anything longer means he was away and is arriving.
     const arriving = !kept || (kept.gone !== null && performance.now() - kept.gone > 400);
-    if (arriving && (key === 'stage' || key === 'called')) this.enter();
+    if (arriving && key === 'stage') this.enter(); // called, he drops in instead (closet.css)
     this.poke = 0; this.visible = true; live.add(this);
     if (typeof IntersectionObserver === 'function') {
       this.io = new IntersectionObserver(([entry]) => { this.visible = entry.isIntersecting; if (this.visible) { this.draw(performance.now() / 1000, 0); schedule(); } });
@@ -355,7 +373,7 @@ class Closet3D extends Base {
 
   disconnectedCallback() { live.delete(this); this.io?.disconnect(); this.ro?.disconnect(); if (this.state) this.state.gone = performance.now(); }
 
-  // A poke swings him; three in three seconds offend him; a drag slides him along the rail and back.
+  // A poke tips him; three in three seconds offend him; a drag lets him drift a little and glide home.
   // Under reduced motion only the offended line is left.
   touch(event) {
     this.poke = 1;
@@ -364,45 +382,55 @@ class Closet3D extends Base {
     if (this.pokes.length > 2) { this.pokes = []; if (!still.matches) start(this.state, 'offended'); this.dispatchEvent(new CustomEvent('closet-offended', { bubbles: true })); }
     if (still.matches) return; // reduced motion keeps what he says, not the movement
     const canvas = this.canvas; const from = event.clientX;
-    const move = (ev) => { this.style.transform = `translateX(${Math.max(-70, Math.min(70, ev.clientX - from))}px)`; };
+    const top = event.clientY; const near = (v, most) => Math.max(-most, Math.min(most, v));
+    const move = (ev) => { this.style.transform = `translate(${near(ev.clientX - from, 70)}px, ${near(ev.clientY - top, 36)}px)`; };
     const drop = () => {
       canvas.removeEventListener('pointermove', move);
       const was = this.style.transform; this.style.transform = '';
-      if (was) this.animate?.([{ transform: was }, { transform: 'none' }], { duration: 450, easing: 'cubic-bezier(.3,1.5,.5,1)' });
+      if (was) this.animate?.([{ transform: was }, { transform: 'none' }], { duration: 450, easing: 'cubic-bezier(.22,.8,.3,1)' });
     };
     canvas.setPointerCapture?.(event.pointerId);
     canvas.addEventListener('pointermove', move);
     canvas.addEventListener('lostpointercapture', drop, { once: true });
   }
 
-  // He rides in along the rail, from the left and the right in turn. The swing comes from the movement itself.
+  // He flies in on a short arc from the lower right.
   enter() {
-    const rider = this.parentElement; const room = rider?.parentElement;
-    if (!room || still.matches || !rider.animate) return;
-    const fromLeft = entrances % 2 === 0; entrances += 1;
-    const box = rider.getBoundingClientRect(); const wall = room.getBoundingClientRect();
-    const far = fromLeft ? wall.left - box.right - 8 : wall.right - box.left + 8;
+    const flyer = this.parentElement;
+    if (still.matches || !flyer?.animate) return;
     this.state.x = null; this.state.swing = 0; this.state.spin = 0;
-    rider.animate([
-      { transform: `translateX(${far}px)`, easing: 'cubic-bezier(.3,.6,.3,1)' },
-      { transform: `translateX(${fromLeft ? 9 : -9}px)`, offset: 0.82, easing: 'ease-in-out' },
-      { transform: 'translateX(0)' },
-    ], { duration: 1100, delay: 220, fill: 'backwards' });
+    flyer.animate([
+      { transform: 'translate(48px, 72px) rotate(8deg)', opacity: 0 },
+      { transform: 'translate(8px, 14px) rotate(2deg)', opacity: 1, offset: 0.6 },
+      { transform: 'none', opacity: 1 },
+    ], { duration: 600, easing: 'cubic-bezier(.22,.8,.3,1)', fill: 'backwards' });
+  }
+
+  // The guide drives him itself, on its own frames, with his arm out (model only).
+  guide(time, dt, reach, scale) {
+    this.guided = true; this.reaching = { reach, scale }; this.shot = null;
+    this.draw(time, dt);
+    this.reaching = null;
+    return this.shot;
   }
 
   // Where his left shoulder is on screen right now, so a stretching arm can start there.
   shoulder() {
     const box = this.getBoundingClientRect(); const m = this.rot || [1, 0, 0, 0, 1, 0, 0, 0, 1];
-    const p = [-0.56, -0.15 - 1.52, 0.2];
+    if (model) return model.shoulder(m, box);
+    const p = [-0.56, -0.15 - 0.15, 0.2];
     // the shader turns the camera by m, so the model itself turns by its transpose
     const x = m[0] * p[0] + m[1] * p[1] + m[2] * p[2];
-    const y = m[3] * p[0] + m[4] * p[1] + m[5] * p[2] + 1.52;
+    const y = m[3] * p[0] + m[4] * p[1] + m[5] * p[2] + 0.15;
     const z = m[6] * p[0] + m[7] * p[1] + m[8] * p[2];
     const k = 7 / (7 - z) / 1.4;
     return { x: (x - 0.13) * k * box.height / 2, y: box.height / 2 - (y - 0.19) * k * box.height / 2 };
   }
 
-  attributeChangedCallback() { if (this.isConnected && this.state) { this.draw(performance.now() / 1000, 0); schedule(); } }
+  attributeChangedCallback() {
+    if (!this.canvas) this.querySelector(':scope > closet-2d')?.setAttribute('name', MOOD_FACES[this.mood]); // no WebGL: the drawn one changes face
+    if (this.isConnected && this.state) { this.draw(performance.now() / 1000, 0); schedule(); }
+  }
 
   get mood() { const m = this.getAttribute('mood'); return MOODS[m] ? m : 'idle'; }
 
@@ -424,16 +452,20 @@ class Closet3D extends Base {
       const k = 1 - Math.exp(-dt * 10); s.v = s.v.map((v, i) => v + (goal[i] - v) * k);
       if (s.blink > 0) { s.blink = Math.max(0, s.blink - dt * 3.6); if (s.blink <= 0.5) s.mode = mood.mode; }
       else if (dt && face !== 'retake' && !s.dozing && Math.random() < dt / 4.5) { s.blink = 0.99; }
-      // he swings on his hook when the rail moves him
+      // he leans into a move and rights himself
       const cx = box.left + box.width / 2;
-      if (s.x !== null && dt) s.spin += Math.max(-60, Math.min(60, cx - s.x)) * 0.045;
+      if (s.x !== null && dt) s.spin += Math.max(-60, Math.min(60, cx - s.x)) * 0.025;
       s.x = cx;
-      s.spin += (-s.swing * 38 - s.spin * 3.2) * dt; s.swing = Math.max(-0.32, Math.min(0.32, s.swing + s.spin * dt));
+      s.spin += (-s.swing * 30 - s.spin * 6.5) * dt; s.swing = Math.max(-0.2, Math.min(0.2, s.swing + s.spin * dt));
       let lx = 0; let ly = 0;
       if (this.gaze) { [lx, ly] = this.gaze; }
       else if (pointer.seen) { lx = Math.max(-1, Math.min(1, (pointer.x - cx) / 320)); ly = Math.max(-1, Math.min(1, (box.top + box.height * 0.4 - pointer.y) / 320)); }
       else { lx = Math.sin(time * 0.55) * 0.45; ly = Math.sin(time * 0.8) * 0.15; }
       s.look = [s.look[0] + (lx - s.look[0]) * k * 0.6, s.look[1] + (ly - s.look[1]) * k * 0.6];
+      // the model's eye darts ahead and his body trails behind
+      const quick = 1 - Math.exp(-dt * 24); const slow = 1 - Math.exp(-dt * 3.2);
+      s.dart = (s.dart || s.look).map((v, i) => v + ([lx, ly][i] - v) * quick);
+      s.trail = (s.trail || s.look).map((v, i) => v + (s.look[i] - v) * slow);
       if (this.poke > 0) { s.spin += 1.9; this.poke = 0; s.blink = 0.99; }
     }
     const v = s.v; const bob = calm ? 0 : Math.sin(time * 2) * 0.012;
@@ -444,7 +476,8 @@ class Closet3D extends Base {
     const sway = this.mood === 'verified' && !calm ? Math.sin(time * 5) * 0.018 : 0;
     if (!this.hasAttribute('reach')) for (let i = 7; i < 39; i += 3) left[i] += sway + bob;
     for (let i = 7; i < 39; i += 3) right[i] -= bob;
-    const yaw = -s.look[0] * 0.30; const pitch = s.look[1] * 0.07;
+    const lean = (model && !calm && s.trail) || s.look;
+    const yaw = -lean[0] * 0.30; const pitch = lean[1] * 0.07;
     const roll = s.swing + (s.dozing ? 0.09 : 0) + (calm ? 0 : Math.sin(time * 1.3) * 0.012) + (face === 'mismatch' && !calm ? Math.sin(time * 26) * 0.006 : 0);
     const [cy, sy, cp, sp, cz, sz] = [Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch), Math.cos(roll), Math.sin(roll)];
     // column-major: yaw * pitch * roll
@@ -452,6 +485,17 @@ class Closet3D extends Base {
       -cy * sz + sy * sp * cz, cp * cz, sy * sz + cy * sp * cz,
       sy * cp, -sp, cy * cp];
     this.rot = rot;
+    if (model) {
+      const chin = s.act === 'preen' ? Math.sin(Math.PI * Math.min(1, s.t / ACTS.preen)) : 0;
+      const swing = calm ? 0 : -s.swing * 1.6 + Math.sin(time * 1.7) * 0.07 + twirl(s);
+      const pose = { rot, time: calm ? 1 : time, dt, calm, rig: (s.rig ||= {}), look: s.look, dart: (!calm && s.dart) || s.look, chin, swing, shake: 0, lid, tilt: v[1], beam: v[2], mode: s.mode, brow, left, right, restLeft: LEFT.chest.flat(), restRight: HOLD.flat(), reach: this.hasAttribute('reach') };
+      if (this.guided) { if (this.reaching) this.shot = model.guide({ ...pose, shake: calm ? 0 : this.reaching.reach.shake }, this.reaching.reach, this.reaching.scale); return; }
+      const source = model.draw(pose, w, h);
+      if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
+      this.ctx.clearRect(0, 0, w, h);
+      this.ctx.drawImage(source, 0, source.height - h, w, h, 0, 0, w, h);
+      return;
+    }
     const { canvas, gl, u } = r;
     if (canvas.width < w || canvas.height < h) { canvas.width = Math.max(canvas.width, w); canvas.height = Math.max(canvas.height, h); }
     gl.viewport(0, 0, w, h);

@@ -37,7 +37,8 @@ CATEGORY_ICONS = {
 
 PROFILE_COLUMNS = (
     "id,username,aura_points,daily_streak,last_activity_on,last_mirror_on,avatar_path,avatar_url,style_xp,stylist_rank,"
-    "skill_level,motivation,aesthetic,daily_goal,calibrated_at,placement_taken_at,placement_passed"
+    "skill_level,motivation,aesthetic,daily_goal,calibrated_at,placement_taken_at,placement_passed,"
+    "clash_grandfathered"
 )
 # Players may not read each other's worn photo path or verification result,
 # so submissions are always selected with an explicit column list.
@@ -140,7 +141,7 @@ def entry_number(entry_id: str) -> str:
 def earn_table() -> list[dict[str, str]]:
     """Every way to earn AURA, for the profile page. Numbers come from ``rules``."""
     return [
-        {"label": "Finish a lesson", "amount": f"+{rules.LESSON_REWARD}", "note": f"once per lesson, {rules.LESSONS_PER_DAY} new a day"},
+        {"label": "Finish a lesson", "amount": f"+{rules.LESSON_REWARD}", "note": f"once per lesson, {rules.LESSONS_PER_DAY} new a day after Chapter I"},
         {"label": "Pass a chapter exam", "amount": f"+{rules.EXAM_REWARD}", "note": "once per chapter; makes you a Judge"},
         {"label": "Pass the placement check", "amount": f"+{rules.PLACEMENT_REWARD}", "note": "once, 3 of 3; skips Chapter I"},
         {"label": "Keep your streak", "amount": f"+{rules.streak_reward(1)}–{rules.streak_reward(rules.STREAK_MAX_DAYS)}",
@@ -441,7 +442,7 @@ def shape_store(
     )
     unlocks = {
         "closet": level["level"] >= rules.CLOSET_MIN_LEVEL,
-        "clash": level["level"] >= rules.CLASH_MIN_LEVEL,
+        "clash": rules.clash_open(profile, school_refs),  # entering and creating; voting is open
         "duel": level["level"] >= rules.DUEL_MIN_LEVEL,
         "layered": level["level"] >= rules.LAYERED_MIN_LEVEL,
     }
@@ -474,9 +475,8 @@ def shape_store(
         "ranks": [{"level": index, "name": name, "floor": floor} for index, (floor, name) in enumerate(rules.LEVELS)],
         "rankedMatches": LEADERBOARD_MIN_MATCHES,
         "duelMinLevel": rules.DUEL_MIN_LEVEL,
-        "clashMinLevel": rules.CLASH_MIN_LEVEL,
         "unlocks": unlocks,
-        "clashUnlocked": unlocks["clash"],  # kept for older clients: now just the level gate
+        "clashUnlocked": unlocks["clash"],  # kept for older clients
         "calibration": onboarding.calibration(profile),
         "placement": placement,
         "minPieces": rules.MIN_OUTFIT_PIECES,
@@ -490,7 +490,7 @@ def shape_store(
         "mirrorToday": any(row.get("taken_on") == today.isoformat() for row in raw.get("mirrors", [])),
         "school": school,
         "judge": school["judge"],
-        "canCreate": unlocks["duel"],  # level 2 opens creating clashes (aura_create_duel)
+        "canCreate": unlocks["duel"] and unlocks["clash"],  # level 2 (aura_create_duel), after Chapter I
         "avatarPath": _image(profile.get("avatar_path") or profile.get("avatar_url"), signed),
         "practiceVotes": practice_votes,
         "wardrobe": wardrobe,

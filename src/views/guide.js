@@ -1,4 +1,4 @@
-import { S, clashOpen } from '../state.js';
+import { S, enterOpen } from '../state.js';
 import { COPY } from './calibration.js';
 import { e, I, sparkle } from '../lib/ui.js';
 
@@ -11,7 +11,7 @@ const MOVES = [
 
 // First visit (and from the menu after that): the whole game in three moves.
 function howToBody() {
-  return `<span class="fit-eyebrow">HOW TO PLAY</span><h2 id="howto-title">Three moves. <em>One crown.</em></h2><ol class="howto-steps">${MOVES.map((step, index) => { const locked = step.key !== 'lesson' && !clashOpen(); return `<li style="--i:${index}" ${locked ? `class="is-locked" aria-label="${e(COPY.lockedLabel(step.word))}"` : ''}><span class="howto-art" aria-hidden="true">${I(step.icon, 26)}<b>${index + 1}</b></span><div><strong>${step.word}${locked ? ` <b class="lock-tag">${I('Lock', 11)} ${e(COPY.lockBadge)}</b>` : ''}</strong><p>${step.line}</p></div></li>`; }).join('')}</ol><p class="howto-foot">${sparkle()}<span><strong>AURA</strong> is your score. ${e(COPY.howFoot)}</span></p>${S.store.tutorial?.current ? `<button class="button primary" data-action="close-modal">Start playing ${I('Arrow', 16)}</button><button class="link-button sheet-aside" data-action="tutorial-start">Take the tutorial</button>` : `<button class="button primary" data-action="close-modal">Start playing ${I('Arrow', 16)}</button>`}`;
+  return `<span class="fit-eyebrow">HOW TO PLAY</span><h2 id="howto-title">Three moves. <em>One crown.</em></h2><ol class="howto-steps">${MOVES.map((step, index) => { const locked = step.key === 'look' && !enterOpen(); return `<li style="--i:${index}" ${locked ? `class="is-locked" aria-label="${e(`${step.word}: ${COPY.entryLock}`)}"` : ''}><span class="howto-art" aria-hidden="true">${I(step.icon, 26)}<b>${index + 1}</b></span><div><strong>${step.word}${locked ? ` <b class="lock-tag">${I('Lock', 11)} ${e(COPY.entryBadge)}</b>` : ''}</strong><p>${step.line}</p></div></li>`; }).join('')}</ol><p class="howto-foot">${sparkle()}<span><strong>AURA</strong> is your score. ${e(COPY.howFoot)}</span></p>${S.store.tutorial?.current ? `<button class="button primary" data-action="close-modal">Start playing ${I('Arrow', 16)}</button><button class="link-button sheet-aside" data-action="tutorial-start">Take the tutorial</button>` : `<button class="button primary" data-action="close-modal">Start playing ${I('Arrow', 16)}</button>`}`;
 }
 
 // 24 foil pieces for a level-up or a win. Positions come from the index, so a re-render never reshuffles them.

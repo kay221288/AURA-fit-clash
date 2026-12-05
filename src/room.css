@@ -2,12 +2,16 @@
    the pieces hung on it: leather boards, the brass rail, swing tags and the streak panel. */
 
 .room { position: fixed; inset: 0 0 0 var(--sidebar-width); z-index: -1; overflow: hidden; pointer-events: none; view-transition-name: room;
-  background: radial-gradient(120% 90% at 50% 0%, rgba(255, 250, 240, .75), transparent 62%), linear-gradient(180deg, var(--wall), var(--wall-low)); }
-.room-lamps { position: absolute; inset: -28px 6% auto; display: flex; justify-content: space-around; }
-.room-lamps i { position: relative; width: 36px; height: 56px; background: url(/room/spotlight.webp) top / contain no-repeat; }
-.room-lamps i::after { content: ''; position: absolute; left: 50%; top: -14px; width: 200px; height: 210px; transform: translateX(-50%); background: radial-gradient(closest-side, rgba(255, 218, 140, .7), rgba(255, 226, 164, .3) 55%, transparent); }
-[data-section="learn"] .room-lamps { left: 15%; }
-[data-section="me"] .room-lamps { right: 15%; }
+  background: radial-gradient(125% 105% at 50% 32%, transparent 52%, rgba(112, 46, 20, .3)), linear-gradient(180deg, var(--wall), var(--wall-low)); }
+/* as in the mockups: the same row on every page, hung from above the screen, so only each lamp's rim and lens peek in */
+.room-lamps { position: absolute; inset: 0 10% auto 6.6%; display: flex; justify-content: space-between; }
+.room-lamps i { position: relative; width: 60px; height: 94px; margin-top: -75px; }
+/* the glow first, so the brass is painted over it and stays crisp */
+.room-lamps i::before { content: ''; position: absolute; inset: 0; z-index: 1; background: url(/room/spotlight.webp) top / contain no-repeat; }
+.room-lamps i::after { content: ''; position: absolute; z-index: 0; left: 50%; top: calc(100% - 142px); width: 230px; height: 300px; transform: translateX(-50%); background: radial-gradient(17% 11% at 50% 55%, rgba(255, 240, 200, .95), transparent), radial-gradient(closest-side, rgba(255, 214, 148, .85), rgba(255, 206, 146, .38) 56%, transparent); }
+/* back to front: lamps on the wall, the page, then the curtains over everything on it */
+.room-drape { position: fixed; z-index: 22; inset: 0 0 0 var(--sidebar-width); overflow: hidden; pointer-events: none; view-transition-name: drape; }
+::view-transition-group(drape), ::view-transition-old(drape), ::view-transition-new(drape) { animation: none; }
 .room-curtain { position: absolute; top: 0; width: clamp(120px, 19vw, 270px); aspect-ratio: 720 / 627; background: url(/room/curtain.webp) top left / contain no-repeat; opacity: 0; transition: opacity 400ms ease; }
 .room-curtain.curtain-start { left: 0; }
 .room-curtain.curtain-end { right: 0; transform: scaleX(-1); }
@@ -22,7 +26,11 @@ html { scroll-padding-bottom: calc(var(--floor-h) + 16px); }
 @media (min-width: 921px) {
   .app-shell .content-wrap > .page { padding-top: clamp(48px, 11vh, 96px); padding-bottom: calc(var(--floor-h) + 40px); }
   .app-shell .spark-button, .app-shell .avatar-wrap { display: none; }
-  .app-shell .closet-called { top: 82px; }
+}
+@media (min-width: 921px) {
+  [data-section="me"] .room-curtain.curtain-start { opacity: 1; }
+  [data-section="me"] .room-curtain.curtain-end { opacity: 0; }
+  [data-section="me"] .room-drape .curtain-start { width: clamp(100px, 13vw, 190px); } /* in front now: it stops short of the avatar */
 }
 .app-shell:not([data-section="clash"]) .search-box, .app-shell:not([data-section="clash"]) .search-jump { display: none; }
 /* A move between sections slides the wall's contents; the wall, sidebar and bars stay put. */
@@ -54,40 +62,38 @@ html { scroll-padding-bottom: calc(var(--floor-h) + 16px); }
 .learn-empty { color: var(--muted); display: flex; gap: 8px; align-items: center; justify-content: center; }
 .chapter { margin-bottom: clamp(14px, 3vh, 36px); }
 .chapter-skipped { display: flex; justify-content: center; align-items: center; gap: 5px; margin: 8px 0 0; font-size: 12px; color: var(--muted); }
-.tag-rail { position: relative; padding-top: 47px; margin-top: clamp(6px, 1.6vh, 18px); }
+.tag-rail { position: relative; padding-top: 38px; margin-top: clamp(6px, 1.6vh, 18px); }
 .tag-rail::before { content: ''; position: absolute; inset: 0 0 auto; height: 44px; border-style: solid; border-width: 0 46px; border-image: url(/room/rail.webp) 0 160 fill stretch; filter: drop-shadow(0 8px 6px rgba(66, 38, 20, .28)); }
 .tags { list-style: none; margin: 0; padding: 0 18px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 126px); justify-content: center; gap: 14px; }
-/* ring and card swing as one body from the rail (lib/swing.js) */
-.tag { position: relative; display: flex; transform-origin: 50% -25px; }
-.tag::before { content: ''; position: absolute; left: 50%; top: -34px; width: 24px; height: 58px; transform: translateX(-50%); background: url(/room/ring.webp) center / contain no-repeat; z-index: 1; pointer-events: none; }
-.tag-card { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: clamp(160px, 27vh, 230px); padding: 34px 8px 16px; border: 0; background: var(--card); color: var(--wall-ink);
-  clip-path: polygon(22% 0, 78% 0, 100% 15%, 100% 100%, 0 100%, 0 15%); border-radius: 0 0 var(--r-md) var(--r-md); transition: transform 160ms var(--ease-expo); }
-.tag { filter: drop-shadow(0 10px 10px rgba(66, 38, 20, .22)); }
-.tag-card::before { content: ''; position: absolute; left: 50%; top: 8px; width: 12px; height: 12px; border-radius: 50%; transform: translateX(-50%); background: var(--wall-low); box-shadow: 0 0 0 2px #b8893c; }
+/* A swing tag (public/room/tag-*.webp) and its brass hanger swing as one body from the rail (lib/swing.js).
+   The hanger is sized from the tag's width, so its ring stays hooked through the eyelet. */
+.tag { position: relative; display: flex; flex-direction: column; transform-origin: 50% -15px; filter: drop-shadow(0 10px 10px rgba(96, 38, 14, .28)); }
+.tag::before { content: ''; position: absolute; z-index: 1; left: 50%; top: 0; width: 22%; aspect-ratio: 64 / 169; margin-top: -34%; translate: -50% 0; background: url(/room/tag-ring.webp) center / contain no-repeat; pointer-events: none; }
+.tag-card { width: 100%; aspect-ratio: 600 / 1259; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 40% 7% 13%; border: 0; background: url(/room/tag-ivory.webp) center / 100% 100% no-repeat; color: var(--wall-ink); transition: transform 160ms var(--ease-expo); }
 .tag-card:disabled { opacity: 1; cursor: default; }
 .tag-card:not(:disabled):active { transform: scale(.97); }
-.tag:has(:focus-visible) { filter: drop-shadow(0 0 2px var(--ink)) drop-shadow(0 0 2px var(--ink)) drop-shadow(0 0 6px var(--crimson-bright)); }
+/* the focus ring follows the tag's own outline */
+.tag-card:focus-visible { outline: 0; }
+.tag:has(:focus-visible) { filter: drop-shadow(0 0 2px var(--ink)) drop-shadow(0 0 2px var(--ink)) drop-shadow(0 0 6px #fff3d6); }
 .tag-no { font: 700 30px/1 var(--font-display); font-variant-numeric: lining-nums; padding-bottom: 4px; border-bottom: 2px solid currentColor; }
 .tag-title { font: italic 600 15px/1.2 var(--font-display); text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
 .tag-state { margin-top: auto; display: inline-flex; align-items: center; justify-content: center; min-width: 34px; height: 34px; border-radius: var(--r-pill); font: 700 12px var(--font-ui); }
 .is-done .tag-state { background: var(--leather); color: var(--bone); }
-.is-now .tag-card { background: linear-gradient(160deg, #fbe5a4, #e9bd55); }
-.is-now .tag-state { padding: 0 18px; background: var(--leather); color: var(--bone); }
-.is-locked .tag-state, .is-rest .tag-state, .is-soon .tag-state { background: var(--wall-low); color: #6a544a; }
-.is-locked .tag-title, .is-rest .tag-title, .is-soon .tag-title, .is-locked .tag-no, .is-rest .tag-no, .is-soon .tag-no { color: #6a544a; }
+.is-now .tag-card { background-image: url(/room/tag-gold.webp); }
+.is-now .tag-state { padding: 0 clamp(8px, 1.3vw, 18px); background: var(--leather); color: var(--bone); }
+/* locked: the content is quieter, the card itself stays whole */
+.is-locked .tag-state, .is-rest .tag-state, .is-soon .tag-state { background: rgba(143, 76, 38, .16); color: var(--muted); }
+.is-locked .tag-title, .is-rest .tag-title, .is-soon .tag-title, .is-locked .tag-no, .is-rest .tag-no, .is-soon .tag-no { color: var(--muted); }
 .tag-note { font: 700 11px var(--font-ui); letter-spacing: var(--track-caps); text-transform: uppercase; }
-.tag.is-exam .tag-card { background: linear-gradient(160deg, var(--leather), var(--leather-deep)); color: var(--bone); }
+.tag.is-exam .tag-card { background-image: url(/room/tag-burgundy.webp); color: var(--bone); }
 .tag.is-exam .tag-title, .tag.is-exam .tag-note { color: var(--bone); }
 .tag.is-exam .tag-crown { color: var(--gold-light); }
 .tag.is-exam .tag-state { background: rgba(248, 239, 233, .16); color: var(--gold-light); }
 .tag.is-exam.is-now .tag-state { background: var(--gold-light); color: var(--ink); }
-@media (min-width: 921px) and (max-width: 1040px) {
-  /* a narrow desktop window: one rail to swipe along, with the next tag peeking in from the edge */
-  .tag-rail { margin-inline: -15px; padding-top: 0; }
-  .tags { grid-auto-columns: 128px; justify-content: start; justify-content: safe center; padding: 47px 18px 18px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; }
-  .tags::-webkit-scrollbar { display: none; }
-  .tag { scroll-snap-align: center; }
-  .tag-card { min-height: clamp(150px, 24vh, 200px); }
+/* Wide screens: every tag of the chapter fits on its rail, narrower as the window gets narrower or shorter. */
+@media (min-width: 921px) {
+  .tags { grid-auto-columns: minmax(0, calc(clamp(200px, 60vh - 205px, 280px) * .4766)); gap: clamp(8px, 1.2vw, 16px); padding-inline: clamp(8px, 1.4vw, 22px); }
+  .tag-title { font-size: clamp(12.5px, 1.3vw, 15px); }
 }
 
 /* The week's streak as sewing buttons, with Practice and today's two new lessons. */
@@ -95,18 +101,21 @@ html { scroll-padding-bottom: calc(var(--floor-h) + 16px); }
 .streak-panel h2 { margin: 0; font: italic 700 30px var(--font-display); color: var(--leather); }
 .week { list-style: none; margin: 0; padding: 0; display: flex; gap: 10px; }
 .week li { display: flex; flex-direction: column; align-items: center; gap: 6px; font: 700 11px var(--font-ui); letter-spacing: var(--track-caps); text-transform: uppercase; color: var(--wall-ink); }
-.sew { position: relative; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: radial-gradient(circle at 35% 28%, #fffaf0, #e8d6bd); box-shadow: inset 0 0 0 4px rgba(120, 82, 48, .14), 0 3px 5px rgba(66, 38, 20, .28); }
-.sew::before { content: ''; width: 4px; height: 4px; border-radius: 50%; box-shadow: -4px -4px 0 #8a6a50, 4px -4px 0 #8a6a50, -4px 4px 0 #8a6a50, 4px 4px 0 #8a6a50; transform: scale(.9); opacity: .75; }
-.is-lit .sew { background: radial-gradient(circle at 35% 28%, #a3203a, var(--leather-deep)); color: var(--bone); }
+.sew { position: relative; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: radial-gradient(circle at 35% 28%, #ffe3cb, #e5a177); box-shadow: inset 0 0 0 4px rgba(120, 82, 48, .14), 0 3px 5px rgba(66, 38, 20, .28); }
+.sew::before { content: ''; width: 4px; height: 4px; border-radius: 50%; box-shadow: -4px -4px 0 #8a4a2c, 4px -4px 0 #8a4a2c, -4px 4px 0 #8a4a2c, 4px 4px 0 #8a4a2c; transform: scale(.9); opacity: .75; }
+.is-lit .sew { background: radial-gradient(circle at 35% 28%, #b0141c, var(--leather-deep)); color: var(--bone); }
 .is-lit .sew::before { display: none; }
-.is-today .sew { outline: 3px solid #b8893c; outline-offset: 2px; }
+.is-today .sew { outline: 3px solid var(--saffron); outline-offset: 2px; }
 .streak-side { display: flex; align-items: center; gap: 12px; }
 .today-pips { display: inline-flex; gap: 6px; }
 .today-pips i { width: 14px; height: 14px; border-radius: 50%; background: var(--leather); }
-.today-pips i.is-used { background: var(--wall-low); box-shadow: inset 0 0 0 2px #b9a08c; }
+.today-pips i.is-used { background: var(--wall-low); box-shadow: inset 0 0 0 2px #a8684a; }
 @media (prefers-reduced-motion: reduce) { .tag-card, .room-curtain { transition: none; } }
 /* the room is the page's background, so nothing above it paints its own */
 .app-shell .main-area { background: none; }
+/* behind an overscroll the wall carries on; on the wall the focus ring is leather, not pink */
+body:has(.app-shell) { background: var(--wall-low); }
+.app-shell .main-area { --glow-pink: var(--leather); }
 /* the narrow sidebar still shows each lock badge whole */
 @media (min-width: 921px) and (max-width: 1220px) { .app-shell .sidebar .nav-item { gap: 8px; padding-inline: 10px; } .app-shell .sidebar .nav-item .nav-lock { padding-inline: 5px; } }
 /* a lesson or exam fills one screen: its footer stays on it, above the floor */
@@ -123,7 +132,7 @@ html { scroll-padding-bottom: calc(var(--floor-h) + 16px); }
 .wardrobe-search { justify-self: end; display: flex; align-items: center; gap: 9px; width: min(100%, 250px); min-height: 46px; padding: 0 16px; border-radius: var(--r-pill); background: var(--card); box-shadow: 0 0 0 1px var(--card-edge), 0 8px 18px rgba(66, 24, 14, .12); color: var(--wall-ink); }
 .wardrobe-search input { flex: 1; min-width: 0; border: 0; background: none; font-size: 16px; outline: 0; }
 .wardrobe-search:focus-within { box-shadow: 0 0 0 2px var(--leather); }
-.wall-case { padding: 20px; border: 5px solid transparent; border-radius: 24px; background: linear-gradient(160deg, var(--leather-deep), #35050e) padding-box, var(--brass) border-box; box-shadow: 0 18px 34px rgba(66, 24, 14, .28); }
+.wall-case { padding: 20px; border: 5px solid transparent; border-radius: 24px; background: linear-gradient(160deg, var(--leather-deep), var(--leather-deep)) padding-box, var(--brass) border-box; box-shadow: 0 18px 34px rgba(66, 24, 14, .28); }
 .wardrobe-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 18px; }
 .wardrobe-page .filter-pills { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
 .wardrobe-page .chip-ink { display: none; }
@@ -137,18 +146,18 @@ html { scroll-padding-bottom: calc(var(--floor-h) + 16px); }
 .wall-case .wardrobe-card :focus-visible, .add-tile:focus-visible { outline-color: var(--leather); outline-offset: -4px; }
 .wardrobe-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .wardrobe-card { display: flex; flex-direction: column; overflow: hidden; border-radius: var(--r-md); background: var(--card); color: var(--wall-ink); }
-.wardrobe-visual { aspect-ratio: 4 / 5; display: grid; place-items: center; overflow: hidden; background: radial-gradient(circle at 50% 40%, #fffaf2, #efe1d0); }
+.wardrobe-visual { aspect-ratio: 4 / 5; display: grid; place-items: center; overflow: hidden; background: radial-gradient(circle at 50% 40%, #fde0c9, #eeb38d); }
 .wardrobe-visual .wardrobe-photo { width: 100%; height: 100%; object-fit: cover; }
-.wardrobe-visual .wardrobe-photo[src*=".png"], .wardrobe-visual .wardrobe-photo[src*=".webp"] { object-fit: contain; }
+.wardrobe-visual .wardrobe-photo.is-whole { object-fit: contain; } /* lib/fit.js */
 .wardrobe-visual .garment { width: 57%; height: 55%; }
 .category-chip { position: absolute; left: 10px; top: 10px; z-index: 1; padding: 4px 10px; border-radius: var(--r-pill); background: var(--card); box-shadow: 0 0 0 1px var(--card-edge); font-size: 12px; font-weight: 700; }
 .wardrobe-card-info { padding: 10px 12px 12px; }
 .wardrobe-card-info strong { display: block; overflow: hidden; font: italic 600 17px/1.25 var(--font-display); white-space: nowrap; text-overflow: ellipsis; }
 .wardrobe-card-info > div { display: flex; justify-content: space-between; gap: 8px; margin-top: 3px; }
-.wardrobe-card-info small { overflow: hidden; color: #6b4f42; font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
+.wardrobe-card-info small { overflow: hidden; color: var(--muted); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
 .owned-count { flex: none; color: var(--leather); font-size: 12px; font-weight: 700; }
-.add-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 220px; border: 2px dashed #b98a5e; border-radius: var(--r-md); background: var(--card); color: var(--leather); font: italic 600 19px var(--font-display); }
-.add-tile:hover { background: #fff; }
+.add-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 220px; border: 2px dashed #8f5230; border-radius: var(--r-md); background: var(--card); color: var(--leather); font: italic 600 19px var(--font-display); }
+.add-tile:hover { background: var(--paper); }
 .wardrobe-grid > .empty-state { grid-column: 1 / -1; border-radius: var(--r-md); background: var(--card); color: var(--wall-ink); }
 @media (max-width: 1120px) { .wardrobe-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .wardrobe-head { grid-template-columns: 1fr auto; } .wardrobe-head .room-board { grid-column: 1; justify-self: start; } }
 @media (max-width: 700px) {
@@ -164,6 +173,23 @@ html { scroll-padding-bottom: calc(var(--floor-h) + 16px); }
   .wardrobe-card-info > div { flex-wrap: wrap; gap: 0 8px; }
 }
 .wardrobe-card-info > small { display: block; margin-top: 3px; white-space: normal; overflow-wrap: anywhere; }
-.wardrobe-card-info > .saving-error { color: #b3261e; }
+.wardrobe-card-info > .saving-error { color: #7d0f0a; }
 .wardrobe-card .saving-actions { flex-wrap: wrap; margin-top: auto; }
 @media (min-width: 701px) and (max-width: 1120px) { .wardrobe-search { width: 270px; } }
+/* The case is a screen of its own: the page stays put and only the pieces scroll inside it.
+   Too short a window (a phone on its side) scrolls the page as before. */
+@media (min-height: 560px) {
+  .app-shell[data-section="wardrobe"] .content-wrap { padding-bottom: 0; }
+  .app-shell .content-wrap > .page.wardrobe-page { display: flex; flex-direction: column; height: 100dvh; min-height: 0; padding-bottom: calc(var(--floor-h) + 18px); }
+  .app-shell .main-area:has(.coach-dock) .content-wrap > .page.wardrobe-page { padding-bottom: 120px; }
+  .wardrobe-page .wall-case { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .wardrobe-page .wardrobe-grid { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; align-content: start; grid-auto-rows: max-content; scrollbar-width: thin; scrollbar-color: #d9ad52 transparent; }
+}
+@media (min-width: 921px) and (min-height: 560px) and (max-height: 860px) {
+  .app-shell .content-wrap > .page.wardrobe-page { padding-top: 44px; }
+  .wardrobe-page .wardrobe-head { margin-bottom: 14px; }
+  .wardrobe-page .wardrobe-head .room-board { min-height: 76px; }
+  .wardrobe-page .wall-case { padding: 14px; }
+  .wardrobe-page .wardrobe-toolbar { margin-bottom: 12px; }
+  .wardrobe-page .wardrobe-visual { aspect-ratio: 6 / 5; }
+}

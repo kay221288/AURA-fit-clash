@@ -128,15 +128,18 @@ def pytest_configure(config):
 
 @pytest.fixture(autouse=True)
 def _player_is_level_five(request, monkeypatch):
-    """Route tests are about their own route: the level gate reads the player as a top-level one."""
+    """Route tests are about their own route: the gates read the player as a top-level one past Chapter I."""
     if request.node.get_closest_marker("real_level"):
         return
 
     async def top(_db, _player):
         return 5
 
+    async def past_chapter_one(_db, _player, _what):
+        return None
+
     import aura.routes.arena as arena_module
     import aura.routes.common as common_module
 
     monkeypatch.setattr(common_module, "player_level", top)
-    monkeypatch.setattr(arena_module, "player_level", top)
+    monkeypatch.setattr(arena_module, "require_clash", past_chapter_one)

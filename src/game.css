@@ -171,38 +171,46 @@
 .comment-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .comment-chips button { min-height: 40px; padding: 0 14px; border: 1px solid #9d6869; border-radius: var(--r-pill); background: transparent; color: inherit; font-size: 12px; font-weight: 600; }
 .comment-chips button:hover { background: #ffffff14; }
-.comment-form textarea { width: 100%; min-height: 64px; padding: 10px 12px; border: 1px solid #9d6869; border-radius: var(--r-md); background: #ffffff10; color: inherit; resize: vertical; }
+.comment-form textarea { width: 100%; min-height: 64px; padding: 10px 12px; border: 1px solid var(--gold-ink); border-radius: var(--r-md); background: var(--paper); color: var(--wall-ink); resize: vertical; }
 .comment-form .button { align-self: flex-start; }
 .comment-chips button[aria-pressed="true"] { background: var(--crimson); border-color: var(--crimson); color: #fff; }
+.battle-page .comment-chips button:not([aria-pressed="true"]) { border-color: var(--gold-ink); background: var(--paper); }
 .comment-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.comment-actions .comment-reward { color: var(--gold-light, #ecd3a2); font-size: 12px; font-weight: 700; }
+.comment-actions .comment-reward { color: var(--gold-ink); font-size: 12px; font-weight: 700; }
 
 /* ============================ Erase account ============================ */
 .profile-signout { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
-.erase-link { color: #8a5a5f; font-weight: 500; }
+.erase-link { color: var(--leather); font-weight: 500; }
 .button.danger { color: #fff; background: #a3122f; box-shadow: var(--shadow-1); }
 .button.danger:hover { background: #8a0f28; }
 
-/* ============================ Tutorial spotlight: dark veil, lit holes, bobbing arrow ============================ */
-.coach-veil { position: fixed; inset: 0; z-index: 40; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity var(--dur-move) var(--ease-out), visibility 0s linear var(--dur-move); }
-.coach-veil.is-on { opacity: 1; visibility: visible; transition: opacity var(--dur-move) var(--ease-out); }
-.coach-veil > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.coach-veil > svg path { fill: #0b0707d9; pointer-events: visiblePainted; cursor: not-allowed; }
-.coach-veil:not(.is-on) > svg path { pointer-events: none; }
+/* ============================ Tutorial pointer: nothing is dimmed or locked ============================ */
 .coach-arrow:not(.is-on), .coach-arrow[hidden] { display: none; }
-.coach-arrow { position: fixed; z-index: 50; width: 44px; height: 46px; display: grid; place-items: center; filter: drop-shadow(0 0 8px #e8708fb3); animation: coach-bob 1s ease-in-out infinite alternate; pointer-events: none; --jab: 8px; }
+.coach-arrow { position: fixed; z-index: 50; width: 44px; height: 46px; display: grid; place-items: center; filter: drop-shadow(0 0 8px #e8708fb3); animation: coach-bob 1s ease-in-out infinite alternate; pointer-events: none; }
 .coach-arrow svg { width: 44px; height: 46px; overflow: visible; }
-.coach-arrow.is-up { --jab: -8px; }
 .coach-arrow.is-up svg { transform: rotate(180deg); }
-.coach-arrow.is-nudge { animation: coach-nudge .55s ease-out, coach-bob 1s ease-in-out .55s infinite alternate; }
 @keyframes coach-bob { from { transform: translateY(-6px); } to { transform: translateY(4px); } }
-@keyframes coach-nudge { 25%, 75% { transform: translateY(var(--jab)); } 50% { transform: none; } }
 .has-coach-veil .coach-dock { z-index: 45; }
 /* C.L.O.S.E.T. the guide (lib/coachGuide.js): his rail, himself and the arm that stretches to the target. */
-.coach-rail, .coach-guide, .coach-reach { position: fixed; z-index: 50; top: 0; left: 0; pointer-events: none; display: none; }
-.coach-rail.is-on, .coach-guide.is-on, .coach-reach.is-on { display: block; }
-.coach-rail { right: 0; height: 5px; z-index: 49; background: linear-gradient(180deg, #f6f4f1 0%, #b9b3ad 45%, #6f6964 55%, #d4cfca 100%); box-shadow: 0 2px 5px #0009; }
-.coach-guide closet-3d { pointer-events: none; }
+.coach-guide, .coach-reach { position: fixed; z-index: 50; top: 0; left: 0; pointer-events: none; display: none; }
+.coach-guide.is-on, .coach-reach.is-on { display: block; }
+/* tap him and he talks back, like a character in a game */
+.coach-guide::after { content: ''; position: absolute; inset: 16%; border-radius: 50%; pointer-events: auto; cursor: pointer; }
+.coach-say { position: absolute; bottom: calc(100% - 6px); width: 210px; margin: 0; padding: 10px 14px 12px; border: 2px solid #d9ad52; border-radius: var(--r-md); background: var(--card); color: var(--wall-ink); box-shadow: 0 12px 20px rgba(66, 24, 14, .3); font-size: 14px; font-weight: 600; line-height: 1.35; display: none; }
+.coach-say.is-below { bottom: auto; top: calc(100% - 6px); }
+.coach-say .closet-name { display: block; margin-bottom: 2px; color: #6b4f42; }
+.coach-guide.is-saying .coach-say { display: block; }
+/* typed out, a letter at a time */
+@media (prefers-reduced-motion: no-preference) { .closet-line > i { font-style: inherit; animation: closet-type 1ms steps(1) both; animation-delay: calc(var(--c) * 22ms); } }
+@keyframes closet-type { from { opacity: 0; } }
+/* called up mid-tutorial, the pointing one steps aside */
+html:has(.closet-called) :is(.coach-guide, .coach-reach, .coach-solid, .coach-arrow, .coach-dock) { visibility: hidden; }
+/* the model draws body and arm on one canvas; the element only keeps his pose */
+.coach-guide.is-solid closet-3d { visibility: hidden; animation: none !important; }
+.coach-solid { position: fixed; z-index: 51; top: 0; left: 0; pointer-events: none; display: none; filter: drop-shadow(0 0 14px rgba(255, 205, 130, .45)) drop-shadow(0 10px 8px rgba(0, 0, 0, .35)); }
+.coach-solid.is-on { display: block; }
+.coach-guide :is(closet-3d, closet-2d) { pointer-events: none; filter: drop-shadow(0 0 14px rgba(255, 205, 130, .45)) drop-shadow(0 10px 8px rgba(0, 0, 0, .35)); }
+@media (prefers-reduced-motion: no-preference) { .coach-guide :is(closet-3d, closet-2d) { animation: closet-bob 3s ease-in-out infinite; } }
 .coach-reach { width: 100vw; height: 100vh; z-index: 51; overflow: visible; filter: drop-shadow(0 3px 4px #000a); }
 .coach-reach path { fill: none; stroke-linecap: round; }
 .coach-reach .reach-edge { stroke: #6e4a14; stroke-width: 11; }

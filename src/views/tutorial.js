@@ -1,4 +1,5 @@
-import { S, clashOpen, closetOpen } from '../state.js';
+import { S, enterOpen, closetOpen } from '../state.js';
+import { COPY } from './calibration.js';
 import { e, I, sparkle } from '../lib/ui.js';
 
 // The first-run tutorial, in loop order: a Style School lesson, then (once level 1 opens the Wardrobe and
@@ -46,7 +47,7 @@ const fitJob = () => (S.fitJobs || []).find((job) => ['checking', 'entered'].inc
 
 function tutorialSteps() {
   const server = S.store?.tutorial?.steps || [];
-  const shown = ORDER.filter((key) => (key === 'streak' ? closetOpen() && clashOpen() : server.some((step) => step.key === key)));
+  const shown = ORDER.filter((key) => (key === 'streak' ? closetOpen() && enterOpen() : server.some((step) => step.key === key)));
   return shown.map((key) => {
     const row = server.find((step) => step.key === key) || { key, done: false };
     const done = row.done || (key === 'lesson' && lessonsDone()) || (key === 'piece' && (S.store?.wardrobe || []).length > 0) || (key === 'enter' && fitJob()?.status === 'entered') || (key === 'vote' && (S.tutorial.clash || 0) >= CLASH_ROUNDS) || (key === 'streak' && S.tutorial.star);
@@ -172,11 +173,11 @@ function coachDock() {
   const index = steps.findIndex((row) => row.key === step.key);
   const here = sameView(step.view);
   const checking = step.key === 'enter' && fitJob()?.status === 'checking';
-  const locked = step.view === 'Battle' && !clashOpen(); // the piece bonus is late, or a step was skipped
+  const locked = step.key === 'enter' && !enterOpen(); // a skipped step, or the server's step is stale
   const stuck = locked || (here && ((step.key === 'enter' && !step.enter && !step.create) || (['vote', 'lesson', 'piece'].includes(step.key) && !step.ready)));
   const round = Math.min((S.tutorial.clash || 0) + 1, CLASH_ROUNDS);
   const voteLine = S.tutorialPick ? 'Say why you picked it.' : `Double-tap or drag the look you’d wear. ${round} of ${CLASH_ROUNDS}.`;
-  const line = checking ? 'Checking your fit…' : locked ? `Clash opens at level ${S.store.clashMinLevel ?? 1}.` : stuck ? 'Nothing open yet.' : !here ? `Tap ${{ lesson: 'Learn', piece: 'Wardrobe', enter: 'Clash', vote: 'Clash' }[step.key]} to go there.` : step.key === 'vote' ? voteLine : step.line;
+  const line = checking ? 'Checking your fit…' : locked ? COPY.entriesAfter : stuck ? 'Nothing open yet.' : !here ? `Tap ${{ lesson: 'Learn', piece: 'Wardrobe', enter: 'Clash', vote: 'Clash' }[step.key]} to go there.` : step.key === 'vote' ? voteLine : step.line;
   const action = checking ? '' : stuck
     ? `<button class="button outline coach-cta" id="coach-next" data-action="tutorial-skip-step" data-id="${step.key}">${steps.filter((row) => !row.done && !row.skipped).length === 1 ? 'Finish' : 'Next step'} ${I('Arrow', 14)}</button>`
     : '';

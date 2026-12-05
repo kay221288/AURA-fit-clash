@@ -1,8 +1,9 @@
-import { battleOpen, S, clashOpen } from '../state.js';
+import { S, enterOpen } from '../state.js';
 import { e, I, sparkle, plural } from '../lib/ui.js';
 import { challengeCard, countdown, lobbyOf } from './challenges.js';
 import { duelLocked } from './modals.js';
 import { tutorialCommentScene, tutorialPair } from './tutorial.js';
+import { EXPRESSIONS, closet2dTag } from '../lib/closet2d.js';
 
 // The server ranks every votable pair (server/aura/matchmaking.py). Here we
 // only take the ones this session hasn't voted on or skipped yet.
@@ -14,8 +15,6 @@ function openPairs() {
   return (data.matchups || [])
     .map((pair) => ({ left: byId.get(pair.left), right: byId.get(pair.right), pairKey: pair.pairKey }))
     .filter((pair) => pair.left && pair.right && !done.has(pair.pairKey))
-    // below level 1 a shared invite link opens just its own clash, never the whole runway
-    .filter((pair) => clashOpen() || (S.clashPass && pair.left.challenge_id === S.clashPass))
     // a challenge picked in Explore goes first (a stable sort keeps the server's order otherwise)
     .sort((a, b) => Number(b.left.challenge_id === S.focusChallenge) - Number(a.left.challenge_id === S.focusChallenge));
 }
@@ -24,7 +23,6 @@ function openPairs() {
 // A player whose own look is waiting sees that (and the invite button) instead.
 function practicePairs() {
   const data = S.store; const looks = data?.practiceLooks || {};
-  if (!clashOpen()) return []; // practice votes need level 1 as well
   if ((data?.entries || []).some((entry) => entry.user_id === data.userId && entry.challenge_status !== 'settled')) return [];
   const done = new Set([...(data?.practiceVotes || []), ...(data?.skippedPairs || [])]);
   const look = (id) => looks[id] && { id, name: looks[id].title, outfit: looks[id].event, image: looks[id].image, elo: 1000, practice: true };
@@ -40,12 +38,15 @@ const entriesById = (ids = []) => {
   return ids.map((id) => byId.get(id)).filter(Boolean);
 };
 
+// the brass frame over a look; the knobs are their own piece, so stretching the sides never squashes them
+const mirrorArt = '<span class="mirror-art" aria-hidden="true"></span><span class="mirror-knobs" aria-hidden="true"></span>';
+
 // Voters judge the mirror photo; the pieces are revealed only once the battle is settled.
 // Entries without a photo (older ones not yet blurred) fall back to their pieces board.
 function outfitBoard(entry, side) {
   const pieces = entry.image ? [] : (entry.pieces || []).slice(0, 4);
   const place = pieces.length ? pieces.map((piece) => `<span class="board-piece">${piece.image_url ? `<img src="${e(piece.image_url)}" alt="" draggable="false" decoding="async">` : ''}<small>${e(piece.name)}</small></span>`).join('') : '<span class="board-neutral"><small>Look details</small></span>';
-  return `<article class="duel-card duel-card-${side}" data-side="${side}" aria-label="${e(entry.name)}: ${e(entry.outfit)}"><div class="duel-image">${entry.image ? `<img class="duel-fill" src="${e(entry.image)}" alt="" draggable="false" decoding="async" aria-hidden="true" data-no-develop><img class="duel-photo" src="${e(entry.image)}" alt="" draggable="false" decoding="async">${entry.practice || entry.sample ? '' : `<button class="duel-zoom" data-modal="zoom" data-id="${e(entry.id)}" aria-label="See ${e(entry.name)}’s look full size">${I('Expand', 16)}</button>`}` : `<div class="fit-board ${pieces.length ? `fit-${Math.min(4, pieces.length)}` : 'fit-neutral'}">${place}</div>`}</div><div class="duel-card-foot"><span class="voter-avatar">${e((entry.name || '?')[0].toUpperCase())}</span>${entry.practice || entry.sample ? `<span class="practice-name"><strong>${e(entry.name)}</strong><small><span class="piece-of">${e(entry.outfit)} · </span>${entry.sample ? 'Sample look' : 'AI-generated'}</small></span>` : `<strong>${e(entry.name)}${entry.isOwn ? ' <em class="own-tag">you</em>' : ''}</strong>`}</div><span class="vote-stamp" aria-hidden="true">${sparkle()}Chosen</span></article>`;
+  return `<article class="duel-card duel-card-${side}" data-side="${side}" aria-label="${e(entry.name)}: ${e(entry.outfit)}"><div class="duel-image">${entry.image ? `<img class="duel-fill" src="${e(entry.image)}" alt="" draggable="false" decoding="async" aria-hidden="true" data-no-develop><img class="duel-photo" src="${e(entry.image)}" alt="" draggable="false" decoding="async">${entry.practice || entry.sample ? '' : `<button class="duel-zoom" data-modal="zoom" data-id="${e(entry.id)}" aria-label="See ${e(entry.name)}’s look full size">${I('Expand', 16)}</button>`}` : `<div class="fit-board ${pieces.length ? `fit-${Math.min(4, pieces.length)}` : 'fit-neutral'}">${place}</div>`}</div><div class="duel-card-foot"><span class="voter-avatar">${e((entry.name || '?')[0].toUpperCase())}</span>${entry.practice || entry.sample ? `<span class="practice-name"><strong>${e(entry.name)}</strong><small><span class="piece-of">${e(entry.outfit)} · </span>${entry.sample ? 'Sample look' : 'AI-generated'}</small></span>` : `<strong>${e(entry.name)}${entry.isOwn ? ' <em class="own-tag">you</em>' : ''}</strong>`}</div>${mirrorArt}<span class="vote-stamp" aria-hidden="true">${sparkle()}Chosen</span></article>`;
 }
 
 // an empty spot on the runway, waiting for a look
@@ -85,10 +86,11 @@ function scene(mode, own) {
     waiting: own?.isLive ? ['Your look is in a live duel.', 'The crowd is judging it now.',
       `<button class="button primary" data-view="Explore">Explore challenges ${I('Arrow', 14)}</button>`]
       : ['Your look is on the runway.', waitingCopy(own), `<button class="button primary" data-action="share-challenge" data-id="${e(own?.challenge_id)}">Invite a challenger ${I('Arrow', 14)}</button><button class="button ghost" data-view="Explore">Explore challenges</button>`],
-    empty: ['Nothing to judge yet.', 'Enter a clash below, or take a lesson.', `<button class="button primary" data-view="Learn">Take a lesson ${I('Arrow', 14)}</button>`],
-    done: ['Every clash judged.', `You made ${plural(S.sessionPicks, 'pick')} this session.`, !clashOpen() ? `<button class="button primary" data-view="Learn">Take a lesson ${I('Arrow', 14)}</button>` : (S.store.voteHistory || []).length ? `<button class="button primary" data-view="Vote History">See your picks ${I('Arrow', 14)}</button><button class="button ghost" data-view="Explore">Explore challenges</button>` : `<button class="button primary" data-view="Explore">Explore challenges ${I('Arrow', 14)}</button>`],
+    empty: ['Nothing to judge yet.', enterOpen() ? 'Enter a clash below, or take a lesson.' : 'Take a lesson.', `<button class="button primary" data-view="Learn">Take a lesson ${I('Arrow', 14)}</button>`],
+    done: ['Every clash judged.', `You made ${plural(S.sessionPicks, 'pick')} this session.`, (S.store.voteHistory || []).length ? `<button class="button primary" data-view="Vote History">See your picks ${I('Arrow', 14)}</button><button class="button ghost" data-view="Explore">Explore challenges</button>` : `<button class="button primary" data-view="Explore">Explore challenges ${I('Arrow', 14)}</button>`],
   }[mode];
-  const words = `<div class="scene-copy"><h2>${copy[0]}</h2><p>${copy[1]}</p><div class="scene-actions">${copy[2]}</div></div>`;
+  const face = mode === 'waiting' ? '' : closet2dTag(mode === 'done' ? EXPRESSIONS.judged : EXPRESSIONS.empty, { kind: 'c2-spot' });
+  const words = `<div class="scene-copy">${face}<h2>${copy[0]}</h2><p>${copy[1]}</p><div class="scene-actions">${copy[2]}</div></div>`;
   if (mode === 'waiting') return `<div class="arena-scene is-waiting"><div class="duel-lane lane-left">${outfitBoard({ ...own, isOwn: true }, 'back')}</div>${words}</div>`;
   return `<div class="arena-scene is-${mode}">${ghostFrame('Look 01', 'left')}${words}${ghostFrame('Look 02', 'right')}</div>`;
 }
@@ -120,13 +122,7 @@ function openClashes() {
   return `<section class="clash-lobby lobby-board" aria-labelledby="clash-lobby-title"><div class="lobby-board-head"><h2 id="clash-lobby-title">Open clashes</h2><div class="arena-actions"><button class="button ghost lobby-search" data-action="search" aria-label="Search challenges">${I('Search', 18)}</button>${create}${open.length > 4 ? `<button class="text-link" data-view="Challenges">See all ${I('Arrow', 14)}</button>` : ''}</div></div>${open.length ? `<div class="challenge-list">${open.slice(0, 4).map((row, index) => challengeCard(row, index)).join('')}</div>` : `<p class="clash-lobby-empty">${sparkle()}New themes open every week.</p>`}</section>`;
 }
 
-// Phones, below level 1: the draped mirrors. It reads only the level and loads no clash data.
-const lockedScene = () => `<div class="page battle-page is-locked-scene"><header class="room-board"><h1>Fit Clash</h1></header>
-  <img class="locked-mirrors" src="/room/clash-locked.webp" alt="" width="1200" height="892">
-  <section class="locked-card" aria-labelledby="locked-title"><h2 id="locked-title">Locked</h2><p>Reach Level ${S.store.clashMinLevel || 1} to unlock Clash</p><button class="button primary" data-view="Learn">Go to Learn</button></section></div>`;
-
 function battlePage() {
-  if (!battleOpen()) return lockedScene(); // an open clash, or the one a shared link opened, comes first
   const pair = getMatchup();
   // a look in a settled challenge is no longer on the runway
   const live = pair ? [] : (S.store.entries || []).filter((entry) => entry.user_id === S.store.userId && entry.challenge_status !== 'settled');
@@ -136,8 +132,8 @@ function battlePage() {
 
   return `<div class="page battle-page">
     <h1 class="sr-only">Fit Clash Battle</h1>
-    <section class="arena is-${S.tutorialPick || S.commentPick ? 'waiting' : mode}" aria-label="Clash">${S.tutorialPick ? tutorialCommentScene(outfitBoard) : S.commentPick ? commentScene() : `${pair ? liveStage(pair) : scene(mode, own)}${pair?.tutorial ? '' : pickRow()}`}</section>
-    ${S.tutorialPick || S.commentPick || !clashOpen() ? '' : openClashes()}
+    <section class="arena is-${S.tutorialPick || S.commentPick ? 'waiting is-comment' : mode}" aria-label="Clash">${S.tutorialPick ? tutorialCommentScene(outfitBoard) : S.commentPick ? commentScene() : `${pair ? liveStage(pair) : scene(mode, own)}${pair?.tutorial ? '' : pickRow()}`}</section>
+    ${S.tutorialPick || S.commentPick ? '' : openClashes()}
   </div>`;
 }
 

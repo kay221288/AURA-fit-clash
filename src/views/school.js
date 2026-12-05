@@ -3,6 +3,7 @@ import { e, I, sparkle, plural } from '../lib/ui.js';
 import { practiceStages } from '../lib/school.js';
 import { keptToday } from '../lib/seal.js';
 import { confetti } from './guide.js';
+import { EXPRESSIONS, closet2dTag } from '../lib/closet2d.js';
 import { COPY } from './calibration.js';
 
 // Style Academy: the Learn page. Each chapter is a rail of swing tags ending in an exam; a
@@ -65,11 +66,11 @@ function weekButtons(streak = S.store.streak || 0) {
   return `<ol class="week" aria-label="${plural(streak, 'day')} in a row">${streakWeek(streak, keptToday()).map((day) => `<li class="${day.lit ? 'is-lit' : ''} ${day.today ? 'is-today' : ''}"><span>${day.name}</span><i class="sew" aria-hidden="true">${day.lit ? I('Check', 16) : ''}</i><span class="sr-only">${day.lit ? 'kept' : 'not kept'}${day.today ? ', today' : ''}</span></li>`).join('')}</ol>`;
 }
 
-function streakPanel(newLeft, practice) {
+function streakPanel(newLeft, practice, capped) {
   const streak = S.store.streak || 0;
   return `<section class="streak-panel" aria-labelledby="streak-title"><h2 id="streak-title">Streak</h2>
     ${weekButtons(streak)}
-    <div class="streak-side"><span class="today-pips" role="img" aria-label="${newLeft} of 2 new lessons left today">${[0, 1].map((n) => `<i class="${n < 2 - newLeft ? 'is-used' : ''}"></i>`).join('')}</span>${practice ? `<button class="button primary" data-action="lesson-practice">${I('Learn', 15)} Practice <b>${practice}</b></button>` : ''}</div></section>`;
+    <div class="streak-side">${capped ? `<span class="today-pips" role="img" aria-label="${newLeft} of 2 new lessons left today">${[0, 1].map((n) => `<i class="${n < 2 - newLeft ? 'is-used' : ''}"></i>`).join('')}</span>` : ''}${practice ? `<button class="button primary" data-action="lesson-practice">${I('Learn', 15)} Practice <b>${practice}</b></button>` : ''}</div></section>`;
 }
 
 function chapter(unit, current, newLeft) {
@@ -87,13 +88,13 @@ function learnPage() {
   const newLeft = school.newLeft ?? 2;
   const practice = S.lessons ? practiceStages().length : 0;
   const head = `<h1 class="sr-only">Style Academy</h1>${S.store.judge ? `<p class="learn-judge"><span class="judge-badge">${I('Crown', 15)} Judge</span></p>` : ''}`;
-  if (!units.length) return `<div class="page learn-page">${head}<p class="learn-empty">${sparkle()}Lessons are on the way.</p></div>`;
+  if (!units.length) return `<div class="page learn-page">${head}<p class="learn-empty">${closet2dTag(EXPRESSIONS.empty, { kind: 'c2-spot' })}Lessons are on the way.</p></div>`;
   // A later chapter stays off the wall until the exam before it is passed (anything already done
   // stays up); the streak panel hangs under the chapter being studied.
   const found = units.findIndex((unit) => unit.lessons.some((lesson) => lesson.id === school.current) || unit.exam?.id === school.current);
   const shown = units.filter((unit) => unit.open !== false || unit.lessons.some((lesson) => lesson.done));
   const at = Math.max(0, found);
-  return `<div class="page learn-page">${head}${shown.map((unit, index) => chapter(unit, school.current, newLeft) + (index === at ? streakPanel(newLeft, practice) : '')).join('')}</div>`;
+  return `<div class="page learn-page">${head}${shown.map((unit, index) => chapter(unit, school.current, newLeft) + (index === at ? streakPanel(newLeft, practice, unit.id !== 'c1') : '') /* Chapter I has no daily limit */).join('')}</div>`;
 }
 
 // -- the lesson player ------------------------------------------------------
@@ -172,7 +173,7 @@ const MECHANICS = { choice: choiceStage, loupe: loupeStage, slider: sliderStage,
 
 function feedback(stage, run) {
   if (!run.checked) return `<div class="lesson-foot"><button class="button primary" id="lesson-check-${run.round}" data-action="lesson-check" ${run.picked != null ? '' : 'disabled'}>Check</button></div>`;
-  return `<div class="lesson-foot is-${run.correct ? 'right' : 'wrong'}" role="status"><div class="lesson-verdict"><strong>${run.correct ? `${I('Check', 18)} Right` : 'Not quite'}</strong><p><span class="rule-chip">${e(RULE_NAMES[stage.rule] || stage.rule)}</span>${e(stage.why)}</p></div><button class="button primary" id="lesson-next-${run.round}" data-action="lesson-next" autofocus>${run.correct ? 'Continue' : 'Got it'} ${I('Arrow', 16)}</button></div>`;
+  return `<div class="lesson-foot is-${run.correct ? 'right' : 'wrong'}" role="status">${run.correct ? closet2dTag(EXPRESSIONS.correct, { play: true, who: `right-${run.round}`, kind: 'c2-verdict' }) : ''}<div class="lesson-verdict"><strong>${run.correct ? `${I('Check', 18)} Right` : 'Not quite'}</strong><p><span class="rule-chip">${e(RULE_NAMES[stage.rule] || stage.rule)}</span>${e(stage.why)}</p></div><button class="button primary" id="lesson-next-${run.round}" data-action="lesson-next" autofocus>${run.correct ? 'Continue' : 'Got it'} ${I('Arrow', 16)}</button></div>`;
 }
 
 function lessonEnd(run) {
@@ -180,7 +181,7 @@ function lessonEnd(run) {
   const asked = run.lesson.stages.filter((stage) => stage.mechanic !== 'concept').length;
   const first = asked ? Math.round((100 * run.firstRight) / asked) : 0;
   const plate = run.lesson.plate;
-  return `<section class="lesson-end rise" aria-labelledby="end-title">${first === 100 ? confetti() : ''}<span class="end-seal" aria-hidden="true">${sparkle()}</span>
+  return `<section class="lesson-end rise" aria-labelledby="end-title">${first === 100 ? confetti() : ''}${closet2dTag(first === 100 ? EXPRESSIONS.perfect : EXPRESSIONS.correct, { play: true, who: 'lesson-end', kind: 'c2-result' })}
     ${plate?.no && !run.practice ? `<span class="rule-kicker">Plate ${e(plate.no)}</span>` : ''}
     <h2 id="end-title" class="focus-title" tabindex="-1">${run.practice ? 'Practice done' : first === 100 ? 'Perfect' : 'Lesson done'}</h2>
     <dl class="end-stats"><div><dt>AURA</dt><dd>${result.paid ? `+${result.paid}` : '—'}</dd></div><div><dt>First try</dt><dd>${first}%</dd></div><div><dt>Streak</dt><dd>${I('Flame', 16)}${result.streak ?? S.store.streak ?? 0}</dd></div></dl>
@@ -217,13 +218,13 @@ function examPlayer() {
 
 function examResult(run) {
   const result = run.result;
-  if (!result) return `<section class="lesson-end"><h2 id="grading-title" class="focus-title" tabindex="-1">Grading…</h2>${run.error ? `<p class="end-note is-error">${e(run.error)} <button class="link-button" data-action="exam-submit">Try again</button></p>` : ''}</section>`;
+  if (!result) return `<section class="lesson-end">${closet2dTag(EXPRESSIONS.scanning, { kind: 'c2-result' })}<h2 id="grading-title" class="focus-title" tabindex="-1">Grading…</h2>${run.error ? `<p class="end-note is-error">${e(run.error)} <button class="link-button" data-action="exam-submit">Try again</button></p>` : ''}</section>`;
   const byId = new Map(run.exam.items.map((item) => [item.id, item]));
   const rows = result.results.map((row) => {
     const item = byId.get(row.id); const mine = run.answers[row.id] || {};
     return `<li class="${row.ok ? 'is-right' : 'is-wrong'}">${art(item.image, '')}<div><strong>${row.ok ? I('Check', 15) : '✕'} ${e(row.issue)}</strong><p>${e(row.why)}</p>${row.fixOk ? '' : `<p class="review-fix">Fix: ${e(row.fix)}</p>`}${mine.note ? `<p class="review-note"><span>You wrote</span>${e(mine.note)}</p>` : ''}</div></li>`;
   }).join('');
-  return `<section class="lesson-end exam-end rise" aria-labelledby="exam-title">${result.passed ? confetti() : ''}<span class="end-seal" aria-hidden="true">${result.passed ? I('Crown', 30) : sparkle()}</span>
+  return `<section class="lesson-end exam-end rise" aria-labelledby="exam-title">${result.passed ? confetti() : ''}${closet2dTag(result.passed ? EXPRESSIONS.perfect : EXPRESSIONS.wrong, { play: true, who: 'exam-end', kind: 'c2-result' })}
     <h2 id="exam-title" class="focus-title" tabindex="-1">${result.passed ? 'You’re a Judge' : `${result.correct} of ${result.total}`}</h2>
     ${result.passed ? `<p class="end-unlock">${I('Crown', 15)} Judge badge${result.paid ? ` · +${result.paid} AURA` : ''}</p>` : `<p class="end-unlock">${run.exam.pass || 4} of ${result.total} to pass</p>`}
     <ol class="exam-review">${rows}</ol>

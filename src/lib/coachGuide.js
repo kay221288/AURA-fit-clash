@@ -1,24 +1,31 @@
-// C.L.O.S.E.T. as the tutorial's guide: he rides a rail to a spot beside whatever the player has
+// C.L.O.S.E.T. as the tutorial's guide: he flies to a spot beside whatever the player has
 // to use, and his arm stretches out from the shoulder until the finger is on it.
-import { canCloset3D } from './closet3d.js';
+import { canCloset3D, modelReady } from './closet3d.js';
+import { EXPRESSIONS } from './closet2d.js';
 
 const PAD = 8;
 const HAND = 55; // wrist to fingertip
+const SOCKET = [0.225, 0.61]; // the drawn guide's shoulder, as fractions of his picture
+const WIND = 190; // ms the model coils before its arm goes
+const GASP = 900; // ms he spends shocked before the drawn guide points
 const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const ARM = `<path class="reach-edge"/><path class="reach-gold"/><path class="reach-joint"/><path class="reach-shine"/>
 <circle class="reach-shoulder" r="6.5"/>
-<g class="reach-hand"><path class="reach-finger-edge" d="M-31-7L-23-13-16-11M-22-3L5 0M-22 4L-15 6-21 9M-26 8L-21 11-28 13"/><path class="reach-finger" d="M-31-7L-23-13-16-11M-22-3L5 0M-22 4L-15 6-21 9M-26 8L-21 11-28 13"/><path class="reach-palm" d="M-41-5L-25-10Q-16-8-18 1L-23 9Q-30 12-41 5Z"/><path class="reach-seam" d="M-36-6V6M-13-5l-1 6M-4-4l-1 6"/></g>`;
+<g class="reach-hand"><g class="reach-hand-in"><path class="reach-finger-edge" d="M-22-4L5 0M-22 2L-14 2-14 5-21 5M-24 7L-17 7M-30 11L-23 10-17 9"/><path class="reach-finger" d="M-22-4L5 0M-22 2L-14 2-14 5-21 5M-24 7L-17 7M-30 11L-23 10-17 9"/><path class="reach-palm" d="M-41-5L-25-10Q-16-8-18 1L-23 9Q-30 12-41 5Z"/><path class="reach-seam" d="M-36-6V6"/></g></g>`;
 
 const make = (tag, className) => { const node = document.createElement(tag); node.className = className; node.setAttribute('aria-hidden', 'true'); return node; };
 
 // Beside the target: above it when there is room, otherwise below, and toward the middle of the screen.
-function spotFor(aim, size, low) {
+function spotFor(aim, size, low, near) { // near: the model flies closer, so its arm stretches less
   const w = window.innerWidth; const h = window.innerHeight;
   const tx = aim.left + aim.width / 2; const ty = aim.top + aim.height / 2;
-  const above = low && aim.bottom + size + 220 < h ? false : aim.top > size + 80; // low: keep off the question
-  let y = above ? aim.top - size - 52 : aim.bottom + 40;
-  const reach = Math.min(150, w * 0.32);
+  // a comment: under Send, off the question and tags, where that clears the bars below
+  const floor = Math.min(h, ...[...document.querySelectorAll('.coach-dock, .mobile-tabbar')].map((bar) => bar.getBoundingClientRect().top || h));
+  const form = document.querySelector('.is-comment .comment-form'); const comment = Boolean(form) && aim.bottom + 96 + size <= floor;
+  const above = comment || (low && aim.bottom + size + 220 < h) ? false : aim.top > size + 80; // low: keep off the question
+  let y = above ? aim.top - size - (near ? 26 : 52) : aim.bottom + (comment ? 96 : near ? 18 : 40);
+  const reach = near ? Math.min(112, w * 0.27) : Math.min(150, w * 0.32);
   let x = (tx > w / 2 ? tx - reach : tx + reach) - size / 2;
   x = Math.max(2, Math.min(w - size - 2, x));
   y = Math.max(2, Math.min(h - size - 2, y));
@@ -29,52 +36,85 @@ function spotFor(aim, size, low) {
     if (lifted + size < aim.top - PAD || lifted > aim.bottom + PAD) y = lifted;
     else x = Math.max(2, Math.min(w - size - 2, dock.right + 6));
   }
+  if (form && !comment) x = w - size - 2; // no room under Send: stand clear of it, at the side
   return { x, y, tx, ty };
 }
 
-export function createGuide() {
-  if (!canCloset3D()) return null;
-  const rail = make('div', 'coach-rail');
+// drawn: the 2D body under the same arm. gasp: he arrives shocked, then points.
+export function createGuide({ drawn = !canCloset3D(), gasp = false } = {}) {
   const rider = make('div', 'coach-guide');
-  const bot = document.createElement('closet-3d');
-  bot.setAttribute('mood', 'ready'); bot.setAttribute('data-who', 'coach'); bot.setAttribute('reach', '');
-  rider.append(bot);
+  const bot = document.createElement(drawn ? 'closet-2d' : 'closet-3d');
+  if (drawn) bot.setAttribute('name', EXPRESSIONS.guide);
+  else { bot.setAttribute('mood', 'ready'); bot.setAttribute('data-who', 'coach'); bot.setAttribute('reach', ''); }
+  const face = (name) => { if (bot.getAttribute('name') !== name) bot.setAttribute('name', name); };
+  const talk = make('p', 'coach-say');
+  talk.innerHTML = '<span class="closet-name">C.L.O.S.E.T.</span> <span class="closet-line"></span>';
+  rider.append(bot, talk);
+  // a tap on him: he flinches, wags, and has something to say (lib/closetDay.js)
+  rider.addEventListener('pointerdown', (event) => { event.preventDefault(); nudged = performance.now(); rider.dispatchEvent(new CustomEvent('closet-poked', { bubbles: true })); });
   const arm = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   arm.setAttribute('class', 'coach-reach'); arm.setAttribute('aria-hidden', 'true');
   arm.innerHTML = ARM;
-  document.body.append(rail, rider, arm);
+  const solid = make('canvas', 'coach-solid'); // the model, body and arm together
+  document.body.append(rider, arm, solid);
+  const ink = solid.getContext('2d');
   const paths = [...arm.querySelectorAll(':scope > path')];
-  const shoulder = arm.querySelector('.reach-shoulder'); const hand = arm.querySelector('.reach-hand');
-  let at = null; let goal = null; let stretch = 0; let then = 0; let nudged = -1e9; let shown = false;
+  const shoulder = arm.querySelector('.reach-shoulder'); const hand = arm.querySelector('.reach-hand'); const inner = arm.querySelector('.reach-hand-in');
+  let coiled = 0;
+  const vel = { x: 0, y: 0 }; let landed = -1e9; let flying = false; // the model's flight
+  let born = 0; let at = null; let goal = null; let stretch = 0; let then = 0; let nudged = -1e9; let tapped = -1e9; let settled = false; let shown = false;
 
-  const show = (on) => { shown = on; for (const node of [rail, rider, arm]) node.classList.toggle('is-on', on); };
+  const show = (on) => { shown = on; for (const node of [rider, arm, solid]) node.classList.toggle('is-on', on); };
 
   function follow(aim, low) {
     if (!aim) { leave(); return; }
     const now = performance.now(); const dt = Math.min((now - then) / 1000, 0.05); then = now;
     const calm = still(); const w = window.innerWidth;
     const size = w < 700 ? 108 : 132;
-    const spot = spotFor(aim, size, low);
+    const model = !drawn && modelReady();
+    rider.classList.toggle('is-solid', model);
+    const spot = spotFor(aim, size, low, model);
     if (goal && Math.hypot(spot.tx - goal.tx, spot.ty - goal.ty) > 60) stretch = calm ? 1 : Math.min(stretch, 0.15); // a new thing to point at
     goal = spot;
-    if (!shown) { // he comes in from the nearer wall
-      at = { x: calm ? spot.x : spot.x + size / 2 < w / 2 ? -size - 20 : w + 20, y: spot.y };
-      stretch = calm ? 1 : 0; show(true);
+    if (!shown) { // he flies up from the lower right
+      at = { x: calm ? spot.x : spot.x + 70, y: calm ? spot.y : spot.y + 140 };
+      stretch = calm ? 1 : 0; born = now; show(true);
+      vel.x = calm ? 0 : -520; vel.y = 0; flying = !calm; // thrown sideways, so he comes in on an arc
     }
-    const k = calm ? 1 : 1 - Math.exp(-dt * 5.5);
-    at.x += (spot.x - at.x) * k; at.y += (spot.y - at.y) * k;
+    const gasping = drawn && gasp && !calm && now - born < GASP;
+    arm.classList.toggle('is-on', !gasping && !model);
+    solid.classList.toggle('is-on', model);
+    if (model && !calm) { // a weighted spring: he overshoots once and settles
+      for (let left = dt; left > 0; left -= 0.008) {
+        const step = Math.min(left, 0.008); const hold = Math.exp(-11.5 * step);
+        vel.x = (vel.x + (spot.x - at.x) * 62 * step) * hold; vel.y = (vel.y + (spot.y - at.y) * 62 * step) * hold;
+        at.x += vel.x * step; at.y += vel.y * step;
+      }
+      const near = Math.hypot(spot.x - at.x, spot.y - at.y);
+      if (near > 60) flying = true; else if (flying && near < 14) { flying = false; landed = now; }
+    } else {
+      const k = calm ? 1 : 1 - Math.exp(-dt * 5.5);
+      at.x += (spot.x - at.x) * k; at.y += (spot.y - at.y) * k;
+    }
     const arrived = Math.hypot(spot.x - at.x, spot.y - at.y) < 26;
-    if (arrived) stretch = calm ? 1 : Math.min(1, stretch + dt * 2.1);
+    if (gasping) stretch = 0;
+    else if (arrived) {
+      if (model && !calm && stretch === 0) { coiled ||= now; } // winds up first
+      if (!model || calm || stretch > 0 || (coiled && now - coiled > WIND)) { stretch = calm ? 1 : Math.min(1, stretch + dt * (model ? 1.9 : 2.1)); coiled = 0; }
+    }
+    if (stretch >= 1 && !settled) { settled = true; tapped = now; } else if (stretch < 1) settled = false; // arrives, then taps twice
     rider.style.width = rider.style.height = `${size}px`;
     rider.style.transform = `translate(${at.x}px, ${at.y}px)`;
-    rail.style.transform = `translateY(${at.y + size * 0.028}px)`;
+    // his bubble stays on the screen, whichever side he is on
+    talk.style.left = `${Math.max(8, Math.min(w - 218, at.x + size / 2 - 105)) - at.x}px`;
+    talk.classList.toggle('is-below', at.y < 110 || aim.top + aim.height / 2 < at.y); // away from what he points at
 
     // he is drawn pointing left; mirror him when the target is to his right
     const mirrored = spot.tx > at.x + size / 2;
-    bot.style.transform = mirrored ? 'scaleX(-1)' : '';
-    const s = bot.shoulder();
+    bot.style.transform = mirrored && !model ? 'scaleX(-1)' : ''; // the model mirrors itself
+    const s = drawn ? { x: (SOCKET[0] - 0.5) * size, y: SOCKET[1] * size } : bot.shoulder();
     const sx = at.x + size / 2 + (mirrored ? -s.x : s.x); const sy = at.y + s.y;
-    bot.gaze = [(mirrored ? -1 : 1) * Math.max(-1, Math.min(1, (spot.tx - sx) / 200)), Math.max(-1, Math.min(1, (sy - spot.ty) / 200))];
+    if (!drawn) bot.gaze = [(mirrored ? -1 : 1) * Math.max(-1, Math.min(1, (spot.tx - sx) / 200)), Math.max(-1, Math.min(1, (sy - spot.ty) / 200))];
 
     // the fingertip stops on the edge of the lit hole, on the line from the shoulder
     const dx = spot.tx - sx; const dy = spot.ty - sy; const far = Math.hypot(dx, dy) || 1;
@@ -83,7 +123,10 @@ export function createGuide() {
     // an elastic stretch that overshoots a touch, then a patient little jab
     const t = stretch - 1; const eased = stretch >= 1 ? 1 : 1 + t * t * (2.7 * t + 1.7);
     const since = (now - nudged) / 1000;
-    const jab = calm || stretch < 1 ? 0 : Math.sin(now / 170) * 3.5 - 3.5 + (since < 0.9 ? Math.sin(since * 21) * 11 * (1 - since / 0.9) : 0);
+    let tapT = (now - tapped) / 1000; // two sharp jabs, then back to the patient one
+    if (model && stretch >= 1) tapT %= 3.4; // the model holds the point, and raps twice now and then
+    const knock = calm || tapT > 0.5 ? 0 : Math.max(0, Math.sin(tapT * 4 * Math.PI)) ** 0.6 * 9;
+    const jab = calm || stretch < 1 ? 0 : (tapT > 0.5 ? Math.sin(now / (model ? 620 : 170)) * (model ? 1.2 : 3.5) - 3.5 : -3.5) + knock;
     const length = Math.max(HAND + 4, (Math.hypot(ex - sx, ey - sy) + jab) * Math.max(eased, 0));
     const ux = dx / far; const uy = dy / far;
     const tipX = sx + ux * length; const tipY = sy + uy * length;
@@ -97,11 +140,29 @@ export function createGuide() {
     for (const node of paths) node.setAttribute('d', d);
     shoulder.setAttribute('cx', sx); shoulder.setAttribute('cy', sy);
     hand.setAttribute('transform', `translate(${tipX} ${tipY}) rotate(${angle * 180 / Math.PI}) scale(1.22 ${1.22 * flip})`);
-    bot.setAttribute('mood', since < 1.4 ? 'mismatch' : 'ready'); // tap the wrong place and he minds
+    // wrong tap: the finger wags "no" about the knuckle, side to side, fading out
+    const lasts = model ? 1.35 : 0.9; // the model takes its time disapproving
+    const wag = calm || since > lasts ? 0 : Math.sin(since * (model ? 17 : 30)) * (model ? 26 : 20) * (1 - since / lasts);
+    inner.setAttribute('transform', `rotate(${wag} -26 0)`);
+    // tap the wrong place and he minds
+    if (drawn) face(gasping || since < 1.4 ? EXPRESSIONS.wrong : EXPRESSIONS.guide);
+    else bot.setAttribute('mood', since < 1.4 ? 'mismatch' : 'ready');
+    if (!model) return;
+    const scale = Math.min((window.devicePixelRatio || 1) * 1.15, 2);
+    const shake = calm || since > lasts ? 0 : Math.sin(since * 9.5) * 0.34 * (1 - since / lasts);
+    const coil = coiled ? Math.sin(Math.min(1, (now - coiled) / WIND) * Math.PI / 2) : 0;
+    const settle = (now - landed) / 1000;
+    const squash = calm || settle > 0.22 ? 0 : Math.sin((settle / 0.22) * Math.PI) * 0.05; // one press, no jiggle
+    const shot = bot.guide(now / 1000, dt, { body: { x: at.x, y: at.y, size }, tip: { x: tipX, y: tipY }, angle, stretch, mirrored, wag, shake, coil, squash }, scale);
+    if (!shot) return;
+    const { box, w: pw, h: ph } = shot;
+    if (solid.width !== pw || solid.height !== ph) { solid.width = pw; solid.height = ph; }
+    solid.style.width = `${box.w}px`; solid.style.height = `${box.h}px`; solid.style.transform = `translate(${box.x}px, ${box.y}px)`;
+    ink.clearRect(0, 0, pw, ph); ink.drawImage(shot.source, 0, shot.top, pw, ph, 0, 0, pw, ph);
   }
 
-  function leave() { if (shown) show(false); goal = null; }
-  return { follow, leave, nudge: () => { nudged = performance.now(); } };
+  function leave() { if (shown) show(false); rider.classList.remove('is-saying'); goal = null; settled = false; coiled = 0; }
+  return { follow, leave };
 }
 
 // After a wrong answer in a lesson his arm reaches to the right one. Never in an exam.
@@ -111,8 +172,7 @@ let tutor = null; let aiming = 0;
 export function coachLesson(run) {
   cancelAnimationFrame(aiming);
   if (!run?.checked || run.correct || run.stage === 'end' || document.querySelector('.has-coach-veil')) { tutor?.leave(); return; }
-  tutor ||= createGuide();
-  if (!tutor) return;
+  tutor ||= createGuide({ gasp: true }); // add drawn: true to use the 2D guide with WebGL too
   const answer = run.lesson.stages.find((stage) => stage.id === run.queue[0])?.answer;
   const aim = () => {
     let box = document.querySelector(RIGHT)?.getBoundingClientRect();

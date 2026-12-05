@@ -10,6 +10,7 @@ import { demoGrant, demoSplit, demoStore, isDemo } from './lib/demoStore.js';
 import { arrive, dayAction, sendAway, wearLine } from './lib/closetDay.js';
 import { keptToday, playStamp, sealArt, sealFace } from './lib/seal.js';
 import { coachLesson } from './lib/coachGuide.js';
+import { EXPRESSIONS, closet2dTag } from './lib/closet2d.js';
 import { toggleMute } from './lib/closetVoice.js';
 import './styles.css';
 import './motion.css';
@@ -24,18 +25,19 @@ import './calibration.css';
 import './closet.css';
 import './room.css';
 import './phone.css';
+import './clash.css';
 import { roomLayer, section, slideTo } from './views/room.js';
 import { initSwing } from './lib/swing.js';
 import { heroPhoto, heroPhotoAvif } from './lib/media.js';
 import { CATEGORIES, MAX_PHOTOS, NOT_A_PHOTO, fillQueue, queuedForms, releasePiece, resetQueue, withRetry } from './lib/pieceQueue.js';
 import { AI_PROVIDERS, aiKey, clearAiKey, saveAiKey } from './lib/aiKey.js';
-import { NAV_LABELS, S, TAB_FEATURE, closetOpen, clashOpen, featureOpen, viewOpen, views } from './state.js';
+import { NAV_LABELS, S, TAB_FEATURE, closetOpen, enterOpen, featureOpen, viewOpen, views } from './state.js';
 import { e, I, sparkle, avatar, levelOf, atTop } from './lib/ui.js';
 import { wardrobePage } from './views/wardrobe.js';
 import { challengesPage, countdown } from './views/challenges.js';
 import { battlePage, getMatchup } from './views/battle.js';
 import { leaderboardPage, historyPage } from './views/ranked.js';
-import { profilePage } from './views/profile.js';
+import { profilePage, flipCard, unflipCards } from './views/profile.js';
 import { learnPage } from './views/school.js';
 import { closetCallButton, closetCalled, closetForm, closetPicker, closetStage, rackReady } from './views/closet.js';
 import { RACK_MAX, demoScan, rackPieces } from './lib/closet.js';
@@ -116,14 +118,14 @@ async function refresh(isBackground = false) {
     const prevAura = S.store?.auraPoints;
     const prevLevel = S.store?.level?.level;
     const prevRefs = new Set((S.store?.recentRewards || []).map((reward) => reward.ref));
-    const clashWas = S.store ? S.store.clashUnlocked !== false : null; // null on first load: no unlock moment
+    const wasOpen = S.store ? { closet: closetOpen(), entry: enterOpen() } : null; // null on first load: no unlock moment
     S.store = nextStore;
-    S.clashJustOpened = clashWas === false && nextStore.clashUnlocked !== false;
-    const justOpened = S.clashJustOpened;
+    S.justOpened = wasOpen ? unlockNote(wasOpen) : '';
+    const justOpened = S.justOpened;
     if (S.saving?.length) { const ids = new Set(nextStore.wardrobe.map((item) => item.id)); S.saving = S.saving.filter((job) => !(job.status === 'done' && ids.has(job.itemId))); }
     let rewardNote = '';
     if (prevAura != null && data.auraPoints > prevAura) rewardNote = celebrate(data.auraPoints - prevAura, prevLevel, prevRefs);
-    if (justOpened && S.modal !== 'reward') rewardNote = rewardNote ? `${rewardNote} · ${COPY.allOpen}` : COPY.allOpen; // a level-up says it in its sheet
+    if (justOpened && S.modal !== 'reward') rewardNote = rewardNote ? `${rewardNote} · ${justOpened.note}` : justOpened.note; // a level-up says it in its sheet
 
     const win = unseenWin();
     if (win) { S.win = win; S.modal = 'win'; }
@@ -154,17 +156,24 @@ function unseenWin() {
 
 const REWARD_LABELS = { vote: 'Vote', critique: 'Critique', entry: 'Look entered', streak: 'Daily streak', taste: 'Vote', starter: 'Starter quest', win: 'Challenge won', legacy: 'AURA' };
 
+// What the last refresh opened: the Wardrobe (level 1), clash entries (Chapter I), or both.
+function unlockNote(was) {
+  const entry = !was.entry && enterOpen(); const closet = !was.closet && closetOpen();
+  if (!entry && !closet) return '';
+  return { note: [closet && COPY.closetUnlocked, entry && COPY.entriesUnlocked].filter(Boolean).join(' · '), view: entry ? 'Battle' : 'Wardrobe' };
+}
+
 // Small gains get a toast; a level-up or a win gets the full reward sheet.
 // Returns the toast text, shown after the next render.
 function celebrate(gain, prevLevel, prevRefs) {
-  const unlocked = S.clashJustOpened; S.clashJustOpened = false; // said once, by this sheet or the toast
+  const unlocked = S.justOpened; S.justOpened = ''; // said once, by this sheet or the toast
   const fresh = (S.store.recentRewards || []).filter((reward) => !prevRefs.has(reward.ref));
   const won = fresh.some((reward) => reward.kind === 'win');
   const level = S.store.level || { level: 1 };
   const levelUp = prevLevel != null && level.level > prevLevel;
-  if (won || levelUp) {
+  if (won || levelUp || unlocked?.view === 'Battle') { // finishing Chapter I gets the sheet too
     const sources = [...new Set(fresh.map((reward) => REWARD_LABELS[reward.kind] || 'AURA'))];
-    S.reward = { from: levelUp ? 0 : S.auraShown ?? 0, to: S.store.aura || 0, gain, won, levelUp, level, sources, unlocked: Boolean(unlocked) };
+    S.reward = { from: levelUp ? 0 : S.auraShown ?? 0, to: S.store.aura || 0, gain, won, levelUp, level, sources, unlocked };
     S.modal = 'reward';
     return '';
   }
@@ -253,6 +262,7 @@ function applyLocation() {
   S.sheetId = S.modal ? where.id : '';
   if (S.modal === 'enter-challenge') S.challengeId = where.id;
   S.sheetPushed = Boolean(history.state?.sheet);
+  if (S.modal !== 'add-item') S.addFor = false;
 }
 
 // Page changes cross-fade with a View Transition; the header and tab bar keep their own names, so they stay still.
@@ -297,12 +307,13 @@ function go(view, { keepQuery = false } = {}) {
 }
 
 function openSheet(name, trigger, id = '') {
-  // Below level 1 the Wardrobe and Clash are locked: their sheets say so, and a streak star leads to a lesson.
+  // Below level 1 the Wardrobe is locked and a streak star leads to a lesson; entering waits for Chapter I.
   if (name === 'daily-fit' && !closetOpen()) { go('Learn'); return; }
-  if ((name === 'add-item' && !closetOpen()) || (name === 'enter-challenge' && !clashOpen())) { toast(COPY.lockToast); return; }
+  if (name === 'add-item' && !closetOpen()) { toast(COPY.lockToast); return; }
+  if (name === 'enter-challenge' && !enterOpen()) { openSheet('locked-entry', trigger); return; }
   S.opener = trigger;
-  if (name === 'enter-challenge') { if (S.rackFor !== id) { S.rack = []; S.rackFor = id; } S.closetScan = null; S.challengeId = id; }
-  if (name === 'add-item') S.addQueue = false;
+  if (name === 'enter-challenge') { if (S.rackFor !== id) { S.rack = []; S.rackFor = id; } S.rackQuery = ''; S.rackCat = 'All pieces'; S.closetScan = null; S.challengeId = id; }
+  if (name === 'add-item') { S.addQueue = false; S.addFor = false; }
   if (name === 'daily-fit' && tutorialOn() && !S.tutorial.star) saveTutorial({ ...S.tutorial, star: true }); // the tutorial's last step
   if (URL_SHEETS.has(name)) { history.pushState({ sheet: true }, '', urlFor(S.view, name, id)); S.sheetPushed = true; }
   grow(growSource(name, id), () => { S.modal = name; S.sheetId = id; render(); });
@@ -383,8 +394,8 @@ function render() {
     <main class="main-area" id="main-content"><header class="topbar">
 
       <span class="mobile-brand">AURA <i>Fit &amp; Clash</i></span><div class="topbar-spacer"></div>
-      ${clashOpen() ? `<label class="search-box">${I('Search', 17)}<input id="theme-search" type="search" placeholder="Search challenges…" aria-label="Search challenges" value="${e(S.query)}"></label><button class="search-jump" data-action="search" aria-label="Search challenges">${I('Search', 19)}</button>
-      <button class="spark-button" aria-label="Play a round" title="Play a round" data-view="Battle">${sparkle()}</button>` : ''}
+      <label class="search-box">${I('Search', 17)}<input id="theme-search" type="search" placeholder="Search challenges…" aria-label="Search challenges" value="${e(S.query)}"></label><button class="search-jump" data-action="search" aria-label="Search challenges">${I('Search', 19)}</button>
+      <button class="spark-button" aria-label="Play a round" title="Play a round" data-view="Battle">${sparkle()}</button>
       ${closetCallButton()}
       <span class="avatar-wrap"><button class="avatar-button" data-action="profile" aria-label="Open profile, level ${levelOf(S.store).level}">${avatar(S.store.avatarPath, S.store.name)}</button><span class="level-pip" aria-hidden="true">${levelOf(S.store).level}</span></span>
     </header><div class="content-wrap view-enter" id="page-${pageKey()}">${renderPage()}</div>${closetCalled()}${coachDock()}${mobileTabs()}</main>
@@ -413,6 +424,14 @@ function showCurrentTag() {
   });
 }
 
+// Days away, and the streak with them (the server calls him dramatic then): he sulks, once a visit.
+let sulked = false;
+function sulkOverStreak() {
+  if (sulked || !S.user || S.modal || S.store?.closet?.mood !== 'dramatic') return;
+  sulked = true;
+  toast(S.store.closet.line, EXPRESSIONS.streakLost);
+}
+
 function afterRender() {
   if (S.view === 'Learn') loadLessons();
   keepToast();
@@ -433,16 +452,17 @@ function afterRender() {
   S.dealIn = false;
   coachAfterRender();
   coachLesson(S.view === 'Learn' && !S.exam && !S.modal ? S.lesson : null);
+  sulkOverStreak();
   openSharedChallenge();
 }
 
 // A challenge shared through the landing page opens once, after sign-in and the quiz/tutorial are out of the way.
-// Its id becomes S.clashPass: below level 1 that clash alone may be judged (votes carry it as `shared`).
+// Its id becomes S.focusChallenge, so Battle shows that clash first.
 function openSharedChallenge() {
-  if (!S.user || !S.store || S.modal || (S.tutorial?.mode === 'on' && closetOpen()) || S.finishPending || S.pendingSheet) return;
+  if (!S.user || !S.store || S.modal || (tutorialOn() && currentStep() && closetOpen()) || S.finishPending || S.pendingSheet) return;
   let id = null;
   try { id = localStorage.getItem('aura:shared-challenge'); if (id) localStorage.removeItem('aura:shared-challenge'); } catch { return; /* private mode */ }
-  if (id && (S.store.challenges || []).some((challenge) => challenge.id === id)) { S.clashPass = id; openSheet('challenge', null, id); }
+  if (id && (S.store.challenges || []).some((challenge) => challenge.id === id)) { S.focusChallenge = id; openSheet('challenge', null, id); }
 }
 
 // The tutorial rings the one thing to tap on the step's page, and ends with a finish sheet.
@@ -452,7 +472,7 @@ function coachAfterRender() {
   const step = tutorialOn() ? currentStep() : duel ? duelStep() : null;
   if (!step) hideVeil();
   // Below level 1 the lesson is the only step, so the tutorial stays open for the steps level 1 brings.
-  if (tutorialOn() && !step && !S.modal && closetOpen() && clashOpen()) {
+  if (tutorialOn() && !step && !S.modal && closetOpen() && enterOpen()) {
     saveTutorial({ ...S.tutorial, mode: 'done' });
     S.duelOffered = true; // one celebration at a time: the clash tutorial waits for the next visit
     // after a vote, the pick's crowd reveal plays first
@@ -470,9 +490,8 @@ function coachAfterRender() {
   const plan = coachPlan(step);
   const holes = plan?.holes ? [...root.querySelectorAll(plan.holes)] : [];
   const target = plan?.point ? root.querySelector(plan.point) : null;
-  // Only what the step needs stays lit and clickable. A wanted target that isn't on screen yet
-  // (still rendering) lifts the veil rather than shutting the player in.
-  if (plan && (holes.length || !plan.holes)) showVeil(holes, target); else hideVeil();
+  // The page is never locked: he only points. A wanted target that isn't on screen yet sends him off.
+  if (plan && (holes.length || !plan.holes)) showVeil(target); else hideVeil();
   // data-js-* survives morphs, so the ring's pulse keeps going across re-renders
   root.querySelectorAll('[data-js-coach]').forEach((node) => { if (node !== target) delete node.dataset.jsCoach; });
   if (!target || target.dataset.jsCoach) return;
@@ -493,19 +512,23 @@ function offerDuelTutorial() {
 }
 
 function sidebar(firstPaint = false) {
-  const nav = views().map((label) => (tabLocked(label)
-    ? `<button class="nav-item is-locked" data-action="tab-locked" aria-disabled="true" aria-label="${e(COPY.lockedLabel(NAV_LABELS[label] || label))}">${I(label, 23)}<span>${NAV_LABELS[label] || label}</span><i class="nav-lock" aria-hidden="true">${I('Lock', 11)}<b>${e(COPY.lockBadge)}</b></i></button>`
-    : `<button class="nav-item ${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 23)}<span>${NAV_LABELS[label] || label}</span></button>`)).join('');
+  const nav = views().map((label) => {
+    const locked = tabLocked(label); const name = NAV_LABELS[label] || label;
+    const badge = locked ? `<i class="nav-lock" aria-hidden="true">${I('Lock', 11)}<b>${e(COPY.lockBadge)}</b></i>` : '';
+    // a locked tab only says why
+    if (locked) return `<button class="nav-item is-locked" data-action="tab-locked" aria-disabled="true" aria-label="${e(COPY.lockedLabel(name))}">${I(label, 23)}<span>${name}</span>${badge}</button>`;
+    return `<button class="nav-item ${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 23)}<span>${name}</span></button>`;
+  }).join('');
   return `<aside id="side-menu" class="sidebar ${firstPaint ? 'is-first' : ''}"><button class="brand-mark" data-view="Learn"><span>AURA:</span><em>Fit &amp; Clash</em></button>${streakSeal(S.store.streak || 0)}<nav class="side-nav" aria-label="Main navigation">${nav}</nav>${auraMeter()}<div class="sidebar-bottom"><button data-modal="how-to">${I('Help', 17)} How to play</button><button data-modal="sign-out">${I('Profile', 17)} Sign out</button></div></aside>`;
 }
 
-// Wardrobe and Clash are locked slots below level 1: they keep their place, muted, and only say why.
+// The Wardrobe is a locked slot below level 1: it keeps its place, muted, and only says why.
 const tabLocked = (label) => Boolean(TAB_FEATURE[label]) && !featureOpen(TAB_FEATURE[label]);
 
 // Lifetime AURA as a level: the ring fills toward the next level (full, with no "x / y", at the top level).
 function auraMeter() {
   const level = levelOf(S.store);
-  return `<button class="aura-meter-side" data-modal="ranks" aria-label="AURA level ${level.level}, ${e(level.rank)}. See all AURA levels"><span class="meter-label">AURA</span><div class="meter-ring" role="img" aria-label="${atTop(level) ? `Level ${level.level}, top level` : `Level ${level.level}, ${level.into} of ${level.cost} AURA to the next level`}" data-aura="${S.store.aura || 0}" data-level="${level.level}" style="--aura-pct:${S.auraShown ?? 0}"><span data-count="${level.level}">${S.countersShown ? level.level : 0}</span></div>${atTop(level) ? '' : `<small>${level.into} / ${level.cost}</small>`}<p>${e(level.rank)}</p></button>`;
+  return `<button class="aura-meter-side" data-modal="ranks" aria-label="AURA level ${level.level}, ${e(level.rank)}. See all AURA levels"><span class="meter-label">AURA</span><div class="meter-ring" role="img" aria-label="${atTop(level) ? `Level ${level.level}, top level` : `Level ${level.level}, ${level.into} of ${level.cost} AURA to the next level`}" data-aura="${S.store.aura || 0}" data-level="${level.level}" style="--aura-pct:${S.auraShown ?? 0}"><em class="meter-level" aria-hidden="true">Level</em><span data-count="${level.level}">${S.countersShown ? level.level : 0}</span></div>${atTop(level) ? '' : `<small>${level.into} / ${level.cost}</small>`}<p>${e(level.rank)}</p></button>`;
 }
 
 // Phones: Learn · Clash · seal · Wardrobe · Me. Locked tabs hold their slot, so the seal stays centred.
@@ -514,9 +537,9 @@ function mobileTabs() {
   const tab = (label) => {
     const locked = tabLocked(label); const name = NAV_LABELS[label] || label;
     const badge = locked ? `<i class="tab-lock" aria-hidden="true">${I('Lock', 10)}<b>${e(COPY.lockBadge)}</b></i>` : '';
-    // a locked tab only says why, except Clash, which opens its locked scene
-    if (locked && label !== 'Battle') return `<button class="is-locked" data-action="tab-locked" aria-disabled="true" aria-label="${e(COPY.lockedLabel(name))}">${I(label, 21)}${badge}<span>${name}</span></button>`;
-    return `<button class="${isActiveView(label) ? 'active' : ''} ${locked ? 'is-locked' : ''}" data-view="${label}" ${locked ? `aria-label="${e(COPY.lockedLabel(name))}"` : ''} aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 21)}${badge}<span>${name}</span></button>`;
+    // a locked tab only says why
+    if (locked) return `<button class="is-locked" data-action="tab-locked" aria-disabled="true" aria-label="${e(COPY.lockedLabel(name))}">${I(label, 21)}${badge}<span>${name}</span></button>`;
+    return `<button class="${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 21)}<span>${name}</span></button>`;
   };
   return `<nav class="mobile-tabbar" aria-label="Main navigation">${tab('Learn')}${tab('Battle')}<div class="tab-seal">${streakSeal(S.store.streak || 0)}</div>${tab('Wardrobe')}${tab('Profile')}</nav>`;
 }
@@ -727,7 +750,8 @@ root.addEventListener('submit', (event) => { const handler = SUBMITS[event.targe
 
 root.addEventListener('input', (event) => {
   const { id, value } = event.target;
-  if (id === 'wardrobe-search') { S.wardrobeQuery = value; render(); }
+  if (id === 'rack-search') { S.rackQuery = value; paintCloset(); }
+  else if (id === 'wardrobe-search') { S.wardrobeQuery = value; render(); }
   if (id === 'wardrobe-sort') { const pick = () => { S.wardrobeSort = value; render(); }; flip(() => root, '.wardrobe-card', pick); }
   if (id === 'theme-search' || id === 'explore-search') {
     S.query = value;
@@ -751,6 +775,7 @@ async function actionClick(event, node) {
   const id = node.dataset.id;
   if (/^(lesson|exam)-/.test(action) && schoolAction(action, id)) return; // Style School (src/lib/school.js)
   if (calibrationAction(action, id)) return; // the first-run quiz and placement check (src/views/calibration.js)
+  if (action === 'flip-card') { flipCard(node.closest('.stat-card')); return; }
   if (action === 'self-check') { // Then vs Now: tags kept in this browser only
     const key = `aura-selfcheck:${id}`; const tag = node.dataset.tag;
     let tags = []; try { tags = JSON.parse(localStorage.getItem(key) || '[]'); } catch { /* bad JSON */ }
@@ -800,6 +825,8 @@ async function actionClick(event, node) {
   else if (action === 'fit-retry') { const job = S.fitJobs.find((row) => row.key === id); if (job) { if (S.modal) closeSheet(); runFitCheck(job); } }
   else if (action === 'dismiss-fit') dismissFit(id);
   else if (action === 'rack-toggle') toggleRack(id);
+  else if (action === 'rack-filter') { S.rackCat = id; node.parentElement.querySelectorAll('button').forEach((chip) => { const on = chip === node; chip.classList.toggle('chosen', on); chip.setAttribute('aria-pressed', String(on)); }); paintCloset(); }
+  else if (action === 'closet-add') { openSheet('add-item', node, S.rackCat === 'All pieces' ? '' : S.rackCat.toLowerCase()); S.addFor = true; }
   else if (action === 'comment-tag' && S.commentPick) {
     const tags = S.commentPick.tags; const tag = node.dataset.tag;
     S.commentPick.tags = tags.includes(tag) ? tags.filter((item) => item !== tag) : [...tags, tag];
@@ -828,6 +855,12 @@ function dismissSheet() {
   S.sheetPushed = false;
 }
 
+// Added from the entry sheet: go back to it (the rack is kept), otherwise just close.
+function leaveAddSheet() {
+  if (S.addFor && S.sheetPushed && history.state?.sheet) history.back();
+  else dismissSheet();
+}
+
 const liveOnly = () => { if (!isDemo) return true; toast('Connect Supabase to save changes in design preview.'); return false; };
 
 // Empty file inputs still post an empty part; drop them so the server sees "no photo".
@@ -848,7 +881,7 @@ async function addWardrobeItem(event) {
     if (S.addQueue && !list?.querySelector('.queue-row[data-piece]')) throw new Error(NOT_A_PHOTO); // photos picked, none readable
     if (!list?.querySelector('.queue-row[data-piece]')) { // no photo: the manual fields
       const { tidy } = await api('/items', { method: 'POST', form: withoutEmptyFiles(new FormData(formNode)) });
-      dismissSheet(); await refresh(); toast(tidy?.message || 'Added to your wardrobe.');
+      leaveAddSheet(); await refresh(); toast(tidy?.message || 'Added to your wardrobe.');
       return;
     }
     const forms = await queuedForms(list);
@@ -857,7 +890,8 @@ async function addWardrobeItem(event) {
     const jobs = forms.map(({ id, fields, ready }) => ({ key: `save-${saveSeq += 1}`, pieceId: id, name: fields.name || 'New piece', category: fields.category, status: 'saving', ready }));
     S.saving = [...(S.saving || []), ...jobs];
     resetQueue(); S.addQueue = false;
-    if (S.view === 'Wardrobe') { dismissSheet(); render(); } else leaveTo('Wardrobe'); // the cards are where the player can see them
+    if (S.addFor) leaveAddSheet();
+    else if (S.view === 'Wardrobe') { dismissSheet(); render(); } else leaveTo('Wardrobe'); // the cards are where the player can see them
     toast(jobs.length === 1 ? 'Saving in the background…' : `Saving ${jobs.length} pieces in the background…`);
     runSaves(jobs);
   });
@@ -1020,11 +1054,13 @@ const FIT_NOTE = {
   error: (job) => ['Not entered', job.message],
 };
 
+const FIT_FACE = { checking: EXPRESSIONS.scanning, entered: EXPRESSIONS.correct, rejected: EXPRESSIONS.wrong };
+
 function notifyFit(job) {
   if (!document.hidden || window.Notification?.permission !== 'granted') return;
   const [title, body] = FIT_NOTE[job.status](job);
   try {
-    const note = new Notification(`AURA · ${title}`, { body, tag: job.key, icon: '/favicon.svg' });
+    const note = new Notification(`AURA · ${title}`, { body, tag: job.key, icon: '/favicon.png' });
     note.onclick = () => { window.focus(); note.close(); if (job.status !== 'busy' && job.status !== 'error') openSheet('fit-result', null, job.key); };
   } catch { /* some mobile browsers only notify from a service worker; the in-app notice still shows */ }
 }
@@ -1045,7 +1081,7 @@ function fitNotices() {
     rejected: `<button class="link-button" data-modal="fit-result" data-id="${e(job.key)}">See why</button>`,
     busy: `<button class="link-button" data-action="fit-retry" data-id="${e(job.key)}">Try again</button>`,
   }[job.status] || '');
-  return `<div class="fit-notices" role="status" aria-live="polite">${jobs.map((job) => { const [title, line] = FIT_NOTE[job.status](job); return `<article class="fit-notice is-${job.status}" id="${e(job.key)}"><span class="fit-notice-shot"><img src="${e(job.photo)}" alt="">${job.status === 'checking' ? '<i class="scan-line" aria-hidden="true"></i>' : ''}</span><div class="fit-notice-copy"><strong>${e(title)}</strong><small>${e(line)}</small><span class="fit-notice-actions">${actions(job)}</span></div>${close(job)}</article>`; }).join('')}</div>`;
+  return `<div class="fit-notices" role="status" aria-live="polite">${jobs.map((job) => { const [title, line] = FIT_NOTE[job.status](job); return `<article class="fit-notice is-${job.status}" id="${e(job.key)}"><span class="fit-notice-shot"><img src="${e(job.photo)}" alt="">${job.status === 'checking' ? '<i class="scan-line" aria-hidden="true"></i>' : ''}</span>${FIT_FACE[job.status] ? closet2dTag(FIT_FACE[job.status], { kind: 'c2-toast' }) : ''}<div class="fit-notice-copy"><strong>${e(title)}</strong><small>${e(line)}</small><span class="fit-notice-actions">${actions(job)}</span></div>${close(job)}</article>`; }).join('')}</div>`;
 }
 
 function saveAiTidy(event) {
@@ -1145,9 +1181,6 @@ async function castVote(direction) {
   if (S.voteBusy) { S.beat?.skip(); return; }
   if (S.tutorialPick || S.commentPick) return; // the last pick's comment (or Skip) comes first
   const pair = getMatchup(); if (!pair) { toast('No open matchups yet. Join a challenge in Explore.'); return; }
-  // Below level 1 only the clash a shared invite link opened may be judged; the server checks `shared` too.
-  const shared = !pair.tutorial && !pair.practice && S.clashPass && pair.left.challenge_id === S.clashPass ? S.clashPass : '';
-  if (!pair.tutorial && !clashOpen() && !shared) { toast(COPY.lockToast); return; }
   S.voteBusy = true;
   const side = direction < 0 ? 'left' : 'right';
   const winner = direction < 0 ? pair.left : pair.right;
@@ -1192,7 +1225,7 @@ async function castVote(direction) {
     return;
   }
   let vote; let split;
-  try { [{ vote, split }] = await Promise.all([api(pair.practice ? '/practice-votes' : '/votes', { method: 'POST', json: { left: pair.left.id, right: pair.right.id, winner: winner.id, ...(shared ? { shared } : {}) } }), stamp]); }
+  try { [{ vote, split }] = await Promise.all([api(pair.practice ? '/practice-votes' : '/votes', { method: 'POST', json: { left: pair.left.id, right: pair.right.id, winner: winner.id } }), stamp]); }
   catch (error) {
     S.voteBusy = false;
     S.beat?.undo();
@@ -1262,15 +1295,15 @@ window.addEventListener('keydown', (event) => {
 
 function rewardToast(message) {
   const region = root.querySelector('#toast-region'); if (!region) return;
-  region.innerHTML = `<div class="toast reward-toast" role="status">${sparkle()}<span>${e(message)}</span><i class="toast-timer" aria-hidden="true"></i></div>`;
+  region.innerHTML = `<div class="toast reward-toast" role="status">${closet2dTag(EXPRESSIONS.correct, { kind: 'c2-toast' })}<span>${e(message)}</span><i class="toast-timer" aria-hidden="true"></i></div>`;
   setTimeout(() => { if (region.isConnected) region.innerHTML = ''; }, 3000);
 }
 
 // A toast fired as a sheet closes can lose its region to the closing render, so afterRender puts it back.
 let liveToast = null;
-function toast(message) {
+function toast(message, mascot = '') {
   const region = root.querySelector('#toast-region'); if (!region) return;
-  const shown = { html: `<div class="toast" role="status">${I('Check', 17)}${e(message)}<i class="toast-timer" aria-hidden="true"></i></div>` };
+  const shown = { html: `<div class="toast" role="status">${mascot ? closet2dTag(mascot, { kind: 'c2-toast' }) : I('Check', 17)}${e(message)}<i class="toast-timer" aria-hidden="true"></i></div>` };
   liveToast = shown; region.innerHTML = shown.html;
   setTimeout(() => { if (liveToast !== shown) return; liveToast = null; const now = root.querySelector('#toast-region'); if (now) now.innerHTML = ''; }, 3000);
 }
@@ -1337,6 +1370,7 @@ window.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape' || S.modal === 'calibrate') return; // the quiz has no way out but through
   if (S.modal) closeSheet();
   else if (S.closetCalled) dismissCloset();
+  else unflipCards();
 });
 
 // Sending him away hands focus back to the button that called him.
@@ -1344,22 +1378,6 @@ function dismissCloset() {
   S.closetCalled = false; render();
   root.querySelector('.closet-call')?.focus({ preventScroll: true });
 }
-
-// Press and hold a profile stat card to read what it means; a mouse gets it on hover (profile.css).
-let hintTimer = 0;
-root.addEventListener('pointerdown', (event) => {
-  const card = event.target.closest?.('.stat-card[data-hint]');
-  if (!card || event.pointerType === 'mouse') return;
-  clearTimeout(hintTimer);
-  hintTimer = setTimeout(() => card.classList.add('is-hinting'), 350);
-});
-const endHint = () => {
-  clearTimeout(hintTimer);
-  root.querySelectorAll('.stat-card.is-hinting').forEach((card) => setTimeout(() => card.classList.remove('is-hinting'), 1500));
-};
-root.addEventListener('pointerup', endHint);
-root.addEventListener('pointercancel', endHint);
-root.addEventListener('contextmenu', (event) => { if (event.target.closest?.('.stat-card[data-hint]')) event.preventDefault(); });
 
 pointerEffects(root);
 initSwing();
