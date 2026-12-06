@@ -94,7 +94,7 @@ class SecurityHeaders:
             (b"x-content-type-options", b"nosniff"),
             (b"x-frame-options", b"DENY"),
             (b"referrer-policy", b"strict-origin-when-cross-origin"),
-            (b"permissions-policy", b"camera=(), microphone=(), geolocation=(self)"),
+            (b"permissions-policy", b"camera=(self), microphone=(), geolocation=(self)"),
             (b"content-security-policy", content_security_policy(supabase_url).encode()),
         ]
 

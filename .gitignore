@@ -27,6 +27,10 @@ catalog/*.onnx
 .vite/
 .DS_Store
 
+# Redesign originals and local assistant output: never commit (large files, account-linked URLs)
+ui-redesign/
+Claude outputs/
+
 # Account-linked URLs and local renders
 higgsfield/
 

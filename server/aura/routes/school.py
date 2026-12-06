@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 from typing import Any
 
@@ -15,6 +16,7 @@ from ..supabase import Supabase
 router = APIRouter(prefix="/api", tags=["school"])
 
 DAILY_CAP = "Two new lessons a day. More tomorrow."
+EXAM_FIRST = "Pass the last chapter's exam first."
 
 
 class LessonDone(BaseModel):
@@ -41,12 +43,33 @@ async def _ledger(db: Supabase, player: Player) -> tuple[set[str], list[str]]:
 
 
 def _check_cap(ref: str, paid: set[str], today_refs: list[str]) -> None:
-    """A replay is always allowed (it pays nothing); a new lesson needs a free slot today.
+    """A replay is always allowed (it pays nothing), and so is Chapter I; any other new lesson
+    needs a free slot today.
 
     ``aura_grant_lesson`` enforces the same cap under a lock; this answers early with a 429.
     """
-    if ref not in paid and not lessons.new_left(today_refs):
+    if ref not in paid and not re.match(rules.CHAPTER_ONE_REF, ref) and not lessons.new_left(today_refs):
         raise HTTPException(429, DAILY_CAP)
+
+
+async def _check_open(db: Supabase, player: Player, lesson_id: str, paid: set[str]) -> None:
+    """A new lesson needs every earlier chapter finished, its exam passed (a replay does not).
+
+    The placement flag is read only when the chapter looks closed without it.
+    """
+    def is_open(placement_passed: bool) -> bool:
+        units = lessons.school_progress(lessons.load_manifest(), paid, placement_passed=placement_passed)["units"]
+        return next(u["open"] for u in units if any(row["id"] == lesson_id for row in u["lessons"]))
+
+    if is_open(False):
+        return
+    if not (await _placement_passed(db, player) and is_open(True)):
+        raise HTTPException(403, EXAM_FIRST)
+
+
+async def _placement_passed(db: Supabase, player: Player) -> bool:
+    rows = await db.select("profiles", player.token, "placement_passed", {"id": player.id})
+    return bool(rows and rows[0].get("placement_passed"))
 
 
 async def _grant(service: tuple[Supabase, str], player: Player, ref: str, amount: int) -> dict[str, Any]:
@@ -82,6 +105,8 @@ async def complete_lesson(
         raise HTTPException(400, "Finish every question first.")
     ref = f"lesson:{lesson_id}"
     paid, today_refs = await _ledger(db, player)
+    if ref not in paid:
+        await _check_open(db, player, lesson_id, paid)
     _check_cap(ref, paid, today_refs)
     result = await _grant(service, player, ref, rules.LESSON_REWARD)
     return {"paid": result["paid"], "bonus": result.get("bonus", 0), "streak": result["streak"], "left": result.get("left"),
@@ -106,8 +131,13 @@ async def submit_exam(
     if not exam or not exam["ready"]:
         raise HTTPException(404, "That exam does not exist.")
     paid, today_refs = await _ledger(db, player)
-    progress = lessons.school_progress(manifest, paid)
-    state = next(u["exam"] for u in progress["units"] if u["id"] == unit_id)
+    def exam_state(placement_passed: bool) -> dict[str, Any]:
+        progress = lessons.school_progress(manifest, paid, placement_passed=placement_passed)
+        return next(u["exam"] for u in progress["units"] if u["id"] == unit_id)
+
+    state = exam_state(False)
+    if not state["unlocked"] and unit_id != lessons.SKIPPABLE_UNIT and await _placement_passed(db, player):
+        state = exam_state(True)
     if not state["unlocked"]:
         raise HTTPException(403, "Finish the chapter's lessons first.")
     ref = f"exam:{unit_id}"

@@ -104,3 +104,13 @@ async def require_level(db: Supabase, player: Player, minimum: int, what: str) -
     """403 ``Reach level N to <what>.`` below ``minimum``. SQL has no such gate for these actions."""
     if await player_level(db, player) < minimum:
         raise HTTPException(403, f"Reach level {minimum} to {what}.")
+
+
+async def require_clash(db: Supabase, player: Player, what: str) -> None:
+    """403 ``Finish Chapter I to <what>.`` while ``rules.clash_open`` says no. Voting needs no gate."""
+    profiles, paid = await asyncio.gather(
+        db.select("profiles", player.token, "clash_grandfathered,placement_passed", {"id": player.id}),
+        db.select("aura_rewards", player.token, "ref", {"user_id": player.id, "ref": "exam:c1"}),
+    )
+    if not rules.clash_open(profiles[0] if profiles else None, [row.get("ref") for row in paid]):
+        raise HTTPException(403, f"Finish Chapter I to {what}.")

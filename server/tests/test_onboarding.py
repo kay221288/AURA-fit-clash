@@ -52,9 +52,6 @@ def at(points: int) -> list[dict]:
         lambda c: c.post("/api/items/detect", headers=AUTH, files={"image": ("a.jpg", b"x", "image/jpeg")}),
         lambda c: c.post("/api/items/cutout", headers=AUTH, files={"image": ("a.jpg", b"x", "image/jpeg")}),
         lambda c: c.post("/api/items/tidy-image", headers=AUTH, files={"image": ("a.jpg", b"x", "image/jpeg")}),
-        lambda c: c.post("/api/entries", headers=AUTH, data={"challenge_id": CLASH_ID}),
-        lambda c: c.post("/api/votes", headers=AUTH, json={"left": LEFT, "right": RIGHT, "winner": LEFT}),
-        lambda c: c.post("/api/practice-votes", headers=AUTH, json={"left": "a", "right": "b", "winner": "a"}),
     ],
 )
 def test_level_zero_is_refused_with_a_403(client, supabase, call):
@@ -72,34 +69,40 @@ def test_level_one_passes_the_gate(client, supabase):
 
 
 @pytest.mark.real_level
-def test_a_shared_clash_vote_bypasses_the_gate_for_that_clash_only(client, supabase):
-    rows = [{"id": LEFT, "clash_id": CLASH_ID}, {"id": RIGHT, "clash_id": CLASH_ID}]
-    Db(supabase, profiles=at(0), submissions=rows)
+def test_a_new_player_may_vote(client, supabase):
+    Db(supabase, profiles=at(0))
     vote = supabase.post(f"{REST}/rpc/aura_cast_vote").mock(return_value=httpx.Response(200, json={"id": "v1"}))
     supabase.post(f"{REST}/rpc/aura_pair_split").mock(return_value=httpx.Response(200, json={"picked": 1, "total": 1}))
     pair = {"left": LEFT, "right": RIGHT, "winner": LEFT}
-    assert client.post("/api/votes", headers=AUTH, json=pair).status_code == 403
-    assert client.post("/api/votes", headers=AUTH, json={**pair, "shared": OTHER_CLASH}).status_code == 403
-    assert vote.call_count == 0
-    assert client.post("/api/votes", headers=AUTH, json={**pair, "shared": CLASH_ID}).status_code == 200
+    assert client.post("/api/votes", headers=AUTH, json=pair).status_code == 200
     assert vote.call_count == 1
 
 
 @pytest.mark.real_level
-def test_a_shared_vote_needs_both_looks_in_that_clash(client, supabase):
-    rows = [{"id": LEFT, "clash_id": CLASH_ID}, {"id": RIGHT, "clash_id": OTHER_CLASH}]
-    Db(supabase, profiles=at(0), submissions=rows)
-    pair = {"left": LEFT, "right": RIGHT, "winner": LEFT, "shared": CLASH_ID}
-    assert client.post("/api/votes", headers=AUTH, json=pair).status_code == 403
-    Db(supabase, profiles=at(0), submissions=[{"id": LEFT, "clash_id": CLASH_ID}])  # one look unknown
-    assert client.post("/api/votes", headers=AUTH, json=pair).status_code == 403
+@pytest.mark.parametrize(
+    "path, data, what",
+    [
+        ("/api/entries", {"data": {"challenge_id": CLASH_ID}}, "enter a clash"),
+        ("/api/challenges", {"json": {"theme": "everyday"}}, "create a clash"),
+    ],
+)
+def test_entering_and_creating_need_chapter_one(client, supabase, path, data, what):
+    Db(supabase, profiles=at(5000))
+    response = client.post(path, headers=AUTH, **data)
+    assert response.status_code == 403 and response.json()["detail"] == f"Finish Chapter I to {what}."
 
 
 @pytest.mark.real_level
-def test_practice_votes_get_no_share_bypass(client, supabase):
-    Db(supabase, profiles=at(0))
-    response = client.post("/api/practice-votes", headers=AUTH, json={"left": "a", "right": "b", "winner": "a", "shared": CLASH_ID})
-    assert response.status_code == 403
+@pytest.mark.parametrize("tables", [
+    {"aura_rewards": [{"ref": "exam:c1"}]},
+    {"profiles": [{"id": USER_ID, "placement_passed": True}]},
+    {"profiles": [{"id": USER_ID, "clash_grandfathered": True}]},
+])
+def test_chapter_one_placement_or_grandfathering_passes_the_gate(client, supabase, tables):
+    Db(supabase, **tables)
+    duel = supabase.post(f"{REST}/rpc/aura_create_duel").mock(return_value=httpx.Response(200, json={"id": CLASH_ID}))
+    assert client.post("/api/challenges", headers=AUTH, json={"theme": "everyday"}).status_code == 200
+    assert duel.called
 
 
 # -- calibration -------------------------------------------------------------------

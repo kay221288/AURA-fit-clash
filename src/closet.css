@@ -1,7 +1,5 @@
 /* C.L.O.S.E.T.: the clash-entry stylist, his steel Inspection Rack and the laser scan (views/closet.js).
    Verdicts always carry a word and an icon as well as a colour. */
-.closet-modal { --rail: linear-gradient(180deg, #f6f4f1 0%, #b9b3ad 45%, #6f6964 55%, #d4cfca 100%); }
-
 .closet-stage {
   position: relative; display: grid; gap: 10px; margin: 6px 0 14px; padding: 14px 12px 12px;
   border-radius: var(--r-lg); background: radial-gradient(120% 90% at 50% 0%, #2a2224 0%, #141011 70%);
@@ -15,9 +13,13 @@
   transition: margin-left .55s var(--ease-expo); --closet-eye: var(--gold-light);
 }
 closet-3d { display: block; width: 100%; height: 100%; }
-/* The rail he hangs from; his hook sits just under the top of his box. */
-.closet-stage::before { content: ''; position: absolute; left: 0; right: 0; top: 18px; height: 5px; background: var(--rail, #b9b3ad); box-shadow: 0 2px 4px rgba(0, 0, 0, .5); }
-.closet-stage:has(.closet-bot.is-full)::before { top: 20px; }
+/* He flies: a warm glow behind him and a soft shadow under him that tightens as he dips. */
+.closet-bot::before, .closet-bot::after { content: ''; position: absolute; z-index: -1; pointer-events: none; border-radius: 50%; }
+.closet-bot::before { inset: 4% 4% 8%; background: radial-gradient(closest-side, rgba(255, 205, 130, .42), rgba(255, 205, 130, 0)); }
+.closet-bot::after { left: 28%; right: 28%; bottom: -5px; height: 11px; background: radial-gradient(closest-side, rgba(30, 10, 6, .42), rgba(30, 10, 6, 0)); }
+.closet-bot > closet-3d { position: relative; }
+/* The brass rail the clothes hang on (public/room/rail.webp). */
+.closet-rail { content: ''; position: absolute; height: 22px; border-style: solid; border-width: 0 23px; border-image: url(/room/rail.webp) 0 160 fill stretch; filter: drop-shadow(0 4px 4px rgba(0, 0, 0, .45)); }
 .closet-bot-svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 8px 14px rgba(0, 0, 0, .45)); }
 .closet-bot .cl-visor { fill: #121011; }
 .closet-bot .cl-pupil { fill: #121011; }
@@ -72,18 +74,15 @@ closet-3d { display: block; width: 100%; height: 100%; }
   padding: 5px 8px; border-radius: var(--r-pill); background: var(--couture-rouge); color: #fff;
 }
 
-/* The rack: a polished steel rail with six hooks. */
+/* The rack: a brass rail with six hooks. */
 .closet-rack {
   position: relative; display: grid; grid-template-columns: repeat(var(--slots), minmax(0, 1fr)); gap: 0;
   list-style: none; margin: 4px 0 0; padding: 0 4px; min-height: 122px;
 }
-.closet-rail {
-  position: absolute; left: 0; right: 0; top: 6px; height: 7px; border-radius: 4px; background: var(--rail);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .6);
-}
-.closet-slot { position: relative; display: flex; flex-direction: column; align-items: center; padding-top: 2px; }
-.closet-hanger { width: 34px; height: 16px; color: #cfc9c3; position: relative; z-index: 1; }
-.closet-slot.is-empty .closet-hanger { opacity: .35; }
+.closet-rail { left: 0; right: 0; top: -2px; }
+.closet-slot { position: relative; display: flex; flex-direction: column; align-items: center; padding-top: 12px; }
+.closet-hanger { width: 34px; height: 16px; color: #ecd3a2; position: relative; z-index: 1; }
+.closet-slot.is-empty .closet-hanger { opacity: .55; }
 .closet-garment {
   width: min(52px, 92%); aspect-ratio: 3 / 4; margin-top: -2px; padding: 0; border: 0; border-radius: var(--r-sm);
   background: #f3ece7; overflow: hidden; cursor: pointer; transform-origin: 50% 0;
@@ -93,7 +92,7 @@ closet-3d { display: block; width: 100%; height: 100%; }
 .closet-garment:focus-visible { outline: 2px solid var(--bone); outline-offset: 2px; }
 .closet-tag { margin-top: 4px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 11px/1.2 var(--font-ui); text-transform: capitalize; color: #bdb5ae; }
 .closet-stamp {
-  position: absolute; top: 18px; right: calc(50% - 32px); width: 20px; height: 20px; border-radius: 50%;
+  position: absolute; top: 28px; right: calc(50% - 32px); width: 20px; height: 20px; border-radius: 50%;
   display: grid; place-items: center; color: #fff; z-index: 2; box-shadow: 0 0 0 2px #141011;
 }
 .closet-stamp.is-ok { background: var(--atelier-emerald); }
@@ -121,35 +120,68 @@ closet-3d { display: block; width: 100%; height: 100%; }
 .closet-piece.is-on img { opacity: .45; }
 .closet-piece:disabled { opacity: .4; cursor: not-allowed; }
 
+/* Search, categories and "Add a piece" above the archive. */
+.closet-tools { display: grid; gap: 8px; margin-bottom: 10px; }
+.closet-find { display: flex; flex-wrap: wrap; gap: 8px; }
+.closet-search { flex: 1 1 110px; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border: 1.5px solid var(--hair); border-radius: var(--r-md); background: var(--bone); color: var(--ink); }
+.closet-search input { flex: 1; min-width: 0; border: 0; background: none; font: inherit; font-size: 16px; color: inherit; outline: none; }
+.closet-search:focus-within { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.closet-add { min-height: 44px; padding-inline: 14px; }
+/* In the entry sheet the voice button takes a corner, so the pieces start higher. */
+.closet-modal .closet-stage .closet-mute { position: absolute; top: 8px; right: 8px; z-index: 4; }
+.closet-cats { display: flex; gap: 6px; overflow-x: auto; padding: 2px; scrollbar-width: none; }
+.closet-cats button { flex: none; min-height: 44px; padding: 0 14px; border: 1.5px solid var(--hair); border-radius: 999px; background: var(--bone); color: var(--ink); font: 600 13px/1 var(--font-ui); cursor: pointer; }
+.closet-cats button.chosen { border-color: var(--ink); background: var(--ink); color: var(--bone); }
+.closet-piece[hidden] { display: none; }
+.closet-piece.is-saving { cursor: progress; opacity: .6; }
+@media (min-width: 701px) { .closet-cats { flex-wrap: wrap; gap: 4px; } .closet-cats button { padding-inline: 9px; font-size: 12px; } }
+.closet-none { grid-column: 1 / -1; margin: 0; padding: 18px 0; text-align: center; }
+
 /* Called from the top bar: a small stage under it, with a way to send him off. */
-.closet-call { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: #201715; display: grid; place-items: center; }
-.closet-call[aria-expanded="true"] { background: var(--ink); color: var(--gold-light); }
+.closet-call { flex: none; width: 52px; height: 52px; padding: 0; border: 0; border-radius: 50%; background: none; display: grid; place-items: center; }
+.closet-call img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 6px 8px rgba(40, 14, 10, .35)); transition: transform 160ms var(--ease-expo); }
+.closet-call:hover img { transform: translateY(-1px) scale(1.04); }
+.closet-call:active img { transform: scale(.96); }
+.closet-call[aria-expanded="true"] { box-shadow: 0 0 0 3px var(--ink); }
 .closet-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Called, he drops in at the bottom right on a short rail, with no panel behind him: the look he picks,
+   what he says (and Dress me), the robot, then close and voice. Only the pieces themselves take taps. */
 .closet-called {
-  position: fixed; z-index: 24; top: 76px; right: 16px; width: min(380px, calc(100vw - 24px)); display: grid;
-  grid-template-columns: 104px minmax(0, 1fr) 44px; align-items: center; gap: 10px; padding: 12px 6px 12px 10px;
-  border-radius: var(--r-lg); background: radial-gradient(120% 90% at 20% 0%, #2a2224 0%, #141011 70%); box-shadow: var(--shadow-3);
+  position: fixed; z-index: 24; right: 12px; bottom: 6px; display: grid; align-items: end; gap: 8px 10px; pointer-events: none;
+  grid-template-columns: auto minmax(0, 220px) 200px 44px; grid-template-areas: 'look bubble bot close' 'look dress bot mute';
+  grid-template-rows: 1fr auto; max-width: calc(100vw - var(--sidebar-width) - 24px); --bot: 200px;
 }
-.closet-called { overflow: hidden auto; max-height: calc(100dvh - 150px); } /* he slides in from behind its edge */
-.closet-day { grid-column: 1 / -1; display: grid; gap: 8px; padding-right: 6px; color: var(--bone); font-size: 13px; }
+.closet-called > * { pointer-events: auto; }
+.closet-called .closet-bot { grid-area: bot; align-self: end; width: var(--bot); height: var(--bot); margin: 24px 0 0; transition: none; }
+.closet-called .closet-bot > closet-3d { filter: drop-shadow(0 12px 14px rgba(66, 24, 14, .35)); }
+.closet-called .closet-bubble { grid-area: bubble; align-self: end; background: var(--card); color: var(--wall-ink); box-shadow: 0 0 0 1px var(--card-edge), 0 12px 20px rgba(66, 24, 14, .22); }
+.closet-called .closet-bubble::before { top: auto; bottom: 18px; left: auto; right: -6px; box-shadow: 1px -1px 0 var(--card-edge); transition: none; }
+.closet-called .closet-name { color: #6b4f42; }
+.closet-dismiss, .closet-mute { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--card); color: var(--leather); box-shadow: 0 0 0 1px var(--card-edge), 0 6px 12px rgba(66, 24, 14, .25); cursor: pointer; }
+.closet-called .closet-dismiss { grid-area: close; align-self: end; }
+.closet-called .closet-mute { grid-area: mute; }
+.closet-stage .closet-mute { justify-self: end; }
+.closet-mute .mute-cross, .closet-mute[aria-pressed="true"] .mute-waves { display: none; }
+.closet-mute[aria-pressed="true"] .mute-cross { display: inline; }
+.closet-day { grid-area: dress; display: grid; gap: 6px; justify-items: center; color: var(--wall-ink); font-size: 13px; }
 .closet-day p { margin: 0; }
+.closet-day [role="alert"] { padding: 8px 10px; border-radius: var(--r-md); background: var(--card); box-shadow: 0 0 0 1px var(--card-edge); }
+.closet-day .button { min-height: 44px; padding-inline: 18px; font-size: 13px; }
+.closet-day.is-look { grid-area: look; align-self: end; justify-items: stretch; width: min(300px, 100%); max-height: 226px; overflow-y: auto; padding: 10px 12px; border-radius: var(--r-lg); background: var(--card); box-shadow: 0 0 0 1px var(--card-edge), 0 14px 24px rgba(66, 24, 14, .25); }
 .closet-day ul { display: flex; gap: 8px; margin: 0; padding: 0; list-style: none; overflow-x: auto; }
-.closet-day li { flex: none; width: 72px; display: grid; gap: 4px; justify-items: center; text-align: center; }
-.closet-day img { width: 72px; height: 72px; object-fit: cover; border-radius: var(--r-md); background: var(--bone); }
-.closet-day div { display: flex; flex-wrap: wrap; gap: 8px; }
-.closet-day .button:not(.primary), .closet-wear { background: var(--bone); color: var(--ink); }
+.closet-day li { flex: none; width: 56px; display: grid; gap: 2px; justify-items: center; text-align: center; font-size: 11px; line-height: 1.2; }
+.closet-day li small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.closet-day img { width: 56px; height: 56px; object-fit: cover; border-radius: var(--r-md); background: var(--wall-low); }
+.closet-day div { display: flex; flex-wrap: wrap; gap: 6px; }
+.closet-day .button:not(.primary), .closet-wear { background: var(--card); color: var(--wall-ink); box-shadow: inset 0 0 0 1px var(--card-edge); }
 .closet-wear { justify-self: center; margin-top: 10px; }
-.closet-mute { grid-column: 1 / -1; justify-self: end; min-height: 32px; padding: 0 10px; border: 0; border-radius: var(--r-md); background: none; color: var(--bone); font-size: 12px; text-decoration: underline; }
-.closet-called .closet-bot { margin: 0; transition: none; width: 104px; height: 104px; }
-.closet-called .closet-bot::before { content: ''; position: absolute; left: 4px; right: 4px; top: 3px; height: 4px; border-radius: 2px; background: linear-gradient(180deg, #f6f4f1, #6f6964); }
-.closet-called .closet-bubble::before { display: none; }
-.closet-dismiss { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--bone); display: grid; place-items: center; }
-.has-coach-veil .closet-call { visibility: hidden; } /* he is already pointing */
-.has-coach-veil .closet-called { display: none; }
-@media (max-width: 920px) { .closet-called { top: 66px; right: 12px; } }
+/* Phones: smaller, clear of the bottom bar, and the look he picks sits above him. */
+@media (max-width: 920px) {
+  .closet-called { right: 6px; left: 6px; bottom: calc(var(--bar-h, 68px) + 14px); max-width: none; --bot: 140px; grid-template-columns: minmax(0, 1fr) 140px 44px; grid-template-areas: 'look look look' 'bubble bot close' 'dress bot mute'; grid-template-rows: auto 1fr auto; gap: 8px 6px; }
+  .closet-day.is-look { width: auto; max-height: calc(100dvh - var(--bar-h, 68px) - 250px); }
+}
 /* On wide screens the top bar floats over the page, so he sits on a chip like the spark button. */
-@media (min-width: 921px) { .closet-call[aria-expanded="false"] { background: rgba(248, 239, 233, .94); box-shadow: 0 6px 18px -10px rgba(20, 10, 10, .45); } }
-@media (max-width: 700px) { .closet-call { width: 38px; height: 44px; } }
+@media (max-width: 700px) { .closet-call { width: 44px; height: 44px; } }
 
 .closet-form { margin-top: 14px; }
 .closet-mirror.is-locked { opacity: .45; filter: grayscale(1); cursor: not-allowed; }
@@ -159,19 +191,22 @@ closet-3d { display: block; width: 100%; height: 100%; }
 .closet-done { display: grid; margin-top: 14px; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .closet-stage[data-scan="idle"] .closet-bot-svg { animation: closet-bob 3.2s ease-in-out infinite; }
+  .closet-stage[data-scan="idle"] .closet-bot > closet-3d, .closet-called .closet-bot > closet-3d { animation: closet-bob 3s ease-in-out infinite; }
+  .closet-stage[data-scan="idle"] .closet-bot::after, .closet-called .closet-bot::after { animation: closet-shade 3s ease-in-out infinite; }
   .closet-stage[data-scan="scanning"] .closet-laser::before { animation: closet-sweep 1.1s ease-in-out infinite alternate; }
   .closet-stage[data-scan="idle"] .cl-blink { animation: closet-blink 5.5s ease-in-out infinite; }
   .closet-slot.is-filled .closet-garment { animation: closet-hang .5s var(--ease-expo) both; }
   .closet-slot.is-stamped .closet-stamp { animation: closet-stamp .45s var(--ease-expo) both; animation-delay: calc(var(--i) * 90ms); }
   .closet-slot.is-mismatch .closet-garment { animation: closet-shake .4s ease-in-out 2; }
   .closet-seal { animation: closet-stamp .5s var(--ease-expo) both; }
-  .closet-called { animation: closet-arrive .35s var(--ease-expo) both; }
-  .closet-called .closet-bot-svg { animation: closet-bob 3.2s ease-in-out infinite; }
+  .closet-called { animation: closet-arrive .25s ease both; }
+  .closet-called .closet-bot { animation: closet-fly .6s var(--ease-expo) both; }
   .closet-called .cl-blink { animation: closet-blink 5.5s ease-in-out infinite; }
 }
 @keyframes closet-arrive { from { opacity: 0; } }
-@keyframes closet-bob { 50% { transform: translateY(-4px); } }
+@keyframes closet-fly { from { transform: translate(48px, 72px) rotate(8deg); opacity: 0; } 60% { transform: translate(8px, 14px) rotate(2deg); opacity: 1; } }
+@keyframes closet-bob { 50% { translate: 0 5px; } }
+@keyframes closet-shade { 50% { scale: .8; } }
 @keyframes closet-blink { 0%, 94%, 100% { transform: translateY(0); } 97% { transform: translateY(14px); } }
 @keyframes closet-sweep { from { left: 2%; } to { left: 98%; } }
 @keyframes closet-hang { from { transform: rotate(-9deg) translateY(-6px); opacity: 0; } 60% { transform: rotate(4deg); opacity: 1; } to { transform: none; } }
@@ -180,3 +215,13 @@ closet-3d { display: block; width: 100%; height: 100%; }
 @media (prefers-reduced-motion: reduce) {
   .closet-bot, .closet-bubble::before, .closet-bot .cl-lid, .closet-bot .cl-under { transition: none; }
 }
+
+/* C.L.O.S.E.T. in 2D (lib/closet2d.js): his reactions around the app. */
+closet-3d > closet-2d { height: 100%; margin: 0 auto; }
+.coach-guide > closet-2d { width: 100%; }
+.c2-spot { width: 132px; margin: 0 auto 4px; flex: none; }
+.c2-result { width: 168px; margin: 0 auto; flex: none; }
+.c2-verdict { width: 72px; flex: none; }
+.c2-toast { width: 44px; flex: none; margin: -8px 0; }
+.wardrobe-visual .c2-saving { position: absolute; right: 4px; bottom: 4px; width: 56px; }
+@media (max-width: 700px) { .c2-spot { width: 104px; } .c2-result { width: 132px; } .c2-verdict { width: 56px; } }

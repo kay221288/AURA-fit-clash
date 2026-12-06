@@ -8,7 +8,9 @@ import { hasSupabaseConfig, supabase } from './lib/supabase.js';
 import { api, apiBlob, loadAuraState, subscribeToAura } from './lib/api.js';
 import { demoGrant, demoSplit, demoStore, isDemo } from './lib/demoStore.js';
 import { arrive, dayAction, sendAway, wearLine } from './lib/closetDay.js';
+import { keptToday, playStamp, sealArt, sealFace } from './lib/seal.js';
 import { coachLesson } from './lib/coachGuide.js';
+import { EXPRESSIONS, closet2dTag } from './lib/closet2d.js';
 import { toggleMute } from './lib/closetVoice.js';
 import './styles.css';
 import './motion.css';
@@ -21,16 +23,22 @@ import './game.css';
 import './school.css';
 import './calibration.css';
 import './closet.css';
+import './room.css';
+import './phone.css';
+import './clash.css';
+import { roomLayer, section, slideTo } from './views/room.js';
+import { initSwing } from './lib/swing.js';
 import { heroPhoto, heroPhotoAvif } from './lib/media.js';
 import { CATEGORIES, MAX_PHOTOS, NOT_A_PHOTO, fillQueue, queuedForms, releasePiece, resetQueue, withRetry } from './lib/pieceQueue.js';
 import { AI_PROVIDERS, aiKey, clearAiKey, saveAiKey } from './lib/aiKey.js';
-import { NAV_LABELS, S, TAB_FEATURE, closetOpen, clashOpen, featureOpen, viewOpen, views } from './state.js';
+import { NAV_LABELS, S, TAB_FEATURE, closetOpen, enterOpen, featureOpen, viewOpen, views } from './state.js';
+import { clearShot, openMirror, snapMirror, syncMirror } from './lib/liveMirror.js';
 import { e, I, sparkle, avatar, levelOf, atTop } from './lib/ui.js';
 import { wardrobePage } from './views/wardrobe.js';
 import { challengesPage, countdown } from './views/challenges.js';
 import { battlePage, getMatchup } from './views/battle.js';
 import { leaderboardPage, historyPage } from './views/ranked.js';
-import { profilePage } from './views/profile.js';
+import { profilePage, flipCard, unflipCards } from './views/profile.js';
 import { learnPage } from './views/school.js';
 import { closetCallButton, closetCalled, closetForm, closetPicker, closetStage, rackReady } from './views/closet.js';
 import { RACK_MAX, demoScan, rackPieces } from './lib/closet.js';
@@ -111,24 +119,14 @@ async function refresh(isBackground = false) {
     const prevAura = S.store?.auraPoints;
     const prevLevel = S.store?.level?.level;
     const prevRefs = new Set((S.store?.recentRewards || []).map((reward) => reward.ref));
-    const clashWas = S.store ? S.store.clashUnlocked !== false : null; // null on first load: no unlock moment
+    const wasOpen = S.store ? { closet: closetOpen(), entry: enterOpen() } : null; // null on first load: no unlock moment
     S.store = nextStore;
-    S.clashJustOpened = clashWas === false && nextStore.clashUnlocked !== false;
-    const justOpened = S.clashJustOpened;
+    S.justOpened = wasOpen ? unlockNote(wasOpen) : '';
+    const justOpened = S.justOpened;
     if (S.saving?.length) { const ids = new Set(nextStore.wardrobe.map((item) => item.id)); S.saving = S.saving.filter((job) => !(job.status === 'done' && ids.has(job.itemId))); }
     let rewardNote = '';
     if (prevAura != null && data.auraPoints > prevAura) rewardNote = celebrate(data.auraPoints - prevAura, prevLevel, prevRefs);
-    if (justOpened && S.modal !== 'reward') rewardNote = rewardNote ? `${rewardNote} · ${COPY.allOpen}` : COPY.allOpen; // a level-up says it in its sheet
-
-    if (
-      S.store.tasteMatch?.unlocked &&
-      S.store.tasteMatch.votes >= 20 &&
-      S.store.tasteMatch.votes !== S.voteCountSeen &&
-      S.store.tasteMatch.votes % 20 === 0
-    ) {
-      S.voteCountSeen = S.store.tasteMatch.votes;
-      S.modal = 'taste';
-    }
+    if (justOpened && S.modal !== 'reward') rewardNote = rewardNote ? `${rewardNote} · ${justOpened.note}` : justOpened.note; // a level-up says it in its sheet
 
     const win = unseenWin();
     if (win) { S.win = win; S.modal = 'win'; }
@@ -157,19 +155,26 @@ function unseenWin() {
   return fresh[0];
 }
 
-const REWARD_LABELS = { vote: 'Vote', critique: 'Critique', entry: 'Look entered', streak: 'Daily streak', taste: 'Taste Match unlocked', starter: 'Starter quest', win: 'Challenge won', legacy: 'AURA' };
+const REWARD_LABELS = { vote: 'Vote', critique: 'Critique', entry: 'Look entered', streak: 'Daily streak', taste: 'Vote', starter: 'Starter quest', win: 'Challenge won', legacy: 'AURA' };
+
+// What the last refresh opened: the Wardrobe (level 1), clash entries (Chapter I), or both.
+function unlockNote(was) {
+  const entry = !was.entry && enterOpen(); const closet = !was.closet && closetOpen();
+  if (!entry && !closet) return '';
+  return { note: [closet && COPY.closetUnlocked, entry && COPY.entriesUnlocked].filter(Boolean).join(' · '), view: entry ? 'Battle' : 'Wardrobe' };
+}
 
 // Small gains get a toast; a level-up or a win gets the full reward sheet.
 // Returns the toast text, shown after the next render.
 function celebrate(gain, prevLevel, prevRefs) {
-  const unlocked = S.clashJustOpened; S.clashJustOpened = false; // said once, by this sheet or the toast
+  const unlocked = S.justOpened; S.justOpened = ''; // said once, by this sheet or the toast
   const fresh = (S.store.recentRewards || []).filter((reward) => !prevRefs.has(reward.ref));
   const won = fresh.some((reward) => reward.kind === 'win');
   const level = S.store.level || { level: 1 };
   const levelUp = prevLevel != null && level.level > prevLevel;
-  if (won || levelUp) {
+  if (won || levelUp || unlocked?.view === 'Battle') { // finishing Chapter I gets the sheet too
     const sources = [...new Set(fresh.map((reward) => REWARD_LABELS[reward.kind] || 'AURA'))];
-    S.reward = { from: levelUp ? 0 : S.auraShown ?? 0, to: S.store.aura || 0, gain, won, levelUp, level, sources, unlocked: Boolean(unlocked) };
+    S.reward = { from: levelUp ? 0 : S.auraShown ?? 0, to: S.store.aura || 0, gain, won, levelUp, level, sources, unlocked };
     S.modal = 'reward';
     return '';
   }
@@ -258,12 +263,16 @@ function applyLocation() {
   S.sheetId = S.modal ? where.id : '';
   if (S.modal === 'enter-challenge') S.challengeId = where.id;
   S.sheetPushed = Boolean(history.state?.sheet);
+  if (S.modal !== 'add-item') S.addFor = false;
 }
 
 // Page changes cross-fade with a View Transition; the header and tab bar keep their own names, so they stay still.
 // kind "page" fades the content up; kind "grow" leaves the page still and morphs one named element.
 function transition(update, kind = 'page') {
   if (!document.startViewTransition || reduced()) { update(); return Promise.resolve(); }
+  // a move to another section of the wall slides it; anything within one section cross-fades
+  const slide = kind === 'page' ? slideTo(root.querySelector('.app-shell')?.dataset.section) : '';
+  if (slide) kind = `slide-${slide}`;
   document.documentElement.dataset.vt = kind;
   const vt = document.startViewTransition(update);
   vt.ready.catch(() => { }); // a newer transition skipped this one: nothing to do
@@ -286,7 +295,7 @@ function go(view, { keepQuery = false } = {}) {
   if (!viewOpen(asked)) { toast(COPY.lockToast); return Promise.resolve(); } // a locked page never opens
   const next = asked;
   const changed = next !== S.view;
-  if (changed) S.closetCalled = false;
+  if (changed) { S.closetCalled = false; S.wardrobeQuery = ''; }
   if (changed && S.view === 'Learn') { S.lesson = null; S.exam = null; }
   S.view = next;
   if (DEFAULT_FILTER[next]) S.filter = DEFAULT_FILTER[next];
@@ -299,12 +308,13 @@ function go(view, { keepQuery = false } = {}) {
 }
 
 function openSheet(name, trigger, id = '') {
-  // Below level 1 the Wardrobe and Clash are locked: their sheets say so, and a streak star leads to a lesson.
+  // Below level 1 the Wardrobe is locked and a streak star leads to a lesson; entering waits for Chapter I.
   if (name === 'daily-fit' && !closetOpen()) { go('Learn'); return; }
-  if ((name === 'add-item' && !closetOpen()) || (name === 'enter-challenge' && !clashOpen())) { toast(COPY.lockToast); return; }
+  if (name === 'add-item' && !closetOpen()) { toast(COPY.lockToast); return; }
+  if (name === 'enter-challenge' && !enterOpen()) { openSheet('locked-entry', trigger); return; }
   S.opener = trigger;
-  if (name === 'enter-challenge') { if (S.rackFor !== id) { S.rack = []; S.rackFor = id; } S.closetScan = null; S.challengeId = id; }
-  if (name === 'add-item') S.addQueue = false;
+  if (name === 'enter-challenge') { if (S.rackFor !== id) { S.rack = []; S.rackFor = id; } S.rackQuery = ''; S.rackCat = 'All pieces'; S.closetScan = null; S.challengeId = id; }
+  if (name === 'add-item') { S.addQueue = false; S.addFor = false; }
   if (name === 'daily-fit' && tutorialOn() && !S.tutorial.star) saveTutorial({ ...S.tutorial, star: true }); // the tutorial's last step
   if (URL_SHEETS.has(name)) { history.pushState({ sheet: true }, '', urlFor(S.view, name, id)); S.sheetPushed = true; }
   grow(growSource(name, id), () => { S.modal = name; S.sheetId = id; render(); });
@@ -352,7 +362,7 @@ const MORPH = {
     beforeAttributeUpdated: (name, _node, kind) => !(kind === 'remove' && name.startsWith('data-js-')),
   },
 };
-const paint = (html) => { Idiomorph.morph(root, html, MORPH); develop(root); };
+const paint = (html) => { Idiomorph.morph(root, html, MORPH); develop(root); syncMirror(root); };
 const pageKey = () => (S.view || 'Learn').toLowerCase().replace(/\s+/g, '-');
 let shownModal = '';
 const tweened = new WeakSet(); // a tween plays once per node, not on every morph
@@ -378,14 +388,15 @@ function render() {
   if (S.modal || (S.view === 'Learn' && (S.lesson || S.exam))) S.closetCalled = false; // a sheet or a lesson takes over
   const firstPaint = !S.countersShown;
   // A new id per page means the page's nodes are new, so its entrance plays once; re-renders morph in place.
-  paint(`<div class="app-shell">
+  paint(`<div class="app-shell" data-section="${section()}">
     <a class="skip-link" href="#main-content">Skip to content</a>
+    ${roomLayer()}
     ${isPhone() ? '' : sidebar(firstPaint)}
     <main class="main-area" id="main-content"><header class="topbar">
 
       <span class="mobile-brand">AURA <i>Fit &amp; Clash</i></span><div class="topbar-spacer"></div>
-      ${clashOpen() ? `<label class="search-box">${I('Search', 17)}<input id="theme-search" type="search" placeholder="Search challenges…" aria-label="Search challenges" value="${e(S.query)}"></label><button class="search-jump" data-action="search" aria-label="Search challenges">${I('Search', 19)}</button>
-      <button class="spark-button" aria-label="Play a round" title="Play a round" data-view="Battle">${sparkle()}</button>` : ''}
+      <label class="search-box">${I('Search', 17)}<input id="theme-search" type="search" placeholder="Search challenges…" aria-label="Search challenges" value="${e(S.query)}"></label><button class="search-jump" data-action="search" aria-label="Search challenges">${I('Search', 19)}</button>
+      <button class="spark-button" aria-label="Play a round" title="Play a round" data-view="Battle">${sparkle()}</button>
       ${closetCallButton()}
       <span class="avatar-wrap"><button class="avatar-button" data-action="profile" aria-label="Open profile, level ${levelOf(S.store).level}">${avatar(S.store.avatarPath, S.store.name)}</button><span class="level-pip" aria-hidden="true">${levelOf(S.store).level}</span></span>
     </header><div class="content-wrap view-enter" id="page-${pageKey()}">${renderPage()}</div>${closetCalled()}${coachDock()}${mobileTabs()}</main>
@@ -405,11 +416,29 @@ function markEntrancesDone() {
   }), 1800);
 }
 
+// A rail that swipes (phones) opens on the lesson being studied, the diary on today; after that the player's scroll is theirs.
+function showCurrentTag() {
+  root.querySelectorAll('.tags:not([data-js-placed]), .diary-week:not([data-js-placed])').forEach((rail) => {
+    rail.dataset.jsPlaced = '1';
+    const tag = rail.querySelector('.tag.is-now, .tag.is-rest, .tag.is-current, li.is-today');
+    if (tag) rail.scrollLeft += tag.getBoundingClientRect().left + tag.offsetWidth / 2 - (rail.getBoundingClientRect().left + rail.clientWidth / 2);
+  });
+}
+
+// Days away, and the streak with them (the server calls him dramatic then): he sulks, once a visit.
+let sulked = false;
+function sulkOverStreak() {
+  if (sulked || !S.user || S.modal || S.store?.closet?.mood !== 'dramatic') return;
+  sulked = true;
+  toast(S.store.closet.line, EXPRESSIONS.streakLost);
+}
+
 function afterRender() {
   if (S.view === 'Learn') loadLessons();
   keepToast();
   placeTabInk();
   markEntrancesDone();
+  showCurrentTag();
   const closed = shownModal && !S.modal ? shownModal : '';
   shownModal = S.modal;
   if (S.modal) enterDialog(root.querySelector('[role="dialog"]'), S.opener);
@@ -424,16 +453,17 @@ function afterRender() {
   S.dealIn = false;
   coachAfterRender();
   coachLesson(S.view === 'Learn' && !S.exam && !S.modal ? S.lesson : null);
+  sulkOverStreak();
   openSharedChallenge();
 }
 
 // A challenge shared through the landing page opens once, after sign-in and the quiz/tutorial are out of the way.
-// Its id becomes S.clashPass: below level 1 that clash alone may be judged (votes carry it as `shared`).
+// Its id becomes S.focusChallenge, so Battle shows that clash first.
 function openSharedChallenge() {
-  if (!S.user || !S.store || S.modal || (S.tutorial?.mode === 'on' && closetOpen()) || S.finishPending || S.pendingSheet) return;
+  if (!S.user || !S.store || S.modal || (tutorialOn() && currentStep() && closetOpen()) || S.finishPending || S.pendingSheet) return;
   let id = null;
   try { id = localStorage.getItem('aura:shared-challenge'); if (id) localStorage.removeItem('aura:shared-challenge'); } catch { return; /* private mode */ }
-  if (id && (S.store.challenges || []).some((challenge) => challenge.id === id)) { S.clashPass = id; openSheet('challenge', null, id); }
+  if (id && (S.store.challenges || []).some((challenge) => challenge.id === id)) { S.focusChallenge = id; openSheet('challenge', null, id); }
 }
 
 // The tutorial rings the one thing to tap on the step's page, and ends with a finish sheet.
@@ -443,7 +473,7 @@ function coachAfterRender() {
   const step = tutorialOn() ? currentStep() : duel ? duelStep() : null;
   if (!step) hideVeil();
   // Below level 1 the lesson is the only step, so the tutorial stays open for the steps level 1 brings.
-  if (tutorialOn() && !step && !S.modal && closetOpen() && clashOpen()) {
+  if (tutorialOn() && !step && !S.modal && closetOpen() && enterOpen()) {
     saveTutorial({ ...S.tutorial, mode: 'done' });
     S.duelOffered = true; // one celebration at a time: the clash tutorial waits for the next visit
     // after a vote, the pick's crowd reveal plays first
@@ -461,9 +491,8 @@ function coachAfterRender() {
   const plan = coachPlan(step);
   const holes = plan?.holes ? [...root.querySelectorAll(plan.holes)] : [];
   const target = plan?.point ? root.querySelector(plan.point) : null;
-  // Only what the step needs stays lit and clickable. A wanted target that isn't on screen yet
-  // (still rendering) lifts the veil rather than shutting the player in.
-  if (plan && (holes.length || !plan.holes)) showVeil(holes, target); else hideVeil();
+  // The page is never locked: he only points. A wanted target that isn't on screen yet sends him off.
+  if (plan && (holes.length || !plan.holes)) showVeil(target); else hideVeil();
   // data-js-* survives morphs, so the ring's pulse keeps going across re-renders
   root.querySelectorAll('[data-js-coach]').forEach((node) => { if (node !== target) delete node.dataset.jsCoach; });
   if (!target || target.dataset.jsCoach) return;
@@ -484,28 +513,36 @@ function offerDuelTutorial() {
 }
 
 function sidebar(firstPaint = false) {
-  const nav = views().map((label) => (tabLocked(label)
-    ? `<button class="nav-item is-locked" data-action="tab-locked" aria-disabled="true" aria-label="${e(COPY.lockedLabel(NAV_LABELS[label] || label))}">${I(label, 23)}<span>${NAV_LABELS[label] || label}</span><i class="nav-lock" aria-hidden="true">${I('Lock', 11)}<b>${e(COPY.lockBadge)}</b></i></button>`
-    : `<button class="nav-item ${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 23)}<span>${NAV_LABELS[label] || label}</span></button>`)).join('');
-  return `<aside id="side-menu" class="sidebar ${firstPaint ? 'is-first' : ''}"><button class="brand-mark" data-view="Learn"><span>AURA:</span><em>Fit &amp; Clash</em></button>${streakStar(S.store.streak || 0, !!S.store.mirrorToday)}<nav class="side-nav" aria-label="Main navigation">${nav}</nav>${auraMeter()}<div class="sidebar-bottom"><button data-modal="how-to">${I('Help', 17)} How to play</button><button data-modal="sign-out">${I('Profile', 17)} Sign out</button></div></aside>`;
+  const nav = views().map((label) => {
+    const locked = tabLocked(label); const name = NAV_LABELS[label] || label;
+    const badge = locked ? `<i class="nav-lock" aria-hidden="true">${I('Lock', 11)}<b>${e(COPY.lockBadge)}</b></i>` : '';
+    // a locked tab only says why
+    if (locked) return `<button class="nav-item is-locked" data-action="tab-locked" aria-disabled="true" aria-label="${e(COPY.lockedLabel(name))}">${I(label, 23)}<span>${name}</span>${badge}</button>`;
+    return `<button class="nav-item ${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 23)}<span>${name}</span></button>`;
+  }).join('');
+  return `<aside id="side-menu" class="sidebar ${firstPaint ? 'is-first' : ''}"><button class="brand-mark" data-view="Learn"><span>AURA:</span><em>Fit &amp; Clash</em></button>${streakSeal(S.store.streak || 0)}<nav class="side-nav" aria-label="Main navigation">${nav}</nav>${auraMeter()}<div class="sidebar-bottom"><button data-modal="how-to">${I('Help', 17)} How to play</button><button data-modal="sign-out">${I('Profile', 17)} Sign out</button></div></aside>`;
 }
 
-// Wardrobe and Clash are locked slots below level 1: they keep their place, muted, and only say why.
+// The Wardrobe is a locked slot below level 1: it keeps its place, muted, and only says why.
 const tabLocked = (label) => Boolean(TAB_FEATURE[label]) && !featureOpen(TAB_FEATURE[label]);
 
 // Lifetime AURA as a level: the ring fills toward the next level (full, with no "x / y", at the top level).
 function auraMeter() {
   const level = levelOf(S.store);
-  return `<button class="aura-meter-side" data-modal="ranks" aria-label="AURA level ${level.level}, ${e(level.rank)}. See all AURA levels"><span class="meter-label">AURA</span><div class="meter-ring" role="img" aria-label="${atTop(level) ? `Level ${level.level}, top level` : `Level ${level.level}, ${level.into} of ${level.cost} AURA to the next level`}" data-aura="${S.store.aura || 0}" data-level="${level.level}" style="--aura-pct:${S.auraShown ?? 0}"><span data-count="${level.level}">${S.countersShown ? level.level : 0}</span></div>${atTop(level) ? '' : `<small>${level.into} / ${level.cost}</small>`}<p>${e(level.rank)}</p></button>`;
+  return `<button class="aura-meter-side" data-modal="ranks" aria-label="AURA level ${level.level}, ${e(level.rank)}. See all AURA levels"><span class="meter-label">AURA</span><div class="meter-ring" role="img" aria-label="${atTop(level) ? `Level ${level.level}, top level` : `Level ${level.level}, ${level.into} of ${level.cost} AURA to the next level`}" data-aura="${S.store.aura || 0}" data-level="${level.level}" style="--aura-pct:${S.auraShown ?? 0}"><em class="meter-level" aria-hidden="true">Level</em><span data-count="${level.level}">${S.countersShown ? level.level : 0}</span></div>${atTop(level) ? '' : `<small>${level.into} / ${level.cost}</small>`}<p>${e(level.rank)}</p></button>`;
 }
 
-// Phones: Learn · Clash · ★ · Wardrobe · Me. Locked tabs hold their slot, so the star stays centred.
+// Phones: Learn · Clash · seal · Wardrobe · Me. Locked tabs hold their slot, so the seal stays centred.
 function mobileTabs() {
   if (!isPhone()) return '';
-  const tab = (label) => tabLocked(label)
-    ? `<button class="is-locked" data-action="tab-locked" aria-disabled="true" aria-label="${e(COPY.lockedLabel(NAV_LABELS[label] || label))}">${I(label, 21)}<i class="tab-lock" aria-hidden="true">${I('Lock', 10)}<b>${e(COPY.lockBadge)}</b></i><span>${NAV_LABELS[label] || label}</span></button>`
-    : `<button class="${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 21)}<span>${NAV_LABELS[label] || label}</span></button>`;
-  return `<nav class="mobile-tabbar" aria-label="Main navigation">${tab('Learn')}${tab('Battle')}<div class="tab-star">${streakStar(S.store.streak || 0, !!S.store.mirrorToday)}</div>${tab('Wardrobe')}${tab('Profile')}</nav>`;
+  const tab = (label) => {
+    const locked = tabLocked(label); const name = NAV_LABELS[label] || label;
+    const badge = locked ? `<i class="tab-lock" aria-hidden="true">${I('Lock', 10)}<b>${e(COPY.lockBadge)}</b></i>` : '';
+    // a locked tab only says why
+    if (locked) return `<button class="is-locked" data-action="tab-locked" aria-disabled="true" aria-label="${e(COPY.lockedLabel(name))}">${I(label, 21)}${badge}<span>${name}</span></button>`;
+    return `<button class="${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 21)}<span>${name}</span></button>`;
+  };
+  return `<nav class="mobile-tabbar" aria-label="Main navigation">${tab('Learn')}${tab('Battle')}<div class="tab-seal">${streakSeal(S.store.streak || 0)}</div>${tab('Wardrobe')}${tab('Profile')}</nav>`;
 }
 
 function renderPage() {
@@ -523,6 +560,7 @@ function renderPage() {
 
 function renderAuth() {
   hideVeil();
+  clearShot(); // a snapshot never outlives its player
   if (!hasSupabaseConfig && !isDemo) {
     paint(`<main class="auth-shell"><section class="auth-screen setup-screen"><div class="auth-card"><h2>Connect Supabase to start.</h2><p>Copy <code>.env.example</code> to <code>.env.local</code>, add your project URL and publishable key, then restart the dev server.</p><div class="auth-demo-note">Previewing the interface only? Run with <code>VITE_DEMO=1</code>.</div></div></section></main>`);
     return;
@@ -682,8 +720,10 @@ root.addEventListener('change', (event) => {
   if (event.target.closest('[data-closet-form]') && S.closetScan && S.closetScan.verdict !== 'scanning') { S.closetScan = null; paintCloset(); }
   const shot = event.target.closest('.fit-drop')?.querySelector('.fit-shot'); const file = event.target.files?.[0];
   if (!shot) return;
-  shot.querySelector('img') && URL.revokeObjectURL(shot.querySelector('img').src);
-  shot.innerHTML = file ? `<img src="${URL.createObjectURL(file)}" alt="">` : '';
+  const old = shot.querySelector('img')?.getAttribute('src');
+  if (old && old !== S.mirrorShotUrl) URL.revokeObjectURL(old);
+  const src = file ? URL.createObjectURL(file) : S.mirrorShotUrl; // clearing the picker brings the mirror shot back
+  shot.innerHTML = src ? `<img src="${src}" alt="">` : '';
 });
 
 // Add piece: each photo becomes one review row per garment (see lib/pieceQueue.js).
@@ -714,6 +754,9 @@ root.addEventListener('submit', (event) => { const handler = SUBMITS[event.targe
 
 root.addEventListener('input', (event) => {
   const { id, value } = event.target;
+  if (id === 'rack-search') { S.rackQuery = value; paintCloset(); }
+  else if (id === 'wardrobe-search') { S.wardrobeQuery = value; render(); }
+  if (id === 'wardrobe-sort') { const pick = () => { S.wardrobeSort = value; render(); }; flip(() => root, '.wardrobe-card', pick); }
   if (id === 'theme-search' || id === 'explore-search') {
     S.query = value;
     clearTimeout(S.searchTimer);
@@ -735,7 +778,16 @@ async function actionClick(event, node) {
   const action = node.dataset.action;
   const id = node.dataset.id;
   if (/^(lesson|exam)-/.test(action) && schoolAction(action, id)) return; // Style School (src/lib/school.js)
+  if (action === 'mirror-open') { openMirror(render); return; }
+  if (action === 'mirror-snap') { snapMirror(render); return; }
+  if (action === 'mirror-retake') { clearShot(); openMirror(render); return; }
+  if (action === 'mirror-enter') { // the shot waits in S while the player picks a clash below
+    if (!enterOpen()) openSheet('locked-entry', node);
+    else root.querySelector('.clash-lobby')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
   if (calibrationAction(action, id)) return; // the first-run quiz and placement check (src/views/calibration.js)
+  if (action === 'flip-card') { flipCard(node.closest('.stat-card')); return; }
   if (action === 'self-check') { // Then vs Now: tags kept in this browser only
     const key = `aura-selfcheck:${id}`; const tag = node.dataset.tag;
     let tags = []; try { tags = JSON.parse(localStorage.getItem(key) || '[]'); } catch { /* bad JSON */ }
@@ -785,6 +837,8 @@ async function actionClick(event, node) {
   else if (action === 'fit-retry') { const job = S.fitJobs.find((row) => row.key === id); if (job) { if (S.modal) closeSheet(); runFitCheck(job); } }
   else if (action === 'dismiss-fit') dismissFit(id);
   else if (action === 'rack-toggle') toggleRack(id);
+  else if (action === 'rack-filter') { S.rackCat = id; node.parentElement.querySelectorAll('button').forEach((chip) => { const on = chip === node; chip.classList.toggle('chosen', on); chip.setAttribute('aria-pressed', String(on)); }); paintCloset(); }
+  else if (action === 'closet-add') { openSheet('add-item', node, S.rackCat === 'All pieces' ? '' : S.rackCat.toLowerCase()); S.addFor = true; }
   else if (action === 'comment-tag' && S.commentPick) {
     const tags = S.commentPick.tags; const tag = node.dataset.tag;
     S.commentPick.tags = tags.includes(tag) ? tags.filter((item) => item !== tag) : [...tags, tag];
@@ -813,6 +867,12 @@ function dismissSheet() {
   S.sheetPushed = false;
 }
 
+// Added from the entry sheet: go back to it (the rack is kept), otherwise just close.
+function leaveAddSheet() {
+  if (S.addFor && S.sheetPushed && history.state?.sheet) history.back();
+  else dismissSheet();
+}
+
 const liveOnly = () => { if (!isDemo) return true; toast('Connect Supabase to save changes in design preview.'); return false; };
 
 // Empty file inputs still post an empty part; drop them so the server sees "no photo".
@@ -833,7 +893,7 @@ async function addWardrobeItem(event) {
     if (S.addQueue && !list?.querySelector('.queue-row[data-piece]')) throw new Error(NOT_A_PHOTO); // photos picked, none readable
     if (!list?.querySelector('.queue-row[data-piece]')) { // no photo: the manual fields
       const { tidy } = await api('/items', { method: 'POST', form: withoutEmptyFiles(new FormData(formNode)) });
-      dismissSheet(); await refresh(); toast(tidy?.message || 'Added to your wardrobe.');
+      leaveAddSheet(); await refresh(); toast(tidy?.message || 'Added to your wardrobe.');
       return;
     }
     const forms = await queuedForms(list);
@@ -842,7 +902,8 @@ async function addWardrobeItem(event) {
     const jobs = forms.map(({ id, fields, ready }) => ({ key: `save-${saveSeq += 1}`, pieceId: id, name: fields.name || 'New piece', category: fields.category, status: 'saving', ready }));
     S.saving = [...(S.saving || []), ...jobs];
     resetQueue(); S.addQueue = false;
-    if (S.view === 'Wardrobe') { dismissSheet(); render(); } else leaveTo('Wardrobe'); // the cards are where the player can see them
+    if (S.addFor) leaveAddSheet();
+    else if (S.view === 'Wardrobe') { dismissSheet(); render(); } else leaveTo('Wardrobe'); // the cards are where the player can see them
     toast(jobs.length === 1 ? 'Saving in the background…' : `Saving ${jobs.length} pieces in the background…`);
     runSaves(jobs);
   });
@@ -906,6 +967,8 @@ function enterChallenge(event) {
   event.preventDefault();
   const formNode = event.target; const form = withoutEmptyFiles(new FormData(formNode));
   if (!rackReady()) return; // the rack isn't a whole outfit yet: C.L.O.S.E.T. is already saying why
+  const held = !form.get('worn_photo') && S.mirrorShot;
+  if (held) form.set('worn_photo', held);
   if (!form.get('worn_photo')) { toast('Add a mirror selfie.'); return; }
   form.set('challenge_id', S.challengeId);
   // The rack's hanging order is the order the server reports unseen slots in.
@@ -915,7 +978,7 @@ function enterChallenge(event) {
   const challenge = S.store.challenges.find((row) => row.id === S.challengeId);
   S.fitJobs.filter((row) => row.challengeId === S.challengeId).forEach((row) => dismissFit(row.key, false));
   // The scan plays in the sheet; if the player closes it mid-scan, the background notice takes over.
-  const job = { key: `fit-${fitSeq += 1}`, challengeId: S.challengeId, title: challenge?.title || 'the challenge', form, labels, pieces, inSheet: true, photo: URL.createObjectURL(form.get('worn_photo')), status: 'checking' };
+  const job = { key: `fit-${fitSeq += 1}`, challengeId: S.challengeId, title: challenge?.title || 'the challenge', form, labels, pieces, inSheet: true, photo: URL.createObjectURL(form.get('worn_photo')), usedShot: Boolean(held), status: 'checking' };
   S.fitJobs = [...S.fitJobs, job];
   S.closetScan = { verdict: 'scanning' }; paintCloset();
   runFitCheck(job);
@@ -939,6 +1002,7 @@ async function runFitCheck(job) {
       if (fake.v.status === 'fail') { const error = new Error('Archive mismatch.'); error.status = 422; error.data = { verification: fake.v, closet: fake.closet }; throw error; }
     } else { const made = await api('/entries', { method: 'POST', form: job.form }); job.v = made.verification; job.closet = made.closet; }
     job.status = 'entered';
+    if (job.usedShot) clearShot();
   } catch (error) {
     job.closet = error.data?.closet || null;
     if (error.status === 422 && error.data?.verification) { job.status = 'rejected'; job.v = error.data.verification; job.message = error.message; }
@@ -1005,11 +1069,13 @@ const FIT_NOTE = {
   error: (job) => ['Not entered', job.message],
 };
 
+const FIT_FACE = { checking: EXPRESSIONS.scanning, entered: EXPRESSIONS.correct, rejected: EXPRESSIONS.wrong };
+
 function notifyFit(job) {
   if (!document.hidden || window.Notification?.permission !== 'granted') return;
   const [title, body] = FIT_NOTE[job.status](job);
   try {
-    const note = new Notification(`AURA · ${title}`, { body, tag: job.key, icon: '/favicon.svg' });
+    const note = new Notification(`AURA · ${title}`, { body, tag: job.key, icon: '/favicon.png' });
     note.onclick = () => { window.focus(); note.close(); if (job.status !== 'busy' && job.status !== 'error') openSheet('fit-result', null, job.key); };
   } catch { /* some mobile browsers only notify from a service worker; the in-app notice still shows */ }
 }
@@ -1030,7 +1096,7 @@ function fitNotices() {
     rejected: `<button class="link-button" data-modal="fit-result" data-id="${e(job.key)}">See why</button>`,
     busy: `<button class="link-button" data-action="fit-retry" data-id="${e(job.key)}">Try again</button>`,
   }[job.status] || '');
-  return `<div class="fit-notices" role="status" aria-live="polite">${jobs.map((job) => { const [title, line] = FIT_NOTE[job.status](job); return `<article class="fit-notice is-${job.status}" id="${e(job.key)}"><span class="fit-notice-shot"><img src="${e(job.photo)}" alt="">${job.status === 'checking' ? '<i class="scan-line" aria-hidden="true"></i>' : ''}</span><div class="fit-notice-copy"><strong>${e(title)}</strong><small>${e(line)}</small><span class="fit-notice-actions">${actions(job)}</span></div>${close(job)}</article>`; }).join('')}</div>`;
+  return `<div class="fit-notices" role="status" aria-live="polite">${jobs.map((job) => { const [title, line] = FIT_NOTE[job.status](job); return `<article class="fit-notice is-${job.status}" id="${e(job.key)}"><span class="fit-notice-shot"><img src="${e(job.photo)}" alt="">${job.status === 'checking' ? '<i class="scan-line" aria-hidden="true"></i>' : ''}</span>${FIT_FACE[job.status] ? closet2dTag(FIT_FACE[job.status], { kind: 'c2-toast' }) : ''}<div class="fit-notice-copy"><strong>${e(title)}</strong><small>${e(line)}</small><span class="fit-notice-actions">${actions(job)}</span></div>${close(job)}</article>`; }).join('')}</div>`;
 }
 
 function saveAiTidy(event) {
@@ -1044,7 +1110,8 @@ function saveAiTidy(event) {
 // Today's fit: a mirror photo keeps the streak and joins the profile gallery. The preview fakes it locally.
 async function postMirror(event) {
   event.preventDefault();
-  const formNode = event.target; const file = formNode.querySelector('[name=worn_photo]')?.files?.[0];
+  const formNode = event.target; const picked = formNode.querySelector('[name=worn_photo]')?.files?.[0];
+  const file = picked || S.mirrorShot;
   if (!file) { toast('Add a mirror photo of today’s outfit.'); return; }
   const kept = S.store.mirrorToday; const before = S.store.streak || 0;
   if (isDemo) {
@@ -1052,12 +1119,13 @@ async function postMirror(event) {
     const streak = kept ? before : before + 1; const reward = 5 * Math.min(Math.max(streak, 1), 7);
     let store = { ...S.store, mirrors: [photo, ...(S.store.mirrors || [])], mirrorToday: true, streak, weekActivity: kept ? S.store.weekActivity : [...(S.store.weekActivity || []), photo] };
     if (!kept) { store = demoGrant(store, 'streak', reward, `streak:${date}`); store.today = { ...store.today, streakPaid: true, streakReward: reward }; }
-    S.store = store; dismissSheet(); render(); if (!kept) rewardToast(`+${reward} AURA · Day ${streak}`);
+    S.store = store; if (!picked) clearShot(); dismissSheet(); render(); if (!kept) rewardToast(`+${reward} AURA · Day ${streak}`);
     return;
   }
   await submitting(formNode, async () => {
     const form = new FormData(); form.set('photo', file, file.name || 'mirror.jpg');
     const made = await api('/mirror', { method: 'POST', form });
+    if (!picked) clearShot();
     dismissSheet(); await refresh();
     if (!kept) rewardToast(`Day ${Number(made?.streak) || before + 1}`);
   });
@@ -1104,10 +1172,10 @@ function notePick(voteId, winner, split) {
   S.commentPick = winner.practice ? null : { voteId, winner, tags: [], body: '' };
 }
 
-// Where earned AURA lands: the sidebar ring on desktop, the level pip by the avatar on phones.
+// Where earned AURA lands: the sidebar ring on desktop, the Me tab on phones.
 function auraTarget() {
   const ring = root.querySelector('.meter-ring'); const box = ring?.getBoundingClientRect();
-  return box && box.width && box.right > 0 && box.left < window.innerWidth ? ring : root.querySelector('.level-pip');
+  return box && box.width && box.right > 0 && box.left < window.innerWidth ? ring : root.querySelector('.mobile-tabbar [data-view="Profile"]');
 }
 
 // Optimistic: the card goes at once and the request runs behind it; a failure puts it back.
@@ -1130,9 +1198,6 @@ async function castVote(direction) {
   if (S.voteBusy) { S.beat?.skip(); return; }
   if (S.tutorialPick || S.commentPick) return; // the last pick's comment (or Skip) comes first
   const pair = getMatchup(); if (!pair) { toast('No open matchups yet. Join a challenge in Explore.'); return; }
-  // Below level 1 only the clash a shared invite link opened may be judged; the server checks `shared` too.
-  const shared = !pair.tutorial && !pair.practice && S.clashPass && pair.left.challenge_id === S.clashPass ? S.clashPass : '';
-  if (!pair.tutorial && !clashOpen() && !shared) { toast(COPY.lockToast); return; }
   S.voteBusy = true;
   const side = direction < 0 ? 'left' : 'right';
   const winner = direction < 0 ? pair.left : pair.right;
@@ -1168,7 +1233,6 @@ async function castVote(direction) {
     S.store = demoGrant(S.store, 'starter', 10, 'starter:vote');
     if (votes === 20 && !pair.practice) S.store = demoGrant(S.store, 'taste', 25, 'taste');
     const note = S.store.auraPoints > prevAura ? celebrate(S.store.auraPoints - prevAura, prevLevel, prevRefs) : '';
-    if (votes === 20 && !pair.practice && S.modal !== 'reward') S.modal = 'taste';
     await stamp;
     S.voteBusy = false; S.sessionPicks += 1; S.dealIn = true;
     notePick(voteId, winner, demoSplit(forecast(winner.elo, loser.elo), S.sessionPicks));
@@ -1178,7 +1242,7 @@ async function castVote(direction) {
     return;
   }
   let vote; let split;
-  try { [{ vote, split }] = await Promise.all([api(pair.practice ? '/practice-votes' : '/votes', { method: 'POST', json: { left: pair.left.id, right: pair.right.id, winner: winner.id, ...(shared ? { shared } : {}) } }), stamp]); }
+  try { [{ vote, split }] = await Promise.all([api(pair.practice ? '/practice-votes' : '/votes', { method: 'POST', json: { left: pair.left.id, right: pair.right.id, winner: winner.id } }), stamp]); }
   catch (error) {
     S.voteBusy = false;
     S.beat?.undo();
@@ -1216,16 +1280,20 @@ const finishSwipe = (event) => {
   const dx = event.clientX - S.touch.x; const duration = performance.now() - S.touch.time; const flick = Math.abs(dx) > 55 && duration < 190;
   S.touch = null; S.drag = 0; stage.classList.remove('is-dragging');
   if (Math.abs(dx) > 110 || flick) { castVote(dx < 0 ? -1 : 1); return; }
-  if (Math.abs(dx) < 8 && doubleTap(card)) return;
+  if (Math.abs(dx) < 8 && doubleTap(card, event)) return;
   stage.dataset.drag = 'none'; stage.style.removeProperty('--drag-x'); stage.style.removeProperty('--drag-p');
 };
 // Two taps on the same card within 320ms pick it (works for mouse and touch alike, unlike dblclick on phones).
 let lastTap = null;
-function doubleTap(card) {
+// One tap on the photo enlarges it once the second tap has had its 320ms to arrive.
+function doubleTap(card, event) {
+  clearTimeout(lastTap?.timer);
   if (!card) { lastTap = null; return false; }
   const now = performance.now();
   if (lastTap && lastTap.card === card && now - lastTap.time < 320) { lastTap = null; castVote(card.dataset.side === 'back' ? -1 : 1); return true; }
-  lastTap = { card, time: now }; return false;
+  const zoom = card.querySelector('.duel-zoom');
+  const timer = zoom && !event?.target?.closest?.('button') ? setTimeout(() => { if (zoom.isConnected && !S.modal) zoom.click(); }, 330) : 0;
+  lastTap = { card, time: now, timer }; return false;
 }
 root.addEventListener('pointerup', finishSwipe); root.addEventListener('pointercancel', finishSwipe);
 
@@ -1240,6 +1308,7 @@ window.addEventListener('keydown', (event) => {
 
 window.addEventListener('keydown', (event) => {
   if (S.view !== 'Battle' || S.modal || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (!root.querySelector('.duel-stage')) return; // nothing on the stage to judge (the locked scene)
   if (event.target.matches('input,textarea,select')) return;
   if (event.key === 'ArrowLeft') { event.preventDefault(); castVote(-1); }
   if (event.key === 'ArrowRight') { event.preventDefault(); castVote(1); }
@@ -1247,15 +1316,15 @@ window.addEventListener('keydown', (event) => {
 
 function rewardToast(message) {
   const region = root.querySelector('#toast-region'); if (!region) return;
-  region.innerHTML = `<div class="toast reward-toast" role="status">${sparkle()}<span>${e(message)}</span><i class="toast-timer" aria-hidden="true"></i></div>`;
+  region.innerHTML = `<div class="toast reward-toast" role="status">${closet2dTag(EXPRESSIONS.correct, { kind: 'c2-toast' })}<span>${e(message)}</span><i class="toast-timer" aria-hidden="true"></i></div>`;
   setTimeout(() => { if (region.isConnected) region.innerHTML = ''; }, 3000);
 }
 
 // A toast fired as a sheet closes can lose its region to the closing render, so afterRender puts it back.
 let liveToast = null;
-function toast(message) {
+function toast(message, mascot = '') {
   const region = root.querySelector('#toast-region'); if (!region) return;
-  const shown = { html: `<div class="toast" role="status">${I('Check', 17)}${e(message)}<i class="toast-timer" aria-hidden="true"></i></div>` };
+  const shown = { html: `<div class="toast" role="status">${mascot ? closet2dTag(mascot, { kind: 'c2-toast' }) : I('Check', 17)}${e(message)}<i class="toast-timer" aria-hidden="true"></i></div>` };
   liveToast = shown; region.innerHTML = shown.html;
   setTimeout(() => { if (liveToast !== shown) return; liveToast = null; const now = root.querySelector('#toast-region'); if (now) now.innerHTML = ''; }, 3000);
 }
@@ -1287,52 +1356,18 @@ function tween(from, to, duration, paint) {
   requestAnimationFrame(step);
 }
 
-// The sidebar streak: a four-point star that opens Today's fit. It sleeps at 0, dims its centre while today
-// is still to post, glows once today is kept, and turns gold on milestone days.
-const STAR_PATH = 'M50 2C53.5 40 64 54 98 60C64 66 53.5 80 50 118C46.5 80 36 66 2 60C36 54 46.5 40 50 2Z';
-const starMilestone = (n) => n === 7 || n === 30 || (n >= 100 && n % 100 === 0);
-function streakStar(streak, today) {
-  const state = !streak ? 'sleep' : today ? 'kept' : 'waiting';
-  // Below level 1 the mirror fit is locked with the Wardrobe: the star leads to a lesson, which keeps the streak too.
-  const open = closetOpen();
-  const label = !open ? `${streak ? `${streak} day streak. ` : ''}${COPY.streakLearn}` : { sleep: 'Start a streak: post today’s fit', waiting: `${streak} day streak. Post today’s fit to keep it`, kept: `${streak} day streak. Today’s fit posted` }[state];
-  return `<button type="button" class="streak-orbit is-${state}${streak && starMilestone(streak) ? ' is-milestone' : ''}" ${open ? 'data-modal="daily-fit"' : 'data-view="Learn"'} aria-label="${e(label)}"><span class="streak-star" aria-hidden="true"><svg viewBox="0 0 100 120"><defs><radialGradient id="streak-fill" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#2c1a1e"/><stop offset="1" stop-color="#130c0d"/></radialGradient></defs><path class="star-body" d="${STAR_PATH}"/><path class="star-inner" d="${STAR_PATH}" transform="translate(50 60) scale(.84) translate(-50 -60)"/><path class="star-shine" d="${STAR_PATH}" pathLength="100"/></svg><strong data-count="${streak}">${streak}</strong><i class="twinkle t1">${sparkle()}</i><i class="twinkle t2">${sparkle()}</i></span><small aria-hidden="true">Day Streak</small></button>`;
+// The sidebar streak: a wax seal that opens Today's fit (lib/seal.js draws and moves it).
+function streakSeal(streak) {
+  const kept = keptToday(); const face = sealFace(streak, kept);
+  // Below level 1 the mirror fit is locked with the Wardrobe: the seal leads to a lesson, which keeps the streak too.
+  const open = closetOpen(); const count = `${streak} day streak`;
+  const label = streak && kept ? count : !open ? `${streak ? `${count}. ` : ''}${COPY.streakLearn}` : streak ? `${count}. Post today’s fit to keep it` : 'Start a streak: post today’s fit';
+  return `<button type="button" class="streak-orbit is-${face.state}${face.gold ? ' is-milestone' : ''}" ${open ? 'data-modal="daily-fit"' : 'data-view="Learn"'} aria-label="${e(label)}">${sealArt(face.count)}<small aria-hidden="true">Day Streak</small></button>`;
 }
-
-// One short play of the star (shine twice round the outline, each sparkle twinkles twice, the glow swells once),
-// then it rests. Runs on first paint, on hover or focus, and with a settling pop when the streak goes up.
-let starPlaying = false;
-function playStar({ pop = false } = {}) {
-  const orbit = root.querySelector('.streak-orbit');
-  if (!orbit || starPlaying || reduced()) return;
-  const svg = orbit.querySelector('svg');
-  const rest = getComputedStyle(svg).filter;
-  const glow = rest === 'none' ? '' : `${rest} `;
-  const anims = [
-    orbit.querySelector('.star-shine').animate([{ strokeDashoffset: 0, opacity: 0 }, { opacity: 1, offset: .15 }, { opacity: 1, offset: .85 }, { strokeDashoffset: -100, opacity: 0 }], { duration: 1800, iterations: 2, easing: 'cubic-bezier(.45, 0, .55, 1)' }),
-    svg.animate([{ filter: rest }, { filter: `${glow}brightness(1.5)`, offset: .45 }, { filter: rest }], { duration: 1600, easing: 'ease-in-out' }),
-    ...[...orbit.querySelectorAll('.twinkle')].map((spark, index) => {
-      const still = getComputedStyle(spark).opacity;
-      return spark.animate([{ transform: 'scale(1) rotate(0deg)', opacity: still }, { transform: 'scale(.4) rotate(36deg)', opacity: .2, offset: .4 }, { transform: 'scale(1) rotate(90deg)', opacity: 1, offset: .8 }, { transform: 'scale(1) rotate(90deg)', opacity: still }], { duration: 1200, iterations: 2, delay: index * 600, easing: 'ease-in-out' });
-    }),
-  ];
-  // no overshoot: only the crown overshoots (DESIGN.md)
-  if (pop) anims.push(orbit.querySelector('.streak-star').animate([{ transform: 'scale(.94)', filter: 'brightness(1.5)' }, { transform: 'scale(1)', filter: 'brightness(1)' }], { duration: 600, easing: 'cubic-bezier(.22, 1, .36, 1)' }));
-  starPlaying = true;
-  Promise.all(anims.map((anim) => anim.finished.catch(() => {}))).then(() => { starPlaying = false; });
-}
-const starHover = (event) => { const orbit = event.target.closest?.('.streak-orbit'); if (orbit && !orbit.contains(event.relatedTarget)) playStar(); };
-document.addEventListener('pointerover', starHover);
-document.addEventListener('focusin', starHover);
 
 // The sidebar AURA ring fills whenever the value changes; totals count up on first paint.
 function animateDashboard() {
-  const streak = Number(S.store.streak || 0);
-  if (root.querySelector('.streak-orbit')) {
-    if (S.streakShown == null) playStar();
-    else if (streak > S.streakShown) playStar({ pop: true });
-    S.streakShown = streak;
-  }
+  playStamp(root);
   const ring = root.querySelector('.meter-ring');
   const aura = Number(ring?.dataset.aura || 0);
   const level = Number(ring?.dataset.level ?? 0);
@@ -1356,6 +1391,7 @@ window.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape' || S.modal === 'calibrate') return; // the quiz has no way out but through
   if (S.modal) closeSheet();
   else if (S.closetCalled) dismissCloset();
+  else unflipCards();
 });
 
 // Sending him away hands focus back to the button that called him.
@@ -1364,23 +1400,8 @@ function dismissCloset() {
   root.querySelector('.closet-call')?.focus({ preventScroll: true });
 }
 
-// Press and hold a profile stat card to read what it means; a mouse gets it on hover (profile.css).
-let hintTimer = 0;
-root.addEventListener('pointerdown', (event) => {
-  const card = event.target.closest?.('.stat-card[data-hint]');
-  if (!card || event.pointerType === 'mouse') return;
-  clearTimeout(hintTimer);
-  hintTimer = setTimeout(() => card.classList.add('is-hinting'), 350);
-});
-const endHint = () => {
-  clearTimeout(hintTimer);
-  root.querySelectorAll('.stat-card.is-hinting').forEach((card) => setTimeout(() => card.classList.remove('is-hinting'), 1500));
-};
-root.addEventListener('pointerup', endHint);
-root.addEventListener('pointercancel', endHint);
-root.addEventListener('contextmenu', (event) => { if (event.target.closest?.('.stat-card[data-hint]')) event.preventDefault(); });
-
 pointerEffects(root);
+initSwing();
 touchTilt(root);
 
 // What the quiz needs from the app: a store that came back from the server, and where to go next.

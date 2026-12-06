@@ -81,7 +81,7 @@ def test_ranks():
 
 
 def test_gates_and_placement_constants():
-    assert (rules.CLOSET_MIN_LEVEL, rules.CLASH_MIN_LEVEL, rules.DUEL_MIN_LEVEL, rules.LAYERED_MIN_LEVEL) == (1, 1, 2, 3)
+    assert (rules.CLOSET_MIN_LEVEL, rules.DUEL_MIN_LEVEL, rules.LAYERED_MIN_LEVEL) == (1, 2, 3)
     assert (rules.PLACEMENT_REWARD, rules.PLACEMENT_MIN_SKILL) == (100, 3)
     assert rules.CALIBRATION["skill"] == (1, 2, 3, 4)
 
@@ -186,9 +186,15 @@ def test_delta_is_positive_int(winner, loser):
     assert isinstance(rules.elo_delta(winner, loser), int) and rules.elo_delta(winner, loser) >= 1
 
 
-def test_a_first_lesson_streak_and_piece_bonus_alone_do_not_unlock_clash():
-    first_day = rules.LESSON_REWARD + rules.streak_reward(1) + rules.STARTER_REWARDS["piece"]
-    assert rules.level_for(first_day)["level"] < rules.CLASH_MIN_LEVEL
+@pytest.mark.parametrize("profile, paid, expected", [
+    ({}, ["exam:c1"], True),
+    ({"placement_passed": True}, [], True),
+    ({"clash_grandfathered": True}, [], True),
+    (None, [f"lesson:c1-l{n}" for n in range(1, 7)], False),  # lessons without the exam
+    ({"aura_points": 5000}, ["exam:c10"], False),
+])
+def test_clash_opens_after_chapter_one(profile, paid, expected):
+    assert rules.clash_open(profile, paid) is expected
 
 
 @pytest.mark.parametrize(

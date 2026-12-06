@@ -44,3 +44,14 @@
 
 /* Display headlines get the display tracking unless a rule says otherwise (:where adds no specificity). */
 :where(h1, h2, h3) { letter-spacing: var(--track-display); }
+/* The room: one warm peach wall behind the four sections (room.css). Gold shines on objects, never as body text. */
+:root {
+  --wall: #eeb38d; --wall-low: #e7a780; --wall-ink: #2a1714;
+  --card: #f0ba94; --card-edge: #d99a72; --paper: #f8d0b0;
+  --leather: #81080e; --leather-deep: #550508;
+  --crimson: #81080e; --crimson-deep: #5c060a; --muted: #46302a; --gold-ink: #5a3a0e;
+  --saffron: #f6aa37; --gold-light: #fbc66a;
+  --sidebar: #312718; --sidebar-glow: #3f301c; --sidebar-line: #5a4a33; --nav-active: #a42b27;
+  --brass: linear-gradient(180deg, #ffdf8e, #f6aa37 38%, #9a601a 62%, #f3bd5c);
+  --floor-h: 40px;
+}

@@ -1,0 +1,166 @@
+/* The phone display (ui-redesign/PHONE_UI_PROMPT.md): everywhere the bottom bar shows. Desktop keeps
+   room.css; every rule here stays inside this media query. */
+
+@media (max-width: 920px) {
+  :root { --floor-h: 46px; --bar-h: calc(68px + env(safe-area-inset-bottom)); }
+  .app-shell:has(.is-playing) { --floor-h: 22px; }
+  html { scroll-padding-bottom: calc(var(--floor-h) + var(--bar-h) + 16px); }
+  body { overflow-x: clip; }
+
+  /* the room: curtain top left, two lamps, the floor above the bar */
+  .room { inset: 0 0 var(--bar-h) 0; }
+  .room-front { bottom: var(--bar-h); }
+  .room-lamps { inset: 0 25.5% auto 29%; }
+  .room-lamps i { width: 40px; height: 62px; margin-top: -43px; }
+  .room-lamps i::after { width: 150px; height: 180px; top: calc(100% - 92px); }
+  .room-lamps i:nth-child(n + 3) { display: none; }
+  .room-curtain { width: 104px; }
+  .room-drape { inset: 0 0 var(--bar-h) 0; }
+  .room-drape .room-curtain.curtain-start { opacity: 1; }
+  .room-drape .room-curtain.curtain-end { display: none; }
+
+  /* no top bar: only the robot button, top right */
+  .app-shell .topbar { position: absolute; inset: env(safe-area-inset-top) 0 auto; height: 0; padding: 0; border: 0; }
+  .app-shell .topbar > :not(.closet-call) { display: none; }
+  .app-shell .topbar .closet-call { position: absolute; top: 8px; right: 12px; width: 48px; height: 48px; }
+  .app-shell .content-wrap { padding-inline: 16px; }
+  .app-shell .content-wrap > .page { max-width: 440px; margin-inline: auto; padding-top: calc(58px + env(safe-area-inset-top)); padding-bottom: calc(var(--floor-h) + 36px); }
+
+  /* the bottom bar: Learn, Clash, seal, Wardrobe, Me */
+  .app-shell .mobile-tabbar { height: var(--bar-h); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; background: linear-gradient(180deg, var(--sidebar-glow), var(--sidebar)); border-top: 1px solid #8a6b3c; }
+  .app-shell .mobile-tabbar > button { min-height: 52px; margin: 0 2px; border: 1px solid transparent; border-radius: var(--r-md); }
+  .app-shell .mobile-tabbar > button.active { background: linear-gradient(180deg, #b83630, var(--nav-active)); border-color: #e07a5c; }
+  .app-shell .mobile-tabbar > button.active::after { display: none; }
+  .app-shell .tab-seal { flex: 0 0 72px; }
+  .app-shell .tab-seal .streak-orbit { bottom: 6px; width: 72px; }
+  .app-shell .tab-seal .streak-seal { --seal-size: 66px; }
+
+  /* Learn (mockups/phone/1-learn.png): one rail, two columns of short tags, each hung from the rail or
+     the tag above, and the exam as a wide board on two hangers. The short tags are re-cut from the same art
+     (scripts/room_assets.py). */
+  .learn-page .room-board { width: min(100%, 300px); }
+  .learn-page .tag-rail { width: min(100%, 340px); margin: 8px auto 0; padding: 0; }
+  .learn-page .tag-rail::before { display: block; height: 36px; border-width: 0 34px; }
+  .learn-page .tags { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 140px)); justify-content: center; gap: 8px 18px; width: 298px; max-width: 100%; margin: 0 auto; padding: 21px 0 0; overflow: visible; }
+  .learn-page .tag { padding: 0; transform-origin: 50% -3px; }
+  .learn-page .tag::before { width: 10%; margin-top: -11.7%; }
+  .learn-page .tag .tag-card { aspect-ratio: 960 / 720; min-height: 0; gap: 1px; padding: 29px 6px 4px; background: url(/room/tag-ivory-short.webp) center / 100% 100% no-repeat; }
+  .learn-page .tag.is-now:not(.is-exam) .tag-card { background-image: url(/room/tag-gold-short.webp); }
+  .learn-page .tag-no { font-size: 20px; padding-bottom: 1px; border-bottom-width: 1px; }
+  .learn-page .tag-title { font-size: 13px; line-height: 1.15; }
+  .learn-page .tag-state { min-width: 24px; height: 24px; font-size: 12px; }
+  .learn-page .is-now .tag-state { padding: 0 22px; }
+  .learn-page .tag-note { display: none; }
+  .learn-page .tag.is-exam { grid-column: 1 / -1; margin-top: 6px; transform: none; }
+  .learn-page .tag.is-exam::before, .learn-page .tag.is-exam::after { content: ''; position: absolute; z-index: 1; top: -17px; left: calc(50% - 79px); width: 14px; height: 37px; margin: 0; translate: -50% 0; background: url(/room/tag-ring.webp) center / 100% 100% no-repeat; pointer-events: none; }
+  .learn-page .tag.is-exam::after { left: calc(50% + 79px); }
+  /* an odd number of lessons leaves no tag above the right hook: a chain reaches up to the row before */
+  .learn-page .tags:has(> .is-exam:nth-child(even)) > .is-exam::after { top: -136px; height: 156px; background-size: 14px 39px; background-position: bottom; background-repeat: repeat-y; z-index: 0; }
+  .learn-page .tag.is-exam .tag-card { aspect-ratio: auto; flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; min-height: 60px; padding: 8px 20px; background: url(/room/board.webp) center / 100% 100% no-repeat; }
+  .learn-page .tag.is-exam .tag-crown { display: flex; padding-right: 12px; border-right: 1px solid rgba(251, 198, 106, .45); }
+  .learn-page .tag.is-exam .tag-title { flex: 1; font-size: 21px; }
+  .learn-page .tag.is-exam .tag-state { margin: 0; min-width: 34px; height: 34px; }
+
+  .learn-page .streak-panel { flex-wrap: wrap; gap: 8px 6px; width: min(100%, 340px); margin-top: 18px; padding: 10px 8px; }
+  .learn-page .streak-panel h2 { font-size: 18px; }
+  .learn-page .week { gap: 3px; }
+  .learn-page .week li { font-size: 10px; letter-spacing: 0; gap: 4px; }
+  .learn-page .sew { width: 30px; height: 30px; }
+  .learn-page .today-pips { display: none; }
+  .learn-page .streak-side:not(:has(button)) { display: none; }
+
+  .app-shell .mobile-tabbar > button.is-locked.active { opacity: 1; }
+
+  /* Wardrobe: the controls sit on the wall; only the pieces are framed */
+  .app-shell .wardrobe-page .wall-case { padding: 0; border: 0; background: none; box-shadow: none; }
+  .app-shell .content-wrap > .page.wardrobe-page .room-board { min-height: 64px; }
+  .wardrobe-page .room-board { width: min(100%, 320px); justify-self: center; }
+  .wardrobe-page .wardrobe-toolbar { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
+  .wardrobe-page .wardrobe-toolbar > .filter-pills { grid-column: 1 / -1; min-width: 0; }
+  .wardrobe-page .wardrobe-sort { justify-self: start; }
+  .wardrobe-page .wardrobe-toolbar .page-actions { margin: 0; padding: 0; }
+  .wardrobe-page .wardrobe-grid { padding: 10px; border: 4px solid transparent; border-radius: 18px; background: linear-gradient(160deg, var(--leather-deep), #35050e) padding-box, var(--brass) border-box; box-shadow: 0 14px 26px rgba(66, 24, 14, .28); }
+  .wardrobe-page .wardrobe-grid :focus-visible { outline: 2px solid var(--leather); outline-offset: -4px; }
+
+  /* Me (mockups/phone/5-me.png): name board, two cards on the rail, the leather streak panel, a seven-day diary */
+  .profile-page .name-board { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 14px; max-width: 340px; margin-inline: auto; padding: 20px 24px; text-align: center; }
+  .profile-page .name-avatar { grid-row: 1; width: 72px; height: 72px; }
+  .profile-page .name-who { display: contents; }
+  .profile-page .name-row { grid-column: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding-left: 14px; border-left: 1px solid rgba(236, 211, 162, .4); text-align: left; }
+  .profile-page .name-row h1 { margin: 0; font-size: 24px; overflow-wrap: anywhere; }
+  .profile-page .name-quote, .profile-page .badges, .profile-page .name-edit { grid-column: 1 / -1; justify-self: center; }
+  .profile-page .name-quote { margin: 0; font-size: 13px; }
+  .profile-page .badges { margin: 0; }
+  .profile-page .me-rail { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 12px; max-width: 360px; margin: 14px auto 0; padding: 43px 6px 0; }
+  .profile-page .me-rail::before { height: 36px; border-width: 0 34px; }
+  .profile-page .me-rail .stat-card::before { width: 18px; top: calc(1.83cqw - 45px); }
+  .profile-page .me-rail .face { gap: 6px; padding: 16px 8px 10px; }
+  .profile-page .me-rail h2 { font-size: 15px; }
+  .profile-page .me-rail .stat-big { font-size: 28px; }
+  .profile-page .me-rail .stat-big small { font-size: 14px; }
+  .profile-page .me-rail p { font-size: 12px; }
+  .profile-page .me-rail .face-text { font-size: 11.5px; line-height: 1.35; }
+  .profile-page .me-rail .face > .button { padding-inline: 8px; white-space: normal; }
+  .profile-page .me-rail .stat-chip { padding-inline: 8px; font-size: 11px; text-align: center; }
+  /* the streak is a stitched leather panel under the two cards; it turns over like them */
+  .profile-page .me-rail [data-card="streak"] { grid-column: 1 / -1; color: var(--bone); }
+  .profile-page .me-rail [data-card="streak"]::before { content: none; }
+  .profile-page .me-rail [data-card="streak"] .face { min-height: 0; justify-content: center; padding: 14px 10px; border-image: none; border-radius: 18px; background: linear-gradient(160deg, var(--leather), var(--leather-deep)); outline: 1px dashed rgba(245, 214, 170, .5); outline-offset: -6px; }
+  .profile-page .me-rail [data-card="streak"] .face::before { content: none; }
+  .profile-page .me-rail [data-card="streak"] .card-hit { border-radius: 18px; }
+  .profile-page .me-rail [data-card="streak"] .card-hit:focus-visible { outline-color: var(--gold-light); outline-offset: -3px; }
+  .profile-page .me-rail [data-card="streak"] h2 { font-size: 22px; }
+  .profile-page .me-rail [data-card="streak"] .face-text { color: var(--bone); font-size: 13px; padding-inline: 8px; }
+  .profile-page .me-rail [data-card="streak"] .face-front > :is(.stat-chip, .button) { display: none; }
+  .profile-page .me-rail .week { gap: 5px; }
+  .profile-page .me-rail .week li { color: var(--bone); font-size: 10px; text-transform: uppercase; }
+  .profile-page .me-rail .week .sew { width: 32px; height: 32px; }
+  .profile-page .me-rail .week .sew::before { transform: scale(.9); }
+  .profile-page .me-rail .week .is-lit .sew { background: var(--gold-light); color: var(--leather-deep); }
+  .profile-page .style-diary { max-width: 360px; margin: 18px auto 0; padding: 14px 8px; }
+  .profile-page .style-diary h2 { font-size: 21px; color: var(--leather); }
+  .profile-page .diary-week { grid-auto-flow: row; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; overflow: visible; padding: 0; }
+  .profile-page .diary-week li { padding: 4px 1px; border-radius: var(--r-sm); }
+  .profile-page .diary-week h3 { margin-bottom: 4px; font-size: 11px; }
+  .profile-page .diary-week .mirror-add { min-height: 76px; padding-inline: 0; gap: 2px; font-size: 10px; letter-spacing: -.02em; line-height: 1.15; border-width: 1px; }
+  .profile-page .diary-week .day-blank, .profile-page .diary-week .mirror-shot img { width: 100%; min-width: 0; height: 76px; min-height: 76px; aspect-ratio: auto; }
+
+  /* sizes from mockups/phone/4-wardrobe.png: a small title board, slim controls, and short cards that show
+     the whole piece, so two columns of three fit on one screen */
+  .app-shell .wardrobe-page .wardrobe-head { gap: 8px; margin-bottom: 10px; }
+  .app-shell .wardrobe-page .room-board { width: min(100%, 236px); min-width: 0; min-height: 48px; padding: 6px 20px; justify-self: center; }
+  .app-shell .wardrobe-page .wardrobe-head h1 { font-size: 24px; }
+  .app-shell .wardrobe-page .wardrobe-search { justify-self: center; width: min(100%, 308px); min-height: 40px; }
+  .app-shell .wardrobe-page .wardrobe-toolbar { grid-template-columns: 1fr 1fr; gap: 6px 12px; width: min(100%, 308px); margin: 0 auto 10px; }
+  .app-shell .wardrobe-page .wardrobe-toolbar > .filter-pills { width: auto; gap: 7px; margin-inline: -18px; padding: 4px 2px; }
+  .app-shell .wardrobe-page .filter-pills button { position: relative; min-height: 34px; padding: 0 12px; font-size: 12.5px; }
+  .app-shell .wardrobe-page .filter-pills button::after { content: ''; position: absolute; inset: -5px 0; }
+  .app-shell .wardrobe-page .wardrobe-sort { justify-self: stretch; justify-content: center; padding: 0 10px; }
+  .app-shell .wardrobe-page .wardrobe-sort, .app-shell .wardrobe-page .wardrobe-sort select, .app-shell .wardrobe-page .wardrobe-toolbar .page-actions .button { min-height: 40px; }
+  .app-shell .wardrobe-page .wardrobe-toolbar .page-actions .button { width: 100%; padding-inline: 8px; }
+  .app-shell .wardrobe-page .wardrobe-grid { gap: 7px; margin-inline: 8px; padding: 12px; }
+  .app-shell .wardrobe-page .wardrobe-visual { aspect-ratio: 12 / 7; }
+  .app-shell .wardrobe-page .wardrobe-visual .wardrobe-photo { object-fit: contain; }
+  .app-shell .wardrobe-page .category-chip { left: 6px; top: 6px; padding: 2px 7px; font-size: 10.5px; }
+  .app-shell .wardrobe-page .wardrobe-card-info { padding: 4px 9px 6px; }
+  .app-shell .wardrobe-page .wardrobe-card-info strong { font-size: 13.5px; }
+  .app-shell .wardrobe-page .wardrobe-card-info > div { flex-wrap: nowrap; margin-top: 0; }
+  .app-shell .wardrobe-page .add-tile { min-height: 124px; font-size: 16px; }
+  /* the card's button keeps its 44px target but draws a small disc, clear of the piece */
+  .app-shell .wardrobe-page .wardrobe-card .dots-button { top: 0; right: 0; width: 44px; height: 44px; background: radial-gradient(circle closest-side, rgba(251, 224, 205, .92) 58%, transparent 61%); }
+  .app-shell .wardrobe-page .wardrobe-card .dots-button .icon { width: 14px; height: 14px; }
+
+  /* 44px touch targets */
+  .wardrobe-page .dots-button { min-width: 44px; min-height: 44px; }
+  .profile-page .profile-signout .link-button { min-height: 44px; }
+
+  /* the clash search page: the field takes its own line, wide enough to type in */
+  .app-shell .lobby-toolbar .explore-search { flex: 1 1 100%; min-width: 0; margin: 0; }
+}
+
+/* the wardrobe's fixed screen on a phone: it ends above the floor and the bar */
+@media (max-width: 920px) and (min-height: 560px) {
+  .app-shell[data-section="wardrobe"] .main-area { padding-bottom: 0; }
+  .app-shell .content-wrap > .page.wardrobe-page { padding-bottom: calc(var(--floor-h) + var(--bar-h) + 10px); }
+  .app-shell .main-area:has(.coach-dock) .content-wrap > .page.wardrobe-page { padding-bottom: calc(var(--bar-h) + 128px); }
+}

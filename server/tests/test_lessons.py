@@ -10,6 +10,9 @@ import httpx
 import pytest
 from PIL import Image
 
+from fastapi import HTTPException
+
+from aura.routes.school import _check_cap
 from aura import figures, lessons, rules
 
 from conftest import AUTH, USER_ID
@@ -361,9 +364,11 @@ def test_progress_exam_unlocks_then_passes_and_judge_flips():
     refs = ["lesson:c1-l1", "lesson:c1-l2"]
     progress = lessons.school_progress(two_chapter_manifest(), refs)
     assert progress["units"][0]["exam"]["unlocked"] is True
-    assert progress["current"] == "c2-l1"  # a ready lesson comes before an exam
-    all_lessons = lessons.school_progress(two_chapter_manifest(), refs + ["lesson:c2-l1"])
-    assert all_lessons["current"] == "c1-exam" and all_lessons["judge"] is False
+    assert progress["current"] == "c1-exam" and progress["units"][1]["open"] is False
+    skipped_ahead = lessons.school_progress(two_chapter_manifest(), refs + ["lesson:c2-l1"])
+    assert skipped_ahead["current"] == "c1-exam" and skipped_ahead["judge"] is False
+    opened = lessons.school_progress(two_chapter_manifest(), refs + ["exam:c1"])
+    assert opened["current"] == "c2-l1" and opened["units"][1]["open"] is True
     passed = lessons.school_progress(two_chapter_manifest(), refs + ["lesson:c2-l1", "exam:c1"])
     assert passed["current"] is None and passed["judge"] is True
     assert passed["units"][0]["exam"]["passed"] is True and passed["lessonsDone"] == 3
@@ -380,13 +385,16 @@ def test_progress_ignores_unready_lessons_for_unlocking():
     assert lessons.school_progress(empty, [])["units"][0]["exam"]["unlocked"] is False
 
 
-def test_new_left_counts_todays_lessons_and_exams_only():
+def test_new_left_counts_todays_lessons_and_exams_after_chapter_one():
     assert lessons.new_left([]) == 2
-    assert lessons.new_left(["lesson:c1-l1"]) == 1
-    assert lessons.new_left(["lesson:c1-l1", "exam:c1"]) == 0
+    assert lessons.new_left(["lesson:c2-l1"]) == 1
+    assert lessons.new_left(["lesson:c2-l1", "exam:c2"]) == 0
     assert lessons.new_left(["lesson:a", "lesson:b", "lesson:c"]) == 0
+    # Chapter I takes no slot, and c10 is not Chapter I
+    assert lessons.new_left(["lesson:c1-l1", "lesson:c1-l2", "exam:c1"]) == 2
+    assert lessons.new_left(["lesson:c10-l1", "exam:c10"]) == 0
     assert lessons.new_left(["streak:2026-11-24", "vote:x", None, "starter:piece"]) == 2
-    progress = lessons.school_progress(two_chapter_manifest(), ["lesson:c1-l1"], ["lesson:c1-l1", "streak:x"])
+    progress = lessons.school_progress(two_chapter_manifest(), ["lesson:c2-l1"], ["lesson:c2-l1", "streak:x"])
     assert progress["newLeft"] == 1
 
 
@@ -663,12 +671,18 @@ def test_the_first_lesson_bonus_is_passed_through(client, supabase, school):
     assert (body["paid"], body["bonus"]) == (10, 90)
 
 
-def test_a_third_new_lesson_today_is_429_and_pays_nothing(client, supabase, school):
+def test_chapter_one_has_no_daily_limit(client, supabase, school):
     read_rewards(supabase, [], today=["lesson:c2-l1", "lesson:c2-l2"])
     route = grant(supabase)
-    response = client.post("/api/lessons/c1-l1/complete", headers=AUTH, json=DONE)
-    assert response.status_code == 429 and response.json()["detail"] == "Two new lessons a day. More tomorrow."
-    assert not route.called
+    assert client.post("/api/lessons/c1-l1/complete", headers=AUTH, json=DONE).status_code == 200
+    assert route.called
+
+
+@pytest.mark.parametrize("ref", ["lesson:c2-l3", "exam:c2", "lesson:c10-l1"])
+def test_a_third_new_lesson_today_after_chapter_one_is_429(ref):
+    with pytest.raises(HTTPException) as caught:
+        _check_cap(ref, set(), ["lesson:c2-l1", "lesson:c2-l2"])
+    assert (caught.value.status_code, caught.value.detail) == (429, "Two new lessons a day. More tomorrow.")
 
 
 def test_a_replay_is_allowed_after_the_cap_and_pays_nothing(client, supabase, school):
@@ -713,11 +727,11 @@ def test_passing_the_exam_pays_exam_reward_for_the_token_user(client, supabase, 
         "p_user_id": USER_ID, "p_ref": "exam:c1", "p_amount": rules.EXAM_REWARD}
 
 
-def test_a_first_exam_pass_needs_a_free_slot_today(client, supabase, school):
+def test_the_chapter_one_exam_needs_no_free_slot(client, supabase, school):
     read_rewards(supabase, ["lesson:c1-l1"], today=["lesson:c2-l1", "lesson:c2-l2"])
     route = grant(supabase)
-    assert client.post("/api/exams/c1/submit", headers=AUTH, json=exam_body(5)).status_code == 429
-    assert not route.called
+    assert client.post("/api/exams/c1/submit", headers=AUTH, json=exam_body(5)).status_code == 200
+    assert route.called
 
 
 def test_failing_the_exam_pays_nothing(client, supabase, school):
@@ -769,6 +783,22 @@ def test_vite_lessons_proxy_leaves_the_bundled_outline_alone():
         assert proxied("/lessons/c2-l1-q4.webp")
         assert not proxied("/lessons/outline.json?import")
         assert not proxied("/lessons/manifest.json?import")
+
+
+@pytest.mark.parametrize("paid, placed, status", [
+    ([], False, 403), (["lesson:c1-l1", "lesson:c1-l2"], False, 403),
+    (["lesson:c1-l1", "lesson:c1-l2", "exam:c1"], False, 200), ([], True, 200),
+    (["lesson:c2-l1"], False, 200),  # a replay stays open
+])
+def test_a_chapter_opens_only_after_the_exam_before_it(client, supabase, monkeypatch, paid, placed, status):
+    data = two_chapter_manifest()
+    monkeypatch.setattr(lessons, "load_manifest", lambda path=None: data)
+    read_rewards(supabase, paid)
+    supabase.get("/rest/v1/profiles").respond(json=[{"placement_passed": placed}])
+    route = grant(supabase)
+    response = client.post("/api/lessons/c2-l1/complete", headers=AUTH, json={"answers": {"c2-l1-s1": "B"}})
+    assert response.status_code == status, response.json()
+    assert route.called is (status == 200)
 
 
 # -- build: photos in a drawn chapter -----------------------------------------

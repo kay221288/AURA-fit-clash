@@ -90,10 +90,18 @@ def next_move(store: Mapping[str, Any]) -> dict[str, Any]:
 
     if lesson and not school.get("lessonsDone"):
         return _lesson_move()
-    if not (_unlocked(store, "clash") and _unlocked(store, "closet")):
-        # Below level 1 the Wardrobe and Clash are locked, so every move leads to Learn.
+    can_enter = _unlocked(store, "clash") and _unlocked(store, "closet")
+    if not can_enter:
+        enterable = None
+    can_create = can_create and can_enter
+    if not _unlocked(store, "closet"):
+        # Below level 1 the Wardrobe is locked: lessons first, then judging, which is open to everyone.
         if lesson:
             return _lesson_move()
+        if duels and paid_votes_left:
+            many = "clash is" if duels == 1 else "clashes are"
+            body = f"{duels} {many} waiting for a judge. {paid_votes_left} of your votes still pay today."
+            return _move("judge", "Judge clashes", body, "Judge now", f"+{rules.VOTE_REWARD} AURA each", view="Battle")
         streak = store.get("streak") or 0
         return _move("return", "That's today done", f"Come back tomorrow: day {streak + 1} of your streak pays +{rules.streak_reward(streak + 1)} AURA.",
                      "See your lessons", view="Learn")
@@ -160,15 +168,14 @@ def crowd_split(raw: Any) -> dict[str, Any] | None:
 
 
 TUTORIAL_STEPS = ("calibrate", "lesson", "piece", "vote", "enter")
-CLASH_STEPS = ("piece", "vote", "enter")  # shown only once the Wardrobe and Clash are open
 
 
 def tutorial(store: Mapping[str, Any]) -> dict[str, Any]:
-    """The first-run tutorial: calibrate, a lesson, then (once level 1 opens the Wardrobe and Clash)
-    a wardrobe piece, a vote and a clash entry, in that order.
+    """The first-run tutorial: calibrate, a lesson, a wardrobe piece, a vote and a clash entry, in
+    that order.
 
-    Below level 1 only ``calibrate`` and ``lesson`` are listed, so the coach never points at a
-    locked tab; the first lesson and its one-time bonus (``rules.FIRST_LESSON_BONUS``) reach it on day one.
+    A step is listed only once it can be done, so the coach never points at something locked:
+    ``piece`` needs the Wardrobe (level 1) and ``enter`` also needs Chapter I. Voting is always open.
 
     Each step is done from what the player has, never from a flag, so a player who
     did a step before the tutorial existed (or in another tab) finds it ticked.
@@ -189,11 +196,12 @@ def tutorial(store: Mapping[str, Any]) -> dict[str, Any]:
         or any((row or {}).get("entered") for row in lobby.values())
         or bool(store.get("entries")),
     }
-    gated = not (_unlocked(store, "clash") and _unlocked(store, "closet"))
-    steps = [{"key": key, "done": done[key]} for key in TUTORIAL_STEPS if not (gated and key in CLASH_STEPS)]
+    closet_open = _unlocked(store, "closet")
+    shown = {"piece": closet_open, "enter": closet_open and _unlocked(store, "clash")}
+    steps = [{"key": key, "done": done[key]} for key in TUTORIAL_STEPS if shown.get(key, True)]
     by_key = {step["key"]: step for step in steps}
-    if "vote" in by_key:
-        by_key["vote"]["ready"] = True  # the tutorial brings its own sample clash
+    by_key["vote"]["ready"] = True  # the tutorial brings its own sample clash
+    if "enter" in by_key:
         by_key["enter"]["enter"] = open_now[0]["id"] if open_now else None
         by_key["enter"]["create"] = not open_now and _unlocked(store, "duel")
     current = next((step["key"] for step in steps if not step["done"]), None)
@@ -215,7 +223,8 @@ def duel_tutorial(store: Mapping[str, Any]) -> dict[str, Any]:
     to_enter = next((row["id"] for row in made if (lobby.get(row.get("id")) or {}).get("canEnter")), None)
     steps = [{"key": "create", "done": bool(made)}, {"key": "own", "done": entered, "enter": to_enter}]
     current = next((step["key"] for step in steps if not step["done"]), None)
-    return {"unlocked": _unlocked(store, "duel"), "steps": steps, "current": current}
+    unlocked = _unlocked(store, "duel") and _unlocked(store, "clash")  # creating also needs Chapter I
+    return {"unlocked": unlocked, "steps": steps, "current": current}
 
 
 def attach(store: dict[str, Any]) -> dict[str, Any]:

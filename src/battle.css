@@ -74,9 +74,6 @@
   display: grid; place-items: center; border-radius: 50%; background: #120d0d; color: var(--gold-light); border: 1px solid var(--gold);
   font: italic 600 22px var(--font-display); pointer-events: none; transition: opacity .25s, transform .35s var(--ease-expo);
 }
-.vs-burst::before, .vs-burst::after { content: ""; position: absolute; top: 50%; width: clamp(14px, 2.2vw, 26px); height: 1px; background: var(--gold-line); }
-.vs-burst::before { right: calc(100% + 6px); }
-.vs-burst::after { left: calc(100% + 6px); }
 
 .vote-stamp {
   position: absolute; z-index: 7; left: 50%; top: 42%; display: inline-flex; align-items: center; gap: 8px; padding: 10px 20px 10px 15px;
@@ -93,9 +90,7 @@
   font: 600 13px var(--font-ui); letter-spacing: var(--track-caps); text-transform: uppercase;
   transition: background .2s, color .2s, border-color .2s, transform .2s var(--ease-expo);
 }
-.vote-pick kbd { width: 28px; height: 28px; display: grid; place-items: center; border: 1px solid rgba(236, 211, 162, .3); border-radius: var(--r-sm); font: inherit; color: var(--gold-light); transition: inherit; }
 .vote-pick:hover { background: var(--gold-light); border-color: var(--gold-light); color: var(--ink); transform: translateY(-2px); }
-.vote-pick:hover kbd { border-color: rgba(21, 16, 16, .3); color: var(--ink); }
 .vote-pick:active { transform: scale(.97); }
 .vote-pick:focus-visible { outline: 2px solid var(--gold-light); outline-offset: 3px; }
 .vote-pick.is-firing { background: var(--crimson-bright); border-color: var(--crimson-bright); color: #fff; }
@@ -128,13 +123,6 @@
 }
 .arena-scene > :first-child { justify-self: end; }
 .arena-scene > :last-child { justify-self: start; }
-.ghost-frame {
-  position: relative; width: min(100%, calc(var(--card-h) * .615)); aspect-ratio: 3 / 4; border-radius: var(--r-lg); border: 1px dashed rgba(236, 211, 162, .32);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: rgba(236, 211, 162, .62);
-  background: radial-gradient(60% 50% at 50% 0%, rgba(255, 236, 205, .08), transparent 75%);
-}
-.ghost-frame .sparkle { width: 24px; height: 24px; }
-.ghost-frame span { font-size: 12px; font-weight: 600; letter-spacing: var(--track-caps-wide); text-transform: uppercase; text-align: center; padding: 0 12px; }
 .arena-scene.is-waiting { grid-template-columns: auto minmax(260px, 400px); justify-content: center; column-gap: clamp(32px, 5vw, 72px); }
 .arena-scene.is-waiting .scene-copy { text-align: left; }
 .arena-scene.is-waiting .scene-copy p { margin-left: 0; }
@@ -146,6 +134,8 @@
 .scene-actions { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
 .button.ghost { color: #f6e9e3; background: transparent; border-color: rgba(236, 211, 162, .45); }
 .button.ghost:hover { background: rgba(255, 255, 255, .06); border-color: var(--gold-light); }
+/* the open-clashes board is light, so its quiet button needs leather ink */
+.battle-page :is(.lobby-board-head, .comment-form) .button.ghost { color: var(--leather); border-color: var(--leather); }
 .arena .button:focus-visible { outline-color: var(--gold-light); }
 
 /* ---------- after the pick ---------- */
@@ -175,9 +165,7 @@
   .duel-stage .vs-glow { animation: vs-glow 900ms var(--ease-out) 640ms backwards; }
 
   .content-wrap.view-enter .arena { animation: stage-in .7s var(--ease-expo) .05s backwards; }
-  .content-wrap.view-enter .duel-lane::before, .content-wrap.view-enter .ghost-frame { animation: lights-up 1.2s ease-out .35s backwards; }
-  /* waiting: the empty challenger frame breathes softly */
-  .arena-scene.is-empty .ghost-right { animation: lights-up 1.2s ease-out .35s backwards, breathe 3.2s ease-in-out 1.6s infinite; }
+  .content-wrap.view-enter .duel-lane::before { animation: lights-up 1.2s ease-out .35s backwards; }
   .content-wrap.view-enter .vote-pick, .content-wrap.view-enter .scene-copy { animation: rise .6s var(--ease-expo) .6s backwards; }
 }
 
@@ -187,7 +175,6 @@
   .arena-scene > :first-child { order: 1; justify-self: end; }
   .arena-scene > :last-child { order: 2; justify-self: start; }
   .scene-copy { order: 3; grid-column: 1 / -1; padding: 14px 8px 0; }
-  .ghost-frame { width: min(100%, calc(var(--card-h) * .5)); }
   .arena-scene.is-waiting .scene-copy { order: 2; grid-column: auto; padding: 0; }
 }
 @media (max-width: 920px) {
@@ -211,14 +198,11 @@
   .voter-avatar { display: none; }
   .duel-card-foot strong { font-size: 15px; }
   .vs-burst { top: calc((100% - 58px) / 2); width: 44px; height: 44px; font-size: 16px; box-shadow: 0 0 0 4px #150f0f; }
-  .vs-burst::before, .vs-burst::after { display: none; }
   .vote-stamp { font-size: 16px; padding: 7px 12px 7px 10px; }
   .vote-pick { min-height: 48px; padding: 0 8px; gap: 8px; font-size: 12px; letter-spacing: var(--track-caps); }
-  .vote-pick kbd { display: none; }
   .duel-stage[data-result="left"] .duel-card-front, .duel-stage[data-result="right"] .duel-card-back { transform: translateY(8px) scale(.95); }
   .arena-scene { gap: 10px; }
   .arena-scene > :first-child, .arena-scene > :last-child { justify-self: stretch; }
-  .ghost-frame { width: 100%; aspect-ratio: 4 / 3.4; }
   .arena-scene.is-waiting { grid-template-columns: 1fr; row-gap: 20px; }
   .arena-scene.is-waiting .duel-lane { width: min(100%, 320px); justify-self: center; }
   .arena-scene.is-waiting .scene-copy { text-align: center; }

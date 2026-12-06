@@ -4,6 +4,7 @@ import { api } from '../lib/api.js';
 import { demoCalibrate, demoPlacement, isDemo } from '../lib/demoStore.js';
 import { loadDemoPlacement } from '../lib/demoLessons.js';
 import { art } from './school.js';
+import { EXPRESSIONS, closet2dTag } from '../lib/closet2d.js';
 
 // ------------------------------------------------------------------------------------------------
 // Every string the first-run quiz, the placement check and the level locks show lives here, so a
@@ -45,15 +46,18 @@ export const COPY = {
   startChapter: 'Start Chapter I',
   back: 'Back',
   chapterSkipped: 'Skipped', // a Chapter I header after a passed placement check
-  // level 1 opens the Wardrobe and Clash; below it their tabs are locked slots
+  // level 1 opens the Wardrobe (below it the tab is a locked slot); Chapter I opens clash entries
   lockBadge: 'L1',
   lockToast: 'Reach level 1',
   lockedLabel: (name) => `${name}, locked until level 1`,
-  judgeShared: 'Judge this clash', // a shared invite link below level 1
+  entryBadge: 'Ch I',
+  entryLock: 'Finish Chapter I to enter clashes',
+  entriesAfter: 'Entries open after Chapter I.',
   streakLearn: 'Take a lesson to keep your streak',
   duelLock: 'Reach level 2 to create clashes.',
-  allOpen: 'Wardrobe and Clash unlocked',
-  howFoot: 'Level 1 opens the Wardrobe and Clash. Level 2 lets you start your own clash.',
+  closetUnlocked: 'Wardrobe unlocked',
+  entriesUnlocked: 'Entries unlocked',
+  howFoot: 'Everyone can vote. Level 1 opens the Wardrobe. Chapter I opens entries. Level 2 lets you start your own clash.',
 };
 
 const TOTAL_CHECK = 3;
@@ -68,7 +72,8 @@ const frame = (inner, now, of, showBack) => `<section class="calib-screen" role=
 function quizBody(c) {
   const step = COPY.quiz[c.step]; const chosen = c.answers[step.key];
   const opts = step.options.map((opt, index) => `<button type="button" class="calib-opt${step.key === 'skill' ? ' is-skill' : ''}" data-action="calib-pick" data-id="${e(opt.value)}" aria-pressed="${chosen === opt.value}" ${c.busy ? 'disabled' : ''}><kbd aria-hidden="true">${step.key === 'skill' ? String(index + 1).padStart(2, '0') : index + 1}</kbd><span class="calib-opt-text"><strong>${e(opt.label)}</strong>${opt.note ? `<small>${e(opt.note)}</small>` : ''}</span></button>`).join('');
-  return frame(`${head(step.title)}<div class="calib-opts" role="group" aria-labelledby="calib-title">${opts}</div>`, c.step + (c.busy ? 1 : 0), COPY.quiz.length, c.step > 0 && !c.busy);
+  const hello = c.step ? '' : closet2dTag(EXPRESSIONS.firstVisit, { play: true, who: 'first-visit', kind: 'c2-spot' });
+  return frame(`${hello}${head(step.title)}<div class="calib-opts" role="group" aria-labelledby="calib-title">${opts}</div>`, c.step + (c.busy ? 1 : 0), COPY.quiz.length, c.step > 0 && !c.busy);
 }
 
 function forkBody() {
@@ -76,7 +81,7 @@ function forkBody() {
 }
 
 function checkBody(c) {
-  if (!c.items) return frame(`${head(c.prompt || COPY.checkPrompt)}<p class="calib-wait" role="status">${sparkle()}</p>`, 0, TOTAL_CHECK, true);
+  if (!c.items) return frame(`${head(c.prompt || COPY.checkPrompt)}<p class="calib-wait" role="status">${closet2dTag(EXPRESSIONS.scanning, { kind: 'c2-spot' })}<span class="sr-only">Loading</span></p>`, 0, TOTAL_CHECK, true);
   const item = c.items[c.at]; const chosen = c.picks[item.id];
   const pics = item.options.map((opt, index) => `<button type="button" class="calib-pic" data-action="check-pick" data-id="${e(opt.id)}" aria-pressed="${chosen === opt.id}" aria-label="${index + 1}" ${c.busy ? 'disabled' : ''}>${art(opt.image, '')}<kbd aria-hidden="true">${index + 1}</kbd></button>`).join('');
   return frame(`${head(c.prompt || COPY.checkPrompt)}<div class="calib-pair" role="group" aria-labelledby="calib-title">${pics}</div>`, c.at + (c.busy ? 1 : 0), c.items.length, c.at > 0 && !c.busy);
@@ -86,7 +91,7 @@ function resultBody(c) {
   const { score, total, passed, paid } = c.result;
   const reward = passed ? `<p class="calib-reward">${sparkle()} ${e(COPY.passReward(paid ?? 100))}</p>` : '';
   const go = passed ? COPY.openCloset : COPY.startChapter;
-  return frame(`<h2 id="calib-title" class="calib-title calib-score" tabindex="-1" autofocus>${score}/${total}</h2>${reward}<div class="calib-actions"><button type="button" class="button primary calib-go" data-action="calib-done">${e(go)} ${I('Arrow', 16)}</button></div>`, TOTAL_CHECK, TOTAL_CHECK, false);
+  return frame(`${closet2dTag(passed ? EXPRESSIONS.perfect : EXPRESSIONS.judged, { kind: 'c2-result' })}<h2 id="calib-title" class="calib-title calib-score" tabindex="-1" autofocus>${score}/${total}</h2>${reward}<div class="calib-actions"><button type="button" class="button primary calib-go" data-action="calib-done">${e(go)} ${I('Arrow', 16)}</button></div>`, TOTAL_CHECK, TOTAL_CHECK, false);
 }
 
 export function calibrationBody() {

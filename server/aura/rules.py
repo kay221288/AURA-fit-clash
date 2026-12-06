@@ -34,11 +34,10 @@ MIN_ENTRIES_TO_WIN = 2
 # Voting starts as soon as a challenge has this many looks; it keeps taking entries until it closes.
 VOTING_MIN_ENTRIES = 2
 VOTABLE_STATUSES = ("open", "voting")
-# Level gates (owner, 2026-11-24). The server enforces the closet, clash (votes and entries) and
-# layered gates with a 403; aura_create_duel enforces DUEL_MIN_LEVEL in SQL. A shared challenge
-# link bypasses the clash gate for votes in that challenge only.
+# Level gates (owner, 2026-11-24). The server enforces the closet and layered gates with a 403;
+# aura_create_duel enforces DUEL_MIN_LEVEL in SQL. Voting is open to everyone; entering and creating
+# a clash also need ``clash_open`` (owner, 2026-12-06).
 CLOSET_MIN_LEVEL = 1
-CLASH_MIN_LEVEL = 1
 DUEL_MIN_LEVEL = 2
 LAYERED_MIN_LEVEL = 3
 # A saved look (aura_save_outfit) and a clash entry need this many different wardrobe pieces
@@ -80,6 +79,7 @@ LESSON_REWARD = 10
 FIRST_LESSON_BONUS = 90
 EXAM_REWARD = 10  # the Synthesis Exam pays like a lesson (owner, 2026-11-24)
 LESSONS_PER_DAY = 2  # new paid lessons (and exams) a day; aura_grant_lesson enforces it
+CHAPTER_ONE_REF = r"^(lesson:c1-l[0-9]+|exam:c1)$"  # never counted against the day
 EXAM_PASS = 4  # items right (issue and fix both) out of a unit's 5 to pass the exam
 PHOTO_BONUS = 5  # a mirror photo pays this once a day, on top of the streak bonus (kind ``photo``)
 # The five style rules a question teaches and a critique can tag; ``theme`` stays valid for old rows.
@@ -126,6 +126,13 @@ def win_reward(entry_count: int) -> int:
 def streak_reward(streak: int) -> int:
     """AURA for the first activity of a day, on day ``streak`` of a streak."""
     return STREAK_STEP * min(max(streak, 1), STREAK_MAX_DAYS)
+
+
+def clash_open(profile: Mapping[str, Any] | None, paid_refs: Iterable[str]) -> bool:
+    """May this player enter and create clashes? Chapter I's exam passed, the placement check
+    passed (it counts as the whole chapter), or a player who had Clash before this rule."""
+    profile = profile or {}
+    return bool(profile.get("clash_grandfathered") or profile.get("placement_passed") or "exam:c1" in set(paid_refs))
 
 
 def level_for(total: int | None) -> dict[str, Any]:

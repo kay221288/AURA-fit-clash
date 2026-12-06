@@ -3,18 +3,20 @@
 // stage and the picker on a tap, so the chosen selfie file survives.
 import { S } from '../state.js';
 import { e, I } from '../lib/ui.js';
-import { RACK_MAX, callLine, closetBot, hanger, rackBlocked, rackLine, rackPieces } from '../lib/closet.js';
+import { MOOD_FACES, closet2dTag } from '../lib/closet2d.js';
+import { RACK_MAX, callLine, hanger, rackBlocked, rackLine, rackPieces } from '../lib/closet.js';
 import '../lib/closet3d.js';
 import { dayPanel } from '../lib/closetDay.js';
 import { muteButton } from '../lib/closetVoice.js';
+import { FILTERS, found, matches } from './wardrobe.js';
 
 const SLOTS = RACK_MAX;
 // Rack tags must fit a phone-width slot at 11px.
 const SHORT_TAG = { outerwear: 'outer', accessory: 'extra' };
 // Which 3D face goes with each scan state; before a scan it depends on the rack being a whole outfit.
 const FACE = { scanning: 'scanning', mismatch: 'mismatch', blocked: 'mismatch', verified: 'verified', entered: 'verified', photo: 'retake', busy: 'retake', error: 'retake' };
-// The flat drawing stays inside as the fallback where WebGL is off.
-const bot = (mood, who, full = false) => `<closet-3d mood="${mood}" data-who="${who}" aria-hidden="true">${closetBot(full)}</closet-3d>`;
+// The drawn one stays inside as the fallback where WebGL is off.
+const bot = (mood, who) => `<closet-3d mood="${mood}" data-who="${who}" aria-hidden="true">${closet2dTag(MOOD_FACES[mood] || 'idle', { play: true, who: `2d-${who}` })}</closet-3d>`;
 
 // scan: { verdict: 'scanning' | 'verified' | 'mismatch' | 'busy' | 'blocked' | 'photo' | 'error', line, slots, unlisted }
 export function closetStage(scan = S.closetScan, full = !(S.store.wardrobe || []).length) {
@@ -38,7 +40,7 @@ export function closetStage(scan = S.closetScan, full = !(S.store.wardrobe || []
   const ready = !rackBlocked(pieces.map((p) => p.category));
   const mood = FACE[verdict] || (ready ? 'ready' : 'idle');
   return `<div class="closet-stage" data-closet data-scan="${verdict}"${ready ? ' data-ready' : ''} style="--at:${at}; --slots:${SLOTS}">
-  <div class="closet-bot ${full ? 'is-full' : ''}">${bot(mood, 'stage', full)}</div>
+  <div class="closet-bot ${full ? 'is-full' : ''}">${bot(mood, 'stage')}</div>
   <p class="closet-bubble" role="status" aria-live="polite"><span class="closet-name">C.L.O.S.E.T.</span>${seal}<span class="closet-line">${e(said.line)}</span>${unlisted}</p>
   <ol class="closet-rack" aria-label="Inspection rack, ${pieces.length} of ${SLOTS}"><span class="closet-rail" aria-hidden="true"></span>${Array.from({ length: SLOTS }, (_, index) => slot(index)).join('')}</ol>
   ${ready && verdict !== 'scanning' ? '<button type="button" class="button closet-wear" data-action="closet-wear-rack">Wearing this</button>' : ''}
@@ -48,7 +50,7 @@ export function closetStage(scan = S.closetScan, full = !(S.store.wardrobe || []
 }
 
 // A lesson or exam keeps its own top bar clear: he isn't offered while one is playing.
-export const closetCallButton = () => (S.view === 'Learn' && (S.lesson || S.exam) ? '' : `<button type="button" class="closet-call" data-action="closet-call" aria-label="Call C.L.O.S.E.T." title="Call C.L.O.S.E.T." aria-expanded="${Boolean(S.closetCalled)}">${I('Hanger', 22)}</button>`);
+export const closetCallButton = () => (S.view === 'Learn' && (S.lesson || S.exam) ? '' : `<button type="button" class="closet-call" data-action="closet-call" aria-label="Call C.L.O.S.E.T." title="Call C.L.O.S.E.T." aria-expanded="${Boolean(S.closetCalled)}"><img src="/room/robot-button.webp" alt="" width="52" height="53" draggable="false" data-no-develop></button>`);
 
 // C.L.O.S.E.T. when called, outside the entry sheet. The live region stays in the page while he
 // is away, so a screen reader hears the line when he arrives.
@@ -58,17 +60,34 @@ export function closetCalled() {
   return `<div class="closet-summon"><span class="closet-said" role="status">${e(line)}</span>${panel}</div>`;
 }
 
+const addButton = (label = 'Add a piece') => `<button type="button" class="button outline closet-add" data-action="closet-add">${I('Plus', 16)} ${label}</button>`;
+
+// Finding a piece without scrolling the lot: search, category chips, and a way to add a forgotten one.
+// It sits outside the picker, so repainting the pieces never disturbs the box being typed in.
+export function closetTools() {
+  const chips = FILTERS.map((name) => `<button type="button" class="${S.rackCat === name ? 'chosen' : ''}" data-action="rack-filter" data-id="${e(name)}" aria-pressed="${S.rackCat === name}">${e(name === 'All pieces' ? 'All' : name)}</button>`).join('');
+  return `<div class="closet-tools"><div class="closet-find"><label class="closet-search">${I('Search', 16)}<span class="sr-only">Search your wardrobe</span><input id="rack-search" type="search" placeholder="Search" value="${e(S.rackQuery)}" autocomplete="off"></label>${addButton()}</div><div class="closet-cats" role="group" aria-label="Filter by category">${chips}</div></div>`;
+}
+
 // The player's own archive. Pieces without a photo can't be scanned, so they can't be hung.
 export function closetPicker() {
   const wardrobe = S.store.wardrobe || [];
   const full = S.rack.length >= SLOTS;
-  return `<div class="closet-archive" data-closet-picker>${wardrobe.map((item) => {
+  const query = S.rackQuery.trim().toLowerCase();
+  const shown = (item) => matches(item, S.rackCat) && found(item, query);
+  const saving = (S.saving || []).filter((job) => job.status === 'saving').map((job) => `<span class="closet-piece is-saving">${I('Wardrobe', 20)}<small>Saving…</small></span>`).join('');
+  const pieces = wardrobe.map((item) => {
     const on = S.rack.includes(item.id); const noPhoto = !item.image_url;
-    return `<button type="button" class="closet-piece ${on ? 'is-on' : ''}" data-action="rack-toggle" data-id="${e(item.id)}" aria-pressed="${on}" ${noPhoto || (full && !on) ? 'disabled' : ''} aria-label="${e(item.name)}, ${e(item.category)}${noPhoto ? ', no photo' : ''}">${item.image_url ? `<img src="${e(item.image_url)}" alt="" loading="lazy" decoding="async">` : I('Plus', 20)}<small>${e(item.name)}</small></button>`;
-  }).join('')}</div>`;
+    return `<button type="button" class="closet-piece ${on ? 'is-on' : ''}" id="rack-${e(item.id)}" data-action="rack-toggle" data-id="${e(item.id)}" aria-pressed="${on}" ${noPhoto || (full && !on) ? 'disabled' : ''} ${shown(item) ? '' : 'hidden'} aria-label="${e(item.name)}, ${e(item.category)}${noPhoto ? ', no photo' : ''}">${item.image_url ? `<img src="${e(item.image_url)}" alt="" loading="lazy" decoding="async">` : I('Plus', 20)}<small>${e(item.name)}</small></button>`;
+  }).join('');
+  const none = wardrobe.length && !wardrobe.some(shown) ? '<p class="closet-none" role="status">No match.</p>' : '';
+  return `<div class="closet-archive" data-closet-picker>${saving}${pieces}${none}</div>`;
 }
 
 export const rackReady = () => !rackBlocked(rackPieces(S.rack, S.store.wardrobe || []).map((p) => p.category));
+
+// A snapshot from the Clash mirror stands in for a chosen file until the player picks another.
+export const heldShot = () => (S.mirrorShot ? `<img src="${e(S.mirrorShotUrl)}" alt="">` : '');
 
 // The mirror drop and the submit stay locked until the rack is a whole outfit.
 export function closetForm(challengeId) {
@@ -78,16 +97,16 @@ export function closetForm(challengeId) {
   }
   const busy = verdict === 'scanning';
   return `<form class="form-stack closet-form" id="enter-challenge-form" data-closet-form>
-  <label class="fit-drop closet-mirror ${ready ? '' : 'is-locked'} ${verdict === 'photo' ? 'is-bad' : ''}"><span class="fit-shot" data-keep aria-hidden="true"></span><span class="fit-drop-copy"><strong>${ready ? 'Mirror selfie' : `${I('Lock', 14)} Mirror selfie`}</strong><small>Head to toe</small></span><input type="file" name="worn_photo" required accept="image/png,image/jpeg,image/webp" ${ready && !busy ? '' : 'disabled'}></label>
+  <label class="fit-drop closet-mirror ${ready ? '' : 'is-locked'} ${verdict === 'photo' ? 'is-bad' : ''}"><span class="fit-shot" data-keep aria-hidden="true">${heldShot()}</span><span class="fit-drop-copy"><strong>${ready ? 'Mirror selfie' : `${I('Lock', 14)} Mirror selfie`}</strong><small>Head to toe</small></span><input type="file" name="worn_photo" ${S.mirrorShot ? '' : 'required'} accept="image/png,image/jpeg,image/webp" ${ready && !busy ? '' : 'disabled'}></label>
   <button class="button primary" type="submit" ${ready && !busy ? '' : 'disabled'}>${busy ? 'Scanning…' : `Scan ${I('Arrow', 16)}`}</button>
   <p class="tidy-note closet-ai">${I('Check', 14)}<span>Scan by Google Gemini.</span></p>
 </form>`;
 }
 
 export function closetSheetBody(challenge) {
-  const wardrobe = S.store.wardrobe || [];
-  if (!wardrobe.length) {
-    return `<span class="fit-eyebrow">${e(challenge.theme || 'CLASH')}</span><h2 id="entry-title">${e(challenge.title)}</h2>${closetStage()}<div class="closet-done"><button class="button primary" type="button" data-view="Wardrobe">${I('Wardrobe', 16)} Go to Wardrobe</button></div>`;
+  const head = `<span class="fit-eyebrow">${e(challenge.theme || 'CLASH')}</span><h2 id="entry-title">${e(challenge.title)}</h2>`;
+  if (!(S.store.wardrobe || []).length && !(S.saving || []).length) {
+    return `${head}${closetStage()}<div class="closet-done">${addButton('Add your first piece')}</div>`;
   }
-  return `<span class="fit-eyebrow">${e(challenge.theme || 'CLASH')}</span><h2 id="entry-title">${e(challenge.title)}</h2>${closetStage()}${closetPicker()}<div data-closet-form-slot>${closetForm(challenge.id)}</div>`;
+  return `${head}${closetStage()}${closetTools()}${closetPicker()}<div data-closet-form-slot>${closetForm(challenge.id)}</div>`;
 }

@@ -1,8 +1,9 @@
-import { S, clashOpen } from '../state.js';
+import { S, enterOpen } from '../state.js';
 import { e, I, sparkle, plural } from '../lib/ui.js';
 import { entriesById } from './battle.js';
 import { duelLocked } from './modals.js';
 import { COPY } from './calibration.js';
+import { EXPRESSIONS, closet2dTag } from '../lib/closet2d.js';
 
 const KIND = { duel: '1V1 CLASH', theme: 'WEEKLY THEME' };
 
@@ -17,16 +18,16 @@ const lobbyOf = (id) => (S.store.lobby || {})[id] || { canEnter: false, label: '
 
 // Enter when entries are open; otherwise go judge (or watch) this challenge's duel. A fit still being checked blocks a second entry.
 function lobbyButton(challenge, cls) {
-  // Below level 1 you can't enter: the clash a shared invite opened may still be judged, any other shows the lock.
-  if (!clashOpen()) return challenge.id === S.clashPass
-    ? `<button class="button ${cls}" data-action="watch-challenge" data-id="${e(challenge.id)}">${e(COPY.judgeShared)} ${I('Arrow', 15)}</button>`
-    : `<button class="button ${cls}" data-action="tab-locked" aria-disabled="true">${I('Lock', 15)} ${e(COPY.lockBadge)}</button>`;
   const lobby = lobbyOf(challenge.id);
   const job = (S.fitJobs || []).find((row) => row.challengeId === challenge.id && ['checking', 'entered'].includes(row.status));
   if (job?.status === 'checking') return `<button class="button ${cls}" disabled>Checking your fit…</button>`;
   const entered = lobby.entered || Boolean(job); // a passed check counts before the next refresh lands
-  const action = lobby.canEnter && !entered ? 'enter-challenge' : lobby.watch || entered ? 'watch-challenge' : '';
-  return `<button class="button ${cls}" ${action ? `data-action="${action}" data-id="${e(challenge.id)}"` : 'disabled'}>${e(entered ? 'Your look is in' : lobby.label)} ${I('Arrow', 15)}</button>`;
+  // Before Chapter I an open clash offers the locked card; watching and judging stay open.
+  if (!enterOpen() && lobby.canEnter && !entered && !lobby.watch) return `<button class="button ${cls}" data-modal="locked-entry">${I('Lock', 15)} ${e(COPY.entryBadge)}</button>`;
+  const action = lobby.canEnter && !entered && enterOpen() ? 'enter-challenge' : lobby.watch || entered ? 'watch-challenge' : '';
+  const judgeOnly = !enterOpen() && lobby.canEnter && lobby.watch; // the server's label would offer an entry
+  const label = entered ? 'Your look is in' : judgeOnly ? 'Vote in this battle' : lobby.label;
+  return `<button class="button ${cls}" ${action ? `data-action="${action}" data-id="${e(challenge.id)}"` : 'disabled'}>${e(label)} ${I('Arrow', 15)}</button>`;
 }
 
 const firstPhoto = (entry) => (entry?.pieces || []).find((piece) => piece.image_url);
@@ -52,7 +53,7 @@ function arenaHero(open) {
 function championsSection() {
   const top = entriesById(S.store.leaderboard).filter((entry) => entry.matches >= S.store.rankedMatches).slice(0, 3);
   const head = `<div class="subsection-head lobby-title"><h2>Runway Champions</h2><button class="text-link" data-view="Leaderboard">FULL LEADERBOARD ${I('Arrow', 14)}</button></div>`;
-  if (!top.length) return `${head}<div class="empty-state champions-empty">${sparkle()}<strong>No champions yet.</strong><span>A look joins the podium after ${S.store.rankedMatches} matches. Vote in a clash to get them there.</span><button class="button primary" data-view="Battle">Judge clashes ${I('Arrow', 15)}</button></div>`;
+  if (!top.length) return `${head}<div class="empty-state champions-empty">${closet2dTag(EXPRESSIONS.empty, { kind: 'c2-spot' })}<strong>No champions yet.</strong><span>A look joins the podium after ${S.store.rankedMatches} matches. Vote in a clash to get them there.</span><button class="button primary" data-view="Battle">Judge clashes ${I('Arrow', 15)}</button></div>`;
   const BADGE = ['CHAMPION', 'RUNNER-UP', 'THIRD'];
   const card = (entry, index) => {
     // the mirror selfie voters judged; a piece photo only if the look has none

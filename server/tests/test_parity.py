@@ -83,4 +83,24 @@ def test_sql_first_lesson_bonus_matches_rules_and_opens_level_one():
     body = function_body(newest_defining(r"function public\.aura_grant_lesson\("), "aura_grant_lesson")
     assert f"first_bonus constant integer := {rules.FIRST_LESSON_BONUS};" in body
     assert "'starter', 'starter:lesson', first_bonus" in body
-    assert rules.LESSON_REWARD + rules.FIRST_LESSON_BONUS >= rules.LEVELS[rules.CLASH_MIN_LEVEL][0]
+    assert rules.LESSON_REWARD + rules.FIRST_LESSON_BONUS >= rules.LEVELS[rules.CLOSET_MIN_LEVEL][0]
+
+
+def test_sql_daily_cap_skips_chapter_one():
+    body = function_body(newest_defining(r"function public\.aura_grant_lesson\("), "aura_grant_lesson")
+    assert f"chapter_one constant text := '{rules.CHAPTER_ONE_REF}';" in body
+    assert "and ref !~ chapter_one" in body and "if p_ref !~ chapter_one and fresh >= daily_new" in body
+
+
+def test_sql_grandfathers_players_who_had_clash():
+    sql = (ROOT / "supabase" / "migrations" / "20261206120000_clash_after_chapter_one.sql").read_text()
+    floor = rules.LEVELS[1][0]
+    assert f"set clash_grandfathered = true where coalesce(aura_points, 0) >= {floor};" in sql
+    assert "grant update" not in sql.lower()
+
+
+def test_sql_creating_a_clash_needs_chapter_one():
+    body = function_body(newest_defining(r"function public\.aura_create_duel"), "aura_create_duel")
+    assert "clash_grandfathered or placement_passed" in body and "ref = 'exam:c1'" in body
+    assert "Finish Chapter I to create a clash." in body
+

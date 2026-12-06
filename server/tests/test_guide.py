@@ -256,17 +256,30 @@ def test_tutorial_runs_calibrate_lesson_piece_vote_clash_in_order():
 
 def test_tutorial_hides_the_locked_steps_below_level_one():
     locked = guide.tutorial(store(unlocks=LOCKED, **OPEN))
-    assert [step["key"] for step in locked["steps"]] == ["calibrate", "lesson"] and locked["current"] == "lesson"
+    assert [step["key"] for step in locked["steps"]] == ["calibrate", "lesson", "vote"] and locked["current"] == "lesson"
     after = guide.tutorial(store(unlocks=LOCKED, school={**SCHOOL, "lessonsDone": 1}))
-    assert after["current"] is None
+    assert after["current"] == "vote"
 
 
-def test_next_move_below_level_one_leads_to_learn_never_to_the_wardrobe_or_clash():
+def test_tutorial_holds_the_entry_step_until_chapter_one():
+    closet_only = {"closet": True, "clash": False, "duel": True, "layered": False}
+    steps = guide.tutorial(store(unlocks=closet_only, **OPEN))["steps"]
+    assert [step["key"] for step in steps] == ["calibrate", "lesson", "piece", "vote"]
+
+
+def test_next_move_below_level_one_judges_but_never_opens_the_wardrobe_or_an_entry():
     locked = dict(unlocks=LOCKED, matchups=[{}], **OPEN)
     assert guide.next_move(store(school={**SCHOOL, "newLeft": 2}, **locked))["view"] == "Learn"
     done_today = guide.next_move(store(school={**SCHOOL, "lessonsDone": 1, "newLeft": 0}, **locked))
-    assert (done_today["key"], done_today["view"]) == ("return", "Learn")
-    assert guide.next_move(store(**locked, mirrorToday=False))["view"] == "Learn"
+    assert (done_today["key"], done_today["view"]) == ("judge", "Battle")
+    quiet = guide.next_move(store(unlocks=LOCKED, mirrorToday=False))
+    assert quiet["view"] == "Learn"
+
+
+def test_next_move_never_offers_an_entry_before_chapter_one():
+    closet_only = {"closet": True, "clash": False, "duel": True, "layered": False}
+    move = guide.next_move(store(unlocks=closet_only, starter=ALL_DONE, wardrobe=TWO, **OPEN))
+    assert not move.get("enter") and move["key"] not in ("enter", "first-look", "create")
 
 
 def test_tutorial_steps_come_from_what_the_player_has():

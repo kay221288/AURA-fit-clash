@@ -7,7 +7,35 @@ import CLOSET from './closetLines.json';
 import { e, I } from './ui.js';
 
 const dayLine = (bank, n = 0) => CLOSET.day[bank][n % CLOSET.day[bank].length];
-const say = (node, text) => { const line = node?.querySelector('.closet-line'); if (line) line.textContent = text; };
+// One <i> per letter, so it types out (game.css) while the text itself is whole for the voice.
+const say = (node, text) => {
+  const heard = node?.matches('.closet-called') && node.parentElement.querySelector('.closet-said');
+  if (heard) heard.textContent = text; // the called one's line is read out from here
+  node?.querySelector('.closet-line')?.replaceChildren(...[...text].map((letter, at) => { const i = document.createElement('i'); i.style.setProperty('--c', at); i.textContent = letter; return i; }));
+};
+// Tapped: the next thing on his mind, about this page first. Only recorded lines, so he is heard.
+const pokeLine = (n) => {
+  const bank = [...(CLOSET.call[String(S.view).toLowerCase()] || []), ...CLOSET.call.other, ...CLOSET.day.offended, CLOSET.day.smug[1], CLOSET.day.dramatic[1]];
+  return bank[n % bank.length];
+};
+let taps = 0; let hush = 0;
+function poked(node) {
+  if (!node) return;
+  const line = node.querySelector('.closet-line');
+  if (!line) return;
+  line.dataset.own ??= line.textContent;
+  const text = pokeLine(taps); taps += 1;
+  say(node, text);
+  node.classList.add('is-saying');
+  clearTimeout(hush);
+  hush = setTimeout(() => {
+    node.classList.remove('is-saying');
+    // on the rack and when called, what he was saying comes back
+    // on the rack its line carries the verdict, so it comes back; a repaint in between drops data-own and the newer line stays
+    if (node.matches('.closet-stage') && line.dataset.own !== undefined) line.textContent = line.dataset.own;
+    delete line.dataset.own;
+  }, 3600);
+}
 
 let greeted = false; let calledAt = 0; let sulking = false; let pokes = 0;
 
@@ -27,10 +55,20 @@ export function sendAway(close) {
   sulking = true;
   say(panel, dayLine('sulk', S.closetTurn));
   panel.querySelector('closet-3d')?.setAttribute('mood', 'retake');
-  setTimeout(() => { if (sulking && S.closetCalled) { sulking = false; close(); } }, 1300);
+  const gone = () => { if (sulking && S.closetCalled) { sulking = false; close(); } };
+  setTimeout(() => {
+    const flyer = sulking && document.querySelector('.closet-called .closet-bot');
+    if (!flyer?.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) { gone(); return; }
+    flyer.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-48px)', opacity: 0 }], { duration: 300, easing: 'ease-in', fill: 'forwards' });
+    setTimeout(gone, 300); // then he is up and out
+  }, 1300);
 }
 
 if (typeof document !== 'undefined') {
+  const home = (event) => event.target.closest?.('.closet-called, .closet-stage, .coach-guide');
+  // the called and rack figures; the tutorial one announces itself (lib/coachGuide.js)
+  document.addEventListener('pointerdown', (event) => { if (event.target.closest?.('closet-3d')) poked(home(event)); }, true); // first, so a third poke's complaint wins
+  document.addEventListener('closet-poked', (event) => poked(home(event)));
   document.addEventListener('closet-offended', (event) => { pokes += 1; say(event.target.closest('.closet-called, .closet-stage'), dayLine('offended', pokes)); });
 }
 
@@ -90,7 +128,7 @@ export function dayPanel() {
   const note = day?.note ? `<p role="alert">${e(day.note)}</p>` : '';
   if (!day?.itemIds) return `<div class="closet-day">${button('dress', 'Dress me', off, 'primary')}${note}</div>`;
   const pieces = day.itemIds.map((id) => wardrobe.find((item) => item.id === id)).filter(Boolean);
-  return `<div class="closet-day"><ul>${pieces.map((item) => `<li>${item.image_url ? `<img src="${e(item.image_url)}" alt="">` : I('Wardrobe', 22)}<small>${e(item.name)}</small></li>`).join('')}</ul>
+  return `<div class="closet-day is-look"><ul>${pieces.map((item) => `<li>${item.image_url ? `<img src="${e(item.image_url)}" alt="">` : I('Wardrobe', 22)}<small>${e(item.name)}</small></li>`).join('')}</ul>
   ${[day.memory, day.gap?.line].filter(Boolean).map((text) => `<p>${e(text)}</p>`).join('')}${note}
   <div>${pieces.length ? button('wear', day.worn ? `${I('Check', 14)} Noted` : 'Wearing this', day.worn ? 'disabled' : off, 'primary') + button('another', 'Another') : ''}${day.weather || !pieces.length ? '' : button('weather', 'Check weather')}</div></div>`;
 }

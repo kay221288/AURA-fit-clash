@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 190" role="img" aria-labelledby="title desc">
+  <title id="title">AURA Fit &amp; Clash</title>
+  <desc id="desc">A refined fashion editorial wordmark with a custom A monogram.</desc>
+  <g transform="translate(5 8)">
+    <path d="M78 12 145 148h-24l-15-32H50l-15 32H12L78 12Zm0 44L60 96h37L78 56Z" fill="#5e0b24"/>
+    <path d="M81 28 96 60 78 49 62 60l15-32Z" fill="#b48a4e"/>
+    <path d="M50 125h57" stroke="#5e0b24" stroke-width="2"/>
+  </g>
+  <text x="174" y="105" fill="#5e0b24" font-family="Georgia, 'Times New Roman', serif" font-size="88" font-weight="400" letter-spacing="8">AURA</text>
+  <path d="M179 124h413" stroke="#b48a4e" stroke-width="1.5"/>
+  <text x="181" y="153" fill="#7d5c2a" font-family="Arial, sans-serif" font-size="15" font-weight="600" letter-spacing="8">FIT  ·  CLASH</text>
+</svg>

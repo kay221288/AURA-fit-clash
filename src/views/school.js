@@ -1,10 +1,12 @@
 import { S } from '../state.js';
-import { e, I, sparkle } from '../lib/ui.js';
+import { e, I, sparkle, plural } from '../lib/ui.js';
 import { practiceStages } from '../lib/school.js';
+import { keptToday } from '../lib/seal.js';
 import { confetti } from './guide.js';
+import { EXPRESSIONS, closet2dTag } from '../lib/closet2d.js';
 import { COPY } from './calibration.js';
 
-// Style Academy: the Learn page. Chapters are a trail of lesson nodes ending in an exam; a
+// Style Academy: the Learn page. Each chapter is a rail of swing tags ending in an exam; a
 // lesson is a concept plate, then a diagnostic puzzle and a transfer check (choice, Tailor's
 // Loupe, Proportion & Hem Slider or Fit Autopsy); the exam is issue + fix per look.
 // Progress (done/unlocked/passed/newLeft) comes from the server (aura/lessons.py school_progress);
@@ -30,29 +32,52 @@ function art(image, label = '') {
 
 // -- the path ---------------------------------------------------------------
 
-function lessonNode(lesson, index, current, newLeft) {
+// A swing tag on the chapter's rail: one lesson.
+function lessonTag(lesson, index, current, newLeft) {
   let state = !lesson.ready ? 'soon' : lesson.done ? 'done' : lesson.id === current ? 'now' : 'locked';
   if (state === 'now' && !newLeft) state = 'rest'; // today's two new lessons are taken
-  const icon = state === 'done' ? I('Check', 20) : state === 'soon' ? '<b>…</b>' : state === 'rest' ? I('Lock', 20) : `<b>${index + 1}</b>`;
+  const seal = { done: I('Check', 18), now: 'Start', locked: I('Lock', 15), soon: '<b>…</b>', rest: I('Lock', 15) }[state];
   const label = `${lesson.title}: ${{ done: 'done, play again', now: 'start', locked: 'locked', soon: 'coming soon', rest: 'opens tomorrow' }[state]}`;
   const playable = state === 'done' || state === 'now';
-  return `<li class="trail-node is-${state}" style="--i:${index}">
-    <button class="node-dot" ${playable ? `data-action="lesson-start" data-id="${e(lesson.id)}"` : 'disabled'} aria-label="${e(label)}">${icon}</button>
-    <span class="node-label">${lesson.plate ? `<i class="node-plate">${e(lesson.plate)}</i>` : ''}${e(lesson.title)}${state === 'now' ? `<small>${sparkle()}Start</small>` : state === 'rest' ? '<small>Tomorrow</small>' : ''}</span>
-  </li>`;
+  return `<li class="tag is-${state}" style="--i:${index}"><button class="tag-card" ${playable ? `data-action="lesson-start" data-id="${e(lesson.id)}"` : 'disabled'} aria-label="${e(label)}"><b class="tag-no">${index + 1}</b><span class="tag-title">${e(lesson.title)}</span>${state === 'rest' ? '<small class="tag-note">Tomorrow</small>' : ''}<span class="tag-state">${seal}</span></button></li>`;
 }
 
-function examNode(unit, current, newLeft) {
+function examTag(unit, current, newLeft) {
   const exam = unit.exam; if (!exam) return '';
   let state = exam.passed ? 'done' : !exam.ready ? 'soon' : exam.unlocked ? 'now' : 'locked';
   if (state === 'now' && !newLeft) state = 'rest';
   const playable = exam.ready && ((exam.unlocked && newLeft) || exam.passed);
   const title = exam.title || 'Exam';
   const label = `${/\bexam$/i.test(title) ? title : `${title} exam`}: ${{ done: 'passed, take again', now: 'start', locked: 'finish the lessons first', soon: 'coming soon', rest: 'opens tomorrow' }[state]}`;
-  return `<li class="trail-node is-exam is-${state}${exam.id === current ? ' is-current' : ''}">
-    <button class="node-dot" ${playable ? `data-action="exam-start" data-id="${e(unit.id)}"` : 'disabled'} aria-label="${e(label)}">${state === 'rest' ? I('Lock', 22) : I('Crown', 22)}</button>
-    <span class="node-label">${e(title)}${exam.passed ? `<small>${I('Check', 12)} Judge</small>` : state === 'now' ? `<small>${sparkle()}Start</small>` : state === 'rest' ? '<small>Tomorrow</small>' : ''}</span>
-  </li>`;
+  const note = exam.passed ? 'Judge' : state === 'rest' ? 'Tomorrow' : '';
+  const seal = { done: I('Check', 18), now: 'Start', locked: I('Lock', 15), soon: '<b>…</b>', rest: I('Lock', 15) }[state];
+  return `<li class="tag is-exam is-${state}${exam.id === current ? ' is-current' : ''}"><button class="tag-card" ${playable ? `data-action="exam-start" data-id="${e(unit.id)}"` : 'disabled'} aria-label="${e(label)}"><span class="tag-crown">${I('Crown', 28)}</span><span class="tag-title">${e(title)}</span>${note ? `<small class="tag-note">${note}</small>` : ''}<span class="tag-state">${seal}</span></button></li>`;
+}
+
+// This week, Monday first, as sewing buttons. The game day is UTC (aura/state.py). There is no
+// per-day history, so the days lit are the current streak's own, ending today once today is kept.
+export function streakWeek(streak, kept, now = new Date()) {
+  const today = (now.getUTCDay() + 6) % 7;
+  const end = kept ? today : today - 1;
+  return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((name, day) => ({ name, today: day === today, lit: day <= end && day > end - streak }));
+}
+
+function weekButtons(streak = S.store.streak || 0) {
+  return `<ol class="week" aria-label="${plural(streak, 'day')} in a row">${streakWeek(streak, keptToday()).map((day) => `<li class="${day.lit ? 'is-lit' : ''} ${day.today ? 'is-today' : ''}"><span>${day.name}</span><i class="sew" aria-hidden="true">${day.lit ? I('Check', 16) : ''}</i><span class="sr-only">${day.lit ? 'kept' : 'not kept'}${day.today ? ', today' : ''}</span></li>`).join('')}</ol>`;
+}
+
+function streakPanel(newLeft, practice, capped) {
+  const streak = S.store.streak || 0;
+  return `<section class="streak-panel" aria-labelledby="streak-title"><h2 id="streak-title">Streak</h2>
+    ${weekButtons(streak)}
+    <div class="streak-side">${capped ? `<span class="today-pips" role="img" aria-label="${newLeft} of 2 new lessons left today">${[0, 1].map((n) => `<i class="${n < 2 - newLeft ? 'is-used' : ''}"></i>`).join('')}</span>` : ''}${practice ? `<button class="button primary" data-action="lesson-practice">${I('Learn', 15)} Practice <b>${practice}</b></button>` : ''}</div></section>`;
+}
+
+function chapter(unit, current, newLeft) {
+  return `<section class="chapter" aria-labelledby="unit-${e(unit.id)}">
+    <header class="room-board"><span>Chapter ${ROMAN[unit.no] || unit.no}</span><h2 id="unit-${e(unit.id)}">${e(unit.title)}</h2></header>
+    ${unit.skipped ? `<p class="chapter-skipped">${I('Check', 12)} ${e(COPY.chapterSkipped)}</p>` : ''}
+    <div class="tag-rail"><ol class="tags">${unit.lessons.map((lesson, n) => lessonTag(lesson, n, current, newLeft)).join('')}${examTag(unit, current, newLeft)}</ol></div></section>`;
 }
 
 function learnPage() {
@@ -62,13 +87,14 @@ function learnPage() {
   const units = school.units || [];
   const newLeft = school.newLeft ?? 2;
   const practice = S.lessons ? practiceStages().length : 0;
-  const head = `<header class="learn-head"><h1>Style <em>Academy</em></h1>${S.store.judge ? `<span class="judge-badge">${I('Crown', 15)} Judge</span>` : ''}<span class="learn-streak ${S.store.streak ? 'is-hot' : ''}" aria-label="${S.store.streak || 0} day streak">${I('Flame', 17)}<b>${S.store.streak || 0}</b></span></header>`;
-  const today = `<div class="learn-today"><span class="today-pips" role="img" aria-label="${newLeft} of 2 new lessons left today">${[0, 1].map((n) => `<i class="${n < 2 - newLeft ? 'is-used' : ''}"></i>`).join('')}</span>${practice ? `<button class="button ghost small" data-action="lesson-practice">${I('Learn', 15)} Practice <b>${practice}</b></button>` : ''}</div>`;
-  if (!units.length) return `<div class="page learn-page">${head}<p class="learn-empty">${sparkle()}Lessons are on the way.</p></div>`;
-  return `<div class="page learn-page">${head}${today}${units.map((unit) => `<section class="learn-unit" aria-labelledby="unit-${e(unit.id)}">
-      <h2 id="unit-${e(unit.id)}"><span>Chapter ${ROMAN[unit.no] || unit.no}</span>${e(unit.title)}${unit.skipped ? ` <small class="unit-skipped">${I('Check', 12)} ${e(COPY.chapterSkipped)}</small>` : ''}</h2>
-      <ol class="learn-trail">${unit.lessons.map((lesson, n) => lessonNode(lesson, n, school.current, newLeft)).join('')}${examNode(unit, school.current, newLeft)}</ol>
-    </section>`).join('')}</div>`;
+  const head = `<h1 class="sr-only">Style Academy</h1>${S.store.judge ? `<p class="learn-judge"><span class="judge-badge">${I('Crown', 15)} Judge</span></p>` : ''}`;
+  if (!units.length) return `<div class="page learn-page">${head}<p class="learn-empty">${closet2dTag(EXPRESSIONS.empty, { kind: 'c2-spot' })}Lessons are on the way.</p></div>`;
+  // A later chapter stays off the wall until the exam before it is passed (anything already done
+  // stays up); the streak panel hangs under the chapter being studied.
+  const found = units.findIndex((unit) => unit.lessons.some((lesson) => lesson.id === school.current) || unit.exam?.id === school.current);
+  const shown = units.filter((unit) => unit.open !== false || unit.lessons.some((lesson) => lesson.done));
+  const at = Math.max(0, found);
+  return `<div class="page learn-page">${head}${shown.map((unit, index) => chapter(unit, school.current, newLeft) + (index === at ? streakPanel(newLeft, practice, unit.id !== 'c1') : '') /* Chapter I has no daily limit */).join('')}</div>`;
 }
 
 // -- the lesson player ------------------------------------------------------
@@ -147,7 +173,7 @@ const MECHANICS = { choice: choiceStage, loupe: loupeStage, slider: sliderStage,
 
 function feedback(stage, run) {
   if (!run.checked) return `<div class="lesson-foot"><button class="button primary" id="lesson-check-${run.round}" data-action="lesson-check" ${run.picked != null ? '' : 'disabled'}>Check</button></div>`;
-  return `<div class="lesson-foot is-${run.correct ? 'right' : 'wrong'}" role="status"><div class="lesson-verdict"><strong>${run.correct ? `${I('Check', 18)} Right` : 'Not quite'}</strong><p><span class="rule-chip">${e(RULE_NAMES[stage.rule] || stage.rule)}</span>${e(stage.why)}</p></div><button class="button primary" id="lesson-next-${run.round}" data-action="lesson-next" autofocus>${run.correct ? 'Continue' : 'Got it'} ${I('Arrow', 16)}</button></div>`;
+  return `<div class="lesson-foot is-${run.correct ? 'right' : 'wrong'}" role="status">${run.correct ? closet2dTag(EXPRESSIONS.correct, { play: true, who: `right-${run.round}`, kind: 'c2-verdict' }) : ''}<div class="lesson-verdict"><strong>${run.correct ? `${I('Check', 18)} Right` : 'Not quite'}</strong><p><span class="rule-chip">${e(RULE_NAMES[stage.rule] || stage.rule)}</span>${e(stage.why)}</p></div><button class="button primary" id="lesson-next-${run.round}" data-action="lesson-next" autofocus>${run.correct ? 'Continue' : 'Got it'} ${I('Arrow', 16)}</button></div>`;
 }
 
 function lessonEnd(run) {
@@ -155,7 +181,7 @@ function lessonEnd(run) {
   const asked = run.lesson.stages.filter((stage) => stage.mechanic !== 'concept').length;
   const first = asked ? Math.round((100 * run.firstRight) / asked) : 0;
   const plate = run.lesson.plate;
-  return `<section class="lesson-end rise" aria-labelledby="end-title">${first === 100 ? confetti() : ''}<span class="end-seal" aria-hidden="true">${sparkle()}</span>
+  return `<section class="lesson-end rise" aria-labelledby="end-title">${first === 100 ? confetti() : ''}${closet2dTag(first === 100 ? EXPRESSIONS.perfect : EXPRESSIONS.correct, { play: true, who: 'lesson-end', kind: 'c2-result' })}
     ${plate?.no && !run.practice ? `<span class="rule-kicker">Plate ${e(plate.no)}</span>` : ''}
     <h2 id="end-title" class="focus-title" tabindex="-1">${run.practice ? 'Practice done' : first === 100 ? 'Perfect' : 'Lesson done'}</h2>
     <dl class="end-stats"><div><dt>AURA</dt><dd>${result.paid ? `+${result.paid}` : '—'}</dd></div><div><dt>First try</dt><dd>${first}%</dd></div><div><dt>Streak</dt><dd>${I('Flame', 16)}${result.streak ?? S.store.streak ?? 0}</dd></div></dl>
@@ -192,17 +218,17 @@ function examPlayer() {
 
 function examResult(run) {
   const result = run.result;
-  if (!result) return `<section class="lesson-end"><h2 id="grading-title" class="focus-title" tabindex="-1">Grading…</h2>${run.error ? `<p class="end-note is-error">${e(run.error)} <button class="link-button" data-action="exam-submit">Try again</button></p>` : ''}</section>`;
+  if (!result) return `<section class="lesson-end">${closet2dTag(EXPRESSIONS.scanning, { kind: 'c2-result' })}<h2 id="grading-title" class="focus-title" tabindex="-1">Grading…</h2>${run.error ? `<p class="end-note is-error">${e(run.error)} <button class="link-button" data-action="exam-submit">Try again</button></p>` : ''}</section>`;
   const byId = new Map(run.exam.items.map((item) => [item.id, item]));
   const rows = result.results.map((row) => {
     const item = byId.get(row.id); const mine = run.answers[row.id] || {};
     return `<li class="${row.ok ? 'is-right' : 'is-wrong'}">${art(item.image, '')}<div><strong>${row.ok ? I('Check', 15) : '✕'} ${e(row.issue)}</strong><p>${e(row.why)}</p>${row.fixOk ? '' : `<p class="review-fix">Fix: ${e(row.fix)}</p>`}${mine.note ? `<p class="review-note"><span>You wrote</span>${e(mine.note)}</p>` : ''}</div></li>`;
   }).join('');
-  return `<section class="lesson-end exam-end rise" aria-labelledby="exam-title">${result.passed ? confetti() : ''}<span class="end-seal" aria-hidden="true">${result.passed ? I('Crown', 30) : sparkle()}</span>
+  return `<section class="lesson-end exam-end rise" aria-labelledby="exam-title">${result.passed ? confetti() : ''}${closet2dTag(result.passed ? EXPRESSIONS.perfect : EXPRESSIONS.wrong, { play: true, who: 'exam-end', kind: 'c2-result' })}
     <h2 id="exam-title" class="focus-title" tabindex="-1">${result.passed ? 'You’re a Judge' : `${result.correct} of ${result.total}`}</h2>
     ${result.passed ? `<p class="end-unlock">${I('Crown', 15)} Judge badge${result.paid ? ` · +${result.paid} AURA` : ''}</p>` : `<p class="end-unlock">${run.exam.pass || 4} of ${result.total} to pass</p>`}
     <ol class="exam-review">${rows}</ol>
     <div class="end-actions">${result.passed ? ((S.store.mirrors || []).length >= 2 ? `<button class="button ghost" data-view="Profile">Then vs Now ${I('Arrow', 16)}</button>` : '') : `<button class="button primary" data-action="exam-retry">Try again ${I('Arrow', 16)}</button>`}<button class="button ${result.passed ? 'primary' : 'ghost'}" data-action="exam-quit">${result.passed ? `Continue ${I('Arrow', 16)}` : 'Back to lessons'}</button></div></section>`;
 }
 
-export { art, learnPage, swatchArt };
+export { art, learnPage, swatchArt, weekButtons };

@@ -33,7 +33,7 @@ body { font-size: 14px; }
 .page-header p { font-size: 14px; }
 .form-modal h2, .summary-modal h2 { margin-top: 2px; letter-spacing: var(--track-display); }
 .modal-intro { margin: -10px 0 18px; }
-.card-meta { display: flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 700; letter-spacing: var(--track-caps); text-transform: uppercase; color: #7a5a55; }
+.card-meta { display: flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 700; letter-spacing: var(--track-caps); text-transform: uppercase; color: var(--muted); }
 .card-meta.is-theme { color: var(--crimson); }
 .card-meta.is-theme::before { content: ""; width: 6px; height: 6px; background: var(--gold); transform: rotate(45deg); }
 .stat-label { display: block; font-size: 11px; font-weight: 700; letter-spacing: var(--track-caps); text-transform: uppercase; color: #85404d; }
@@ -45,43 +45,36 @@ body { font-size: 14px; }
 .nav-item:hover { color: #fff; background: rgba(255, 255, 255, .05); border-color: transparent; box-shadow: none; }
 .nav-item.active {
   color: #fff;
-  background: #621528;
-  border-color: rgba(236, 211, 162, .32);
+  background: var(--nav-active);
+  border-color: rgba(251, 198, 106, .45);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 12px 24px -16px #000;
 }
 .nav-item.active::before { content: ""; position: absolute; right: 16px; top: 50%; width: 6px; height: 6px; background: var(--gold-light); transform: translateY(-50%) rotate(45deg); }
 
-/* Day Streak: a four-point star that opens Today's fit. At rest it is still; motion plays once from app.js (playStar). */
+/* Day Streak: a wax seal that opens Today's fit. At rest it is still; lib/seal.js stamps and shines it. */
 .streak-orbit {
-  --streak-ink: #e8a3b4; --streak-glow: #e8708f;
-  position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); width: calc(100% - 12px);
-  margin: 0 6px var(--space-2); padding: 10px var(--space-2) var(--space-2); background: none; border: 0; border-top: 1px solid #3d2c29; border-bottom: 1px solid #3d2c29;
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); width: calc(100% - 12px);
+  margin: 0 6px var(--space-2); padding: 12px var(--space-2) var(--space-2); background: none; border: 0; border-top: 1px solid #3d2c29; border-bottom: 1px solid #3d2c29;
   color: #f9eeea; font: inherit; cursor: pointer;
 }
-.streak-orbit.is-milestone { --streak-ink: var(--gold-light); --streak-glow: var(--gold-light); }
-.streak-star { position: relative; display: grid; place-items: center; width: 76px; height: 90px; }
-.streak-star svg { grid-area: 1 / 1; width: 100%; height: 100%; overflow: visible; opacity: .5; transition: opacity .2s ease-out; }
-.star-body { fill: url(#streak-fill); stroke: rgba(233, 214, 204, .35); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
-.star-inner { fill: none; stroke: rgba(233, 214, 204, .18); stroke-width: .75; vector-effect: non-scaling-stroke; }
-.star-shine { fill: none; stroke: #fff4f6; stroke-width: 2; stroke-linecap: round; vector-effect: non-scaling-stroke; stroke-dasharray: 7 93; opacity: 0; }
-.streak-star strong { grid-area: 1 / 1; position: relative; font: 600 26px/1 var(--font-display); font-variant-numeric: lining-nums tabular-nums; text-box: trim-both cap alphabetic; color: #fbf1ec; transition: opacity .2s ease-out; }
-@supports not (text-box: trim-both cap alphabetic) { .streak-star strong { translate: 0 -2px; } }
+.streak-seal { --seal-size: 84px; position: relative; display: grid; place-items: center; width: var(--seal-size); height: var(--seal-size); }
+.seal-wax, .seal-gleam { position: absolute; inset: 0; }
+.seal-wax { background: url(/room/seal-gold.webp) center / contain no-repeat; filter: drop-shadow(0 3px 4px #1a0a0699); }
+/* the shine is clipped to the wax by the same image */
+.seal-gleam { overflow: hidden; -webkit-mask: url(/room/seal-gold.webp) center / contain no-repeat; mask: url(/room/seal-gold.webp) center / contain no-repeat; }
+.seal-shine { position: absolute; top: -30%; bottom: -30%; left: 0; width: 42%; opacity: 0; background: linear-gradient(90deg, transparent, rgba(255, 252, 235, .85), transparent); }
+.streak-seal strong { position: relative; font: 800 calc(var(--seal-size) * .34)/1 var(--font-display); font-variant-numeric: lining-nums tabular-nums; text-box: trim-both cap alphabetic; color: #4d0a1a; text-shadow: 0 1px 0 #ffeab4b3, 0 -1px 0 #3a1c0066; }
+@supports not (text-box: trim-both cap alphabetic) { .streak-seal strong { translate: 0 -2px; } }
+.seal-spread { position: absolute; inset: 0; border: 2px solid var(--gold-light); border-radius: 50%; opacity: 0; pointer-events: none; }
 .streak-orbit small { font: italic 16px/1.1 var(--font-display); color: #e9d6cc; letter-spacing: var(--track-ui); white-space: nowrap; }
-.twinkle { position: absolute; display: block; line-height: 0; color: var(--streak-ink); opacity: .25; }
-.twinkle .sparkle { width: 100%; height: 100%; }
-.twinkle.t1 { width: 12px; height: 12px; right: -18px; top: 18px; }
-.twinkle.t2 { width: 9px; height: 9px; left: -16px; bottom: 26px; color: var(--gold-light); }
-/* waiting: the outline is lit, the centre dims until today's fit is posted */
-.streak-orbit.is-waiting .star-body, .streak-orbit.is-kept .star-body { stroke: var(--streak-ink); }
-.streak-orbit.is-waiting .star-inner, .streak-orbit.is-kept .star-inner { stroke: color-mix(in srgb, var(--streak-ink) 40%, transparent); }
-.streak-orbit.is-waiting .streak-star strong { opacity: .6; }
-.streak-orbit.is-waiting .twinkle { opacity: .35; }
-/* kept: today is done, so the star glows */
-.streak-orbit.is-kept .streak-star svg { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--streak-glow) 75%, transparent)) drop-shadow(0 0 18px color-mix(in srgb, var(--streak-glow) 45%, transparent)); }
-.streak-orbit.is-kept .streak-star strong { text-shadow: 0 0 10px #f6c3d040; }
-.streak-orbit.is-kept .twinkle { opacity: .6; }
-.streak-orbit:hover .streak-star svg { opacity: .8; }
-.streak-orbit:hover .streak-star strong { opacity: 1; }
+/* sleep: grey and dim. waiting: a little dim, number faded. kept: full gold and a warm glow. */
+.streak-orbit.is-sleep .seal-wax { filter: saturate(.2) brightness(.66); }
+.streak-orbit.is-sleep .streak-seal strong { opacity: .6; text-shadow: none; }
+.streak-orbit.is-waiting .seal-wax { filter: saturate(.82) brightness(.86) drop-shadow(0 3px 4px #1a0a0699); }
+.streak-orbit.is-waiting .streak-seal strong { opacity: .6; }
+.streak-orbit.is-kept .seal-wax { filter: drop-shadow(0 0 6px #ffd678b3) drop-shadow(0 0 16px #e8a43c66); }
+/* a milestone day wears a thin ring of light */
+.streak-orbit.is-milestone .streak-seal::after { content: ''; position: absolute; inset: -5px; border: 1.5px solid #fff1c4; border-radius: 50%; box-shadow: 0 0 8px #ffd67899; }
 
 .aura-meter-side { margin: auto auto 0; padding-top: 14px; display: flex; align-items: center; flex-direction: column; }
 .meter-label { font: 600 26px/1 var(--font-display); letter-spacing: var(--track-display); color: var(--gold-light); margin-bottom: 10px; text-shadow: 0 0 18px #e8708f40; }
@@ -93,6 +86,8 @@ body { font-size: 14px; }
 .meter-ring::before { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: radial-gradient(circle at 50% 30%, #241817, #140e0e 70%); }
 .meter-ring::after { content: ""; position: absolute; inset: -7px; border-radius: 50%; border: 1px solid rgba(236, 211, 162, .16); }
 /* Trim the line box to the cap height so the figure's ink, not its em box, sits on the ring's centre. */
+.meter-ring { flex-direction: column; align-content: center; }
+.meter-level { position: relative; margin-bottom: 4px; font: 700 11px/1 var(--font-ui); font-style: normal; letter-spacing: var(--track-caps); text-transform: uppercase; color: var(--gold-light); }
 .meter-ring span { position: relative; font: 500 36px/1 var(--font-display); font-variant-numeric: lining-nums tabular-nums; text-box: trim-both cap alphabetic; color: #fbf1ec; }
 @supports not (text-box: trim-both cap alphabetic) { .meter-ring span { translate: 0 -2px; } }
 .aura-meter-side > small { font-size: 12px; color: #bfaea6; }
@@ -101,18 +96,14 @@ body { font-size: 14px; }
 .mobile-tabbar button.active .icon { color: var(--gold-light); filter: none; }
 .mobile-tabbar button { position: relative; }
 .mobile-tabbar button.active::after { content: ""; position: absolute; top: 3px; width: 5px; height: 5px; background: var(--gold-light); transform: rotate(45deg); }
-/* Phones: the streak star rides in the middle of the bottom bar, raised on its own dark disc. */
+/* Phones: the seal rides in the middle of the bottom bar, raised above it. */
 .mobile-tabbar > button { flex: 1 1 0; }
-.tab-star { position: relative; flex: 0 0 76px; }
-.tab-star .streak-orbit { position: absolute; left: 50%; bottom: 12px; width: 70px; margin: 0; padding: 0; border: 0; transform: translateX(-50%); }
-.tab-star .streak-orbit::before { content: ""; position: absolute; left: 50%; top: 50%; width: 74px; height: 74px; border-radius: 50%; background: rgba(22, 15, 15, .97); border-top: 1px solid #755057; transform: translate(-50%, -50%); z-index: -1; }
-.tab-star .streak-star { width: 54px; height: 64px; }
-.tab-star .streak-star strong { font-size: 20px; }
-.tab-star .streak-orbit:focus-visible { outline: 0; }
-.tab-star .streak-orbit:focus-visible::before { box-shadow: 0 0 0 3px var(--gold-light); }
-.tab-star .streak-orbit small { display: none; }
-.tab-star .twinkle.t1 { right: -12px; top: 10px; }
-.tab-star .twinkle.t2 { left: -10px; bottom: 16px; }
+.tab-seal { position: relative; flex: 0 0 76px; }
+.tab-seal .streak-orbit { position: absolute; left: 50%; bottom: 8px; width: 70px; margin: 0; padding: 0; border: 0; transform: translateX(-50%); }
+.tab-seal .streak-seal { --seal-size: 54px; border-radius: 50%; }
+.tab-seal .streak-orbit:focus-visible { outline: 0; }
+.tab-seal .streak-orbit:focus-visible .streak-seal { box-shadow: 0 0 0 3px var(--gold-light); }
+.tab-seal .streak-orbit small { display: none; }
 /* Clash before level 2: the slot stays, greyed, with a small lock */
 .mobile-tabbar .is-locked { opacity: .5; }
 .tab-lock { position: absolute; top: 4px; left: calc(50% + 5px); display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: #3a2a2c; color: #f3e4dd; }

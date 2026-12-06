@@ -108,7 +108,7 @@ def test_state_happy_path(client, supabase):
     def rest(request):
         table = request.url.path.rsplit("/", 1)[1]
         if table == "profiles":
-            return httpx.Response(200, json=[{"id": USER_ID, "username": "Ana", "aura_points": 150}])
+            return httpx.Response(200, json=[{"id": USER_ID, "username": "Ana", "aura_points": 150, "clash_grandfathered": True}])
         if table == "items":
             return httpx.Response(200, json=[{"id": ITEM_ID, "name": "Tee", "category": "top", "image_url": "/catalog/t.png"}])
         return httpx.Response(200, json=[])

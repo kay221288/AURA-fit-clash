@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import mimetypes
 from collections.abc import AsyncIterator
 from pathlib import Path
 
@@ -36,6 +37,9 @@ log = logging.getLogger("aura")
 BODY_OVERHEAD = 1024 * 1024  # form fields and multipart framing around one image
 
 NO_CACHE = {"Cache-Control": "no-cache"}
+# Some hosts have no .webp entry in their MIME tables, which serves images as octet-stream.
+mimetypes.add_type("image/webp", ".webp")
+
 IMMUTABLE = {"Cache-Control": "public, max-age=31536000, immutable"}
 API_PREFIXES = ("api/", "internal/")
 
