@@ -1280,16 +1280,20 @@ const finishSwipe = (event) => {
   const dx = event.clientX - S.touch.x; const duration = performance.now() - S.touch.time; const flick = Math.abs(dx) > 55 && duration < 190;
   S.touch = null; S.drag = 0; stage.classList.remove('is-dragging');
   if (Math.abs(dx) > 110 || flick) { castVote(dx < 0 ? -1 : 1); return; }
-  if (Math.abs(dx) < 8 && doubleTap(card)) return;
+  if (Math.abs(dx) < 8 && doubleTap(card, event)) return;
   stage.dataset.drag = 'none'; stage.style.removeProperty('--drag-x'); stage.style.removeProperty('--drag-p');
 };
 // Two taps on the same card within 320ms pick it (works for mouse and touch alike, unlike dblclick on phones).
 let lastTap = null;
-function doubleTap(card) {
+// One tap on the photo enlarges it once the second tap has had its 320ms to arrive.
+function doubleTap(card, event) {
+  clearTimeout(lastTap?.timer);
   if (!card) { lastTap = null; return false; }
   const now = performance.now();
   if (lastTap && lastTap.card === card && now - lastTap.time < 320) { lastTap = null; castVote(card.dataset.side === 'back' ? -1 : 1); return true; }
-  lastTap = { card, time: now }; return false;
+  const zoom = card.querySelector('.duel-zoom');
+  const timer = zoom && !event?.target?.closest?.('button') ? setTimeout(() => { if (zoom.isConnected && !S.modal) zoom.click(); }, 330) : 0;
+  lastTap = { card, time: now, timer }; return false;
 }
 root.addEventListener('pointerup', finishSwipe); root.addEventListener('pointercancel', finishSwipe);
 
