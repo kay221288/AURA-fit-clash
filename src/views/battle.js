@@ -1,5 +1,5 @@
 import { S, enterOpen, closetOpen } from '../state.js';
-import { e, I, sparkle, plural } from '../lib/ui.js';
+import { e, I, sparkle, plural, avatar } from '../lib/ui.js';
 import { challengeCard, countdown, lobbyOf } from './challenges.js';
 import { duelLocked } from './modals.js';
 import { tutorialCommentScene, tutorialPair } from './tutorial.js';
@@ -88,6 +88,19 @@ function waitingCopy(own) {
   return `${progress}${close ? `<br>${label} <b data-ends="${e(close)}">${countdown(close)}</b>` : ''}`;
 }
 
+// The Clash wall's leaderboard: the top ranked looks, with a way to the whole list.
+function hallOfMirrors() {
+  const need = S.store.rankedMatches ?? 0;
+  const rows = entriesById(S.store.leaderboard).filter((entry) => entry.matches >= need).slice(0, 5);
+  if (!rows.length) return '';
+  const list = rows.map((entry, index) => `<li><button type="button" data-modal="look" data-id="${e(entry.id)}" aria-label="View ${e(entry.outfit)} by ${e(entry.name)}"><b>${String(index + 1).padStart(2, '0')}</b><span class="hall-face">${avatar(entry.image, entry.name)}</span><span class="hall-name"><strong>${e(entry.name)}</strong><small>${e(entry.outfit)}</small></span><em>${entry.elo}</em></button></li>`).join('');
+  return `<div class="scene-copy hall-of-mirrors"><h2>Hall of Mirrors</h2><ol>${list}</ol><div class="scene-actions"><button class="button ghost" data-view="Leaderboard">See all ${I('Arrow', 14)}</button></div></div>`;
+}
+
+function runwaySide(own, copy) {
+  return `<aside class="runway-side" aria-label="Your look"><div class="runway-look">${own.image ? `<img src="${e(own.image)}" alt="${e(own.name)}: ${e(own.outfit)}" draggable="false" decoding="async">` : ''}</div><div class="runway-text"><strong class="runway-title">${copy[0]}</strong><span>${copy[1]}</span><div class="scene-actions">${copy[2]}</div></div></aside>`;
+}
+
 function scene(mode, own) {
   const copy = {
     waiting: own?.isLive ? ['Your look is in a live duel.', 'The crowd is judging it now.',
@@ -96,10 +109,13 @@ function scene(mode, own) {
     empty: ['Nothing to judge yet.', enterOpen() ? 'Enter a clash below, or take a lesson.' : 'Take a lesson.', `<button class="button primary" data-view="Learn">Take a lesson ${I('Arrow', 14)}</button>`],
     done: ['Every clash judged.', `You made ${plural(S.sessionPicks, 'pick')} this session.`, (S.store.voteHistory || []).length ? `<button class="button primary" data-view="Vote History">See your picks ${I('Arrow', 14)}</button><button class="button ghost" data-view="Explore">Explore challenges</button>` : `<button class="button primary" data-view="Explore">Explore challenges ${I('Arrow', 14)}</button>`],
   }[mode];
-  const face = mode === 'waiting' ? '' : closet2dTag(mode === 'done' ? EXPRESSIONS.judged : EXPRESSIONS.empty, { kind: 'c2-spot' });
-  const words = `<div class="scene-copy">${face}<h2>${copy[0]}</h2><p>${copy[1]}</p><div class="scene-actions">${copy[2]}</div></div>`;
-  if (mode === 'waiting') return `<div class="arena-scene is-waiting"><div class="duel-lane lane-left">${outfitBoard({ ...own, isOwn: true }, 'back')}</div>${words}</div>`;
-  return `<div class="arena-scene is-mirror is-${mode}">${mirrorStage()}${words.replaceAll('button primary', 'button ghost')}</div>`;
+  const main = mode === 'waiting' ? ['Nothing to judge yet.', enterOpen() ? 'Enter a clash below, or take a lesson.' : 'Take a lesson.', `<button class="button primary" data-view="Learn">Take a lesson ${I('Arrow', 14)}</button>`] : copy;
+  const face = closet2dTag(mode === 'done' ? EXPRESSIONS.judged : EXPRESSIONS.empty, { kind: 'c2-spot' });
+  const hall = mode === 'done' ? '' : hallOfMirrors();
+  const words = hall || `<div class="scene-copy">${face}<h2>${main[0]}</h2><p>${main[1]}</p><div class="scene-actions">${main[2]}</div></div>`;
+  // waiting reads as an empty Clash (the mirror in the middle); the runway look is a side card
+  const side = mode === 'waiting' ? runwaySide(own, copy) : '';
+  return `<div class="arena-scene is-mirror is-${mode}">${mirrorStage()}${words.replaceAll('button primary', 'button ghost')}${side}</div>`;
 }
 
 // The Style School rule tags; the database accepts these (and 'theme' on older critiques).
@@ -137,7 +153,7 @@ function battlePage() {
   const own = mine && { ...mine, isLive: Boolean((S.store.challenges || []).find((challenge) => challenge.id === mine.challenge_id)?.live) };
   const mode = pair ? 'live' : S.sessionPicks ? 'done' : own ? 'waiting' : 'empty';
 
-  const onWall = !S.tutorialPick && !S.commentPick && (mode === 'empty' || mode === 'done');
+  const onWall = !S.tutorialPick && !S.commentPick && (mode === 'empty' || mode === 'done' || mode === 'waiting');
 
   return `<div class="page battle-page">
     <h1 class="sr-only">Fit Clash Battle</h1>

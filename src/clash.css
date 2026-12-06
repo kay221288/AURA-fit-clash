@@ -136,12 +136,37 @@
 .battle-page .arena-scene.is-mirror .scene-copy p { color: var(--wall-ink); }
 .battle-page .arena-scene.is-mirror .scene-actions { justify-content: center; }
 .battle-page .arena.is-mirrored .button.ghost { color: var(--wall-ink); border-color: rgba(66, 38, 20, .35); }
-@media (max-width: 920px) { .battle-page .arena-scene.is-mirror { --mirror-h: clamp(300px, 48svh, 460px); } }
+/* Hall of Mirrors: the leaderboard on the Clash wall */
+.battle-page .arena-scene.is-mirror .hall-of-mirrors { width: min(100%, 340px); text-align: left; }
+.hall-of-mirrors h2 { margin: 0 0 8px; text-align: center; }
+.hall-of-mirrors ol { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
+.hall-of-mirrors li button { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 26px 38px 1fr auto; align-items: center; gap: 10px; width: 100%; padding: 6px 10px; border-radius: 10px; background: rgba(250, 243, 230, .5); border: 1px solid rgba(66, 38, 20, .22); cursor: pointer; }
+.hall-of-mirrors li button:hover, .hall-of-mirrors li button:focus-visible { background: rgba(250, 243, 230, .8); outline: 2px solid var(--leather); outline-offset: 1px; }
+.hall-of-mirrors li:first-child b { color: var(--leather); }
+.hall-of-mirrors b { font: italic 600 15px var(--font-display); color: var(--wall-ink); }
+.hall-of-mirrors .hall-face { width: 38px; height: 38px; border-radius: 50%; overflow: hidden; display: block; }
+.hall-of-mirrors .hall-face img { width: 100%; height: 100%; object-fit: cover; }
+.hall-of-mirrors .hall-name { display: grid; min-width: 0; }
+.hall-of-mirrors .hall-name strong, .hall-of-mirrors .hall-name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hall-of-mirrors .hall-name small { font-size: 12px; opacity: .75; }
+.hall-of-mirrors em { font: 600 14px var(--font-display); font-style: normal; color: var(--leather); }
+.hall-of-mirrors .scene-actions { justify-content: center; }
+
+/* your entered look, a side card beside the mirror (waiting) */
+.battle-page .arena-scene.is-mirror .runway-side { display: flex; align-items: center; gap: 12px; max-width: 360px; padding: 10px 12px; border-radius: 12px; background: rgba(250, 243, 230, .55); border: 1px solid rgba(66, 38, 20, .25); color: var(--wall-ink); }
+.runway-side .runway-look { flex: 0 0 60px; width: 60px; aspect-ratio: 3 / 4; border-radius: 8px; overflow: hidden; border: 2px solid var(--gold, #c9a45c); background: #1a1312; }
+.runway-side .runway-look img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.runway-side .runway-text { display: grid; text-align: left; justify-items: start; gap: 4px; min-width: 0; font-size: 13px; }
+.runway-side .runway-text .runway-title { font: italic 600 16px var(--font-display); color: var(--leather); }
+.runway-side .scene-actions { justify-content: flex-start; flex-wrap: wrap; gap: 6px; }
+.runway-side .button { padding: 6px 12px; font-size: 13px; }
+@media (max-width: 920px) { .battle-page .arena-scene.is-mirror .runway-side { order: 1; } .battle-page .arena-scene.is-mirror .scene-copy { order: 2; } .battle-page .arena-scene.is-mirror { --mirror-h: clamp(300px, 48svh, 460px); } }
 /* wide screens: the mirror keeps the middle and the words stand beside it, all above the floor */
 @media (min-width: 1100px) {
   .battle-page .arena-scene.is-mirror { --mirror-h: clamp(300px, calc(100svh - var(--floor-h) - 150px), 600px); display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); column-gap: clamp(24px, 3vw, 48px); row-gap: 14px; justify-items: center; }
   .battle-page .arena-scene.is-mirror .big-mirror { grid-area: 1 / 2; }
   .battle-page .arena-scene.is-mirror .mirror-controls { grid-area: 2 / 2; }
+  .battle-page .arena-scene.is-mirror .runway-side { grid-area: 1 / 1; align-self: center; justify-self: end; }
   .battle-page .arena-scene.is-mirror .scene-copy { grid-area: 1 / 3; align-self: center; justify-self: start; max-width: 340px; }
 }
 
