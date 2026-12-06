@@ -51,8 +51,8 @@ export function snapMirror(render) {
   }, 1000);
 }
 
-// What the glass shows is what is kept: the frame is cropped to the mirror's shape, and saved the
-// way others see you (the preview alone is flipped, in clash.css).
+// What the glass shows is what is kept: the frame is cropped to the mirror's shape and flipped the
+// same way as the preview (clash.css).
 function capture(mine, render) {
   const slot = document.querySelector('[data-mirror]');
   const width = video?.videoWidth; const height = video?.videoHeight;
@@ -62,7 +62,10 @@ function capture(mine, render) {
   const scale = Math.min(1, LONG_SIDE / Math.max(sw, sh));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(sw * scale); canvas.height = Math.round(sh * scale);
-  canvas.getContext('2d').drawImage(video, (width - sw) / 2, (height - sh) / 2, sw, sh, 0, 0, canvas.width, canvas.height);
+  const ctx = canvas.getContext('2d');
+  // the same flipped view the mirror shows, so the shot looks like what the player saw
+  ctx.translate(canvas.width, 0); ctx.scale(-1, 1);
+  ctx.drawImage(video, (width - sw) / 2, (height - sh) / 2, sw, sh, 0, 0, canvas.width, canvas.height);
   canvas.toBlob((blob) => {
     if (mine !== run || !blob) return;
     clearShot();
