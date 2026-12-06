@@ -26,6 +26,7 @@ import './closet.css';
 import './room.css';
 import './phone.css';
 import './clash.css';
+import './moments.css';
 import { roomLayer, section, slideTo } from './views/room.js';
 import { initSwing } from './lib/swing.js';
 import { heroPhoto, heroPhotoAvif } from './lib/media.js';

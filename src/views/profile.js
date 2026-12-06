@@ -1,8 +1,6 @@
-import { lockedSceneHere, S } from '../state.js';
-import { e, I, avatar, sparkle, plural, levelOf, atTop } from '../lib/ui.js';
+import { S } from '../state.js';
+import { e, I, avatar, sparkle, plural, levelOf } from '../lib/ui.js';
 import { settledCard } from './challenges.js';
-import { weekButtons } from './school.js';
-import { keptToday } from '../lib/seal.js';
 import { EXPRESSIONS, closet2dTag } from '../lib/closet2d.js';
 
 const TABS = ['Vote history', 'My looks'];
@@ -27,9 +25,11 @@ function profilePage() {
   <section class="name-board rise" style="--i:0">
     <div class="name-avatar">${avatar(S.store.avatarPath, S.store.name)}</div>
     <div class="name-who"><div class="name-row"><h1>${e(S.store.name || 'AURA member')}</h1><span class="name-rank">${I('Trophy', 14)} ${e(level.rank)} · Level ${level.level}</span></div><p class="name-quote">“Style is an attitude. Judge the outfit, not the person.”</p>${badges}</div>
+    <div class="name-rating">${eloCard(mine)}</div>
     <button class="button name-edit" data-modal="edit-profile">Edit profile</button>
   </section>
-  <div class="me-rail">${meCards(level, mine)}</div><p class="sr-only" id="flip-status" role="status"></p>
+  <p class="sr-only" id="flip-status" role="status"></p>
+  ${winnersCabinet()}
   ${styleDiary()}
   <div class="filter-pills profile-tabs" role="group" aria-label="Profile sections">${TABS.map((name) => `<button class="${tab === name ? 'chosen' : ''}" data-filter="${name}" aria-pressed="${tab === name}">${name === TABS[0] ? I('Arrow', 15) : I('Trophy', 15)} ${name === TABS[0] ? '7-day vote history' : 'My looks &amp; results'}</button>`).join('')}<span class="chip-ink" aria-hidden="true"></span></div>
   ${tab === TABS[0] ? historyPanel(votes) : looksPanel(mine)}
@@ -37,16 +37,12 @@ function profilePage() {
   <div class="profile-signout"><button class="link-button" data-modal="how-to">${I('Help', 15)} How to play</button><button class="link-button" data-modal="ranks">${sparkle()} AURA levels</button><button class="button outline" data-modal="sign-out">${I('Profile', 16)} Sign out</button><button class="link-button erase-link" data-modal="erase-account">Erase account</button></div></div>`;
 }
 
-// The three cards that hang from the rail. A click turns one over to what it means (the texts follow
+// The rating tag hangs from the name board. A click turns it over to what it means (the text follows
 // aura/rules.py and the SQL behind it).
 const EXPLAIN = {
-  aura: 'Your lifetime AURA from lessons, mirror fits, votes, entries and wins. It is never spent. The bar fills toward your next level.',
-  streak: 'A new lesson, a passed exam or a mirror fit keeps the day and pays 5 AURA × your streak day, up to 35. Miss a whole day (UTC) and it drops to 0.',
-  rating: 'The highest rating among your looks. Each starts at 1000 and a won vote takes points from the other look, more when the other look is rated higher. Ranked after 5 matches.',
+  rating: 'Your top look’s score. It starts at 1000 and a won vote takes points from the other look.',
 };
 const flipped = new Set();
-// Phones hang two cards from the rail and lay the streak panel under them (phone.css), so it comes last.
-const meCards = (level, mine) => (lockedSceneHere() ? [meterCard(level), eloCard(mine), streakCard()] : [meterCard(level), streakCard(), eloCard(mine)]).join('');
 const face = (side, title, body, hidden, label) => `<div class="face face-${side}"${hidden ? ' inert' : ''}><button type="button" class="card-hit" data-action="flip-card" aria-label="${label}"></button><h2>${title}</h2>${body}</div>`;
 function statCard(key, title, body) {
   const over = flipped.has(key);
@@ -75,23 +71,29 @@ function unflipCards() {
 // Your strongest entry: its rating, and where it sits on the board.
 function eloCard(mine) {
   const best = [...mine].sort((a, b) => b.elo - a.elo)[0];
-  if (!best) return statCard('rating', 'Best Look Rating', `<strong class="stat-big" aria-hidden="true">—</strong><p>No rated looks yet</p><button class="button outline" data-view="Battle">Rate my first look</button>`);
+  if (!best) return statCard('rating', 'Look Rating', `<strong class="stat-big" aria-hidden="true">—</strong><button class="button outline" data-view="Battle">First look</button>`);
   const place = (S.store.leaderboard || []).indexOf(best.id) + 1;
   const ranked = best.matches >= S.store.rankedMatches && place > 0;
-  return statCard('rating', 'Best Look Rating', `<strong class="stat-big"><span data-countup="${best.elo}">${best.elo}</span></strong><p>${e(best.outfit)}</p><span class="stat-chip">${ranked ? `#${place} on the board` : `${Math.max(0, S.store.rankedMatches - best.matches)} matches to rank`}</span>`);
+  return statCard('rating', 'Look Rating', `<strong class="stat-big"><span data-countup="${best.elo}">${best.elo}</span></strong><span class="stat-chip">${ranked ? `#${place} on the board` : `${Math.max(0, S.store.rankedMatches - best.matches)} matches to rank`}</span>`);
 }
 
-function meterCard(level) {
-  const top = atTop(level);
-  const fill = top ? 1 : Math.min(1, level.into / Math.max(1, level.cost));
-  const points = S.store.auraPoints || 0;
-  return statCard('aura', 'AURA Meter', `<strong class="stat-big">${top ? `<span data-countup="${points}">${points}</span>` : `<span data-countup="${level.into}">${level.into}</span><small> / ${level.cost}</small>`}</strong><div class="meter-track" role="progressbar" aria-label="${top ? 'Top level' : `AURA toward level ${level.level + 1}`}" aria-valuemin="0" aria-valuemax="${top ? 1 : level.cost}" aria-valuenow="${top ? 1 : level.into}"><i style="--fill:${fill.toFixed(3)}"></i></div><p>${points} AURA in total</p>`);
-}
 
-function streakCard() {
-  const streak = S.store.streak || 0; const today = S.store.today || {};
-  const keep = keptToday() ? `<span class="stat-chip">Kept today · +${today.streakReward || 0} AURA</span>` : `<button class="button outline" data-modal="daily-fit">${I('Plus', 14)} Today’s fit</button>`;
-  return statCard('streak', 'Daily Streak', `<span class="stat-chip">${I('Flame', 14)} Day <span data-countup="${streak}">${streak}</span></span>${weekButtons(streak)}${keep}`);
+// Clash wins: each hangs in an arched niche of the cabinet, with a brass plate under it. The cabinet art has
+// four niches, so it shows the latest four; "All results" opens the settled list on the Looks tab.
+const NICHES = [15.1, 39.6, 65.5, 84.8];
+function winnersCabinet() {
+  const wins = (S.store.settledResults || []).filter((row) => row.mine);
+  const shown = wins.slice(0, NICHES.length);
+  const slot = (x, win) => {
+    if (!win) return `<div class="win-slot is-empty" style="--x:${x}%"><i class="win-ghost" aria-hidden="true"></i></div>`;
+    return `<div class="win-slot" style="--x:${x}%"><figure>${win.winnerImage ? `<img src="${e(win.winnerImage)}" alt="${e(win.challenge)}: your winning look" loading="lazy" decoding="async">` : ''}<i class="win-gilt" aria-hidden="true"></i><i class="win-cup" aria-hidden="true"></i>${win.winnerImage ? `<button type="button" class="win-hit" data-modal="zoom-win" data-id="${e(win.id)}" aria-label="Enlarge ${e(win.challenge)}: your winning look"></button>` : ''}</figure></div>`;
+  };
+  const plate = (x, win) => `<div class="win-plate" style="--x:${x}%">${win ? `<span>${e(win.challenge)}</span>` : ''}</div>`;
+  const slots = NICHES.map((x, index) => slot(x, shown[index])).join('');
+  const plates = NICHES.map((x, index) => plate(x, shown[index])).join('');
+  // an upright phone has room for one niche: the latest win
+  const one = `<div class="win-one"><div class="win-case">${slot(47.2, shown[0])}</div><div class="win-plates">${plate(50, shown[0])}</div></div>`;
+  return `<section class="win-cabinet" aria-labelledby="wins-title"><div class="subsection-head"><h2 id="wins-title">Winner’s Cabinet <span class="win-count" aria-label="${plural(wins.length, 'win')}">${wins.length}</span></h2>${wins.length ? '<button class="text-link" data-filter="My looks">All results ' + I('Arrow', 13) + '</button>' : ''}</div><div class="win-scroll"><div class="win-inner"><div class="win-case">${slots}</div><div class="win-plates">${plates}</div></div></div>${one}</section>`;
 }
 
 // Then vs Now: the first diary photo beside the latest, once a player has passed an exam.

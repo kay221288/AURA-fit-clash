@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageFilter, ImageStat
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageStat
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "ui-redesign" / "assets"
@@ -150,6 +150,38 @@ def leather(image: Image.Image) -> Image.Image:
     return ImageChops.darker(mask, alpha.point(lambda v: 255 if v > 200 else 0)).filter(ImageFilter.GaussianBlur(1))
 
 
+def unplate(image: Image.Image, low: int = 9, high: int = 22) -> Image.Image:
+    """Cut a piece out of its flat grey plate: grey has no colour, brass, velvet and cream do. Openings clear too."""
+    red, green, blue = image.convert("RGB").split()
+    chroma = ImageChops.subtract(ImageChops.lighter(ImageChops.lighter(red, green), blue), ImageChops.darker(ImageChops.darker(red, green), blue))
+    alpha = chroma.point(lambda v: 0 if v <= low else min(255, round((v - low) * 255 / (high - low))))
+    alpha = alpha.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.6))
+    out = image.convert("RGBA")
+    out.putalpha(alpha)
+    return out
+
+
+def moments() -> None:
+    """The level-up window and the Winner's Cabinet (Higgsfield art, saved on a grey plate)."""
+    # the panel sits in the middle of its plate; the faint page behind it shows below, so crop to the panel first
+    frame = unplate(Image.open(SOURCE / "levelup-frame.png").crop((322, 196, 2440, 1378)))
+    save(trim(frame), "levelup-frame", 1400)
+    save(trim(unplate(Image.open(SOURCE / "rank-ribbon.png"))), "rank-ribbon", 900)
+    save(trim(unplate(Image.open(SOURCE / "win-trophy.png"))), "win-trophy", 360)
+    sheet = unplate(Image.open(SOURCE / "win-slot.png"))
+    save(trim(sheet.crop((0, 400, sheet.width, 1530))), "win-frame", 420)  # the shelf between them is left out
+    save(trim(sheet.crop((0, 1730, sheet.width, 1960))), "win-plate", 360)
+    stage = Image.open(SOURCE / "levelup-stage.png").convert("RGB")
+    save(stage, "levelup-stage", 1000)
+    cabinet = Image.open(SOURCE / "win-cabinet.png").convert("RGBA")
+    save(cabinet, "win-cabinet", 1800)
+    # an upright phone shows one niche: the left end of the case (frame, first niche) joined to its right end cap
+    one = Image.new("RGBA", (700 + cabinet.width - 2290, cabinet.height))
+    one.paste(cabinet.crop((0, 0, 700, cabinet.height)), (0, 0))
+    one.paste(cabinet.crop((2290, 0, cabinet.width, cabinet.height)), (700, 0))
+    save(one, "win-cabinet-one", 760)
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     for name, width in CUTOUTS.items():
@@ -159,6 +191,7 @@ def main() -> None:
         save(trim(clean(Image.open(SOURCE / "phone" / f"{name}.png"))), name, width)
     clash()
     tags()
+    moments()
     rail, ring = bands(clean(Image.open(SOURCE / "rail.png")))
     save(rail, "rail", 1600)
     save(ring, "ring", 40)

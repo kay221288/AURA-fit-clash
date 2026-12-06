@@ -42,7 +42,14 @@ function renderModal() {
     const line = won
       ? `The community crowned your look.${levelUp ? ` You reached level ${level.level}: ${level.rank}.` : ''}`
       : `You’re a ${level.rank} now.${level.cost == null ? '' : ` ${level.cost - level.into} AURA to level ${level.level + 1}.`}`;
-    return sheet('summary-modal reward-modal', 'reward-title', `${closet2dTag(EXPRESSIONS.perfect, { kind: 'c2-spot' })}${ring(from, to, level.cost == null ? `Level ${level.level}, top level` : `Level ${level.level}, ${level.into} of ${level.cost} AURA`, 'Level', level.level, levelUp ? level.level - 1 : level.level)}<h2 id="reward-title">${e(title)}</h2><p class="reward-gain">${sparkle()} +${e(gain)} AURA</p>${sources.length ? `<p class="reward-sources">${sources.map((source) => e(source)).join(' · ')}</p>` : ''}<p>${e(line)}</p>${unlocked ? `${won || levelUp ? `<p class="reward-unlock">${I('Battle', 16)} ${e(unlocked.note)}</p>` : ''}<button class="button primary" data-view="${unlocked.view}">${unlocked.view === 'Battle' ? 'Open Clash' : 'Open Wardrobe'} ${I('Arrow', 16)}</button><button class="link-button sheet-aside" data-action="close-modal">Later</button>` : `<button class="button primary" data-action="close-modal">Keep playing ${I('Arrow', 16)}</button>`}`, confetti());
+    const ribbon = won ? 'Challenge won' : level.rank;
+    const aside = unlocked ? `<p class="reward-unlock">${I('Battle', 16)} ${e(COPY.allOpen)}</p>` : `<p>${e(line)}</p>`;
+    const buttons = unlocked ? `<div class="moment-buttons"><button class="button primary" data-view="Battle">Open Clash ${I('Arrow', 16)}</button><button class="link-button sheet-aside" data-action="close-modal">Later</button></div>` : `<div class="moment-buttons"><button class="button primary" data-action="close-modal">Keep playing ${I('Arrow', 16)}</button></div>`;
+    return sheet('summary-modal reward-modal is-moment', 'reward-title', `<div class="moment-stage">${closet2dTag(EXPRESSIONS.perfect, { kind: 'c2-spot' })}${won ? '<i class="moment-trophy" aria-hidden="true"></i>' : ''}</div><div class="moment-body">${ring(from, to, level.cost == null ? `Level ${level.level}, top level` : `Level ${level.level}, ${level.into} of ${level.cost} AURA`, 'Level', level.level, levelUp ? level.level - 1 : level.level)}<h2 id="reward-title" class="sr-only">${e(title)}</h2><div class="moment-ribbon" aria-hidden="true"><span>${e(ribbon)}</span></div><p class="reward-gain">${sparkle()} +${e(gain)} AURA</p>${sources.length ? `<p class="reward-sources">${sources.map((source) => e(source)).join(' · ')}</p>` : ''}${aside}${buttons}</div>`, confetti());
+  }
+  if (S.modal === 'zoom-win') { // a won look, full size (from the cabinet or the win sheet)
+    const row = (S.store.settledResults || []).find((item) => item.id === S.sheetId);
+    return sheet('zoom-sheet', 'zoom-title', row?.winnerImage ? `<h2 id="zoom-title" class="sr-only">${e(row.challenge)}: your winning look</h2><img src="${e(row.winnerImage)}" alt="${e(row.challenge)}: your winning look, full size" data-no-develop>` : '<h2 id="zoom-title">That look is no longer on the runway.</h2>');
   }
   if (S.modal === 'zoom') {
     const look = (S.store.entries || []).find((entry) => entry.id === S.sheetId);
@@ -54,8 +61,8 @@ function renderModal() {
   if (S.modal === 'ranks') return sheet('ranks-modal', 'tier-title', ranksPanel());
   if (S.modal === 'win' && S.win) {
     const win = S.win;
-    const confetti = Array.from({ length: 18 }, (_, i) => `<i style="--a:${(i * 20) % 360}deg;--d:${90 + (i % 4) * 26}px;--t:${i % 3}"></i>`).join('');
-    return sheet('win-modal', 'win-title', `<div class="win-burst" aria-hidden="true">${confetti}</div><div class="win-crown" aria-hidden="true">${I('Crown', 34)}</div>${win.winnerImage ? `<figure class="win-photo"><img src="${e(win.winnerImage)}" alt="" data-no-develop></figure>` : ''}<p class="win-kicker">${e(win.challenge)}</p><h2 id="win-title">You won.</h2><p class="win-reward"><b>+${Number(win.reward) || 0}</b> AURA</p><button class="button primary" data-action="close-modal" autofocus>Collect ${I('Arrow', 16)}</button>`);
+    const photo = win.winnerImage ? `<figure class="moment-photo"><img src="${e(win.winnerImage)}" alt="" data-no-develop><i class="win-gilt" aria-hidden="true"></i><button type="button" class="win-hit" data-modal="zoom-win" data-id="${e(win.id)}" aria-label="Enlarge your winning look"></button></figure>` : '<i class="moment-cup" aria-hidden="true"></i>';
+    return sheet('summary-modal reward-modal is-moment is-win', 'win-title', `<div class="moment-stage"><h2 id="win-title" class="moment-ribbon"><span>You won.</span></h2>${closet2dTag(EXPRESSIONS.perfect, { kind: 'c2-spot' })}<i class="moment-trophy" aria-hidden="true"></i></div><div class="moment-body">${photo}<p class="win-kicker">${e(win.challenge)}</p><div class="moment-buttons"><button class="button primary win-collect" data-action="close-modal" autofocus>Collect <b>+${Number(win.reward) || 0} AURA</b> ${I('Arrow', 16)}</button></div></div>`, confetti());
   }
   if (S.modal === 'calibrate') return calibrationBody(); // full screen, no backdrop to close it
   if (S.modal === 'tutorial-done') return sheet('summary-modal reward-modal', 'tutorial-done-title', tutorialDoneBody(), confetti());
