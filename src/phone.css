@@ -82,41 +82,15 @@
   .wardrobe-page .wardrobe-grid { padding: 10px; border: 4px solid transparent; border-radius: 18px; background: linear-gradient(160deg, var(--leather-deep), #35050e) padding-box, var(--brass) border-box; box-shadow: 0 14px 26px rgba(66, 24, 14, .28); }
   .wardrobe-page .wardrobe-grid :focus-visible { outline: 2px solid var(--leather); outline-offset: -4px; }
 
-  /* Me (mockups/phone/5-me.png): name board, two cards on the rail, the leather streak panel, a seven-day diary */
-  .profile-page .name-board { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 14px; max-width: 340px; margin-inline: auto; padding: 20px 24px; text-align: center; }
-  .profile-page .name-avatar { grid-row: 1; width: 72px; height: 72px; }
-  .profile-page .name-who { display: contents; }
-  .profile-page .name-row { grid-column: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding-left: 14px; border-left: 1px solid rgba(236, 211, 162, .4); text-align: left; }
-  .profile-page .name-row h1 { margin: 0; font-size: 24px; overflow-wrap: anywhere; }
-  .profile-page .name-quote, .profile-page .badges, .profile-page .name-edit { grid-column: 1 / -1; justify-self: center; }
-  .profile-page .name-quote { margin: 0; font-size: 13px; }
-  .profile-page .badges { margin: 0; }
-  .profile-page .me-rail { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 12px; max-width: 360px; margin: 14px auto 0; padding: 43px 6px 0; }
-  .profile-page .me-rail::before { height: 36px; border-width: 0 34px; }
-  .profile-page .me-rail .stat-card::before { width: 18px; top: calc(1.83cqw - 45px); }
-  .profile-page .me-rail .face { gap: 6px; padding: 16px 8px 10px; }
-  .profile-page .me-rail h2 { font-size: 15px; }
-  .profile-page .me-rail .stat-big { font-size: 28px; }
-  .profile-page .me-rail .stat-big small { font-size: 14px; }
-  .profile-page .me-rail p { font-size: 12px; }
-  .profile-page .me-rail .face-text { font-size: 11.5px; line-height: 1.35; }
-  .profile-page .me-rail .face > .button { padding-inline: 8px; white-space: normal; }
-  .profile-page .me-rail .stat-chip { padding-inline: 8px; font-size: 11px; text-align: center; }
+  /* Me: the name board keeps its wide row (avatar, name, rating tag, Edit profile), a little tighter */
+  .profile-page .name-board { gap: 12px; padding: 16px 20px; }
+  .profile-page .name-avatar { width: 56px; height: 56px; }
+  .profile-page .name-row h1 { font-size: 21px; overflow-wrap: anywhere; }
+  .profile-page .name-quote { margin: 4px 0 0; font-size: 11.5px; line-height: 1.3; }
+  .profile-page .badges { margin: 6px 0 0; }
+  .profile-page .name-rating { width: 84px; }
+  .profile-page .win-cabinet { margin-top: 18px; }
   /* the streak is a stitched leather panel under the two cards; it turns over like them */
-  .profile-page .me-rail [data-card="streak"] { grid-column: 1 / -1; color: var(--bone); }
-  .profile-page .me-rail [data-card="streak"]::before { content: none; }
-  .profile-page .me-rail [data-card="streak"] .face { min-height: 0; justify-content: center; padding: 14px 10px; border-image: none; border-radius: 18px; background: linear-gradient(160deg, var(--leather), var(--leather-deep)); outline: 1px dashed rgba(245, 214, 170, .5); outline-offset: -6px; }
-  .profile-page .me-rail [data-card="streak"] .face::before { content: none; }
-  .profile-page .me-rail [data-card="streak"] .card-hit { border-radius: 18px; }
-  .profile-page .me-rail [data-card="streak"] .card-hit:focus-visible { outline-color: var(--gold-light); outline-offset: -3px; }
-  .profile-page .me-rail [data-card="streak"] h2 { font-size: 22px; }
-  .profile-page .me-rail [data-card="streak"] .face-text { color: var(--bone); font-size: 13px; padding-inline: 8px; }
-  .profile-page .me-rail [data-card="streak"] .face-front > :is(.stat-chip, .button) { display: none; }
-  .profile-page .me-rail .week { gap: 5px; }
-  .profile-page .me-rail .week li { color: var(--bone); font-size: 10px; text-transform: uppercase; }
-  .profile-page .me-rail .week .sew { width: 32px; height: 32px; }
-  .profile-page .me-rail .week .sew::before { transform: scale(.9); }
-  .profile-page .me-rail .week .is-lit .sew { background: var(--gold-light); color: var(--leather-deep); }
   .profile-page .style-diary { max-width: 360px; margin: 18px auto 0; padding: 14px 8px; }
   .profile-page .style-diary h2 { font-size: 21px; color: var(--leather); }
   .profile-page .diary-week { grid-auto-flow: row; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; overflow: visible; padding: 0; }

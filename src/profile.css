@@ -19,8 +19,6 @@
 .name-edit:hover { background: rgba(255, 255, 255, .12); }
 .name-board :focus-visible { outline: 2px solid var(--gold-light); outline-offset: 3px; }
 
-.me-rail { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 22px; padding: 56px 22px 0; }
-.me-rail::before { content: ''; position: absolute; inset: 0 0 auto; height: 44px; border-style: solid; border-width: 0 46px; border-image: url(/room/rail.webp) 0 160 fill stretch; filter: drop-shadow(0 8px 6px rgba(66, 38, 20, .28)); }
 /* A wide swing tag that turns over. The hanger belongs to the card and stays still; .flip turns, and both
    faces share one grid cell, so they are always the same height. */
 .stat-card { container-type: inline-size; position: relative; display: grid; color: var(--wall-ink); text-align: center; perspective: 900px; }
@@ -150,3 +148,61 @@
   .me-rail { margin-top: 12px; }
   .me-rail .face { gap: 8px; padding-bottom: 12px; }
 }
+
+/* The rating tag: a small swing tag hung on the name board, left of Edit profile. It still turns over. */
+.name-rating { flex: none; width: 92px; align-self: center; }
+.name-rating .stat-card::before { content: none; }
+.name-rating .face { gap: 3px; min-height: 84px; padding: 16px 5px 7px; }
+.name-rating .face::before { content: none; }
+.name-rating h2 { font-size: 11px; line-height: 1.1; }
+.name-rating .stat-big { font-size: 22px; }
+.name-rating .stat-chip { padding: 2px 5px; font-size: 9px; line-height: 1.2; }
+.name-rating .face-text { font-size: 9.5px; line-height: 1.3; }
+.name-rating .face > .button { min-height: 28px; padding: 2px 8px; font-size: 10px; }
+.name-rating .card-hit { border-radius: 12px; }
+
+/* The Winner's Cabinet: the brass case with four arched niches. Each win hangs in a niche; its brass plate sits below. */
+.win-cabinet { margin-top: 30px; }
+.win-one { display: none; }
+.win-scroll { overflow-x: auto; padding-bottom: 14px; scrollbar-width: none; }
+.win-inner { container-type: inline-size; }
+.win-cabinet .subsection-head h2 { display: flex; align-items: center; gap: 10px; }
+.win-count { display: grid; place-items: center; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 999px; background: radial-gradient(circle at 35% 30%, #f8dc8c, #c9962f 70%, #7c5414); color: #3b1d0a; font: 700 14px/1 var(--font-ui); box-shadow: 0 2px 4px rgba(60, 30, 10, .35); }
+.win-case { position: relative; margin-top: 12px; aspect-ratio: 1800 / 362; background: url(/room/win-cabinet.webp) center / 100% 100% no-repeat; filter: drop-shadow(0 12px 12px rgba(66, 30, 14, .3)); }
+.win-slot { position: absolute; left: var(--x); top: 22%; width: 9.6%; aspect-ratio: 420 / 553; translate: -50% 0; }
+.win-slot figure { position: relative; margin: 0; width: 100%; height: 100%; }
+.win-slot img { position: absolute; inset: 7% 8% 5%; width: 84%; height: 88%; object-fit: cover; border-radius: 48% 48% 3% 3% / 30% 30% 3% 3%; }
+.win-gilt { position: absolute; inset: 0; background: url(/room/win-frame.webp) center / 100% 100% no-repeat; }
+.win-cup { position: absolute; right: -14%; bottom: -3%; width: 36%; aspect-ratio: 360 / 564; background: url(/room/win-trophy.webp) center / contain no-repeat; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, .5)); }
+.win-ghost { position: absolute; left: 50%; top: 28%; width: 46%; aspect-ratio: 360 / 564; translate: -50% 0; background: url(/room/win-trophy.webp) center / contain no-repeat; opacity: .13; filter: grayscale(.4); }
+.win-plates { position: relative; height: 5.2cqw; margin-top: 6px; }
+.win-plate { position: absolute; left: var(--x); top: 0; width: 13cqw; height: 100%; translate: -50% 0; display: grid; place-items: center; background: url(/room/win-plate.webp) center / 100% 100% no-repeat; }
+.win-plate:empty { opacity: .35; }
+.win-plate span { max-width: 88%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: italic 700 clamp(9px, 1.15cqw, 13px) var(--font-display); color: #4a2e0c; text-shadow: 0 1px 0 rgba(255, 238, 190, .6); }
+
+/* a phone held sideways is wide enough for the name board's one row */
+@media (min-width: 600px) and (max-width: 920px) {
+  .name-board { flex-wrap: nowrap; justify-content: flex-start; text-align: left; }
+  .name-who { flex: 1; flex-basis: auto; }
+  .name-row, .badges { justify-content: flex-start; }
+}
+
+/* upright phone: the board keeps one row (avatar, name, tag) with Edit profile under it; the cabinet scrolls sideways */
+@media (max-width: 599px) {
+  .name-board { flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: 10px 12px; padding: 24px 28px 18px 20px; text-align: left; }
+  .name-who { flex: 1 1 0; min-width: 0; }
+  .name-row { justify-content: flex-start; }
+  .name-quote { display: none; }
+  .name-edit { flex-basis: 100%; }
+  .win-scroll { display: none; }
+  .win-one { display: block; container-type: inline-size; width: min(100%, 330px); margin: 12px auto 0; }
+  .win-one .win-case { aspect-ratio: 746 / 470; background-image: url(/room/win-cabinet-one.webp); }
+  .win-one .win-slot { width: 28%; top: 22%; }
+  .win-one .win-plates { height: 17cqw; margin-top: 8px; }
+  .win-one .win-plate { width: 62cqw; }
+  .win-one .win-plate span { font-size: 15px; }
+}
+
+/* tapping a won look opens it full size */
+.win-hit { position: absolute; inset: 0; z-index: 3; border: 0; border-radius: 48% 48% 4% 4% / 30% 30% 4% 4%; background: none; cursor: zoom-in; }
+.win-hit:focus-visible { outline: 3px solid var(--gold-light); outline-offset: 2px; }

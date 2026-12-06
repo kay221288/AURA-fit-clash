@@ -1,0 +1,76 @@
+/* The level-up and win window: an ivory plate in a brass frame, the robot on a velvet podium at its left.
+   Everything is sized in cqw (1cqw = 1% of the window's width), so it scales as one piece down to a landscape phone. */
+.reward-modal.is-moment {
+  --win: min(820px, calc(100vw - 20px), calc((100vh - 20px) * 1.795));
+  container-type: inline-size; position: relative; width: var(--win); max-height: none; aspect-ratio: 1400 / 780; padding: 0; overflow: visible;
+  border: 0; border-radius: 0; background: url(/room/levelup-frame.webp) center / 100% 100% no-repeat; box-shadow: none; filter: drop-shadow(0 2.4cqw 3.6cqw rgba(20, 6, 8, .55));
+  text-align: center; color: #2b1a17;
+}
+.is-moment .moment-stage { position: absolute; left: 2.6cqw; top: 2.6cqw; bottom: 2.6cqw; width: 37cqw; border-radius: .8cqw; overflow: hidden; background: #3a0a12 url(/room/levelup-stage.webp) 50% 100% / cover no-repeat; box-shadow: inset 0 0 0 .15cqw rgba(214, 170, 82, .6), inset 0 0 5cqw rgba(20, 0, 4, .55); }
+.is-moment .moment-stage .c2-spot { position: absolute; left: 50%; bottom: 14%; width: 70%; margin: 0; translate: -50% 0; }
+.is-moment .moment-trophy { position: absolute; right: 7%; bottom: 14%; width: 26%; aspect-ratio: 360 / 564; background: url(/room/win-trophy.webp) center / contain no-repeat; filter: drop-shadow(0 1cqw 1cqw rgba(0, 0, 0, .5)); }
+.is-moment .moment-body { position: absolute; left: 42.6cqw; right: 4.6cqw; top: 3.4cqw; bottom: 3.4cqw; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.1cqw; }
+.is-moment .reward-ring { width: 17cqw; height: 17cqw; margin: 0; }
+.is-moment .reward-ring strong { font-size: 7cqw; }
+.is-moment .reward-ring small { margin-top: .3cqw; font-size: 1.7cqw; }
+.is-moment .moment-ribbon { width: 27cqw; aspect-ratio: 900 / 383; display: grid; place-items: center; background: url(/room/rank-ribbon.webp) center / 100% 100% no-repeat; }
+.is-moment .moment-ribbon span { padding: 0 3cqw; font: italic 600 3.1cqw/1 var(--font-display); letter-spacing: .02em; color: #fbe9c0; text-shadow: 0 .2cqw .3cqw rgba(0, 0, 0, .5); }
+.is-moment p { margin: 0; max-width: none; font-size: 2cqw; line-height: 1.35; color: #5a3f38; }
+.is-moment .reward-gain { margin: 0 !important; font-size: 3cqw !important; }
+.is-moment .reward-gain .sparkle { width: 2.2cqw; height: 2.2cqw; }
+.is-moment .reward-sources { margin: 0; font-size: 1.4cqw; }
+.is-moment .reward-unlock { margin: 0; padding: .6cqw 1.6cqw; font-size: 1.8cqw; }
+.is-moment .moment-buttons { display: flex; align-items: center; justify-content: center; gap: 2cqw; margin-top: .6cqw; }
+.is-moment .moment-buttons .button { min-height: max(40px, 6cqw); padding-inline: 3cqw; font-size: max(13px, 2cqw); }
+.is-moment .moment-buttons .link-button { min-height: 44px; font-size: max(12px, 1.8cqw); }
+.is-moment .modal-close { border-radius: 50%; z-index: 4; right: 3.6cqw; top: 3.4cqw; color: #4a2f2b; }
+/* the win sheet: "You won." rides the robot's stage; the winning outfit's mirror is as big as that stage, with its brass plate and the Collect button in front */
+.is-win .moment-stage .moment-ribbon { position: absolute; z-index: 2; left: 50%; top: 5%; translate: -50% 0; width: 66%; margin: 0; font-weight: 400; }
+.is-win .moment-stage .moment-ribbon span { font-size: 3.4cqw; }
+.is-win .moment-body { top: 2.6cqw; bottom: 2.6cqw; right: 2.6cqw; left: 42.6cqw; display: block; }
+.is-win .moment-photo { position: absolute; left: 50%; top: 0; height: 100%; width: auto; aspect-ratio: 420 / 553; translate: -50% 0; margin: 0; }
+.is-win .moment-photo img { position: absolute; inset: 7% 8% 5%; width: 84%; height: 88%; object-fit: cover; border-radius: 48% 48% 3% 3% / 30% 30% 3% 3%; }
+.is-win .moment-cup { position: absolute; left: 50%; top: 14%; width: 22cqw; aspect-ratio: 360 / 564; translate: -50% 0; background: url(/room/win-trophy.webp) center / contain no-repeat; }
+.is-win .win-kicker { position: absolute; z-index: 2; left: 50%; top: 11%; translate: -50% 0; max-width: 26cqw; padding: .8cqw 2.4cqw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: url(/room/win-plate.webp) center / 100% 100% no-repeat; font: italic 700 2cqw/1.1 var(--font-display); letter-spacing: 0; text-transform: none; color: #4a2e0c; text-shadow: 0 1px 0 rgba(255, 238, 190, .6); filter: drop-shadow(0 .5cqw .6cqw rgba(0, 0, 0, .45)); }
+.is-win .moment-buttons { position: absolute; z-index: 2; left: 50%; bottom: 3.2%; translate: -50% 0; margin: 0; }
+.is-win .moment-buttons .button { min-height: max(36px, 4.6cqw); padding-inline: 2.4cqw; font-size: max(12px, 1.7cqw); box-shadow: 0 .8cqw 1.6cqw rgba(30, 6, 10, .5); }
+.is-win .moment-photo .win-hit { inset: 7% 8% 5%; }
+.is-win .win-collect b { font-weight: 700; color: #ffe2a0; }
+
+/* upright phone: the window stands tall. The frame is cut into nine parts so it stretches, the robot's stage goes on top. */
+@media (max-width: 600px) and (orientation: portrait) {
+  .reward-modal.is-moment { --win: min(94vw, 380px); width: var(--win); aspect-ratio: auto; display: flex; flex-direction: column; padding: 22px; border: 22px solid transparent; border-width: 0; background: none; border-image: none; padding: 20px; }
+  .reward-modal.is-moment::before { content: ''; position: absolute; inset: 0; z-index: -1; border: 24px solid transparent; border-image: url(/room/levelup-frame.webp) 44 fill / 24px stretch; }
+  .is-moment .moment-stage { position: relative; inset: auto; width: 100%; height: 210px; flex: none; }
+  .is-moment .moment-stage .c2-spot { bottom: 17%; width: 150px; }
+  .is-moment .moment-body { position: static; inset: auto; padding: 12px 4px 4px; gap: 8px; }
+  .is-moment .reward-ring { width: 104px; height: 104px; }
+  .is-moment .reward-ring strong { font-size: 44px; }
+  .is-moment .reward-ring small { font-size: 12px; }
+  .is-moment .moment-ribbon { width: 190px; }
+  .is-moment .moment-ribbon span { font-size: 21px; }
+  .is-moment p { font-size: 14px; }
+  .is-moment .reward-gain { font-size: 21px !important; }
+  .is-moment .reward-gain .sparkle { width: 16px; height: 16px; }
+  .is-moment .reward-sources { font-size: 11px; }
+  .is-moment .reward-unlock { font-size: 13px; padding: 5px 12px; }
+  .is-moment .moment-buttons { gap: 12px; margin-top: 4px; }
+  .is-moment .moment-buttons .button { min-height: 48px; padding-inline: 26px; font-size: 15px; }
+  .is-moment .modal-close { right: 30px; top: 30px; background: rgba(251, 240, 220, .85); }
+  .is-moment .moment-trophy { width: 22%; }
+  .is-win .moment-stage { height: 250px; }
+  .is-win .moment-stage .c2-spot { width: 140px; bottom: 14%; }
+  .is-win .moment-stage .moment-ribbon { top: 12px; width: 190px; }
+  .is-win .moment-stage .moment-ribbon span { font-size: 21px; }
+  .is-win .moment-body { position: relative; inset: auto; display: block; height: 330px; padding: 12px 0 0; }
+  .is-win .moment-photo { height: 318px; }
+  .is-win .moment-cup { width: 110px; }
+  .is-win .win-kicker { font-size: 14px; max-width: 180px; padding: 4px 16px; top: 52px; }
+  .is-win .moment-buttons { bottom: 14px; }
+  .is-win .moment-buttons .button { min-height: 44px; padding-inline: 18px; font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { .reward-modal.is-moment { animation: none; } }
+
+/* on an upright phone sheets sink to the bottom edge; the level-up, win and photo windows sit in the middle */
+.modal-backdrop:has(.is-moment, .zoom-sheet) { align-items: center; }
+.reward-modal.is-moment, .zoom-sheet { margin-bottom: 0; }
