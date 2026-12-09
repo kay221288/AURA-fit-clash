@@ -2,10 +2,10 @@
 // Mirrors server/aura/closet.py parse_voice_command so natural requests like
 // "Hey CLOSET, dress me in pink today" or "give me some clothes" work smoothly.
 import { S } from '../state.js';
-import { playMenuVoice } from './closetMenu.js';
+import { duckMusic, playMenuVoice } from './closetMenu.js';
 
 const AUDIO_BASE = '/audio/closet/menu/';
-const WAKE_RE = /\b(?:hey|hi|hello|ok|okay)?\s*(?:closet|close it|clauset|clozet)\b[,.:!?]?\s*/i;
+const WAKE_RE = /\b(?:hey|hi|hello|ok|okay|a)?\s*(?:c\.?\s*l\.?\s*o\.?\s*s\.?\s*e\.?\s*t\.?|closet|closest|close it|clauset|clozet|claus it|claws it|cosette)\b[,.:!?]?\s*/i;
 
 const VOICE_COLORS = [
   'pink', 'black', 'white', 'ivory', 'cream', 'navy', 'blue', 'red', 'burgundy',
@@ -44,7 +44,10 @@ export function parseVoiceCommand(transcript) {
   if (/\b(bye|go away|dismiss|leave|shoo|close closet|shut up)\b/.test(text)) return { intent: 'dismiss' };
   if (/(dark mode|lights off|dim the lights|night mode)/.test(text)) return { intent: 'dark', value: true };
   if (/(light mode|lights on|day mode|bright mode)/.test(text)) return { intent: 'dark', value: false };
-  if (/\b(music|song|track|playlist|soundtrack|beat)\b/.test(text)) return { intent: 'music' };
+  if (/\b(music|song|track|playlist|soundtrack|beat)\b/.test(text)) {
+    if (/\b(stop|pause|off|mute|quiet|silence|kill|end)\b/.test(text)) return { intent: 'music', action: 'stop' };
+    return { intent: 'music' };
+  }
   if (/\b(weather|forecast|rain|raining|temperature|umbrella)\b|cold outside|hot outside/.test(text)) return { intent: 'weather' };
   if (/(go to |open |show me |switch to )/.test(text)) {
     if (/\b(wardrobe|archive)\b/.test(text)) return { intent: 'navigate', view: 'Wardrobe' };
@@ -128,14 +131,16 @@ function playWakeChime() {
 let recognition = null;
 let awakeTimer = 0;
 let heardTimer = 0;
+let restartTimer = 0;
 let handlerRef = null;
 let paintRef = null;
 
 function setAwake(on) {
   clearTimeout(awakeTimer);
   S.voiceAwake = on;
+  duckMusic(on || S.voiceListening);
   if (on) {
-    awakeTimer = setTimeout(() => { S.voiceAwake = false; paintRef?.(); }, 9000);
+    awakeTimer = setTimeout(() => { S.voiceAwake = false; duckMusic(S.voiceListening); paintRef?.(); }, 12000);
   }
   paintRef?.();
 }
@@ -147,14 +152,30 @@ function showHeard(text) {
   heardTimer = setTimeout(() => { S.voiceHeard = ''; paintRef?.(); }, 3200);
 }
 
+// Pick the best alternative from Web Speech API's N-best list: prefer one with a wake word or clear intent.
+function pickBestTranscript(alternatives) {
+  const list = alternatives.map((t) => String(t || '').trim()).filter(Boolean);
+  if (!list.length) return '';
+  for (const t of list) {
+    if (WAKE_RE.test(t)) return t;
+  }
+  for (const t of list) {
+    const cmd = parseVoiceCommand(t);
+    if (cmd.intent !== 'unknown' && cmd.intent !== 'wake') return t;
+  }
+  return list[0];
+}
+
 function handleTranscript(transcript) {
-  const clean = String(transcript || '').trim();
+  const clean = Array.isArray(transcript) ? pickBestTranscript(transcript) : String(transcript || '').trim();
   if (!clean) return;
   const hasWake = WAKE_RE.test(clean);
-  if (!hasWake && !S.voiceAwake) return;
+  const cmd = parseVoiceCommand(clean);
+  const directCmd = cmd.intent === 'music' || cmd.intent === 'dark' || cmd.intent === 'dismiss';
+  // Accept if wake word spoken, already awake, C.L.O.S.E.T. is open on screen (with a known command), or an unambiguous direct command.
+  if (!hasWake && !S.voiceAwake && !(S.closetCalled && cmd.intent !== 'unknown' && cmd.intent !== 'wake') && !directCmd) return;
 
   showHeard(clean);
-  const cmd = parseVoiceCommand(clean);
   if (cmd.intent === 'wake') {
     playWakeChime();
     playMenuVoice(VOICE_REPLY.wake.audio);
@@ -175,11 +196,63 @@ export function initVoiceCommands(onCommand, paint) {
 }
 
 export function stopVoiceListening() {
+  clearTimeout(restartTimer);
+  restartTimer = 0;
   S.voiceListening = false;
   setAwake(false);
-  try { recognition?.stop(); } catch { /* already stopped */ }
+  duckMusic(false);
+  const rec = recognition;
   recognition = null;
+  try { rec?.stop(); } catch { /* already stopped */ }
   paintRef?.();
+}
+
+function startRecognizer(onError, retryMs = 260) {
+  if (!S.voiceListening) return false;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const rec = new SR();
+  rec.continuous = true;
+  rec.interimResults = false;
+  rec.maxAlternatives = 3;
+  rec.lang = 'en-US';
+  recognition = rec;
+
+  rec.onresult = (event) => {
+    for (let i = event.resultIndex; i < event.results.length; i += 1) {
+      const res = event.results[i];
+      if (!res.isFinal) continue;
+      const alts = [];
+      for (let j = 0; j < res.length; j += 1) alts.push(res[j]?.transcript || '');
+      handleTranscript(alts);
+    }
+  };
+  rec.onerror = (event) => {
+    if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+      stopVoiceListening();
+      onError?.('Microphone permission was denied.');
+    }
+  };
+  rec.onend = () => {
+    if (!S.voiceListening || recognition !== rec) return;
+    // Always restart on a fresh instance after a short tick so Chrome/Safari never get stuck in InvalidStateError.
+    clearTimeout(restartTimer);
+    restartTimer = setTimeout(() => {
+      if (S.voiceListening) startRecognizer(onError, Math.min(retryMs * 1.5, 1500));
+    }, retryMs);
+  };
+  try {
+    rec.start();
+    return true;
+  } catch {
+    if (S.voiceListening) {
+      clearTimeout(restartTimer);
+      restartTimer = setTimeout(() => {
+        if (S.voiceListening) startRecognizer(onError, Math.min(retryMs * 1.5, 1500));
+      }, retryMs);
+      return true;
+    }
+    return false;
+  }
 }
 
 export function toggleVoiceListening(onError) {
@@ -191,37 +264,13 @@ export function toggleVoiceListening(onError) {
     onError?.('Voice activation is supported in Chrome, Edge, and Safari.');
     return false;
   }
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  recognition = new SR();
-  recognition.continuous = true;
-  recognition.interimResults = false;
-  recognition.lang = 'en-US';
   S.voiceListening = true;
+  duckMusic(true);
   paintRef?.();
-
-  recognition.onresult = (event) => {
-    for (let i = event.resultIndex; i < event.results.length; i += 1) {
-      const res = event.results[i];
-      if (res.isFinal) handleTranscript(res[0]?.transcript || '');
-    }
-  };
-  recognition.onerror = (event) => {
-    if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-      stopVoiceListening();
-      onError?.('Microphone permission was denied.');
-    }
-  };
-  recognition.onend = () => {
-    if (S.voiceListening && recognition) {
-      try { recognition.start(); } catch { /* will retry on next tap */ }
-    }
-  };
-  try {
-    recognition.start();
-    return true;
-  } catch {
+  if (!startRecognizer(onError)) {
     stopVoiceListening();
     onError?.('Could not start microphone.');
     return false;
   }
+  return true;
 }

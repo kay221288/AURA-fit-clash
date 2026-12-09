@@ -7,8 +7,16 @@ const THEME_KEY = 'aura.theme';
 const MUTE_KEY = 'aura.closet.muted';
 const AUDIO_BASE = '/audio/closet/menu/';
 
-// Drop MP3 URLs here later (e.g. '/audio/music/runway-1.mp3') to enable live soundtrack playback.
-export const MUSIC_TRACKS = [];
+// Soundtrack playlist cycled by C.L.O.S.E.T.'s Music button and voice commands.
+export const MUSIC_TRACKS = [
+  '/audio/music/ateliers-pulse.m4a',
+  '/audio/music/ateliers-pulse-2.m4a',
+  '/audio/music/atelier-secret-1.m4a',
+  '/audio/music/atelier-secret-2.m4a',
+  '/audio/music/runaway-ready-1.m4a',
+  '/audio/music/stitch-by-stitch.m4a',
+  '/audio/music/stitch-by-stitch-instrumental.m4a',
+];
 
 const MENU_COPY = {
   music_switch: {
@@ -54,6 +62,22 @@ export function initTheme() {
   if (typeof document !== 'undefined') {
     document.documentElement.dataset.theme = dark ? 'dark' : '';
   }
+}
+
+export function duckMusic(ducked) {
+  if (bgMusic) bgMusic.volume = ducked ? 0.12 : 0.35;
+}
+
+export function stopMusic() {
+  S.musicTrack = -1;
+  if (bgMusic) {
+    bgMusic.pause();
+    bgMusic.currentTime = 0;
+  }
+  const { clip, face, line } = MENU_COPY.music_off;
+  const audio = `${AUDIO_BASE}${clip}`;
+  playMenuVoice(audio);
+  return { key: 'music_off', face, line, audio };
 }
 
 export function toggleMusic() {

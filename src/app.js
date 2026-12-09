@@ -8,7 +8,7 @@ import { hasSupabaseConfig, supabase } from './lib/supabase.js';
 import { api, apiBlob, loadAuraState, subscribeToAura } from './lib/api.js';
 import { demoGrant, demoSplit, demoStore, isDemo } from './lib/demoStore.js';
 import { alreadyHere, arrive, dayAction, sendAway, wearLine } from './lib/closetDay.js';
-import { initTheme, playMenuVoice, toggleDarkMode, toggleMusic } from './lib/closetMenu.js';
+import { initTheme, playMenuVoice, stopMusic, toggleDarkMode, toggleMusic } from './lib/closetMenu.js';
 import { VOICE_REPLY, initVoiceCommands, pickStyledLook, toggleVoiceListening } from './lib/closetVoiceCmd.js';
 import { loadWardrobeWeather, playWeatherAudio, toggleWeatherMute } from './lib/wardrobeWeather.js';
 import { syncWardrobeIdle } from './lib/wardrobeIdle.js';
@@ -1517,7 +1517,7 @@ function runVoiceCommand(cmd) {
     return;
   }
   if (cmd.intent === 'music') {
-    const reply = toggleMusic();
+    const reply = cmd.action === 'stop' ? stopMusic() : toggleMusic();
     S.closetDay = null; S.closetGreet = { line: reply.line, face: reply.face };
     if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; }
     render();
