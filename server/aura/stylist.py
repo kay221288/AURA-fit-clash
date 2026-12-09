@@ -124,10 +124,34 @@ CALL_LINES: dict[str, tuple[str, ...]] = {
 
 # What he says when he dresses you, remembers, or changes mood (closet.py picks the bank).
 # New on 2026-12-04: awaiting owner approval. "offended" and "sulk" are about being poked or dismissed.
+# Banks awaiting Higgsfield voice recordings (removed once clips are saved in public/voice/).
+PENDING_VOICE_BANKS = frozenset({"cold_missing", "hot", "rain_missing", "weather_missing", "already_here"})
+
 DAY_LINES: dict[str, tuple[str, ...]] = {
     "today": ("Today's look, darling. Don't argue.", "I pulled this. You're welcome.", "Wear this. Walk like you meant it."),
     "cold": ("It's cold. A coat, not a cry for help.", "Layer up, darling. Goosebumps clash."),
+    "cold_missing": (
+        "It's freezing and you own zero coats. Bold, reckless, tragic.",
+        "Not a single coat in this archive. Shivering is not a silhouette.",
+    ),
+    "hot": (
+        "It's sweltering. Keep it light and let the fabric breathe.",
+        "Heatwave rules, darling: minimal layers, maximum drama.",
+    ),
     "rain": ("Rain is coming. Protect the shoes.", "Wet forecast. Leave the suede ego home."),
+    "rain_missing": (
+        "Rain is coming and you're missing rain gear. Add a coat or shoes, darling.",
+        "A downpour with no outerwear? Couture does not survive soggy.",
+    ),
+    "weather_missing": (
+        "I checked the sky, darling, and your wardrobe has nothing to wear for it.",
+        "The forecast is ready. Your wardrobe is not. Add a piece.",
+    ),
+    "already_here": (
+        "I am already right here, darling. Open your eyes.",
+        "You called? I haven't moved an inch.",
+        "Two of me would be a gift, darling, but one is plenty.",
+    ),
     "forgotten": ("{piece} misses you. Tragically.", "Remember {piece}? It remembers you."),
     "memory": ("{piece} again? Third time this week.", "{piece}, again. We're in a relationship now?"),
     "gap": ("One more {piece} would unlock {count} outfits.",),
@@ -208,6 +232,7 @@ def client_payload() -> dict[str, Any]:
         "photo": {key: list(bank) for key, bank in PHOTO_LINES.items()},
         "call": {key: list(bank) for key, bank in CALL_LINES.items()},
         "day": {key: list(bank) for key, bank in DAY_LINES.items()},
+        "pendingVoice": [line for bank in sorted(PENDING_VOICE_BANKS) for line in DAY_LINES[bank]],
     }
 
 

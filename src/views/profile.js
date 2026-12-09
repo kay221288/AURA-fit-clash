@@ -1,8 +1,6 @@
-import { lockedSceneHere, S } from '../state.js';
-import { e, I, avatar, sparkle, plural, levelOf, atTop } from '../lib/ui.js';
+import { S } from '../state.js';
+import { e, I, avatar, sparkle, plural, levelOf } from '../lib/ui.js';
 import { settledCard } from './challenges.js';
-import { weekButtons } from './school.js';
-import { keptToday } from '../lib/seal.js';
 import { EXPRESSIONS, closet2dTag } from '../lib/closet2d.js';
 
 const TABS = ['Vote history', 'My looks'];
@@ -26,27 +24,24 @@ function profilePage() {
   return `<div class="page profile-page">
   <section class="name-board rise" style="--i:0">
     <div class="name-avatar">${avatar(S.store.avatarPath, S.store.name)}</div>
-    <div class="name-who"><div class="name-row"><h1>${e(S.store.name || 'AURA member')}</h1><span class="name-rank">${I('Trophy', 14)} ${e(level.rank)} · Level ${level.level}</span></div><p class="name-quote">“Style is an attitude. Judge the outfit, not the person.”</p>${badges}</div>
+    <div class="name-who"><div class="name-row"><h1>${e(S.store.name || 'AURA member')}</h1><span class="name-rank">${I('Trophy', 14)} ${e(level.rank)} · Level ${level.level}</span>${inlineRating(mine)}</div><p class="name-quote">“Style is an attitude. Judge the outfit, not the person.”</p>${badges}</div>
     <button class="button name-edit" data-modal="edit-profile">Edit profile</button>
   </section>
-  <div class="me-rail">${meCards(level, mine)}</div><p class="sr-only" id="flip-status" role="status"></p>
-  ${styleDiary()}
+  <p class="sr-only" id="flip-status" role="status"></p>
+  ${winnersCabinet()}
+  ${thenVsNow(S.store.mirrors || [])}
   <div class="filter-pills profile-tabs" role="group" aria-label="Profile sections">${TABS.map((name) => `<button class="${tab === name ? 'chosen' : ''}" data-filter="${name}" aria-pressed="${tab === name}">${name === TABS[0] ? I('Arrow', 15) : I('Trophy', 15)} ${name === TABS[0] ? '7-day vote history' : 'My looks &amp; results'}</button>`).join('')}<span class="chip-ink" aria-hidden="true"></span></div>
   ${tab === TABS[0] ? historyPanel(votes) : looksPanel(mine)}
   ${earn.length ? `<div class="subsection-head profile-subhead"><h2>How to earn AURA</h2></div><ul class="earn-list">${earn.map((row) => `<li><strong>${e(row.amount)}</strong><span>${e(row.label)}<small>${e(row.note)}</small></span></li>`).join('')}</ul>` : ''}
   <div class="profile-signout"><button class="link-button" data-modal="how-to">${I('Help', 15)} How to play</button><button class="link-button" data-modal="ranks">${sparkle()} AURA levels</button><button class="button outline" data-modal="sign-out">${I('Profile', 16)} Sign out</button><button class="link-button erase-link" data-modal="erase-account">Erase account</button></div></div>`;
 }
 
-// The three cards that hang from the rail. A click turns one over to what it means (the texts follow
+// The rating tag hangs from the name board. A click turns it over to what it means (the text follows
 // aura/rules.py and the SQL behind it).
 const EXPLAIN = {
-  aura: 'Your lifetime AURA from lessons, mirror fits, votes, entries and wins. It is never spent. The bar fills toward your next level.',
-  streak: 'A new lesson, a passed exam or a mirror fit keeps the day and pays 5 AURA × your streak day, up to 35. Miss a whole day (UTC) and it drops to 0.',
-  rating: 'The highest rating among your looks. Each starts at 1000 and a won vote takes points from the other look, more when the other look is rated higher. Ranked after 5 matches.',
+  rating: 'Your top look’s score. It starts at 1000 and a won vote takes points from the other look.',
 };
 const flipped = new Set();
-// Phones hang two cards from the rail and lay the streak panel under them (phone.css), so it comes last.
-const meCards = (level, mine) => (lockedSceneHere() ? [meterCard(level), eloCard(mine), streakCard()] : [meterCard(level), streakCard(), eloCard(mine)]).join('');
 const face = (side, title, body, hidden, label) => `<div class="face face-${side}"${hidden ? ' inert' : ''}><button type="button" class="card-hit" data-action="flip-card" aria-label="${label}"></button><h2>${title}</h2>${body}</div>`;
 function statCard(key, title, body) {
   const over = flipped.has(key);
@@ -72,26 +67,33 @@ function unflipCards() {
   return turned.length > 0;
 }
 
-// Your strongest entry: its rating, and where it sits on the board.
-function eloCard(mine) {
+// Your strongest entry: integrated directly into the red profile board (no hanging swing tag).
+function inlineRating(mine) {
   const best = [...mine].sort((a, b) => b.elo - a.elo)[0];
-  if (!best) return statCard('rating', 'Best Look Rating', `<strong class="stat-big" aria-hidden="true">—</strong><p>No rated looks yet</p><button class="button outline" data-view="Battle">Rate my first look</button>`);
+  if (!best) return `<button type="button" class="name-rating-inline is-empty" data-view="Battle" title="Enter a clash to get your first look rating"><span>Look Rating</span><strong>—</strong><small>First look</small></button>`;
   const place = (S.store.leaderboard || []).indexOf(best.id) + 1;
   const ranked = best.matches >= S.store.rankedMatches && place > 0;
-  return statCard('rating', 'Best Look Rating', `<strong class="stat-big"><span data-countup="${best.elo}">${best.elo}</span></strong><p>${e(best.outfit)}</p><span class="stat-chip">${ranked ? `#${place} on the board` : `${Math.max(0, S.store.rankedMatches - best.matches)} matches to rank`}</span>`);
+  const meta = ranked ? `#${place} on the board` : `${Math.max(0, S.store.rankedMatches - best.matches)} to rank`;
+  return `<span class="name-rating-inline" title="Your top look’s score. Starts at 1000 and rises with won votes."><span>Look Rating</span><strong data-countup="${best.elo}">${best.elo}</strong><small>${e(meta)}</small></span>`;
 }
 
-function meterCard(level) {
-  const top = atTop(level);
-  const fill = top ? 1 : Math.min(1, level.into / Math.max(1, level.cost));
-  const points = S.store.auraPoints || 0;
-  return statCard('aura', 'AURA Meter', `<strong class="stat-big">${top ? `<span data-countup="${points}">${points}</span>` : `<span data-countup="${level.into}">${level.into}</span><small> / ${level.cost}</small>`}</strong><div class="meter-track" role="progressbar" aria-label="${top ? 'Top level' : `AURA toward level ${level.level + 1}`}" aria-valuemin="0" aria-valuemax="${top ? 1 : level.cost}" aria-valuenow="${top ? 1 : level.into}"><i style="--fill:${fill.toFixed(3)}"></i></div><p>${points} AURA in total</p>`);
-}
 
-function streakCard() {
-  const streak = S.store.streak || 0; const today = S.store.today || {};
-  const keep = keptToday() ? `<span class="stat-chip">Kept today · +${today.streakReward || 0} AURA</span>` : `<button class="button outline" data-modal="daily-fit">${I('Plus', 14)} Today’s fit</button>`;
-  return statCard('streak', 'Daily Streak', `<span class="stat-chip">${I('Flame', 14)} Day <span data-countup="${streak}">${streak}</span></span>${weekButtons(streak)}${keep}`);
+// Clash wins: each hangs in an arched niche of the cabinet, with a brass plate under it. The cabinet art has
+// four evenly spaced niches, so it shows the latest four; "All results" opens the settled list on the Looks tab.
+const NICHES = [15.0, 38.33, 61.67, 85.0];
+function winnersCabinet() {
+  const wins = (S.store.settledResults || []).filter((row) => row.mine);
+  const shown = wins.slice(0, NICHES.length);
+  const slot = (x, win) => {
+    if (!win) return `<div class="win-slot is-empty" style="--x:${x}%"><i class="win-ghost" aria-hidden="true"></i></div>`;
+    return `<div class="win-slot" style="--x:${x}%"><figure>${win.winnerImage ? `<img src="${e(win.winnerImage)}" alt="${e(win.challenge)}: your winning look" loading="lazy" decoding="async">` : ''}<i class="win-gilt" aria-hidden="true"></i><i class="win-cup" aria-hidden="true"></i>${win.winnerImage ? `<button type="button" class="win-hit" data-modal="zoom-win" data-id="${e(win.id)}" aria-label="Enlarge ${e(win.challenge)}: your winning look"></button>` : ''}</figure></div>`;
+  };
+  const plate = (x, win) => `<div class="win-plate" style="--x:${x}%">${win ? `<span>${e(win.challenge)}</span>` : ''}</div>`;
+  const slots = NICHES.map((x, index) => slot(x, shown[index])).join('');
+  const plates = NICHES.map((x, index) => plate(x, shown[index])).join('');
+  // an upright phone has room for one niche: the latest win
+  const one = `<div class="win-one"><div class="win-case">${slot(47.2, shown[0])}</div><div class="win-plates">${plate(50, shown[0])}</div></div>`;
+  return `<section class="win-cabinet" aria-labelledby="wins-title"><div class="subsection-head"><h2 id="wins-title">Winner’s Cabinet <span class="win-count" aria-label="${plural(wins.length, 'win')}">${wins.length}</span></h2>${wins.length ? '<button class="text-link" data-filter="My looks">All results ' + I('Arrow', 13) + '</button>' : ''}</div><div class="win-scroll"><div class="win-inner"><div class="win-case">${slots}</div><div class="win-plates">${plates}</div></div></div>${one}</section>`;
 }
 
 // Then vs Now: the first diary photo beside the latest, once a player has passed an exam.
@@ -100,7 +102,7 @@ const shortDay = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US
 const SELF_TAGS = ['Color', 'Proportion', 'Silhouette', 'Fit', 'Occasion'];
 function readSelfCheck(id) { try { return JSON.parse(localStorage.getItem(`aura-selfcheck:${id}`) || '[]'); } catch { return []; } }
 function thenVsNow(photos) {
-  if (!S.store.judge || photos.length < 2) return '';
+  if (!S.store.judge || photos.length < 10) return '';
   const now = photos[0]; const then = photos[photos.length - 1];
   const checked = readSelfCheck(now.image.split('?')[0]);
   return `<section class="then-now" aria-labelledby="then-now-title"><h2 id="then-now-title">Then <em>vs</em> Now</h2><div class="then-now-pair"><figure><img src="${e(then.image)}" alt="Your first diary fit" loading="lazy"><figcaption>${e(shortDay(then.date))}</figcaption></figure><span aria-hidden="true">${sparkle()}</span><figure><img src="${e(now.image)}" alt="Your latest diary fit" loading="lazy"><figcaption>${e(shortDay(now.date))}</figcaption></figure></div><div class="self-check" role="group" aria-label="What would you fix in today's fit?"><strong>Judge yourself: what would you fix today?</strong><div class="comment-chips">${SELF_TAGS.map((tag) => `<button type="button" data-action="self-check" data-id="${e(now.image.split('?')[0])}" data-tag="${tag.toLowerCase()}" aria-pressed="${checked.includes(tag.toLowerCase())}">${tag}</button>`).join('')}</div></div></section>`;
@@ -108,27 +110,76 @@ function thenVsNow(photos) {
 
 const mirrorShot = (photo, index) => `<figure class="mirror-shot" style="--i:${Math.min(index, 12)}"><img src="${e(photo.image)}" alt="Mirror fit, ${e(shortDay(photo.date))}" loading="lazy" decoding="async"><figcaption><time datetime="${e(photo.date)}">${e(shortDay(photo.date))}</time></figcaption></figure>`;
 
-// This week's mirror fits, Monday to Sunday on the game's UTC day (aura/state.py). Everything
-// else the player posted, earlier weeks and second photos of a day, follows underneath.
+// Weekly Style Diary: a bound, flippable book showing one week per spread (Mon–Wed left, Thu–Sun right).
+// Older weeks live on earlier pages of the book instead of a "More fits" grid underneath.
+const WEEK_MS = 7 * 86400000;
 function styleDiary(now = new Date()) {
   const photos = S.store.mirrors || [];
   const today = now.toISOString().slice(0, 10);
-  const monday = Date.parse(`${today}T00:00:00Z`) - ((now.getUTCDay() + 6) % 7) * 86400000;
-  const shown = new Set();
-  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((name, index) => {
+  const thisMonday = Date.parse(`${today}T00:00:00Z`) - ((now.getUTCDay() + 6) % 7) * 86400000;
+  const oldestMs = photos.reduce((min, row) => {
+    const ms = Date.parse(`${row.date}T00:00:00Z`);
+    return Number.isFinite(ms) && ms < min ? ms : min;
+  }, thisMonday);
+  const maxOffset = Math.max(0, Math.ceil((thisMonday - oldestMs) / WEEK_MS));
+  const offset = Math.min(Math.max(0, S.diaryWeek || 0), maxOffset);
+  S.diaryWeek = offset;
+  const monday = thisMonday - offset * WEEK_MS;
+  const sunday = monday + 6 * 86400000;
+  const range = `${shortDay(new Date(monday).toISOString().slice(0, 10))} – ${shortDay(new Date(sunday).toISOString().slice(0, 10))}`;
+  const dayItem = (name, index) => {
     const date = new Date(monday + index * 86400000).toISOString().slice(0, 10);
     const photo = photos.find((row) => row.date === date);
-    if (photo) shown.add(photo);
     const isToday = date === today;
     let slot = '<span class="day-blank"></span>';
     if (photo) slot = mirrorShot(photo, index);
-    else if (isToday && !S.store.mirrorToday) slot = `<button class="mirror-add" data-modal="daily-fit">${I('Plus', 24)}<span>Add today’s fit</span></button>`;
-    else if (isToday) slot = `<span class="day-blank is-kept">${I('Check', 22)}<span class="sr-only">Posted</span></span>`;
+    else if (isToday && !S.store.mirrorToday) slot = `<button class="mirror-add" data-modal="daily-fit">${I('Plus', 22)}<span>Add fit</span></button>`;
+    else if (isToday) slot = `<span class="day-blank is-kept">${I('Check', 20)}<span class="sr-only">Posted</span></span>`;
     return `<li class="${isToday ? 'is-today' : ''}"><h3>${name}${isToday ? '<span class="sr-only"> (today)</span>' : ''}</h3>${slot}</li>`;
-  }).join('');
-  const rest = photos.filter((photo) => !shown.has(photo));
-  const older = rest.length ? `<h3 class="diary-more">More fits <span>${rest.length}</span></h3><div class="mirror-grid">${rest.map(mirrorShot).join('')}</div>` : '';
-  return `<section class="style-diary" aria-labelledby="mirror-title"><h2 id="mirror-title">Weekly Style Diary</h2><ol class="diary-week">${days}</ol>${older}</section>${thenVsNow(photos)}`;
+  };
+  const leftDays = ['Mon', 'Tue', 'Wed'].map((name, i) => dayItem(name, i)).join('');
+  const rightDays = ['Thu', 'Fri', 'Sat', 'Sun'].map((name, i) => dayItem(name, i + 3)).join('');
+  const flipCls = S.diaryFlip ? ` is-flip-${S.diaryFlip}` : '';
+  const canPrev = offset < maxOffset;
+  const canNext = offset > 0;
+  const pageNo = maxOffset - offset + 1;
+  const totalPages = maxOffset + 1;
+  return `<section class="style-diary diary-book" aria-labelledby="mirror-title">
+    <div class="diary-cover">
+      <div class="diary-spread${flipCls}" data-diary-spread>
+        <div class="diary-leaf diary-left">
+          <header class="diary-leaf-head">
+            <h2 id="mirror-title">Weekly Style Diary</h2>
+            <span class="diary-range">${e(range)}</span>
+          </header>
+          <ol class="diary-week diary-week-left">${leftDays}</ol>
+          <footer class="diary-leaf-foot diary-foot-desktop">
+            <button type="button" class="diary-turn" data-action="diary-prev" ${canPrev ? '' : 'disabled'} aria-label="Previous week">‹ Earlier</button>
+            <span class="diary-folio">${offset === 0 ? 'This week' : `${offset}w ago`}</span>
+          </footer>
+        </div>
+        <div class="diary-spine" aria-hidden="true"></div>
+        <div class="diary-leaf diary-right">
+          <header class="diary-leaf-head diary-leaf-head-right">
+            <span class="diary-page-no">Spread ${pageNo} of ${totalPages}</span>
+            <span class="diary-count">${plural(photos.length, 'total fit')}</span>
+          </header>
+          <ol class="diary-week diary-week-right">${rightDays}</ol>
+          <footer class="diary-leaf-foot diary-leaf-foot-right">
+            <button type="button" class="diary-turn diary-turn-mobile-prev" data-action="diary-prev" ${canPrev ? '' : 'disabled'} aria-label="Previous week">‹ Earlier</button>
+            <span class="diary-folio">${offset === 0 ? 'This week' : `${offset}w ago`}</span>
+            <button type="button" class="diary-turn" data-action="diary-next" ${canNext ? '' : 'disabled'} aria-label="Next week">Later ›</button>
+          </footer>
+        </div>
+      </div>
+    </div>
+  </section>`;
+}
+
+// Fixed top-right Style Diary medallion button that sits alongside C.L.O.S.E.T.
+function diaryCallButton() {
+  if (S.view === 'Learn' && (S.lesson || S.exam)) return '';
+  return `<button type="button" class="diary-call" data-modal="style-diary" aria-label="Open Weekly Style Diary" title="Weekly Style Diary"><img src="/room/diary-button.webp" alt="" width="52" height="52" draggable="false" data-no-develop></button>`;
 }
 
 function historyPanel(votes) {
@@ -159,4 +210,4 @@ function looksPanel(mine) {
 }
 
 
-export { profilePage, flipCard, unflipCards };
+export { profilePage, styleDiary, diaryCallButton, flipCard, unflipCards };

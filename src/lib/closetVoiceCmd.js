@@ -1,0 +1,227 @@
+// Hands-free "Hey C.L.O.S.E.T." voice activation (Web Speech API) + natural-language intent parser.
+// Mirrors server/aura/closet.py parse_voice_command so natural requests like
+// "Hey CLOSET, dress me in pink today" or "give me some clothes" work smoothly.
+import { S } from '../state.js';
+import { playMenuVoice } from './closetMenu.js';
+
+const AUDIO_BASE = '/audio/closet/menu/';
+const WAKE_RE = /\b(?:hey|hi|hello|ok|okay)?\s*(?:closet|close it|clauset|clozet)\b[,.:!?]?\s*/i;
+
+const VOICE_COLORS = [
+  'pink', 'black', 'white', 'ivory', 'cream', 'navy', 'blue', 'red', 'burgundy',
+  'crimson', 'green', 'olive', 'beige', 'camel', 'brown', 'grey', 'gray',
+  'charcoal', 'yellow', 'gold', 'purple', 'lavender', 'orange', 'rust', 'denim',
+];
+
+const VOICE_CATEGORIES = {
+  dress: 'dress', gown: 'dress', slip: 'dress',
+  coat: 'outerwear', jacket: 'outerwear', blazer: 'outerwear', outerwear: 'outerwear',
+  shoes: 'shoes', boots: 'shoes', heels: 'shoes', loafers: 'shoes', sneakers: 'shoes',
+  top: 'top', shirt: 'top', tee: 'top', sweater: 'top', knit: 'top', blouse: 'top',
+  pants: 'bottom', trousers: 'bottom', jeans: 'bottom', skirt: 'bottom', shorts: 'bottom',
+};
+
+export const VOICE_REPLY = {
+  wake: { line: "You rang? What's the fashion emergency?", face: 'ready', audio: `${AUDIO_BASE}voice_wake.mp3` },
+  colorMissing: { line: "Not a single piece in that shade in your archive, darling. Upload one and I'll work miracles.", face: 'judging', audio: `${AUDIO_BASE}voice_color_missing.mp3` },
+  unknown: { line: 'Speak clearly, darling—ask me for weather, an outfit, music, or dark mode.', face: 'retake', audio: `${AUDIO_BASE}voice_unknown.mp3` },
+};
+
+export function voiceSupported() {
+  return typeof window !== 'undefined' && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+}
+
+export function parseVoiceCommand(transcript) {
+  let text = String(transcript || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  if (!text) return { intent: 'wake' };
+
+  const m = text.match(WAKE_RE);
+  if (m) {
+    text = text.slice(m.index + m[0].length).replace(/^[,.:!?\s]+/, '').trim();
+    if (!text) return { intent: 'wake' };
+  }
+
+  if (/\b(bye|go away|dismiss|leave|shoo|close closet|shut up)\b/.test(text)) return { intent: 'dismiss' };
+  if (/(dark mode|lights off|dim the lights|night mode)/.test(text)) return { intent: 'dark', value: true };
+  if (/(light mode|lights on|day mode|bright mode)/.test(text)) return { intent: 'dark', value: false };
+  if (/\b(music|song|track|playlist|soundtrack|beat)\b/.test(text)) return { intent: 'music' };
+  if (/\b(weather|forecast|rain|raining|temperature|umbrella)\b|cold outside|hot outside/.test(text)) return { intent: 'weather' };
+  if (/(go to |open |show me |switch to )/.test(text)) {
+    if (/\b(wardrobe|archive)\b/.test(text)) return { intent: 'navigate', view: 'Wardrobe' };
+    if (/\b(learn|lesson|school|academy)\b/.test(text)) return { intent: 'navigate', view: 'Learn' };
+    if (/\b(clash|battle|duel|vote)\b/.test(text)) return { intent: 'navigate', view: 'Battle' };
+    if (/\b(profile|me|streak)\b/.test(text)) return { intent: 'navigate', view: 'Profile' };
+  }
+
+  const padded = ` ${text.replace(/[^a-z0-9\s]/g, ' ')} `;
+  const catPadded = ` ${text.replace(/\bdress me\b/g, 'style me').replace(/[^a-z0-9\s]/g, ' ')} `;
+  const color = VOICE_COLORS.find((c) => padded.includes(` ${c} `)) || null;
+  const catEntry = Object.entries(VOICE_CATEGORIES).find(([kw]) => catPadded.includes(` ${kw} `));
+  const category = catEntry ? catEntry[1] : null;
+  const dressRe = /\b(dress|outfit|clothes|wear|style|fit|give me|pick|pull|look|something)\b/;
+  if (color || category || dressRe.test(text)) return { intent: 'dress', color, category };
+
+  return { intent: 'unknown', raw: text };
+}
+
+// Build an outfit anchored on the requested color/category from the player's wardrobe.
+export function pickStyledLook(wardrobe, { color = null, category = null } = {}) {
+  const items = wardrobe || [];
+  const of = (kind) => items.filter((i) => String(i.category || '').toLowerCase() === kind);
+  const matchesColor = (item) => !color || `${item.color || ''} ${item.name || ''}`.toLowerCase().includes(color);
+  const matchesCat = (item) => !category || String(item.category || '').toLowerCase() === category;
+
+  const hero = items.find((i) => matchesColor(i) && matchesCat(i));
+  if (!hero) {
+    return {
+      ok: false,
+      itemIds: [],
+      line: color
+        ? `Not a single ${color} piece in this archive, darling. Upload one and I'll work miracles.`
+        : VOICE_REPLY.colorMissing.line,
+      audio: VOICE_REPLY.colorMissing.audio,
+      face: 'judging',
+    };
+  }
+
+  const cat = String(hero.category || '').toLowerCase();
+  const chosen = [hero];
+  const addOther = (kind) => {
+    const found = of(kind).find((i) => i.id !== hero.id);
+    if (found) chosen.push(found);
+  };
+  if (cat === 'top') addOther('bottom');
+  else if (cat === 'bottom') addOther('top');
+  else if (cat !== 'dress') {
+    if (of('dress').length) addOther('dress');
+    else { addOther('top'); addOther('bottom'); }
+  }
+  if (cat !== 'shoes') addOther('shoes');
+
+  const label = [color, category || cat].filter(Boolean).join(' ');
+  return {
+    ok: true,
+    itemIds: chosen.map((i) => i.id),
+    line: `Pulled ${hero.name} for your ${label} mood, darling. You're welcome.`,
+    face: 'verified',
+  };
+}
+
+function playWakeChime() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.12);
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.24);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.25);
+  } catch { /* audio context blocked */ }
+}
+
+let recognition = null;
+let awakeTimer = 0;
+let heardTimer = 0;
+let handlerRef = null;
+let paintRef = null;
+
+function setAwake(on) {
+  clearTimeout(awakeTimer);
+  S.voiceAwake = on;
+  if (on) {
+    awakeTimer = setTimeout(() => { S.voiceAwake = false; paintRef?.(); }, 9000);
+  }
+  paintRef?.();
+}
+
+function showHeard(text) {
+  clearTimeout(heardTimer);
+  S.voiceHeard = text;
+  paintRef?.();
+  heardTimer = setTimeout(() => { S.voiceHeard = ''; paintRef?.(); }, 3200);
+}
+
+function handleTranscript(transcript) {
+  const clean = String(transcript || '').trim();
+  if (!clean) return;
+  const hasWake = WAKE_RE.test(clean);
+  if (!hasWake && !S.voiceAwake) return;
+
+  showHeard(clean);
+  const cmd = parseVoiceCommand(clean);
+  if (cmd.intent === 'wake') {
+    playWakeChime();
+    playMenuVoice(VOICE_REPLY.wake.audio);
+    setAwake(true);
+    handlerRef?.(cmd);
+    return;
+  }
+  setAwake(false);
+  handlerRef?.(cmd);
+}
+
+export function initVoiceCommands(onCommand, paint) {
+  handlerRef = onCommand;
+  paintRef = paint;
+  if (typeof window !== 'undefined') {
+    window.__closetVoiceSimulate = (text) => handleTranscript(text);
+  }
+}
+
+export function stopVoiceListening() {
+  S.voiceListening = false;
+  setAwake(false);
+  try { recognition?.stop(); } catch { /* already stopped */ }
+  recognition = null;
+  paintRef?.();
+}
+
+export function toggleVoiceListening(onError) {
+  if (S.voiceListening) {
+    stopVoiceListening();
+    return false;
+  }
+  if (!voiceSupported()) {
+    onError?.('Voice activation is supported in Chrome, Edge, and Safari.');
+    return false;
+  }
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  recognition = new SR();
+  recognition.continuous = true;
+  recognition.interimResults = false;
+  recognition.lang = 'en-US';
+  S.voiceListening = true;
+  paintRef?.();
+
+  recognition.onresult = (event) => {
+    for (let i = event.resultIndex; i < event.results.length; i += 1) {
+      const res = event.results[i];
+      if (res.isFinal) handleTranscript(res[0]?.transcript || '');
+    }
+  };
+  recognition.onerror = (event) => {
+    if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+      stopVoiceListening();
+      onError?.('Microphone permission was denied.');
+    }
+  };
+  recognition.onend = () => {
+    if (S.voiceListening && recognition) {
+      try { recognition.start(); } catch { /* will retry on next tap */ }
+    }
+  };
+  try {
+    recognition.start();
+    return true;
+  } catch {
+    stopVoiceListening();
+    onError?.('Could not start microphone.');
+    return false;
+  }
+}

@@ -47,7 +47,7 @@ def content_security_policy(supabase_url: str) -> str:
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
         "font-src 'self' https://fonts.gstatic.com",
         f"img-src 'self' data: blob: {supabase}".rstrip(),
-        f"connect-src 'self' {supabase}{realtime} https://huggingface.co https://*.hf.co",
+        f"connect-src 'self' {supabase}{realtime} https://huggingface.co https://*.hf.co https://api.open-meteo.com",
         "object-src 'none'",
         "base-uri 'self'",
         "form-action 'self'",

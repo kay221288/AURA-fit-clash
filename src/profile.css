@@ -13,14 +13,18 @@
 .name-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .name-row h1 { margin: 0; font: italic 700 clamp(28px, 3.4vw, 42px)/1.1 var(--font-display); overflow-wrap: anywhere; }
 .name-rank { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border: 1px solid #d9ad52; border-radius: var(--r-pill); font-size: 12px; font-weight: 700; }
+.name-rating-inline { display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px; border: 1px solid rgba(217, 173, 82, .7); border-radius: var(--r-pill); background: rgba(25, 6, 10, .36); color: var(--bone); font-size: 12px; line-height: 1.2; }
+.name-rating-inline span { font-size: 10px; font-weight: 700; letter-spacing: var(--track-caps); text-transform: uppercase; color: var(--gold-light); }
+.name-rating-inline strong { font: 700 17px/1 var(--font-display); font-variant-numeric: lining-nums; color: #fff; }
+.name-rating-inline small { font-size: 11px; color: #f3dfd3; }
+button.name-rating-inline { cursor: pointer; transition: background 160ms ease; }
+button.name-rating-inline:hover { background: rgba(255, 255, 255, .14); }
 .name-quote { margin: 8px 0 0; font: italic 15px/1.5 var(--font-display); color: #f3dfd3; }
 .badges { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
 .name-edit { flex: none; min-height: 44px; border: 1px solid #d9ad52; background: transparent; color: var(--bone); }
 .name-edit:hover { background: rgba(255, 255, 255, .12); }
 .name-board :focus-visible { outline: 2px solid var(--gold-light); outline-offset: 3px; }
 
-.me-rail { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 22px; padding: 56px 22px 0; }
-.me-rail::before { content: ''; position: absolute; inset: 0 0 auto; height: 44px; border-style: solid; border-width: 0 46px; border-image: url(/room/rail.webp) 0 160 fill stretch; filter: drop-shadow(0 8px 6px rgba(66, 38, 20, .28)); }
 /* A wide swing tag that turns over. The hanger belongs to the card and stays still; .flip turns, and both
    faces share one grid cell, so they are always the same height. */
 .stat-card { container-type: inline-size; position: relative; display: grid; color: var(--wall-ink); text-align: center; perspective: 900px; }
@@ -53,31 +57,84 @@
   .stat-card.is-flipped .face-back { opacity: 1; }
 }
 
-.style-diary { margin-top: 28px; padding: 22px; border-radius: var(--r-lg); background: var(--card); color: var(--wall-ink); box-shadow: 0 0 0 1px var(--card-edge), var(--shadow-1); }
-.style-diary h2 { margin: 0 0 14px; font: italic 700 28px var(--font-display); }
-.diary-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
-.diary-week li { min-width: 0; padding: 8px; border: 2px solid transparent; border-radius: var(--r-md); background: var(--paper); box-shadow: 0 3px 8px rgba(66, 38, 20, .14); }
-.diary-week li.is-today { border-color: var(--saffron); }
-.diary-week h3 { margin: 0 0 6px; text-align: center; font: italic 700 15px var(--font-display); text-transform: uppercase; }
-.day-blank { display: grid; place-items: center; aspect-ratio: 3 / 4; border-radius: var(--r-sm); background: var(--wall-low); }
-.day-blank.is-kept { color: var(--leather); }
-.diary-week .mirror-shot, .diary-week .mirror-add { width: 100%; border-radius: var(--r-sm); text-align: center; padding-inline: 4px; }
-.diary-week .mirror-shot { padding: 0; }
+/* Style Diary modal: the illustrated open hardcover book itself is the dialog */
+.diary-modal { position: relative; width: min(880px, 94vw); max-height: 94dvh; overflow-y: auto; padding: 14px 14px 0; background: none; border: 0; box-shadow: none; }
+.diary-modal > .modal-close { position: absolute; z-index: 5; top: 4px; right: 4px; width: 44px; height: 44px; border-radius: 50%; background: var(--card); color: var(--leather); border: 1.5px solid #d9ad52; box-shadow: 0 6px 14px rgba(30, 8, 8, .35); }
+.diary-modal .style-diary.diary-book { margin-top: 0; }
+.diary-turn-mobile-prev { display: none; }
+
+/* Weekly Style Diary: uses public/room/diary-book.webp (1400x1024) on desktop with cream paper bounds */
+.style-diary.diary-book { margin-top: 28px; padding: 0; background: none; box-shadow: none; }
+.diary-cover {
+  position: relative; aspect-ratio: 1400 / 1024;
+  padding: 5.5% 7.8% 15.8% 6.6%;
+  background: url(/room/diary-book.webp) center / 100% 100% no-repeat;
+  filter: drop-shadow(0 22px 28px rgba(24, 6, 6, .52));
+  box-sizing: border-box;
+}
+.diary-spread { position: relative; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 4.5% minmax(0, 1fr); perspective: 1400px; }
+.diary-leaf { position: relative; display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: 8px 12px 6px; color: var(--wall-ink); background: transparent; transform-origin: right center; }
+.diary-right { transform-origin: left center; }
+.diary-spine { background: transparent; }
+.diary-leaf-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; padding-bottom: 6px; border-bottom: 1px solid rgba(143, 76, 38, .22); }
+.diary-leaf-head h2 { margin: 0; font: italic 700 clamp(18px, 2.2vw, 24px)/1.1 var(--font-display); color: var(--leather); }
+.diary-range, .diary-page-no, .diary-count { font: 700 11px/1 var(--font-ui); letter-spacing: var(--track-caps); text-transform: uppercase; color: var(--muted); }
+.diary-week { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none; flex: 1; min-height: 0; }
+.diary-week li { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 6px; border: 1.5px solid rgba(143, 76, 38, .18); border-radius: var(--r-md); background: rgba(255, 252, 246, .68); box-shadow: 0 2px 6px rgba(66, 38, 20, .08); }
+.diary-week li.is-today { border-color: var(--saffron); background: rgba(255, 250, 240, .92); }
+.diary-week h3 { flex: none; margin: 0 0 4px; text-align: center; font: italic 700 13px var(--font-display); text-transform: uppercase; color: var(--wall-ink); }
+.day-blank { flex: 1; min-height: 0; display: grid; place-items: center; border-radius: var(--r-sm); background: rgba(190, 148, 114, .16); border: 1px dashed rgba(143, 76, 38, .26); }
+.day-blank.is-kept { color: var(--leather); border-style: solid; }
+.diary-week .mirror-shot, .diary-week .mirror-add { flex: 1; min-height: 0; width: 100%; aspect-ratio: auto; border-radius: var(--r-sm); text-align: center; padding-inline: 4px; overflow: hidden; }
+.diary-week .mirror-shot { padding: 0; margin: 0; }
+.diary-week .mirror-shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .diary-week .mirror-shot figcaption { display: none; }
-.diary-more { margin: 20px 0 0; font: italic 700 18px var(--font-display); }
-.diary-more span { color: var(--leather); }
+.diary-leaf-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 6px; border-top: 1px solid rgba(143, 76, 38, .18); }
+.diary-folio { font: italic 600 13px var(--font-display); color: var(--muted); }
+.diary-turn { min-height: 40px; padding: 4px 12px; border: 1px solid rgba(143, 76, 38, .35); border-radius: var(--r-pill); background: rgba(255, 250, 242, .85); color: var(--leather); font: 700 12px/1 var(--font-ui); transition: background 150ms ease, transform 150ms ease; }
+.diary-turn:hover:not(:disabled) { background: var(--leather); color: var(--bone); transform: translateY(-1px); }
+.diary-turn:disabled { opacity: .35; cursor: default; }
+@media (prefers-reduced-motion: no-preference) {
+  .diary-spread.is-flip-prev .diary-left { animation: diary-flip-left 380ms var(--ease-out); }
+  .diary-spread.is-flip-next .diary-right { animation: diary-flip-right 380ms var(--ease-out); }
+}
+@keyframes diary-flip-left { from { transform: rotateY(-52deg); opacity: .6; } to { transform: rotateY(0); opacity: 1; } }
+@keyframes diary-flip-right { from { transform: rotateY(52deg); opacity: .6; } to { transform: rotateY(0); opacity: 1; } }
+
+@media (max-width: 860px) {
+  .diary-modal { width: min(420px, 95vw); padding: 14px 4px 0; }
+  .diary-modal > .modal-close { top: 0; right: 2px; }
+  .diary-cover {
+    aspect-ratio: auto; padding: 10px 10px 14px; border-radius: 18px;
+    background: linear-gradient(155deg, var(--leather), var(--leather-deep));
+    box-shadow: 0 16px 28px rgba(66, 24, 14, .38), inset 0 1px 0 rgba(255, 232, 188, .28);
+    filter: none;
+  }
+  .diary-cover::before { content: ''; position: absolute; inset: 5px; border: 1px dashed rgba(245, 214, 170, .42); border-radius: 13px; pointer-events: none; }
+  .diary-spread { height: auto; grid-template-columns: 1fr; border-radius: 11px; background: #fbf2e4; overflow: hidden; box-shadow: 0 4px 0 #e6d4bf, 0 8px 0 #d5bea4; }
+  .diary-spine { height: 8px; background: linear-gradient(180deg, rgba(90, 48, 26, .22), rgba(45, 20, 12, .45) 50%, rgba(90, 48, 26, .22)); }
+  .diary-leaf { padding: 14px 12px; }
+  .diary-week-left { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .diary-week-right { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .diary-foot-desktop { display: none; }
+  .diary-turn-mobile-prev { display: inline-flex; align-items: center; }
+  .diary-turn { min-height: 44px; }
+  .diary-week .mirror-shot { height: 96px; flex: none; }
+  .diary-week .day-blank, .diary-week .mirror-add { height: 96px; min-height: 96px; flex: none; }
+  .diary-spread.is-flip-prev .diary-left, .diary-spread.is-flip-next .diary-right { animation: fade-in 260ms var(--ease-out); }
+}
 
 @media (max-width: 700px) {
   .name-board { flex-wrap: wrap; justify-content: center; gap: 12px; padding: 30px 26px; text-align: center; }
   .name-avatar { width: 76px; height: 76px; }
   .name-who { flex-basis: 100%; }
   .name-row, .badges { justify-content: center; }
-  .style-diary { padding: 16px 12px; }
-  .diary-week { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 96px; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 6px; }
+  .diary-cover { padding: 8px 8px 12px; border-radius: 16px; }
 }
 
 .profile-tabs { margin: 30px 0 16px; }
 .profile-tabs button { display: inline-flex; align-items: center; gap: 8px; }
+.profile-tabs button:not(.chosen) { background: var(--paper); border-color: rgba(143, 76, 38, .42); color: var(--wall-ink); }
 .duel-feed { display: flex; flex-direction: column; gap: 14px; }
 .duel-row { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 24px; padding: 18px 22px; border-radius: var(--r-lg); background: var(--paper); border: 1px solid var(--card-edge); box-shadow: var(--shadow-1); transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast); }
 .duel-row:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); }
@@ -150,3 +207,61 @@
   .me-rail { margin-top: 12px; }
   .me-rail .face { gap: 8px; padding-bottom: 12px; }
 }
+
+/* The rating tag: a small swing tag hung on the name board, left of Edit profile. It still turns over. */
+.name-rating { flex: none; width: 92px; align-self: center; }
+.name-rating .stat-card::before { content: none; }
+.name-rating .face { gap: 3px; min-height: 84px; padding: 16px 5px 7px; }
+.name-rating .face::before { content: none; }
+.name-rating h2 { font-size: 11px; line-height: 1.1; }
+.name-rating .stat-big { font-size: 22px; }
+.name-rating .stat-chip { padding: 2px 5px; font-size: 9px; line-height: 1.2; }
+.name-rating .face-text { font-size: 9.5px; line-height: 1.3; }
+.name-rating .face > .button { min-height: 28px; padding: 2px 8px; font-size: 10px; }
+.name-rating .card-hit { border-radius: 12px; }
+
+/* The Winner's Cabinet: the brass case with four arched niches. Each win hangs in a niche; its brass plate sits below. */
+.win-cabinet { margin-top: 30px; }
+.win-one { display: none; }
+.win-scroll { overflow-x: auto; padding-bottom: 14px; scrollbar-width: none; }
+.win-inner { container-type: inline-size; }
+.win-cabinet .subsection-head h2 { display: flex; align-items: center; gap: 10px; }
+.win-count { display: grid; place-items: center; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 999px; background: radial-gradient(circle at 35% 30%, #f8dc8c, #c9962f 70%, #7c5414); color: #3b1d0a; font: 700 14px/1 var(--font-ui); box-shadow: 0 2px 4px rgba(60, 30, 10, .35); }
+.win-case { position: relative; margin-top: 12px; aspect-ratio: 1800 / 362; background: url(/room/win-cabinet.webp) center / 100% 100% no-repeat; filter: drop-shadow(0 12px 12px rgba(66, 30, 14, .3)); }
+.win-slot { position: absolute; left: var(--x); top: 22%; width: 9.6%; aspect-ratio: 420 / 553; translate: -50% 0; }
+.win-slot figure { position: relative; margin: 0; width: 100%; height: 100%; }
+.win-slot img { position: absolute; inset: 7% 8% 5%; width: 84%; height: 88%; object-fit: cover; border-radius: 48% 48% 3% 3% / 30% 30% 3% 3%; }
+.win-gilt { position: absolute; inset: 0; background: url(/room/win-frame.webp) center / 100% 100% no-repeat; }
+.win-cup { position: absolute; right: -14%; bottom: -3%; width: 36%; aspect-ratio: 360 / 564; background: url(/room/win-trophy.webp) center / contain no-repeat; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, .5)); }
+.win-ghost { position: absolute; left: 50%; top: 28%; width: 46%; aspect-ratio: 360 / 564; translate: -50% 0; background: url(/room/win-trophy.webp) center / contain no-repeat; opacity: .13; filter: grayscale(.4); }
+.win-plates { position: relative; height: 5.2cqw; margin-top: 6px; }
+.win-plate { position: absolute; left: var(--x); top: 0; width: 13cqw; height: 100%; translate: -50% 0; display: grid; place-items: center; background: url(/room/win-plate.webp) center / 100% 100% no-repeat; }
+.win-plate:empty { opacity: .35; }
+.win-plate span { max-width: 88%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: italic 700 clamp(9px, 1.15cqw, 13px) var(--font-display); color: #4a2e0c; text-shadow: 0 1px 0 rgba(255, 238, 190, .6); }
+
+/* a phone held sideways is wide enough for the name board's one row */
+@media (min-width: 600px) and (max-width: 920px) {
+  .name-board { flex-wrap: nowrap; justify-content: flex-start; text-align: left; }
+  .name-who { flex: 1; flex-basis: auto; }
+  .name-row, .badges { justify-content: flex-start; }
+}
+
+/* upright phone: the board keeps one row (avatar, name, tag) with Edit profile under it; the cabinet scrolls sideways */
+@media (max-width: 599px) {
+  .name-board { flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: 10px 12px; padding: 24px 28px 18px 20px; text-align: left; }
+  .name-who { flex: 1 1 0; min-width: 0; }
+  .name-row { justify-content: flex-start; }
+  .name-quote { display: none; }
+  .name-edit { flex-basis: 100%; }
+  .win-scroll { display: none; }
+  .win-one { display: block; container-type: inline-size; width: min(100%, 330px); margin: 12px auto 0; }
+  .win-one .win-case { aspect-ratio: 746 / 470; background-image: url(/room/win-cabinet-one.webp); }
+  .win-one .win-slot { width: 28%; top: 22%; }
+  .win-one .win-plates { height: 17cqw; margin-top: 8px; }
+  .win-one .win-plate { width: 62cqw; }
+  .win-one .win-plate span { font-size: 15px; }
+}
+
+/* tapping a won look opens it full size */
+.win-hit { position: absolute; inset: 0; z-index: 3; border: 0; border-radius: 48% 48% 4% 4% / 30% 30% 4% 4%; background: none; cursor: zoom-in; }
+.win-hit:focus-visible { outline: 3px solid var(--gold-light); outline-offset: 2px; }

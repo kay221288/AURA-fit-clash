@@ -38,21 +38,22 @@ def _strings(node: Any) -> Iterator[str]:
         yield node
     elif isinstance(node, dict):
         for key, child in node.items():
-            if key != "blocking":
+            if key not in ("blocking", "pendingVoice"):
                 yield from _strings(child)
     elif isinstance(node, list):
         for child in node:
             yield from _strings(child)
 
 
-def fixed_lines() -> list[str]:
+def fixed_lines(include_pending: bool = False) -> list[str]:
     data = json.loads(LINES.read_text(encoding="utf-8"))
-    return list(dict.fromkeys(line for line in _strings(data) if "{" not in line))
+    pending = set() if include_pending else set(data.get("pendingVoice") or [])
+    return list(dict.fromkeys(line for line in _strings(data) if "{" not in line and line not in pending))
 
 
 def save(clips: dict[str, str]) -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    wanted = set(fixed_lines())
+    wanted = set(fixed_lines(include_pending=True))
     for line, url in clips.items():
         if line not in wanted or not url.startswith("https://"):
             print(f"skipped: {line}")

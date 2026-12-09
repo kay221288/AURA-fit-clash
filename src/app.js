@@ -7,7 +7,11 @@ import { crownBeat, develop, flip, fly, flyAura, forecast, pointerEffects, reduc
 import { hasSupabaseConfig, supabase } from './lib/supabase.js';
 import { api, apiBlob, loadAuraState, subscribeToAura } from './lib/api.js';
 import { demoGrant, demoSplit, demoStore, isDemo } from './lib/demoStore.js';
-import { arrive, dayAction, sendAway, wearLine } from './lib/closetDay.js';
+import { alreadyHere, arrive, dayAction, sendAway, wearLine } from './lib/closetDay.js';
+import { initTheme, playMenuVoice, toggleDarkMode, toggleMusic } from './lib/closetMenu.js';
+import { VOICE_REPLY, initVoiceCommands, pickStyledLook, toggleVoiceListening } from './lib/closetVoiceCmd.js';
+import { loadWardrobeWeather, playWeatherAudio, toggleWeatherMute } from './lib/wardrobeWeather.js';
+import { syncWardrobeIdle } from './lib/wardrobeIdle.js';
 import { keptToday, playStamp, sealArt, sealFace } from './lib/seal.js';
 import { coachLesson } from './lib/coachGuide.js';
 import { EXPRESSIONS, closet2dTag } from './lib/closet2d.js';
@@ -26,8 +30,9 @@ import './closet.css';
 import './room.css';
 import './phone.css';
 import './clash.css';
+import './moments.css';
 import { roomLayer, section, slideTo } from './views/room.js';
-import { initSwing } from './lib/swing.js';
+import { initSwing, syncRailFocus } from './lib/swing.js';
 import { heroPhoto, heroPhotoAvif } from './lib/media.js';
 import { CATEGORIES, MAX_PHOTOS, NOT_A_PHOTO, fillQueue, queuedForms, releasePiece, resetQueue, withRetry } from './lib/pieceQueue.js';
 import { AI_PROVIDERS, aiKey, clearAiKey, saveAiKey } from './lib/aiKey.js';
@@ -38,7 +43,7 @@ import { wardrobePage } from './views/wardrobe.js';
 import { challengesPage, countdown } from './views/challenges.js';
 import { battlePage, getMatchup } from './views/battle.js';
 import { leaderboardPage, historyPage } from './views/ranked.js';
-import { profilePage, flipCard, unflipCards } from './views/profile.js';
+import { profilePage, diaryCallButton, flipCard, unflipCards } from './views/profile.js';
 import { learnPage } from './views/school.js';
 import { closetCallButton, closetCalled, closetForm, closetPicker, closetStage, rackReady } from './views/closet.js';
 import { RACK_MAX, demoScan, rackPieces } from './lib/closet.js';
@@ -256,7 +261,11 @@ const DEFAULT_FILTER = { Wardrobe: 'All pieces', Leaderboard: 'All themes', Chal
 
 function applyLocation() {
   const where = readLocation();
-  if (where.view !== S.view) S.closetCalled = false;
+  if (where.view !== S.view && S.closetCalled) {
+    S.closetTurn += 1; S.closetDay = null; S.closetGreet = null;
+    S.closetHop = slideTo(section(S.view), section(where.view)) || 'next';
+    setTimeout(() => { S.closetHop = ''; }, 800);
+  }
   if (where.view !== S.view && DEFAULT_FILTER[where.view]) S.filter = DEFAULT_FILTER[where.view];
   S.view = where.view;
   S.modal = S.modal === 'calibrate' ? 'calibrate' : URL_SHEETS.has(where.sheet) ? where.sheet : ''; // Back doesn't leave the quiz
@@ -295,7 +304,14 @@ function go(view, { keepQuery = false } = {}) {
   if (!viewOpen(asked)) { toast(COPY.lockToast); return Promise.resolve(); } // a locked page never opens
   const next = asked;
   const changed = next !== S.view;
-  if (changed) { S.closetCalled = false; S.wardrobeQuery = ''; }
+  if (changed) {
+    S.wardrobeQuery = '';
+    if (S.closetCalled) {
+      S.closetTurn += 1; S.closetDay = null; S.closetGreet = null;
+      S.closetHop = slideTo(section(S.view), section(next)) || 'next';
+      setTimeout(() => { S.closetHop = ''; }, 800);
+    }
+  }
   if (changed && S.view === 'Learn') { S.lesson = null; S.exam = null; }
   S.view = next;
   if (DEFAULT_FILTER[next]) S.filter = DEFAULT_FILTER[next];
@@ -397,12 +413,13 @@ function render() {
       <span class="mobile-brand">AURA <i>Fit &amp; Clash</i></span><div class="topbar-spacer"></div>
       <label class="search-box">${I('Search', 17)}<input id="theme-search" type="search" placeholder="Search challenges…" aria-label="Search challenges" value="${e(S.query)}"></label><button class="search-jump" data-action="search" aria-label="Search challenges">${I('Search', 19)}</button>
       <button class="spark-button" aria-label="Play a round" title="Play a round" data-view="Battle">${sparkle()}</button>
-      ${closetCallButton()}
       <span class="avatar-wrap"><button class="avatar-button" data-action="profile" aria-label="Open profile, level ${levelOf(S.store).level}">${avatar(S.store.avatarPath, S.store.name)}</button><span class="level-pip" aria-hidden="true">${levelOf(S.store).level}</span></span>
-    </header><div class="content-wrap view-enter" id="page-${pageKey()}">${renderPage()}</div>${closetCalled()}${coachDock()}${mobileTabs()}</main>
+    </header><div class="content-wrap view-enter" id="page-${pageKey()}">${renderPage()}</div>${diaryCallButton()}${closetCallButton()}${closetCalled()}${coachDock()}${mobileTabs()}</main>
     ${fitNotices()}${S.modal ? renderModal() : ''}<div id="toast-region" aria-live="polite" data-keep></div>
   </div>`);
   afterRender();
+  syncLamps();
+  playCurtainIntro();
 }
 
 // An entrance plays once per node: once it has finished, the node is marked so un-hiding it later
@@ -418,11 +435,13 @@ function markEntrancesDone() {
 
 // A rail that swipes (phones) opens on the lesson being studied, the diary on today; after that the player's scroll is theirs.
 function showCurrentTag() {
-  root.querySelectorAll('.tags:not([data-js-placed]), .diary-week:not([data-js-placed])').forEach((rail) => {
+  root.querySelectorAll('.tag-rail:not([data-js-placed]), .tags:not([data-js-placed]), .diary-week:not([data-js-placed])').forEach((rail) => {
     rail.dataset.jsPlaced = '1';
+    if (rail.scrollWidth <= rail.clientWidth) return;
     const tag = rail.querySelector('.tag.is-now, .tag.is-rest, .tag.is-current, li.is-today');
     if (tag) rail.scrollLeft += tag.getBoundingClientRect().left + tag.offsetWidth / 2 - (rail.getBoundingClientRect().left + rail.clientWidth / 2);
   });
+  root.querySelectorAll('.learn-page .tags').forEach(syncRailFocus);
 }
 
 // Days away, and the streak with them (the server calls him dramatic then): he sulks, once a visit.
@@ -435,6 +454,8 @@ function sulkOverStreak() {
 
 function afterRender() {
   if (S.view === 'Learn') loadLessons();
+  if (S.view === 'Wardrobe') loadWardrobeWeather(render);
+  syncWardrobeIdle();
   keepToast();
   placeTabInk();
   markEntrancesDone();
@@ -781,9 +802,17 @@ async function actionClick(event, node) {
   if (action === 'mirror-open') { openMirror(render); return; }
   if (action === 'mirror-snap') { snapMirror(render); return; }
   if (action === 'mirror-retake') { clearShot(); openMirror(render); return; }
-  if (action === 'mirror-enter') { // the shot waits in S while the player picks a clash below
+  if (action === 'mirror-enter') { // the shot waits in S while the player picks a clash
     if (!enterOpen()) openSheet('locked-entry', node);
-    else root.querySelector('.clash-lobby')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    else go('Challenges');
+    return;
+  }
+  if (action === 'diary-prev' || action === 'diary-next') {
+    const dir = action === 'diary-prev' ? 'prev' : 'next';
+    S.diaryWeek = Math.max(0, (S.diaryWeek || 0) + (dir === 'prev' ? 1 : -1));
+    S.diaryFlip = dir;
+    render();
+    setTimeout(() => { S.diaryFlip = ''; }, 460);
     return;
   }
   if (calibrationAction(action, id)) return; // the first-run quiz and placement check (src/views/calibration.js)
@@ -800,11 +829,51 @@ async function actionClick(event, node) {
     closeSheet();
   }
   else if (action === 'tab-locked') toast(COPY.lockToast);
-  else if (action === 'closet-call') { if (S.closetCalled) sendAway(dismissCloset); else { S.closetCalled = true; S.closetTurn += 1; arrive(); render(); } }
+  else if (action === 'closet-call') {
+    S.closetMenuOpen = !S.closetMenuOpen;
+    if (S.closetMenuOpen && !S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; arrive(); }
+    render();
+  }
+  else if (action === 'closet-menu-weather') {
+    S.closetMenuOpen = false;
+    if (S.view === 'Wardrobe') { loadWardrobeWeather(render, { force: true }); }
+    if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; arrive(); render(); }
+    dayAction('closet-day-weather', paintCalled);
+  }
+  else if (action === 'closet-menu-dress') {
+    S.closetMenuOpen = false;
+    if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; arrive(); render(); }
+    dayAction('closet-day-dress', paintCalled);
+  }
+  else if (action === 'closet-menu-music') {
+    S.closetMenuOpen = false;
+    const reply = toggleMusic();
+    S.closetDay = null;
+    S.closetGreet = { line: reply.line, face: reply.face };
+    if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; }
+    render();
+  }
+  else if (action === 'closet-menu-dark') {
+    S.closetMenuOpen = false;
+    const reply = toggleDarkMode();
+    S.closetDay = null;
+    S.closetGreet = { line: reply.line, face: reply.face };
+    if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; }
+    render();
+  }
+  else if (action === 'closet-menu-voice') {
+    S.closetMenuOpen = false;
+    const on = toggleVoiceListening(toast);
+    if (on) toast('Listening — say "Hey CLOSET" anytime.');
+    render();
+  }
   else if (action === 'closet-dismiss') sendAway(dismissCloset);
   else if (action === 'closet-mute') toggleMute();
   else if (action.startsWith('closet-day-')) dayAction(action, paintCalled);
   else if (action === 'closet-wear-rack') wearLine(S.rack).then(toast, showError);
+  else if (action === 'weather-audio-play') playWeatherAudio(node.dataset.audio, render);
+  else if (action === 'weather-audio-mute') toggleWeatherMute(node.dataset.audio, render);
+  else if (action === 'weather-refresh') loadWardrobeWeather(render, { force: true });
   else if (action === 'profile') go('Profile');
   else if (action === 'tutorial-start') {
     saveTutorial({ mode: 'on', skip: [], clash: 0, star: false });
@@ -1261,41 +1330,14 @@ async function castVote(direction) {
   if (S.store.auraPoints > before) flyAura(origin, auraTarget());
 }
 
-// Drag toward the look you prefer: past 110px (or a quick flick) it counts as a vote.
-root.addEventListener('pointerdown', (event) => {
-  const stage = event.target.closest('.duel-stage');
-  if (!stage || stage.classList.contains('waiting') || S.voteBusy || !event.target.closest('.duel-card') || event.target.closest('button')) return;
-  S.touch = { x: event.clientX, y: event.clientY, time: performance.now(), stage, card: event.target.closest('.duel-card') };
-  stage.setPointerCapture(event.pointerId); stage.classList.add('is-dragging');
+// Tap-only voting on the Clash mirrors; the enlarge icon opens the full-size zoom sheet instead.
+root.addEventListener('click', (event) => {
+  const card = event.target.closest?.('.duel-stage .duel-card');
+  if (!card || event.target.closest?.('button')) return;
+  const stage = card.closest('.duel-stage');
+  if (!stage || stage.classList.contains('waiting') || S.voteBusy) return;
+  castVote(card.dataset.side === 'back' ? -1 : 1);
 });
-root.addEventListener('pointermove', (event) => {
-  if (!S.touch) return; const { stage } = S.touch; S.drag = event.clientX - S.touch.x;
-  stage.style.setProperty('--drag-x', `${S.drag}px`);
-  stage.style.setProperty('--drag-n', S.drag.toFixed(1));
-  stage.style.setProperty('--drag-p', Math.min(1, Math.abs(S.drag) / 110).toFixed(3));
-  stage.dataset.drag = Math.abs(S.drag) < 6 ? 'none' : S.drag > 0 ? 'right' : 'left';
-});
-const finishSwipe = (event) => {
-  if (!S.touch) return; const { stage, card } = S.touch;
-  const dx = event.clientX - S.touch.x; const duration = performance.now() - S.touch.time; const flick = Math.abs(dx) > 55 && duration < 190;
-  S.touch = null; S.drag = 0; stage.classList.remove('is-dragging');
-  if (Math.abs(dx) > 110 || flick) { castVote(dx < 0 ? -1 : 1); return; }
-  if (Math.abs(dx) < 8 && doubleTap(card, event)) return;
-  stage.dataset.drag = 'none'; stage.style.removeProperty('--drag-x'); stage.style.removeProperty('--drag-p');
-};
-// Two taps on the same card within 320ms pick it (works for mouse and touch alike, unlike dblclick on phones).
-let lastTap = null;
-// One tap on the photo enlarges it once the second tap has had its 320ms to arrive.
-function doubleTap(card, event) {
-  clearTimeout(lastTap?.timer);
-  if (!card) { lastTap = null; return false; }
-  const now = performance.now();
-  if (lastTap && lastTap.card === card && now - lastTap.time < 320) { lastTap = null; castVote(card.dataset.side === 'back' ? -1 : 1); return true; }
-  const zoom = card.querySelector('.duel-zoom');
-  const timer = zoom && !event?.target?.closest?.('button') ? setTimeout(() => { if (zoom.isConnected && !S.modal) zoom.click(); }, 330) : 0;
-  lastTap = { card, time: now, timer }; return false;
-}
-root.addEventListener('pointerup', finishSwipe); root.addEventListener('pointercancel', finishSwipe);
 
 window.addEventListener('keydown', (event) => {
   if (S.view === 'Learn' && !calibrationOpen() && schoolKey(event)) event.preventDefault();
@@ -1312,6 +1354,10 @@ window.addEventListener('keydown', (event) => {
   if (event.target.matches('input,textarea,select')) return;
   if (event.key === 'ArrowLeft') { event.preventDefault(); castVote(-1); }
   if (event.key === 'ArrowRight') { event.preventDefault(); castVote(1); }
+  if ((event.key === 'Enter' || event.key === ' ') && event.target.matches?.('.duel-card')) {
+    event.preventDefault();
+    castVote(event.target.dataset.side === 'back' ? -1 : 1);
+  }
 });
 
 function rewardToast(message) {
@@ -1356,13 +1402,15 @@ function tween(from, to, duration, paint) {
   requestAnimationFrame(step);
 }
 
-// The sidebar streak: a wax seal that opens Today's fit (lib/seal.js draws and moves it).
+// The sidebar & mobile-bar streak: a wax seal that opens Today's fit (lib/seal.js draws and moves it).
 function streakSeal(streak) {
   const kept = keptToday(); const face = sealFace(streak, kept);
   // Below level 1 the mirror fit is locked with the Wardrobe: the seal leads to a lesson, which keeps the streak too.
   const open = closetOpen(); const count = `${streak} day streak`;
+  const needsFit = !kept && open;
   const label = streak && kept ? count : !open ? `${streak ? `${count}. ` : ''}${COPY.streakLearn}` : streak ? `${count}. Post today’s fit to keep it` : 'Start a streak: post today’s fit';
-  return `<button type="button" class="streak-orbit is-${face.state}${face.gold ? ' is-milestone' : ''}" ${open ? 'data-modal="daily-fit"' : 'data-view="Learn"'} aria-label="${e(label)}">${sealArt(face.count)}<small aria-hidden="true">Day Streak</small></button>`;
+  const pip = needsFit ? '<i class="seal-pip" aria-hidden="true">+</i>' : '';
+  return `<button type="button" class="streak-orbit is-${face.state}${face.gold ? ' is-milestone' : ''}${needsFit ? ' needs-fit' : ''}" ${open ? 'data-modal="daily-fit"' : 'data-view="Learn"'} aria-label="${e(label)}">${sealArt(face.count)}${pip}<small aria-hidden="true">${needsFit ? 'Today’s fit' : 'Day Streak'}</small><span class="seal-bar-label" aria-hidden="true">${needsFit ? 'Add fit' : 'Streak'}</span></button>`;
 }
 
 // The sidebar AURA ring fills whenever the value changes; totals count up on first paint.
@@ -1390,14 +1438,52 @@ window.addEventListener('keydown', (event) => {
   if (S.modal) trapTab(event, root.querySelector('[role="dialog"]'));
   if (event.key !== 'Escape' || S.modal === 'calibrate') return; // the quiz has no way out but through
   if (S.modal) closeSheet();
+  else if (S.closetMenuOpen) { S.closetMenuOpen = false; render(); }
   else if (S.closetCalled) dismissCloset();
   else unflipCards();
+});
+document.addEventListener('click', (event) => {
+  if (S.closetMenuOpen && !event.target.closest?.('.closet-call-wrap')) { S.closetMenuOpen = false; render(); }
 });
 
 // Sending him away hands focus back to the button that called him.
 function dismissCloset() {
   S.closetCalled = false; render();
   root.querySelector('.closet-call')?.focus({ preventScroll: true });
+}
+
+// The seven room spotlights scroll up with the page on scrollable views (rAF-batched).
+let lampFrame = 0;
+function syncLamps() {
+  if (lampFrame) return;
+  lampFrame = requestAnimationFrame(() => {
+    lampFrame = 0;
+    const room = document.getElementById('room');
+    if (room) room.style.setProperty('--room-scroll', `${window.scrollY || 0}px`);
+  });
+}
+window.addEventListener('scroll', syncLamps, { passive: true });
+
+// Red velvet curtain + C.L.O.S.E.T. opening sequence played once when entering AURA (tap to skip).
+function playCurtainIntro() {
+  if (S.introDone) return;
+  S.introDone = true;
+  if (reduced()) return;
+  const el = document.createElement('div');
+  el.className = 'aura-curtain-intro';
+  el.id = 'aura-curtain-intro';
+  el.setAttribute('aria-hidden', 'true');
+  el.innerHTML = `<div class="aura-curtain-half is-left"></div><div class="aura-curtain-half is-right"></div><div class="aura-curtain-crest"><strong>AURA</strong><span>Fit &amp; Clash</span></div><div class="aura-curtain-closet">${closet2dTag(EXPRESSIONS.happy, { play: true, who: 'intro' })}</div>`;
+  document.body.appendChild(el);
+  const timers = [];
+  const finish = () => { timers.forEach(clearTimeout); el.remove(); };
+  el.addEventListener('click', finish, { once: true });
+  requestAnimationFrame(() => {
+    timers.push(setTimeout(() => el.classList.add('is-open'), 180));
+    timers.push(setTimeout(() => el.classList.add('is-closet'), 340));
+    timers.push(setTimeout(() => el.classList.add('is-done'), 1020));
+    timers.push(setTimeout(finish, 1280));
+  });
 }
 
 pointerEffects(root);
@@ -1413,4 +1499,58 @@ initCalibration({
   startTutorial: startTutorialAfterQuiz,
 });
 
+function runVoiceCommand(cmd) {
+  S.closetMenuOpen = false;
+  if (cmd.intent === 'wake') {
+    S.closetDay = null;
+    S.closetGreet = { line: VOICE_REPLY.wake.line, face: VOICE_REPLY.wake.face };
+    if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; }
+    render();
+    return;
+  }
+  if (cmd.intent === 'dismiss') { if (S.closetCalled) sendAway(dismissCloset); return; }
+  if (cmd.intent === 'navigate' && cmd.view) { go(cmd.view); return; }
+  if (cmd.intent === 'weather') {
+    if (S.view === 'Wardrobe') loadWardrobeWeather(render, { force: true });
+    if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; arrive(); render(); }
+    dayAction('closet-day-weather', paintCalled);
+    return;
+  }
+  if (cmd.intent === 'music') {
+    const reply = toggleMusic();
+    S.closetDay = null; S.closetGreet = { line: reply.line, face: reply.face };
+    if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; }
+    render();
+    return;
+  }
+  if (cmd.intent === 'dark') {
+    const reply = cmd.value === S.darkMode ? { line: S.darkMode ? 'Already in dark mode, darling.' : 'Already in full gallery light, darling.', face: 'idle' } : toggleDarkMode();
+    S.closetDay = null; S.closetGreet = { line: reply.line, face: reply.face };
+    if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; }
+    render();
+    return;
+  }
+  if (cmd.intent === 'dress') {
+    if (cmd.color || cmd.category) {
+      const picked = pickStyledLook(S.store?.wardrobe, cmd);
+      S.closetDay = { turn: 0, itemIds: picked.itemIds, line: picked.line, reason: picked.ok ? 'voice' : 'weather_missing' };
+      S.closetGreet = { line: picked.line, face: picked.face };
+      if (picked.audio) playMenuVoice(picked.audio);
+      if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; }
+      render();
+    } else {
+      if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; arrive(); render(); }
+      dayAction('closet-day-dress', paintCalled);
+    }
+    return;
+  }
+  playMenuVoice(VOICE_REPLY.unknown.audio);
+  S.closetDay = null;
+  S.closetGreet = { line: VOICE_REPLY.unknown.line, face: VOICE_REPLY.unknown.face };
+  if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; }
+  render();
+}
+
+initTheme();
+initVoiceCommands(runVoiceCommand, render);
 boot().catch((error) => { root.innerHTML = `<div class="auth-loading"><span class="loading-mark">AURA</span><span>${e(error.message || 'Could not open AURA.')}</span></div>`; });

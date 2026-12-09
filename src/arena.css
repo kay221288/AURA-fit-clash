@@ -57,7 +57,12 @@ body { font-size: 14px; }
   margin: 0 6px var(--space-2); padding: 12px var(--space-2) var(--space-2); background: none; border: 0; border-top: 1px solid #3d2c29; border-bottom: 1px solid #3d2c29;
   color: #f9eeea; font: inherit; cursor: pointer;
 }
-.streak-seal { --seal-size: 84px; position: relative; display: grid; place-items: center; width: var(--seal-size); height: var(--seal-size); }
+.streak-seal { --seal-size: 84px; position: relative; display: grid; place-items: center; width: var(--seal-size); height: var(--seal-size); transition: transform 160ms var(--ease-out); }
+.streak-orbit:hover .streak-seal { transform: scale(1.04); }
+.streak-orbit:active .streak-seal { transform: scale(.96); }
+.seal-pip { position: absolute; right: calc(50% - var(--seal-size, 84px) * .46); top: calc(12px + var(--seal-size, 84px) * .68); z-index: 2; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--gold-light); background: var(--leather); color: var(--bone); font: 800 15px/1 var(--font-ui); font-style: normal; box-shadow: 0 3px 8px rgba(18, 4, 6, .55); pointer-events: none; }
+.streak-orbit.is-kept .seal-pip { display: none; }
+.seal-bar-label { display: none; }
 .seal-wax, .seal-gleam { position: absolute; inset: 0; }
 .seal-wax { background: url(/room/seal-gold.webp) center / contain no-repeat; filter: drop-shadow(0 3px 4px #1a0a0699); }
 /* the shine is clipped to the wax by the same image */
@@ -67,12 +72,13 @@ body { font-size: 14px; }
 @supports not (text-box: trim-both cap alphabetic) { .streak-seal strong { translate: 0 -2px; } }
 .seal-spread { position: absolute; inset: 0; border: 2px solid var(--gold-light); border-radius: 50%; opacity: 0; pointer-events: none; }
 .streak-orbit small { font: italic 16px/1.1 var(--font-display); color: #e9d6cc; letter-spacing: var(--track-ui); white-space: nowrap; }
-/* sleep: grey and dim. waiting: a little dim, number faded. kept: full gold and a warm glow. */
-.streak-orbit.is-sleep .seal-wax { filter: saturate(.2) brightness(.66); }
-.streak-orbit.is-sleep .streak-seal strong { opacity: .6; text-shadow: none; }
-.streak-orbit.is-waiting .seal-wax { filter: saturate(.82) brightness(.86) drop-shadow(0 3px 4px #1a0a0699); }
-.streak-orbit.is-waiting .streak-seal strong { opacity: .6; }
-.streak-orbit.is-kept .seal-wax { filter: drop-shadow(0 0 6px #ffd678b3) drop-shadow(0 0 16px #e8a43c66); }
+/* sleep: dim bronze. waiting: clearly unsealed bronze until stamped. kept: full luminous gold. */
+.streak-orbit.is-sleep .seal-wax { filter: saturate(.18) brightness(.62); }
+.streak-orbit.is-sleep .streak-seal strong { opacity: .55; text-shadow: none; }
+.streak-orbit.is-waiting .seal-wax { filter: saturate(.38) brightness(.72) drop-shadow(0 3px 4px #1a0a0699); }
+.streak-orbit.is-waiting .streak-seal strong { opacity: .72; }
+.streak-orbit.is-kept .seal-wax { filter: drop-shadow(0 0 8px #ffd678cc) drop-shadow(0 0 18px #e8a43c77); }
+.streak-orbit.needs-fit small { color: var(--gold-light); }
 /* a milestone day wears a thin ring of light */
 .streak-orbit.is-milestone .streak-seal::after { content: ''; position: absolute; inset: -5px; border: 1.5px solid #fff1c4; border-radius: 50%; box-shadow: 0 0 8px #ffd67899; }
 
@@ -99,11 +105,14 @@ body { font-size: 14px; }
 /* Phones: the seal rides in the middle of the bottom bar, raised above it. */
 .mobile-tabbar > button { flex: 1 1 0; }
 .tab-seal { position: relative; flex: 0 0 76px; }
-.tab-seal .streak-orbit { position: absolute; left: 50%; bottom: 8px; width: 70px; margin: 0; padding: 0; border: 0; transform: translateX(-50%); }
-.tab-seal .streak-seal { --seal-size: 54px; border-radius: 50%; }
+.tab-seal .streak-orbit { position: absolute; left: 50%; bottom: 4px; width: 72px; margin: 0; padding: 0; border: 0; gap: 2px; transform: translateX(-50%); }
+.tab-seal .streak-seal { --seal-size: 50px; border-radius: 50%; }
+.tab-seal .seal-pip { right: 8px; top: 32px; width: 18px; height: 18px; font-size: 13px; }
 .tab-seal .streak-orbit:focus-visible { outline: 0; }
 .tab-seal .streak-orbit:focus-visible .streak-seal { box-shadow: 0 0 0 3px var(--gold-light); }
 .tab-seal .streak-orbit small { display: none; }
+.tab-seal .seal-bar-label { display: block; font: 700 10.5px/1 var(--font-ui); letter-spacing: .02em; color: #dbcac3; white-space: nowrap; }
+.tab-seal .streak-orbit.needs-fit .seal-bar-label { color: var(--gold-light); }
 /* Clash before level 2: the slot stays, greyed, with a small lock */
 .mobile-tabbar .is-locked { opacity: .5; }
 .tab-lock { position: absolute; top: 4px; left: calc(50% + 5px); display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: #3a2a2c; color: #f3e4dd; }

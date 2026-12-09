@@ -4,6 +4,14 @@
 .pick-long, .lobby-search, .mirror-art, .mirror-knobs { display: none; }
 .pick-short { display: inline; }
 
+/* Clash page is locked to one screen: no page scrolling */
+html:has(.battle-page), body:has(.battle-page) { overflow: hidden; height: 100dvh; }
+.app-shell .content-wrap:has(> .battle-page) { height: 100dvh; padding-bottom: 0; overflow: hidden; }
+.app-shell .content-wrap > .battle-page { position: relative; height: 100%; overflow: hidden; box-sizing: border-box; padding-bottom: calc(var(--floor-h) + 12px); }
+@media (max-width: 920px) {
+  .app-shell .content-wrap > .battle-page { padding-bottom: calc(var(--bar-h, 68px) + 12px); }
+}
+
 .app-shell[data-section="clash"] .room-front { display: block; }
 .app-shell[data-section="clash"]:has(.is-playing) .room-front { display: none; }
 
@@ -13,15 +21,17 @@
 .battle-page :is(.duel-head, .room-board) span::before, .battle-page :is(.duel-head, .room-board) span::after { content: ''; width: clamp(14px, 4vw, 56px); height: 1px; background: currentColor; opacity: .6; }
 .battle-page .duel-head strong, .battle-page .room-board h1 { margin: 0; font: italic 600 clamp(26px, 3vw, 40px)/1.15 var(--font-display); color: var(--bone); }
 
-/* an open clash hangs straight on the wall; the other scenes keep their dark runway */
-.app-shell .battle-page .arena.is-live { --card-h: clamp(300px, calc(100svh - var(--floor-h) - 322px), 620px); --vs-gap: clamp(84px, 12cqw, 172px); container-type: inline-size; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; color: var(--wall-ink); }
+/* an open clash hangs straight on the wall; without Vote buttons, the mirrors grow larger */
+.app-shell .battle-page .arena.is-live { --card-h: clamp(340px, calc(100svh - var(--floor-h) - 228px), 680px); --vs-gap: clamp(88px, 12cqw, 176px); container-type: inline-size; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; color: var(--wall-ink); }
 .app-shell .battle-page .arena.is-live::before, .app-shell .battle-page .arena.is-live::after, .battle-page .duel-stage::after { display: none; }
 .app-shell .battle-page .arena.is-live .duel-stage { --vs-gap: clamp(84px, 12cqw, 172px); --card-w: min(calc(var(--card-h) * .66), calc((100cqw - var(--vs-gap)) / 2)); display: grid; grid-template-columns: repeat(2, var(--card-w)); grid-template-rows: auto; justify-content: center; column-gap: var(--vs-gap); height: auto; }
 .app-shell .battle-page .duel-stage .duel-lane { display: flex; flex-direction: column; width: var(--card-w); height: auto; }
 .battle-page .duel-stage .duel-lane::before { display: none; }
 
 /* a look in its mirror */
-.battle-page :is(.duel-stage, .is-comment) .duel-card { container-type: inline-size; position: relative; width: 100%; height: var(--card-h); max-width: none; aspect-ratio: auto; overflow: visible; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.battle-page :is(.duel-stage, .is-comment) .duel-card { container-type: inline-size; position: relative; width: 100%; height: var(--card-h); max-width: none; aspect-ratio: auto; overflow: visible; border: 0; border-radius: 0; background: none; box-shadow: none; cursor: pointer; }
+.battle-page :is(.duel-stage, .is-comment) .duel-card:hover .mirror-art { filter: drop-shadow(0 0 14px rgba(255, 206, 110, .82)); }
+.battle-page :is(.duel-stage, .is-comment) .duel-card:focus-visible { outline: 3px solid var(--gold-light); outline-offset: 6px; border-radius: 16px; }
 .battle-page :is(.duel-stage, .is-comment) .duel-card::before, .battle-page :is(.duel-stage, .is-comment) .duel-card::after { display: none; }
 .battle-page :is(.duel-stage, .is-comment) .duel-image { position: absolute; inset: 5cqw 8cqw 4.5cqw; height: auto; overflow: hidden; border-radius: 42cqw 42cqw 0 0 / 42cqw 42cqw 0 0; background: radial-gradient(circle at 50% 30%, #3a2a28, #1a1312 75%); }
 .battle-page :is(.duel-stage, .is-comment) .duel-photo { object-fit: cover; object-position: 50% 20%; }
@@ -31,7 +41,11 @@
 .mirror-art { inset: 0; border-style: solid; border-color: transparent; border-width: 48cqw 0 6cqw; border-image: url(/room/mirror-frame.webp) 384 0 48 0 fill / 48cqw 0 6cqw 0 stretch; filter: drop-shadow(0 12px 12px rgba(66, 24, 14, .32)); }
 .mirror-knobs { left: 0; right: 0; top: calc(50.06% - 4.2cqw); height: 8.4cqw; background: url(/room/mirror-knobs.webp) center / 100% 100% no-repeat; }
 .battle-page .duel-stage[data-drag="left"] .duel-card-back .mirror-art, .battle-page .duel-stage[data-drag="right"] .duel-card-front .mirror-art, .battle-page .duel-stage[data-result="left"] .duel-card-back .mirror-art, .battle-page .duel-stage[data-result="right"] .duel-card-front .mirror-art { filter: drop-shadow(0 0 14px rgba(255, 198, 84, .95)); }
-.battle-page :is(.duel-stage, .is-comment) .duel-zoom { top: auto; bottom: 10cqw; right: 12cqw; }
+.battle-page :is(.duel-stage, .is-comment) .duel-zoom { position: absolute; top: 3cqw; right: 5cqw; bottom: auto; z-index: 7; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; display: grid; place-items: center; }
+.battle-page :is(.duel-stage, .is-comment) .duel-zoom::after { content: ''; position: absolute; inset: -7px; border-radius: 50%; }
+.battle-page :is(.duel-stage, .is-comment) .duel-zoom img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 3px 8px rgba(18, 4, 6, .52)); transition: transform 160ms var(--ease-out); }
+.battle-page :is(.duel-stage, .is-comment) .duel-zoom:hover img { transform: scale(1.08); }
+.battle-page :is(.duel-stage, .is-comment) .duel-zoom:active img { transform: scale(.94); }
 /* no names under the mirrors; sample and AI looks keep their label */
 .battle-page :is(.duel-stage, .is-comment) .duel-card-foot { position: absolute; z-index: 6; inset: 11cqw 0 auto; height: auto; justify-content: center; padding: 0; background: none; pointer-events: none; }
 .battle-page :is(.duel-stage, .is-comment) .duel-card-foot > :not(.practice-name), .battle-page :is(.duel-stage, .is-comment) .practice-name strong, .battle-page :is(.duel-stage, .is-comment) .piece-of { display: none; }
@@ -84,13 +98,13 @@
 
 @media (max-width: 920px) {
   .battle-page .duel-head, .battle-page .room-board { width: min(100%, 320px); min-height: 84px; margin-bottom: 16px; padding: 10px 30px; }
-  /* sizes from mockups/phone/2-clash-unlocked.png: mirrors nearly edge to edge, a narrow gap under the medallion */
-  .app-shell .battle-page .arena.is-live .duel-stage { --vs-gap: 20px; --card-w: calc((100cqw + 8px - var(--vs-gap)) / 2); --card-h: clamp(240px, calc(var(--card-w) * 1.66), max(240px, calc(100svh - 360px))); margin-inline: -4px; }
+  /* bigger mirrors on phone without Vote buttons underneath */
+  .app-shell .battle-page .arena.is-live .duel-stage { --vs-gap: 18px; --card-w: calc((100cqw + 8px - var(--vs-gap)) / 2); --card-h: clamp(300px, calc(var(--card-w) * 1.72), max(300px, calc(100svh - 270px))); margin-inline: -4px; }
   .app-shell .battle-page .duel-stage .vs-burst { --medal-w: 90px; }
   .battle-page .duel-head, .battle-page .room-board { margin-top: clamp(0px, calc((100svh - 690px) * .2), 30px); }
   .battle-page .duel-head strong, .battle-page .room-board h1 { font-size: 32px; }
   .battle-page .duel-stage .vote-pick { --vote-h: 50px; font-size: 22px; }
-  .battle-page .duel-stage .duel-zoom { bottom: 9cqw; right: 10cqw; }
+  .battle-page .duel-stage .duel-zoom { top: 2cqw; right: 4cqw; bottom: auto; width: 26px; height: 26px; }
   .battle-page .duel-stage .practice-name small { font-size: 12px; padding: 3px 10px; }
   .app-shell .battle-page .arena.is-live .arena-hint { margin-top: 10px; }
   .app-shell .battle-page .arena.is-live .hint-keys { display: none; }
@@ -112,11 +126,11 @@
   .battle-page .arena-scene .duel-card-foot { position: absolute; z-index: 6; inset: 11cqw 0 auto; height: auto; justify-content: center; padding: 0; background: none; pointer-events: none; }
   .battle-page .arena-scene .duel-card-foot > :not(.practice-name), .battle-page .arena-scene .practice-name strong, .battle-page .arena-scene .piece-of { display: none; }
   .battle-page .arena-scene .practice-name small { display: block; padding: 4px 12px; border-radius: var(--r-pill); background: var(--card); color: var(--wall-ink); font: italic 700 12px var(--font-display); }
-  .battle-page .arena-scene .duel-zoom { top: auto; bottom: 9cqw; right: 11cqw; }
+  .battle-page .arena-scene .duel-zoom { top: 2cqw; right: 4cqw; bottom: auto; width: 26px; height: 26px; }
 }
 
-/* the search box sits just under the lamps */
-@media (min-width: 921px) { .app-shell[data-section="clash"] .topbar .search-box { translate: 0 10px; } }
+/* the search box sits just under the lamps, clear of both fixed top-right buttons (Diary + C.L.O.S.E.T.) */
+@media (min-width: 921px) { .app-shell[data-section="clash"] .topbar .search-box { translate: -124px 10px; background: var(--card); border-color: var(--card-edge); color: var(--wall-ink); } }
 
 /* nothing to judge: one big mirror hung in the middle of the wall (views/battle.js mirrorStage) */
 .app-shell .battle-page .arena.is-mirrored { min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; color: var(--wall-ink); }

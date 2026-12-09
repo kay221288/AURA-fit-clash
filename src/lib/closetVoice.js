@@ -3,8 +3,9 @@
 import CLOSET from './closetLines.json';
 
 // Only fixed lines are recorded; asking for any other clip would log a 404.
-const strings = (node) => (typeof node === 'string' ? [node] : Object.values(node).flatMap(strings));
-const RECORDED = new Set(strings(CLOSET).filter((line) => !line.includes('{')));
+const strings = (node) => (typeof node === 'string' ? [node] : Object.entries(node).filter(([k]) => k !== 'pendingVoice').flatMap(([, v]) => strings(v)));
+const PENDING = new Set(CLOSET.pendingVoice || []);
+const RECORDED = new Set(strings(CLOSET).filter((line) => !line.includes('{') && !PENDING.has(line)));
 const KEY = 'aura.closet.muted';
 let muted = false; let said = ''; let clip = null;
 try { muted = localStorage.getItem(KEY) === '1'; } catch { /* private mode */ }

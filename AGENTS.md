@@ -2,7 +2,8 @@
 
 For any coding agent (Codex, Gemini, Cursor, Copilot, Claude Code). Facts about the code are in `CLAUDE.md`
 (commands, architecture, images, AI-optional rule); read it first. This file is about how the owner wants work done.
-Session status lives in `HANDOFF.md` (newest section first); read it before starting.
+Session status lives in `HANDOFF.md` (newest section first); read only the newest top section (e.g., `head -n 60 HANDOFF.md`)
+before starting, and only read further down if investigating a past regression.
 
 ## Working style
 - Report results, decisions the owner must make, and blockers. No play-by-play. Never paste code, diffs or CSS into
@@ -18,21 +19,26 @@ Session status lives in `HANDOFF.md` (newest section first); read it before star
 - `supabase db push` and any production write. Production queries use `supabase db query --remote --read-only`.
   Production has constraints not in the migrations: read the live schema first. Run a dry run before a push.
 - New lesson or practice images, new C.L.O.S.E.T. (`stylist.py`) lines, and any content source. Propose first.
-- Image generation (Higgsfield): write prompts for the owner; never generate yourself.
+- Generated image & voice assets (Higgsfield / generative AI): never generate them yourself; whenever a task needs a
+  generated asset (or the owner asks if one is needed), automatically write the ready-to-paste prompt, exact target
+  filename/path, and format/aspect ratio for the owner.
 - Never commit: `higgsfield/`, `messy_to_clean/`, `graphify-out/graph.html`, `_to_delete/`, `.claude/`,
   `Claude outputs/`, `ui-redesign/` (gitignored), env files. Keys (`SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`,
   `AURA_JOB_SECRET`) never get a `VITE_` prefix.
 
 ## Checks before calling something done
-- `npm test` (one known failure while Chapter III is unwritten: `test_the_real_chapters_build_cleanly`) and
-  `npm run build`.
-- UI changes: look at them. Run the demo (`VITE_DEMO=1 npx vite --port 5250 --strictPort`) and check desktop
-  (1400x791, 1024x768) and phone (390x844) with screenshots. Browser checks run **headless** (a Node script with
-  `playwright-core`); the owner dislikes windows opening. Show the owner screenshots of finished UI.
+- Run targeted tests (`server/.venv/bin/pytest server/tests/test_<module>.py -q --tb=short`) while iterating, and run
+  `npm test` and `npm run build` once before finishing.
+- UI changes: look at them. Run the demo (`VITE_DEMO=1 npx vite --port 5250 --strictPort`) and check 2 viewports:
+  desktop (`1400x791`) and phone (`390x844`). Browser checks run **headless** (a Node script with `playwright-core`);
+  the owner dislikes windows opening. Check horizontal overflow and element bounds with JS assertions inside the script,
+  save screenshots as compressed `.webp` instead of `.png`, and capture/inspect screenshots once when a UI task is
+  complete rather than after every intermediate step. Show the owner screenshots of finished UI.
 - Not tested without a real account, phone or camera: say so, don't imply otherwise.
 - After a merge: confirm the Render deploy for the **merge commit SHA** (`gh pr view N --json mergeCommit`), then probe
   the live site (`/api/health`, plus something only the new build has). Green CI does not prove the Docker build works.
-- After code changes run `graphify update .`; for a codebase question run `graphify query "<question>"` before grepping.
+- After code changes run `graphify update .`; use `graphify query "<question>"` for architectural or cross-module
+  questions, and use `rg` directly for exact string, CSS selector, or symbol lookups.
 - Python share of the repo must stay at or above 48% (GitHub language bar). Put new logic in Python where it fits.
   The owner has waived it for specific PRs (3D rig, room redesign); don't assume a waiver.
 - For a bug: find the cause before editing (reproduce, then fix).

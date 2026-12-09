@@ -3,7 +3,7 @@
 /* -- the player ------------------------------------------------------------ */
 .learn-page.is-playing { max-width: 640px; min-height: calc(100dvh - 140px); display: flex; flex-direction: column; padding-bottom: 0; }
 .lesson-top { display: flex; align-items: center; gap: 14px; margin: 4px 0 24px; }
-.lesson-quit { border: 0; background: none; color: var(--muted); padding: 6px; border-radius: var(--r-sm); cursor: pointer; }
+.lesson-quit { border: 0; background: none; color: var(--muted); min-width: 44px; min-height: 44px; display: grid; place-items: center; padding: 0; margin: -6px 0 -6px -10px; border-radius: var(--r-sm); cursor: pointer; }
 .lesson-bar { flex: 1; height: 12px; border-radius: var(--r-pill); background: var(--tile); overflow: hidden; }
 .lesson-bar i { display: block; height: 100%; width: 100%; transform-origin: left; transform: scaleX(var(--fill)); background: linear-gradient(90deg, var(--crimson), var(--crimson-bright)); border-radius: inherit; transition: transform 420ms var(--ease-expo); }
 .lesson-run { display: inline-flex; align-items: center; gap: 2px; color: var(--crimson); font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
@@ -117,7 +117,7 @@
 .loupe-look.is-a { border-color: var(--gold); }
 .look-chip { position: absolute; top: 10px; left: 10px; z-index: 2; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: var(--bone); font: 700 13px var(--font-ui); }
 .loupe-look:not(.is-a) .look-chip { background: var(--bone); color: var(--muted); border: 1px solid var(--hair); }
-.loupe-spot { position: absolute; left: calc(var(--x) * 100%); top: calc(var(--y) * 100%); width: max(44px, calc(var(--r) * 200%)); aspect-ratio: 1; transform: translate(-50%, -50%); padding: 0; border: 0; background: none; border-radius: 50%; cursor: pointer; }
+.loupe-spot { position: absolute; left: clamp(22px, calc(var(--x) * 100%), calc(100% - 22px)); top: clamp(22px, calc(var(--y) * 100%), calc(100% - 22px)); width: max(44px, calc(var(--r) * 200%)); aspect-ratio: 1; transform: translate(-50%, -50%); padding: 0; border: 0; background: none; border-radius: 50%; cursor: pointer; }
 .loupe-ring { position: absolute; inset: 6px; border-radius: 50%; border: 2px dashed rgba(43, 39, 34, .45); background: rgba(255, 255, 255, .18); transition: transform 160ms var(--ease-expo), border-color 160ms; }
 .loupe-spot:not(:disabled):hover .loupe-ring { transform: scale(1.08); border-color: var(--crimson); }
 .loupe-spot.is-picked .loupe-ring { border: 3px solid var(--crimson); background: rgba(139, 20, 54, .1); }
@@ -166,6 +166,7 @@
   .autopsy-card { max-width: 260px; justify-self: center; }
   .rack-piece { grid-template-columns: 56px 1fr; }
   .loupe-pair, .pick-pair { gap: 8px; }
+  .loupe-ring { inset: 9px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .loupe-ring, .lost-stamp { transition: none; }

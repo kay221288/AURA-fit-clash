@@ -30,6 +30,118 @@ function step(now) {
   frame = bodies.size ? requestAnimationFrame(step) : 0;
 }
 
+const carousels = new WeakMap(); // .tags -> { angle, target, vel, raf, dragging, moved, startX, lastX, lastT, count }
+const TWO_PI = Math.PI * 2;
+const wrapPi = (a) => { let r = (a + Math.PI) % TWO_PI; if (r < 0) r += TWO_PI; return r - Math.PI; };
+
+function layoutCarousel(list, st) {
+  const items = [...list.children];
+  const n = items.length;
+  if (!n) return;
+  st.count = n;
+  if (!narrow()) {
+    items.forEach((tag) => {
+      tag.style.removeProperty('transform');
+      tag.style.removeProperty('z-index');
+      tag.style.removeProperty('opacity');
+      tag.style.removeProperty('filter');
+      tag.classList.remove('is-centered', 'is-back');
+    });
+    return;
+  }
+  const railW = list.clientWidth || 358;
+  const wheelW = Math.min(railW - 56, 296);
+  const wheelH = wheelW * (283 / 960) * 0.58;
+  const rx = wheelW * 0.44;
+  const ry = wheelH * 0.43;
+  const cy = 42 + wheelH * 0.49;
+  const stepAngle = TWO_PI / n;
+  const tilt = within(-st.vel * 1.4, 8);
+  let best = 0; let bestCos = -2;
+  items.forEach((tag, i) => {
+    const theta = wrapPi(i * stepAngle - st.angle);
+    const s = Math.sin(theta);
+    const c = Math.cos(theta);
+    if (c > bestCos) { bestCos = c; best = i; }
+    const depth = (c + 1) / 2; // 0 back -> 1 front
+    const scale = 0.56 + 0.44 * depth;
+    const x = s * rx;
+    const y = cy + c * ry + 12;
+    const rotY = -s * 20;
+    const back = c < 0;
+    tag.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${scale.toFixed(3)}) perspective(800px) rotateY(${rotY.toFixed(1)}deg)${Math.abs(tilt) > 0.15 ? ` rotateZ(${tilt.toFixed(2)}deg)` : ''}`;
+    tag.style.zIndex = String(back ? 7 + Math.round(depth * 12) : 20 + Math.round(depth * 20));
+    tag.style.opacity = back ? (0.48 + 0.36 * depth).toFixed(2) : '1';
+    tag.style.filter = back ? `brightness(${(0.76 + 0.16 * depth).toFixed(2)}) drop-shadow(0 6px 6px rgba(32,14,6,.28))` : `brightness(${(0.92 + 0.08 * depth).toFixed(2)})`;
+    tag.classList.toggle('is-back', back);
+  });
+  items.forEach((tag, i) => tag.classList.toggle('is-centered', i === best));
+  const dots = list.closest('.chapter')?.querySelectorAll('.rail-dot');
+  dots?.forEach((dot, i) => dot.classList.toggle('is-active', i === best));
+}
+
+function animateCarousel(list, st) {
+  if (st.raf) return;
+  let last = performance.now();
+  const tick = (now) => {
+    const dt = Math.min(0.032, Math.max(0.004, (now - last) / 1000));
+    last = now;
+    if (!list.isConnected || !narrow()) { st.raf = 0; return; }
+    if (!st.dragging) {
+      if (st.target != null) {
+        const diff = st.target - st.angle;
+        st.vel = (st.vel + diff * 130 * dt) * Math.exp(-15 * dt);
+        st.angle += st.vel * dt;
+        if (Math.abs(diff) < 0.002 && Math.abs(st.vel) < 0.02) {
+          st.angle = st.target; st.vel = 0; st.target = null;
+        }
+      } else if (Math.abs(st.vel) > 0.04) {
+        st.angle += st.vel * dt;
+        st.vel *= Math.exp(-5.5 * dt);
+        if (Math.abs(st.vel) < 0.35 && st.count) {
+          const stepAngle = TWO_PI / st.count;
+          st.target = Math.round((st.angle + st.vel * 0.14) / stepAngle) * stepAngle;
+        }
+      } else {
+        st.vel = 0;
+      }
+    }
+    layoutCarousel(list, st);
+    st.raf = (st.dragging || st.target != null || Math.abs(st.vel) > 0.04) ? requestAnimationFrame(tick) : 0;
+  };
+  st.raf = requestAnimationFrame(tick);
+}
+
+function spinTo(list, index) {
+  const st = carousels.get(list);
+  if (!st || !st.count) return;
+  const stepAngle = TWO_PI / st.count;
+  const desired = index * stepAngle;
+  const diff = wrapPi(desired - st.angle);
+  if (reduced()) {
+    st.angle += diff; st.target = null; st.vel = 0;
+    layoutCarousel(list, st);
+  } else {
+    st.target = st.angle + diff;
+    animateCarousel(list, st);
+  }
+}
+
+export function syncRailFocus(rail) {
+  if (!rail) return;
+  const list = rail.classList.contains('tags') ? rail : rail.querySelector('.tags');
+  if (!list) return;
+  let st = carousels.get(list);
+  if (!st) {
+    const items = [...list.children];
+    const currentIdx = Math.max(0, items.findIndex((t) => t.matches('.is-now, .is-rest, .is-current')));
+    const stepAngle = items.length ? TWO_PI / items.length : 0;
+    st = { angle: currentIdx * stepAngle, target: null, vel: 0, raf: 0, dragging: false, moved: false, startX: 0, lastX: 0, lastT: 0, count: items.length };
+    carousels.set(list, st);
+  }
+  layoutCarousel(list, st);
+}
+
 export function initSwing(root = document) {
   let mouse = null; const rails = new WeakMap();
   const tagOf = (node) => node.closest?.('.tag');
@@ -38,27 +150,86 @@ export function initSwing(root = document) {
     const tag = tagOf(event.target); const last = mouse;
     mouse = { x: event.clientX, t: event.timeStamp, tag };
     if (!tag || !last || tag === last.tag) return;
-    // clockwise moves a hanging body's foot left, so a push to the right is negative
     const speed = -within(((event.clientX - last.x) / Math.max(8, event.timeStamp - last.t)) * 60, 90);
     push(tag, speed); push(tag.previousElementSibling, speed * 0.2); push(tag.nextElementSibling, speed * 0.2);
   }, { passive: true });
-  root.addEventListener('pointerdown', (event) => { if (event.pointerType !== 'mouse') push(tagOf(event.target), 55); }, { passive: true });
-  // a sideways finger across the tags; passive, so the page still scrolls
-  let finger = null;
-  root.addEventListener('touchstart', (event) => { finger = event.touches[0].clientX; }, { passive: true });
-  root.addEventListener('touchmove', (event) => {
-    const { clientX: x, clientY: y } = event.touches[0];
-    const tag = tagOf(document.elementFromPoint(x, y) || document.body);
-    const moved = x - (finger ?? x); finger = x;
-    if (tag && Math.abs(moved) > 2) push(tag, -within(moved * 4, 40));
+  root.addEventListener('pointerdown', (event) => {
+    if (event.pointerType !== 'mouse' && !narrow()) push(tagOf(event.target), 55);
+    if (!narrow()) return;
+    const list = event.target?.closest?.('.tag-rail')?.querySelector('.tags');
+    if (!list) return;
+    syncRailFocus(list);
+    const st = carousels.get(list);
+    st.dragging = true; st.moved = false; st.target = null; st.vel = 0;
+    st.startX = st.lastX = event.clientX; st.lastT = event.timeStamp;
   }, { passive: true });
-  // swiping the rail: the tags trail behind the way their hooks move
+  window.addEventListener('pointermove', (event) => {
+    if (!narrow()) return;
+    const list = root.querySelector('.learn-page .tags');
+    const st = list && carousels.get(list);
+    if (!st?.dragging) return;
+    const dx = event.clientX - st.lastX;
+    if (Math.abs(event.clientX - st.startX) > 7) st.moved = true;
+    if (!st.moved) return;
+    const dt = Math.max(0.008, (event.timeStamp - st.lastT) / 1000);
+    const dAngle = -dx * 0.0095;
+    st.angle += dAngle;
+    st.vel = within(dAngle / dt, 10);
+    st.lastX = event.clientX; st.lastT = event.timeStamp;
+    layoutCarousel(list, st);
+  }, { passive: true });
+  const endDrag = () => {
+    const list = root.querySelector('.learn-page .tags');
+    const st = list && carousels.get(list);
+    if (!st?.dragging) return;
+    st.dragging = false;
+    if (st.moved && st.count) {
+      if (reduced() || Math.abs(st.vel) < 0.4) {
+        const stepAngle = TWO_PI / st.count;
+        st.target = Math.round(st.angle / stepAngle) * stepAngle;
+        if (reduced()) { st.angle = st.target; st.target = null; st.vel = 0; layoutCarousel(list, st); return; }
+      }
+      animateCarousel(list, st);
+      setTimeout(() => { st.moved = false; }, 60);
+    }
+  };
+  window.addEventListener('pointerup', endDrag, { passive: true });
+  window.addEventListener('pointercancel', endDrag, { passive: true });
+  // Tap a non-centered tag or a dot on phone to spin it to front-center
+  root.addEventListener('click', (event) => {
+    if (!narrow()) return;
+    const dot = event.target?.closest?.('.rail-dot');
+    if (dot) {
+      const list = dot.closest('.chapter')?.querySelector('.tags');
+      if (list) spinTo(list, Number(dot.dataset.dot) || 0);
+      return;
+    }
+    const tag = tagOf(event.target);
+    const list = tag?.closest?.('.tags');
+    const st = list && carousels.get(list);
+    if (!st) return;
+    if (st.moved) { event.preventDefault(); event.stopPropagation(); return; }
+    if (!tag.classList.contains('is-centered')) {
+      event.preventDefault(); event.stopPropagation();
+      spinTo(list, [...list.children].indexOf(tag));
+    }
+  }, { capture: true });
+  window.addEventListener('resize', () => { root.querySelectorAll('.learn-page .tags').forEach(syncRailFocus); }, { passive: true });
   root.addEventListener('scroll', (event) => {
     const rail = event.target;
-    if (!rail.classList?.contains('tags')) return;
+    if (!rail.classList?.contains('tags') && !rail.classList?.contains('tag-rail')) return;
     const moved = rail.scrollLeft - (rails.get(rail) ?? 0);
     rails.set(rail, rail.scrollLeft);
-    for (const tag of rail.children) push(tag, -within(moved * 1.6, 40));
+    const list = rail.classList.contains('tag-rail') ? rail.querySelector('.tags') : rail;
+    if (!list) return;
+    for (const tag of list.children) push(tag, -within(moved * 1.6, 40));
   }, { capture: true, passive: true });
-  root.addEventListener('focusin', (event) => { if (event.target.matches(':focus-visible')) push(tagOf(event.target), 24); });
+  root.addEventListener('focusin', (event) => {
+    const tag = tagOf(event.target);
+    if (event.target.matches(':focus-visible')) push(tag, 24);
+    if (narrow() && tag) {
+      const list = tag.closest('.tags');
+      if (list) spinTo(list, [...list.children].indexOf(tag));
+    }
+  });
 }

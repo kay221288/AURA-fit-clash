@@ -3,7 +3,8 @@
 
 @media (max-width: 920px) {
   :root { --floor-h: 46px; --bar-h: calc(68px + env(safe-area-inset-bottom)); }
-  .app-shell:has(.is-playing) { --floor-h: 22px; }
+  .app-shell:has(.is-playing) { --floor-h: 0px; --bar-h: 0px; }
+  .app-shell:has(.is-playing) .mobile-tabbar, .app-shell:has(.is-playing) .room-floor, .app-shell:has(.is-playing) .room-drape { display: none; }
   html { scroll-padding-bottom: calc(var(--floor-h) + var(--bar-h) + 16px); }
   body { overflow-x: clip; }
 
@@ -19,10 +20,11 @@
   .room-drape .room-curtain.curtain-start { opacity: 1; }
   .room-drape .room-curtain.curtain-end { display: none; }
 
-  /* no top bar: only the robot button, top right */
-  .app-shell .topbar { position: absolute; inset: env(safe-area-inset-top) 0 auto; height: 0; padding: 0; border: 0; }
-  .app-shell .topbar > :not(.closet-call) { display: none; }
-  .app-shell .topbar .closet-call { position: absolute; top: 8px; right: 12px; width: 48px; height: 48px; }
+  /* no top bar: only the Diary and C.L.O.S.E.T. medallions, top right */
+  .app-shell .topbar { display: none; }
+  .app-shell .closet-call-wrap { position: fixed; z-index: 35; top: calc(env(safe-area-inset-top) + 8px); right: 12px; }
+  .app-shell .diary-call { position: fixed; z-index: 35; top: calc(env(safe-area-inset-top) + 8px); right: 68px; width: 48px; height: 48px; }
+  .app-shell .closet-call { width: 48px; height: 48px; }
   .app-shell .content-wrap { padding-inline: 16px; }
   .app-shell .content-wrap > .page { max-width: 440px; margin-inline: auto; padding-top: calc(58px + env(safe-area-inset-top)); padding-bottom: calc(var(--floor-h) + 36px); }
 
@@ -31,43 +33,86 @@
   .app-shell .mobile-tabbar > button { min-height: 52px; margin: 0 2px; border: 1px solid transparent; border-radius: var(--r-md); }
   .app-shell .mobile-tabbar > button.active { background: linear-gradient(180deg, #b83630, var(--nav-active)); border-color: #e07a5c; }
   .app-shell .mobile-tabbar > button.active::after { display: none; }
-  .app-shell .tab-seal { flex: 0 0 72px; }
-  .app-shell .tab-seal .streak-orbit { bottom: 6px; width: 72px; }
-  .app-shell .tab-seal .streak-seal { --seal-size: 66px; }
+  .app-shell .tab-seal { flex: 0 0 74px; }
+  .app-shell .tab-seal .streak-orbit { bottom: 4px; width: 74px; }
+  .app-shell .tab-seal .streak-seal { --seal-size: 52px; }
 
-  /* Learn (mockups/phone/1-learn.png): one rail, two columns of short tags, each hung from the rail or
-     the tag above, and the exam as a wide board on two hangers. The short tags are re-cut from the same art
-     (scripts/room_assets.py). */
-  .learn-page .room-board { width: min(100%, 300px); }
-  .learn-page .tag-rail { width: min(100%, 340px); margin: 8px auto 0; padding: 0; }
-  .learn-page .tag-rail::before { display: block; height: 36px; border-width: 0 34px; }
-  .learn-page .tags { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 140px)); justify-content: center; gap: 8px 18px; width: 298px; max-width: 100%; margin: 0 auto; padding: 21px 0 0; overflow: visible; }
-  .learn-page .tag { padding: 0; transform-origin: 50% -3px; }
-  .learn-page .tag::before { width: 10%; margin-top: -11.7%; }
-  .learn-page .tag .tag-card { aspect-ratio: 960 / 720; min-height: 0; gap: 1px; padding: 29px 6px 4px; background: url(/room/tag-ivory-short.webp) center / 100% 100% no-repeat; }
-  .learn-page .tag.is-now:not(.is-exam) .tag-card { background-image: url(/room/tag-gold-short.webp); }
-  .learn-page .tag-no { font-size: 20px; padding-bottom: 1px; border-bottom-width: 1px; }
-  .learn-page .tag-title { font-size: 13px; line-height: 1.15; }
-  .learn-page .tag-state { min-width: 24px; height: 24px; font-size: 12px; }
-  .learn-page .is-now .tag-state { padding: 0 22px; }
-  .learn-page .tag-note { display: none; }
-  .learn-page .tag.is-exam { grid-column: 1 / -1; margin-top: 6px; transform: none; }
-  .learn-page .tag.is-exam::before, .learn-page .tag.is-exam::after { content: ''; position: absolute; z-index: 1; top: -17px; left: calc(50% - 79px); width: 14px; height: 37px; margin: 0; translate: -50% 0; background: url(/room/tag-ring.webp) center / 100% 100% no-repeat; pointer-events: none; }
-  .learn-page .tag.is-exam::after { left: calc(50% + 79px); }
-  /* an odd number of lessons leaves no tag above the right hook: a chain reaches up to the row before */
-  .learn-page .tags:has(> .is-exam:nth-child(even)) > .is-exam::after { top: -136px; height: 156px; background-size: 14px 39px; background-position: bottom; background-repeat: repeat-y; z-index: 0; }
-  .learn-page .tag.is-exam .tag-card { aspect-ratio: auto; flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; min-height: 60px; padding: 8px 20px; background: url(/room/board.webp) center / 100% 100% no-repeat; }
-  .learn-page .tag.is-exam .tag-crown { display: flex; padding-right: 12px; border-right: 1px solid rgba(251, 198, 106, .45); }
-  .learn-page .tag.is-exam .tag-title { flex: 1; font-size: 21px; }
-  .learn-page .tag.is-exam .tag-state { margin: 0; min-width: 34px; height: 34px; }
+  /* Learn on phone: 3D spinning circular brass wardrobe carousel, vertically centered on single-chapter views */
+  .app-shell[data-section="learn"] .main-area, .app-shell[data-section="learn"] .content-wrap { padding-bottom: 0; }
+  .app-shell .content-wrap > .page.learn-page:not(.is-playing) { padding-top: calc(64px + env(safe-area-inset-top)); padding-bottom: calc(var(--floor-h) + var(--bar-h)); }
+  .learn-page .chapter:only-of-type { position: relative; min-height: calc(100dvh - 64px - env(safe-area-inset-top) - var(--floor-h) - var(--bar-h)); display: flex; flex-direction: column; justify-content: center; padding-bottom: 10px; }
+  .app-shell .learn-page .room-board { position: relative; z-index: 25; width: min(100%, 284px); min-width: 0; min-height: 76px; padding: 12px 24px; }
+  /* Photographic backlit oak & antique-brass wardrobe cabinet framing ONLY the spinning carousel + tags */
+  .learn-page .tag-rail {
+    position: relative; width: min(100%, 358px); height: 334px; margin: 12px auto 0; padding: 0; overflow: hidden;
+    touch-action: pan-y; user-select: none; -webkit-user-select: none;
+    border-radius: 14px;
+    background: url(/room/carousel-cabinet.webp) center / 100% 100% no-repeat;
+    box-shadow: 0 14px 28px rgba(58, 22, 10, .34), 0 0 0 1px rgba(120, 86, 46, .45);
+  }
+  /* The vertical antique-brass rod bolted into the center depth of the wooden ceiling soffit, descending into the hub socket */
+  .learn-page .tag-rail::after {
+    content: ''; position: absolute; left: 50%; top: 24px; width: 12px; height: 42px; transform: translateX(-50%); z-index: 16; pointer-events: none;
+    background: linear-gradient(90deg, #5d4b31, #a38f71 22%, #dfd3b8 46%, #8f7752 74%, #523e22);
+    border-radius: 6px 6px 6px 6px / 3px 3px 4px 4px;
+    box-shadow: 0 -2px 0 2px rgba(48, 28, 12, .75), 0 -1px 6px 2px rgba(32, 16, 6, .55), inset 0 -4px 4px rgba(38, 28, 14, .58), inset 0 3px 4px rgba(38, 22, 8, .55), 3px 0 8px rgba(36, 18, 8, .3);
+  }
+  /* The front half + center hub of the carousel wheel (hanging cleanly below the wooden ceiling soffit) */
+  .learn-page .tag-rail::before {
+    display: block; content: ''; position: absolute; left: 50%; top: 42px; transform: translateX(-50%) scaleY(.58); transform-origin: 50% 0%; z-index: 15;
+    width: min(calc(100% - 56px), 296px); aspect-ratio: 960 / 283; height: auto;
+    border: 0; background: url(/room/carousel-front.webp) center / contain no-repeat;
+    filter: drop-shadow(0 10px 8px rgba(42, 18, 6, .42)); pointer-events: none;
+  }
+  .learn-page .tags {
+    position: relative; display: block; width: 100%; height: 100%; margin: 0; padding: 0; overflow: visible;
+  }
+  /* The back arc of the carousel wheel (behind ALL tags so back clasps wrap cleanly over the back rim) */
+  .learn-page .tags::before {
+    display: block; content: ''; position: absolute; left: 50%; top: 42px; transform: translateX(-50%) scaleY(.58); transform-origin: 50% 0%; z-index: 5;
+    width: min(calc(100% - 56px), 296px); aspect-ratio: 960 / 283; height: auto;
+    border: 0; background: url(/room/carousel-back.webp) center / contain no-repeat;
+    filter: drop-shadow(0 5px 5px rgba(42, 18, 6, .28)); pointer-events: none;
+  }
+  .learn-page .tag {
+    position: absolute; left: 50%; top: 0; width: 108px; margin-left: -54px; padding: 0;
+    transform-origin: 50% -13px; will-change: transform;
+  }
+  .learn-page .tag.is-back { pointer-events: none; }
+  .learn-page .tag::before { width: 5.2%; margin-top: -22%; }
+  .learn-page .tag .tag-card { aspect-ratio: 600 / 940; padding: 34% 8% 12%; gap: 4px; cursor: grab; }
+  .learn-page .tag.is-centered .tag-card { cursor: pointer; }
+  .learn-page .tag.is-locked:not(.is-exam) .tag-card, .learn-page .tag.is-rest:not(.is-exam) .tag-card, .learn-page .tag.is-soon:not(.is-exam) .tag-card { opacity: 1; filter: brightness(.93) saturate(.88); }
+  .learn-page .tag.is-locked.is-centered:not(.is-exam) .tag-card, .learn-page .tag.is-rest.is-centered:not(.is-exam) .tag-card, .learn-page .tag.is-soon.is-centered:not(.is-exam) .tag-card { opacity: 1; filter: brightness(.97) saturate(.92); }
+  .learn-page .tag-no { font-size: 19px; gap: 4px; }
+  .learn-page .tag-title { font-size: 12.5px; line-height: 1.18; }
+  .learn-page .tag-title::after { margin-top: 5px; }
+  .learn-page .tag-state { min-width: 28px; height: 28px; font-size: 11px; }
+  .learn-page .is-now .tag-state { padding: 0 15px; }
 
-  .learn-page .streak-panel { flex-wrap: wrap; gap: 8px 6px; width: min(100%, 340px); margin-top: 18px; padding: 10px 8px; }
+  .learn-page .rail-dots { position: relative; z-index: 25; display: flex; justify-content: center; align-items: center; gap: 7px; list-style: none; margin: 2px 0 0; padding: 4px 0; }
+  .learn-page .rail-dot { width: 7px; height: 7px; border-radius: var(--r-pill); background: rgba(114, 54, 28, .28); cursor: pointer; transition: width 220ms var(--ease-expo), background-color 220ms var(--ease-out); }
+  .learn-page .rail-dot.is-done { background: var(--leather); opacity: .65; }
+  .learn-page .rail-dot.is-now { background: var(--gold-ink); }
+  .learn-page .rail-dot.is-exam { width: 8px; height: 8px; border: 1.5px solid var(--leather); background: transparent; }
+  .learn-page .rail-dot.is-active { width: 18px; background: var(--leather); opacity: 1; border-color: var(--leather); }
+  .learn-page .rail-dot.is-exam.is-active { background: var(--gold-ink); border-color: var(--gold-ink); }
+
+  .learn-page .streak-panel { position: relative; z-index: 25; flex-wrap: wrap; gap: 9px 10px; width: min(100%, 340px); margin: 14px auto 0; padding: 14px 12px 13px; }
   .learn-page .streak-panel h2 { font-size: 18px; }
-  .learn-page .week { gap: 3px; }
-  .learn-page .week li { font-size: 10px; letter-spacing: 0; gap: 4px; }
-  .learn-page .sew { width: 30px; height: 30px; }
-  .learn-page .today-pips { display: none; }
-  .learn-page .streak-side:not(:has(button)) { display: none; }
+  .learn-page .week { gap: 8px; }
+  .learn-page .week li { font-size: 10px; letter-spacing: 0; gap: 5px; }
+  .learn-page .sew { width: 31px; height: 31px; }
+  .learn-page .is-today .sew { outline-width: 2px; outline-offset: 2px; }
+  .learn-page .today-pips i { width: 11px; height: 11px; }
+  .learn-page .streak-side:empty { display: none; }
+
+  /* Focus mode during active lessons & exams on phone */
+  .app-shell .content-wrap > .learn-page.is-playing { min-height: 100dvh; padding-top: calc(32px + env(safe-area-inset-top)); padding-bottom: 0; }
+  .learn-page.is-playing .lesson-top { margin: 0 0 18px; }
+  .learn-page.is-playing .lesson-foot { margin: auto -16px 0; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); border-radius: var(--r-lg) var(--r-lg) 0 0; }
+  .learn-page.is-playing .lesson-foot:not(.is-right, .is-wrong) .button { width: 100%; margin-left: 0; min-height: 48px; }
+  .learn-page.is-playing .plate-card .button { width: 100%; justify-content: center; min-height: 48px; }
 
   .app-shell .mobile-tabbar > button.is-locked.active { opacity: 1; }
 
@@ -82,47 +127,20 @@
   .wardrobe-page .wardrobe-grid { padding: 10px; border: 4px solid transparent; border-radius: 18px; background: linear-gradient(160deg, var(--leather-deep), #35050e) padding-box, var(--brass) border-box; box-shadow: 0 14px 26px rgba(66, 24, 14, .28); }
   .wardrobe-page .wardrobe-grid :focus-visible { outline: 2px solid var(--leather); outline-offset: -4px; }
 
-  /* Me (mockups/phone/5-me.png): name board, two cards on the rail, the leather streak panel, a seven-day diary */
-  .profile-page .name-board { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 14px; max-width: 340px; margin-inline: auto; padding: 20px 24px; text-align: center; }
-  .profile-page .name-avatar { grid-row: 1; width: 72px; height: 72px; }
-  .profile-page .name-who { display: contents; }
-  .profile-page .name-row { grid-column: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding-left: 14px; border-left: 1px solid rgba(236, 211, 162, .4); text-align: left; }
-  .profile-page .name-row h1 { margin: 0; font-size: 24px; overflow-wrap: anywhere; }
-  .profile-page .name-quote, .profile-page .badges, .profile-page .name-edit { grid-column: 1 / -1; justify-self: center; }
-  .profile-page .name-quote { margin: 0; font-size: 13px; }
-  .profile-page .badges { margin: 0; }
-  .profile-page .me-rail { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 12px; max-width: 360px; margin: 14px auto 0; padding: 43px 6px 0; }
-  .profile-page .me-rail::before { height: 36px; border-width: 0 34px; }
-  .profile-page .me-rail .stat-card::before { width: 18px; top: calc(1.83cqw - 45px); }
-  .profile-page .me-rail .face { gap: 6px; padding: 16px 8px 10px; }
-  .profile-page .me-rail h2 { font-size: 15px; }
-  .profile-page .me-rail .stat-big { font-size: 28px; }
-  .profile-page .me-rail .stat-big small { font-size: 14px; }
-  .profile-page .me-rail p { font-size: 12px; }
-  .profile-page .me-rail .face-text { font-size: 11.5px; line-height: 1.35; }
-  .profile-page .me-rail .face > .button { padding-inline: 8px; white-space: normal; }
-  .profile-page .me-rail .stat-chip { padding-inline: 8px; font-size: 11px; text-align: center; }
-  /* the streak is a stitched leather panel under the two cards; it turns over like them */
-  .profile-page .me-rail [data-card="streak"] { grid-column: 1 / -1; color: var(--bone); }
-  .profile-page .me-rail [data-card="streak"]::before { content: none; }
-  .profile-page .me-rail [data-card="streak"] .face { min-height: 0; justify-content: center; padding: 14px 10px; border-image: none; border-radius: 18px; background: linear-gradient(160deg, var(--leather), var(--leather-deep)); outline: 1px dashed rgba(245, 214, 170, .5); outline-offset: -6px; }
-  .profile-page .me-rail [data-card="streak"] .face::before { content: none; }
-  .profile-page .me-rail [data-card="streak"] .card-hit { border-radius: 18px; }
-  .profile-page .me-rail [data-card="streak"] .card-hit:focus-visible { outline-color: var(--gold-light); outline-offset: -3px; }
-  .profile-page .me-rail [data-card="streak"] h2 { font-size: 22px; }
-  .profile-page .me-rail [data-card="streak"] .face-text { color: var(--bone); font-size: 13px; padding-inline: 8px; }
-  .profile-page .me-rail [data-card="streak"] .face-front > :is(.stat-chip, .button) { display: none; }
-  .profile-page .me-rail .week { gap: 5px; }
-  .profile-page .me-rail .week li { color: var(--bone); font-size: 10px; text-transform: uppercase; }
-  .profile-page .me-rail .week .sew { width: 32px; height: 32px; }
-  .profile-page .me-rail .week .sew::before { transform: scale(.9); }
-  .profile-page .me-rail .week .is-lit .sew { background: var(--gold-light); color: var(--leather-deep); }
-  .profile-page .style-diary { max-width: 360px; margin: 18px auto 0; padding: 14px 8px; }
-  .profile-page .style-diary h2 { font-size: 21px; color: var(--leather); }
-  .profile-page .diary-week { grid-auto-flow: row; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; overflow: visible; padding: 0; }
-  .profile-page .diary-week li { padding: 4px 1px; border-radius: var(--r-sm); }
+  /* Me: clear bottom rivets from Edit profile */
+  .profile-page .name-board { gap: 12px; padding: 18px 24px 26px; }
+  .profile-page .name-avatar { width: 56px; height: 56px; }
+  .profile-page .name-row h1 { font-size: 21px; overflow-wrap: anywhere; }
+  .profile-page .name-quote { margin: 4px 0 0; font-size: 11.5px; line-height: 1.3; }
+  .profile-page .badges { margin: 6px 0 0; }
+  .profile-page .win-cabinet { margin-top: 18px; }
+  /* Weekly Style Diary book on phone: compact bound spread */
+  .profile-page .style-diary.diary-book { max-width: 360px; margin: 18px auto 0; }
+  .profile-page .diary-leaf-head h2 { font-size: 19px; }
+  .profile-page .diary-week { gap: 6px; }
+  .profile-page .diary-week li { padding: 5px 4px; border-radius: var(--r-sm); }
   .profile-page .diary-week h3 { margin-bottom: 4px; font-size: 11px; }
-  .profile-page .diary-week .mirror-add { min-height: 76px; padding-inline: 0; gap: 2px; font-size: 10px; letter-spacing: -.02em; line-height: 1.15; border-width: 1px; }
+  .profile-page .diary-week .mirror-add { min-height: 76px; padding-inline: 2px; gap: 2px; font-size: 10px; letter-spacing: -.02em; line-height: 1.15; border-width: 1px; }
   .profile-page .diary-week .day-blank, .profile-page .diary-week .mirror-shot img { width: 100%; min-width: 0; height: 76px; min-height: 76px; aspect-ratio: auto; }
 
   /* sizes from mockups/phone/4-wardrobe.png: a small title board, slim controls, and short cards that show
@@ -131,6 +149,11 @@
   .app-shell .wardrobe-page .room-board { width: min(100%, 236px); min-width: 0; min-height: 48px; padding: 6px 20px; justify-self: center; }
   .app-shell .wardrobe-page .wardrobe-head h1 { font-size: 24px; }
   .app-shell .wardrobe-page .wardrobe-search { justify-self: center; width: min(100%, 308px); min-height: 40px; }
+  .app-shell .wardrobe-page .weather-stylist { width: min(100%, 334px); margin: 0 auto 10px; padding: 8px 10px; gap: 6px 8px; grid-template-columns: 68px minmax(0, 1fr); }
+  .app-shell .wardrobe-page .weather-stylist-bot { width: 68px; height: 68px; }
+  .app-shell .wardrobe-page .weather-stylist-line { font-size: 13px; }
+  .app-shell .wardrobe-page .weather-stylist-picks { overflow-x: auto; max-width: 100%; }
+  .app-shell .wardrobe-page .weather-upload-cta { min-height: 40px; font-size: 11px; padding-inline: 10px; }
   .app-shell .wardrobe-page .wardrobe-toolbar { grid-template-columns: 1fr 1fr; gap: 6px 12px; width: min(100%, 308px); margin: 0 auto 10px; }
   .app-shell .wardrobe-page .wardrobe-toolbar > .filter-pills { width: auto; gap: 7px; margin-inline: -18px; padding: 4px 2px; }
   .app-shell .wardrobe-page .filter-pills button { position: relative; min-height: 34px; padding: 0 12px; font-size: 12.5px; }

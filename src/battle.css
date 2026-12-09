@@ -156,17 +156,20 @@
 @keyframes stage-in { from { opacity: 0; transform: translateY(18px) scale(.985); } }
 
 @media (prefers-reduced-motion: no-preference) {
-  .vote-pick.is-firing { animation: press .4s var(--ease-expo); }
-  /* each new pair: the looks walk in from opposite sides, then the VS stamps down */
-  .duel-stage .lane-left .duel-card { animation: from-left 600ms var(--ease-out) 80ms backwards; }
-  .duel-stage .lane-right .duel-card { animation: from-right 600ms var(--ease-out) 80ms backwards; }
-  .duel-stage .duel-lane::before { animation: lights-up .8s ease-out .15s backwards; }
-  .duel-stage .vs-burst { animation: vs-stamp 520ms var(--ease-stamp) 560ms backwards; }
-  .duel-stage .vs-glow { animation: vs-glow 900ms var(--ease-out) 640ms backwards; }
+  .vote-pick.is-firing { animation: press .32s var(--ease-out); }
+  /* each new pair: crisp entrance without blocking primary interaction */
+  .duel-stage .lane-left .duel-card { animation: from-left 360ms var(--ease-out) 40ms backwards; }
+  .duel-stage .lane-right .duel-card { animation: from-right 360ms var(--ease-out) 40ms backwards; }
+  .duel-stage .duel-lane::before { animation: lights-up .5s ease-out .1s backwards; }
+  .duel-stage .vs-burst { animation: vs-stamp 320ms var(--ease-out) 120ms backwards; }
+  .duel-stage .vs-glow { animation: vs-glow 600ms var(--ease-out) 180ms backwards; }
 
-  .content-wrap.view-enter .arena { animation: stage-in .7s var(--ease-expo) .05s backwards; }
-  .content-wrap.view-enter .duel-lane::before { animation: lights-up 1.2s ease-out .35s backwards; }
-  .content-wrap.view-enter .vote-pick, .content-wrap.view-enter .scene-copy { animation: rise .6s var(--ease-expo) .6s backwards; }
+  .content-wrap.view-enter .arena { animation: stage-in .38s var(--ease-out) backwards; }
+  .content-wrap.view-enter .duel-lane::before { animation: lights-up .5s ease-out .1s backwards; }
+  .content-wrap.view-enter .scene-copy { animation: rise .36s var(--ease-out) .14s backwards; }
+  :root[data-vt^="slide"] .duel-stage .duel-card,
+  :root[data-vt^="slide"] .duel-stage .vs-burst,
+  :root[data-vt^="slide"] .content-wrap.view-enter .arena { animation: none; }
 }
 
 /* ---------- responsive ---------- */
