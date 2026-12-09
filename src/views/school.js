@@ -39,7 +39,7 @@ function lessonTag(lesson, index, current, newLeft) {
   const seal = { done: I('Check', 18), now: 'Start', locked: I('Lock', 15), soon: '<b>…</b>', rest: I('Lock', 15) }[state];
   const label = `${lesson.title}: ${{ done: 'done, play again', now: 'start', locked: 'locked', soon: 'coming soon', rest: 'opens tomorrow' }[state]}`;
   const playable = state === 'done' || state === 'now';
-  return `<li class="tag is-${state}" style="--i:${index}"><button class="tag-card" ${playable ? `data-action="lesson-start" data-id="${e(lesson.id)}"` : 'disabled'} aria-label="${e(label)}"><b class="tag-no">${index + 1}</b><span class="tag-title">${e(lesson.title)}</span>${state === 'rest' ? '<small class="tag-note">Tomorrow</small>' : ''}<span class="tag-state">${seal}</span></button></li>`;
+  return `<li class="tag is-${state}" style="--i:${index}"><button class="tag-card" ${playable ? `data-action="lesson-start" data-id="${e(lesson.id)}"` : 'disabled'} aria-label="${e(label)}"><b class="tag-no">${String(index + 1).padStart(2, '0')}</b><span class="tag-title">${e(lesson.title)}</span>${state === 'rest' ? '<small class="tag-note">Tomorrow</small>' : ''}<span class="tag-state">${seal}</span></button></li>`;
 }
 
 function examTag(unit, current, newLeft) {
@@ -68,16 +68,22 @@ function weekButtons(streak = S.store.streak || 0) {
 
 function streakPanel(newLeft, practice, capped) {
   const streak = S.store.streak || 0;
-  return `<section class="streak-panel" aria-labelledby="streak-title"><h2 id="streak-title">Streak</h2>
+  return `<section class="streak-panel" aria-labelledby="streak-title"><h2 id="streak-title">Streak${streak ? ` <span class="streak-count">${streak}d</span>` : ''}</h2>
     ${weekButtons(streak)}
     <div class="streak-side">${capped ? `<span class="today-pips" role="img" aria-label="${newLeft} of 2 new lessons left today">${[0, 1].map((n) => `<i class="${n < 2 - newLeft ? 'is-used' : ''}"></i>`).join('')}</span>` : ''}${practice ? `<button class="button primary" data-action="lesson-practice">${I('Learn', 15)} Practice <b>${practice}</b></button>` : ''}</div></section>`;
 }
 
-function chapter(unit, current, newLeft) {
+function railDots(unit, current) {
+  const items = [...unit.lessons.map((lesson) => ({ state: !lesson.ready ? 'soon' : lesson.done ? 'done' : lesson.id === current ? 'now' : 'locked', exam: false })),
+    ...(unit.exam ? [{ state: unit.exam.passed ? 'done' : !unit.exam.ready ? 'soon' : unit.exam.unlocked ? 'now' : 'locked', exam: true }] : [])];
+  return `<ol class="rail-dots" aria-hidden="true">${items.map((item, index) => `<li class="rail-dot is-${item.state}${item.exam ? ' is-exam' : ''}" data-dot="${index}"></li>`).join('')}</ol>`;
+}
+
+function chapter(unit, current, newLeft, extra = '') {
   return `<section class="chapter" aria-labelledby="unit-${e(unit.id)}">
     <header class="room-board"><span>Chapter ${ROMAN[unit.no] || unit.no}</span><h2 id="unit-${e(unit.id)}">${e(unit.title)}</h2></header>
     ${unit.skipped ? `<p class="chapter-skipped">${I('Check', 12)} ${e(COPY.chapterSkipped)}</p>` : ''}
-    <div class="tag-rail"><ol class="tags">${unit.lessons.map((lesson, n) => lessonTag(lesson, n, current, newLeft)).join('')}${examTag(unit, current, newLeft)}</ol></div></section>`;
+    <div class="tag-rail"><ol class="tags">${unit.lessons.map((lesson, n) => lessonTag(lesson, n, current, newLeft)).join('')}${examTag(unit, current, newLeft)}</ol></div>${railDots(unit, current)}${extra}</section>`;
 }
 
 function learnPage() {
@@ -94,7 +100,7 @@ function learnPage() {
   const found = units.findIndex((unit) => unit.lessons.some((lesson) => lesson.id === school.current) || unit.exam?.id === school.current);
   const shown = units.filter((unit) => unit.open !== false || unit.lessons.some((lesson) => lesson.done));
   const at = Math.max(0, found);
-  return `<div class="page learn-page">${head}${shown.map((unit, index) => chapter(unit, school.current, newLeft) + (index === at ? streakPanel(newLeft, practice, unit.id !== 'c1') : '') /* Chapter I has no daily limit */).join('')}</div>`;
+  return `<div class="page learn-page">${head}${shown.map((unit, index) => chapter(unit, school.current, newLeft, index === at ? streakPanel(newLeft, practice, unit.id !== 'c1') : '') /* Chapter I has no daily limit */).join('')}</div>`;
 }
 
 // -- the lesson player ------------------------------------------------------
@@ -228,7 +234,7 @@ function examResult(run) {
     <h2 id="exam-title" class="focus-title" tabindex="-1">${result.passed ? 'You’re a Judge' : `${result.correct} of ${result.total}`}</h2>
     ${result.passed ? `<p class="end-unlock">${I('Crown', 15)} Judge badge${result.paid ? ` · +${result.paid} AURA` : ''}</p>` : `<p class="end-unlock">${run.exam.pass || 4} of ${result.total} to pass</p>`}
     <ol class="exam-review">${rows}</ol>
-    <div class="end-actions">${result.passed ? ((S.store.mirrors || []).length >= 2 ? `<button class="button ghost" data-view="Profile">Then vs Now ${I('Arrow', 16)}</button>` : '') : `<button class="button primary" data-action="exam-retry">Try again ${I('Arrow', 16)}</button>`}<button class="button ${result.passed ? 'primary' : 'ghost'}" data-action="exam-quit">${result.passed ? `Continue ${I('Arrow', 16)}` : 'Back to lessons'}</button></div></section>`;
+    <div class="end-actions">${result.passed ? ((S.store.mirrors || []).length >= 10 ? `<button class="button ghost" data-view="Profile">Then vs Now ${I('Arrow', 16)}</button>` : '') : `<button class="button primary" data-action="exam-retry">Try again ${I('Arrow', 16)}</button>`}<button class="button ${result.passed ? 'primary' : 'ghost'}" data-action="exam-quit">${result.passed ? `Continue ${I('Arrow', 16)}` : 'Back to lessons'}</button></div></section>`;
 }
 
 export { art, learnPage, swatchArt, weekButtons };

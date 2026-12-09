@@ -8,6 +8,7 @@ import { RACK_MAX, callLine, hanger, rackBlocked, rackLine, rackPieces } from '.
 import '../lib/closet3d.js';
 import { dayPanel } from '../lib/closetDay.js';
 import { muteButton } from '../lib/closetVoice.js';
+import { voiceSupported } from '../lib/closetVoiceCmd.js';
 import { FILTERS, found, matches } from './wardrobe.js';
 
 const SLOTS = RACK_MAX;
@@ -49,14 +50,32 @@ export function closetStage(scan = S.closetScan, full = !(S.store.wardrobe || []
 </div>`;
 }
 
+const MENU_ICONS = {
+  weather: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v2M5.6 5.6l1.4 1.4M3 12h2M17.5 19H7a4 4 0 0 1-.5-7.97A5.5 5.5 0 0 1 17 10a3.5 3.5 0 0 1 .5 9z"/></svg>',
+  dress: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7a2 2 0 1 0-2-2c0 1.5 2 2 2 3.5L3.5 16a1.5 1.5 0 0 0 1 2.5h15a1.5 1.5 0 0 0 1-2.5L12 8.5"/></svg>',
+  music: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
+  dark: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
+  voice: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5 10.5a7 7 0 0 0 14 0M12 17.5v4M8.5 21.5h7"/></svg>',
+};
+
 // A lesson or exam keeps its own top bar clear: he isn't offered while one is playing.
-export const closetCallButton = () => (S.view === 'Learn' && (S.lesson || S.exam) ? '' : `<button type="button" class="closet-call" data-action="closet-call" aria-label="Call C.L.O.S.E.T." title="Call C.L.O.S.E.T." aria-expanded="${Boolean(S.closetCalled)}"><img src="/room/robot-button.webp" alt="" width="52" height="53" draggable="false" data-no-develop></button>`);
+export const closetCallButton = () => {
+  if (S.view === 'Learn' && (S.lesson || S.exam)) return '';
+  const open = Boolean(S.closetMenuOpen);
+  const listening = Boolean(S.voiceListening);
+  const awake = Boolean(S.voiceAwake);
+  const item = (key, label, pressed = null, i = 0) => `<button type="button" class="closet-menu-item${pressed ? ' is-on' : ''}" role="menuitem" style="--i:${i}" data-action="closet-menu-${key}"${pressed != null ? ` aria-pressed="${pressed}"` : ''}>${MENU_ICONS[key]}<span>${label}</span></button>`;
+  const voiceItem = voiceSupported() ? item('voice', listening ? 'Hey CLOSET: On' : 'Hey CLOSET', listening, 4) : '';
+  const pill = S.voiceHeard ? `<span class="closet-voice-pill" role="status">“${e(S.voiceHeard)}”</span>` : awake ? '<span class="closet-voice-pill is-awake" role="status">Listening…</span>' : '';
+  return `<div class="closet-call-wrap${open ? ' is-open' : ''}${listening ? ' is-listening' : ''}${awake ? ' is-awake' : ''}">${pill}<button type="button" class="closet-call" data-action="closet-call" aria-label="C.L.O.S.E.T. menu" title="C.L.O.S.E.T." aria-haspopup="menu" aria-expanded="${open}"><img src="/room/robot-button.webp" alt="" width="52" height="53" draggable="false" data-no-develop></button><div class="closet-menu" role="menu" aria-label="C.L.O.S.E.T. controls"${open ? '' : ' hidden'}>${item('weather', 'Weather', null, 0)}${item('dress', 'Dress me', null, 1)}${item('music', 'Music', S.musicTrack >= 0, 2)}${item('dark', 'Dark mode', Boolean(S.darkMode), 3)}${voiceItem}</div></div>`;
+};
 
 // C.L.O.S.E.T. when called, outside the entry sheet. The live region stays in the page while he
 // is away, so a screen reader hears the line when he arrives.
 export function closetCalled() {
   const line = S.closetCalled ? S.closetDay?.line || S.closetGreet?.line || callLine(S.view, S.closetTurn) : '';
-  const panel = line ? `<div class="closet-called"><div class="closet-bot">${bot(S.closetGreet?.face || 'idle', 'called')}</div><p class="closet-bubble"><span class="closet-name">C.L.O.S.E.T.</span><span class="closet-line" aria-hidden="true">${e(line)}</span></p><button type="button" class="closet-dismiss" data-action="closet-dismiss" aria-label="Send C.L.O.S.E.T. away">${I('Close', 16)}</button>${muteButton()}${dayPanel()}</div>` : '';
+  const hop = S.closetHop ? ` is-hop-${S.closetHop}` : '';
+  const panel = line ? `<div class="closet-called${hop}" data-turn="${S.closetTurn}"><span class="closet-swoop-rail" aria-hidden="true"></span><div class="closet-bot">${bot(S.closetGreet?.face || 'idle', 'called')}</div><p class="closet-bubble"><span class="closet-name">C.L.O.S.E.T.</span><span class="closet-line" aria-hidden="true">${e(line)}</span></p><button type="button" class="closet-dismiss" data-action="closet-dismiss" aria-label="Send C.L.O.S.E.T. away">${I('Close', 16)}</button>${muteButton()}${dayPanel()}</div>` : '';
   return `<div class="closet-summon"><span class="closet-said" role="status">${e(line)}</span>${panel}</div>`;
 }
 

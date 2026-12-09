@@ -189,6 +189,26 @@ top = { kind = "knit", color = "#e9dfcf", tuck = true, texture = "knit" }
 bottom = { color = "#5a4a3a", width = "wide", rise = 0.34, hem = 1 }
 shoes = { kind = "flipflop", color = "#c9b79c" }
 
+[looks.skirt-half]
+top = { kind = "knit", color = "#1f2a44", length = 0.52 }
+bottom = { kind = "skirt", color = "#d8ccb4", rise = 0.34, hem = 1 }
+shoes = { kind = "loafer", color = "#1c1c1c" }
+
+[looks.wide-half]
+top = { kind = "tee", color = "#f5f2ec", tuck = true }
+bottom = { color = "#1f2a44", width = "wide", rise = 0.34, hem = 2 }
+shoes = { kind = "loafer", color = "#1c1c1c" }
+
+[looks.wide-denim-lug]
+top = { kind = "tee", color = "#f5f2ec", fit = "slim", tuck = true }
+bottom = { kind = "jeans", color = "#2f4a6d", width = "wide", rise = 0.34, hem = 2 }
+shoes = { kind = "lug", color = "#1c1c1c" }
+
+[looks.wide-denim-sandal]
+top = { kind = "tee", color = "#f5f2ec", fit = "slim", tuck = true }
+bottom = { kind = "jeans", color = "#2f4a6d", width = "wide", rise = 0.34, hem = 2 }
+shoes = { kind = "sandal", color = "#c9b79c" }
+
 # -- lessons ------------------------------------------------------------------
 # Stage 1 (the concept plate) is drawn from `concept` panels; stages 2 and 3 follow.
 
@@ -196,11 +216,11 @@ shoes = { kind = "flipflop", color = "#c9b79c" }
 id = "c1-l1"
 plate = "I.1"
 title = "The Canvas"
-caption = "Long verticals lengthen. Hard horizontals cut."
+caption = "Open verticals lengthen; horizontal breaks stop the eye and mark the waist."
 rule = "proportion"
 concept = [
-  { photo = "column-open.jpg", label = "Verticals", mark = "yes" },
-  { photo = "belted-stripes.jpg", label = "Horizontals", mark = "no" },
+  { photo = "column-open.jpg", label = "Verticals (lengthen)", mark = "yes" },
+  { photo = "belted-stripes.jpg", label = "Horizontals (break)" },
 ]
 
 [[lessons.stages]]
@@ -223,11 +243,24 @@ why = "One tone keeps the eye moving up and down."
 photos = ["tonal-grey.jpg", "split-bw.jpg"]
 answer = "A"
 
+[[lessons.stages]]
+mechanic = "autopsy"
+prompt = "Add a layer to lengthen this high-contrast base."
+why = "An open long coat draws two unbroken verticals down the front, elongating even black-and-white."
+look = "split-bw"
+tag = "proportion"
+answer = "open-coat"
+rack = [
+  { id = "open-coat", label = "Open long coat", part = "layer", kind = "coat", color = "#c19a6b", length = 0.8, open = true },
+  { id = "closed-blazer", label = "Closed short blazer", part = "layer", kind = "blazer", color = "#c19a6b", length = 0.5, open = false },
+  { id = "short-cardigan", label = "Short buttoned knit", part = "layer", kind = "cardigan", color = "#6b6b5e", length = 0.48, open = false },
+]
+
 [[lessons]]
 id = "c1-l2"
 plate = "I.2"
 title = "Thirds"
-caption = "Break the body at a third, not at half."
+caption = "Break the body near a third for length—splitting at half flattens the line."
 rule = "proportion"
 concept = [
   { look = "shirt-untucked", label = "½ · ½", mark = "no", grid = true },
@@ -262,23 +295,36 @@ start = 0.46
 answer = 0.333
 tolerance = 0.03
 
+[[lessons.stages]]
+mechanic = "autopsy"
+prompt = "Swap the top to restore thirds on this skirt."
+why = "The same ⅓ · ⅔ proportion works on skirts and knits: revealing the waist lengthens the lower half."
+look = "skirt-half"
+tag = "proportion"
+answer = "tucked-knit"
+rack = [
+  { id = "tucked-knit", label = "Tucked navy knit", part = "top", kind = "knit", color = "#1f2a44", tuck = true },
+  { id = "long-hoodie", label = "Long hoodie", part = "top", kind = "hoodie", color = "#7d7d6d", length = 0.54, tuck = false },
+  { id = "long-tee", label = "Untucked tee", part = "top", kind = "tee", color = "#dfe6ee", length = 0.52, tuck = false },
+]
+
 [[lessons]]
 id = "c1-l3"
 plate = "I.3"
 title = "The Seam"
-caption = "Tailored seams end where the shoulder bone ends."
+caption = "Classic tailored seams sit on the shoulder bone; drop and raglan are intentional relaxed cuts."
 rule = "fit"
 concept = [
-  { photo = "blazer-natural.jpg", label = "Natural", mark = "yes" },
+  { photo = "blazer-natural.jpg", label = "Natural (tailored)", mark = "yes" },
   { photo = "blazer-padded.jpg", label = "Padded" },
-  { photo = "blazer-raglan.jpg", label = "Raglan" },
-  { photo = "blazer-drop.jpg", label = "Drop" },
+  { photo = "blazer-raglan.jpg", label = "Raglan (relaxed)" },
+  { photo = "blazer-drop.jpg", label = "Drop (relaxed)" },
 ]
 
 [[lessons.stages]]
 mechanic = "loupe"
 prompt = "Tap why A fits."
-why = "Sleeves hang clean only from the bone."
+why = "On classic tailoring, sleeves hang clean only from the shoulder bone."
 looks = ["blazer-natural", "blazer-wide"]
 answer = "shoulder-seam"
 hotspots = [
@@ -291,22 +337,35 @@ hotspots = [
 [[lessons.stages]]
 mechanic = "choice"
 prompt = "Which coat fits?"
-why = "Same rule, heavier cloth."
+why = "Same shoulder rule, heavier cloth."
 photos = ["coat-natural.jpg", "coat-wide.jpg", "coat-narrow.jpg"]
 answer = "A"
+
+[[lessons.stages]]
+mechanic = "autopsy"
+prompt = "Rescue this classic blazer's drooping shoulder."
+why = "Aligning the tailored seam with the shoulder bone removes the sleeve dent; save dropped seams for relaxed cuts."
+look = "blazer-wide"
+tag = "fit"
+answer = "natural-blazer"
+rack = [
+  { id = "natural-blazer", label = "Natural-seam blazer", part = "top", kind = "blazer", color = "#2f3e57", seam = "natural", length = 0.5 },
+  { id = "wide-blazer", label = "Wide-seam blazer", part = "top", kind = "blazer", color = "#2f3e57", seam = "wide", length = 0.5 },
+  { id = "narrow-blazer", label = "Too-narrow blazer", part = "top", kind = "blazer", color = "#2f3e57", seam = "narrow", fit = "slim", length = 0.5 },
+]
 
 [[lessons]]
 id = "c1-l4"
 plate = "I.4"
 title = "The Break"
-caption = "The hem should kiss the shoe, not pile on it."
+caption = "Slim hems kiss the shoe cleanly; wider legs can carry a deeper, intentional break."
 rule = "fit"
 concept = [
   { look = "hem-0", crop = "hem", label = "No break", mark = "yes" },
   { look = "hem-1", crop = "hem", label = "Slight", mark = "yes" },
   { look = "hem-2", crop = "hem", label = "Half" },
   { look = "hem-3", crop = "hem", label = "Full" },
-  { look = "hem-4", crop = "hem", label = "Puddle", mark = "no" },
+  { look = "hem-4", crop = "hem", label = "Slim puddle", mark = "no" },
 ]
 
 [[lessons.stages]]
@@ -326,7 +385,7 @@ tolerance = 0.5
 [[lessons.stages]]
 mechanic = "loupe"
 prompt = "Tap where A wins."
-why = "Fabric piled at the ankle shortens the leg."
+why = "Extra cloth piled on a slim ankle bunches and shortens the leg."
 looks = ["suit-slight", "suit-puddle"]
 answer = "hem"
 hotspots = [
@@ -336,22 +395,29 @@ hotspots = [
   { id = "waist", label = "Waist" },
 ]
 
+[[lessons.stages]]
+mechanic = "choice"
+prompt = "Which break fits its trouser width?"
+why = "A wide leg can drape cleanly into a half break; a slim leg has nowhere for excess cloth to go."
+looks = ["wide-half", "hem-4"]
+answer = "A"
+
 [[lessons]]
 id = "c1-l5"
 plate = "I.5"
 title = "Volume"
-caption = "Pair one volume with one slim line."
+caption = "Balance one full piece with one slim line—double volume needs structure or a waist anchor."
 rule = "silhouette"
 concept = [
   { photo = "big-top-slim.jpg", label = "Big · slim", mark = "yes" },
   { photo = "slim-top-wide.jpg", label = "Slim · big", mark = "yes" },
-  { photo = "big-big.jpg", label = "Big · big", mark = "no" },
+  { photo = "big-big.jpg", label = "Unanchored", mark = "no" },
 ]
 
 [[lessons.stages]]
 mechanic = "autopsy"
 prompt = "Swap one piece to rescue it."
-why = "A slim leg gives the big top a frame."
+why = "A slim leg gives the oversized top a clean frame."
 look = "big-big"
 tag = "proportion"
 answer = "slim-jeans"
@@ -364,15 +430,28 @@ rack = [
 [[lessons.stages]]
 mechanic = "choice"
 prompt = "Which top balances it?"
-why = "Volume below, so keep the top close."
+why = "Volume below, so keeping the top close creates a clear silhouette."
 photos = ["wide-fitted-tee.jpg", "wide-puffer.jpg"]
 answer = "A"
+
+[[lessons.stages]]
+mechanic = "loupe"
+prompt = "Tap what anchors A's wide leg."
+why = "A defined tucked waist gives a wide trouser leg a clear structure point instead of floating."
+looks = ["slim-top-wide", "big-big"]
+answer = "waist"
+hotspots = [
+  { id = "waist", label = "Tucked waist" },
+  { id = "collar", label = "Collar" },
+  { id = "cuff", label = "Cuff" },
+  { id = "knee", label = "Knee" },
+]
 
 [[lessons]]
 id = "c1-l6"
 plate = "I.6"
 title = "Weight"
-caption = "Heavy hems need heavy shoes."
+caption = "Match shoe visual weight to the hem—heavy wide legs want grounded footwear."
 rule = "proportion"
 concept = [
   { photo = "wide-lug.jpg", label = "Heavy", mark = "yes" },
@@ -406,7 +485,14 @@ rack = [
   { id = "thin-slide", label = "Thin slide", part = "shoes", kind = "slide", color = "#c9b79c" },
 ]
 
-# -- the Synthesis Exam (lesson 7): 4 of 5 to pass, +10 -------------------------
+[[lessons.stages]]
+mechanic = "choice"
+prompt = "Which footwear grounds the wide denim?"
+why = "Heavy denim carries visual weight; a chunky sole anchors it instead of disappearing under the cuff."
+looks = ["wide-denim-lug", "wide-denim-sandal"]
+answer = "A"
+
+# -- the Synthesis Exam (lesson 7): 4 of 6 to pass, +10 -------------------------
 
 [exam]
 title = "Synthesis"
@@ -434,7 +520,7 @@ photo = "x-puddle.jpg"
 issue = "Puddling hem"
 fixes = ["Hem to a slight break", "Wear a longer top", "Add a wide belt"]
 fix = "Hem to a slight break"
-why = "Fabric piled at the ankle shortens the leg."
+why = "Fabric piled at a slim ankle shortens the leg."
 
 [[exam.items]]
 id = "c1-x4"
@@ -442,7 +528,7 @@ photo = "x-volume.jpg"
 issue = "Volume everywhere"
 fixes = ["Swap to slim straight trousers", "Add a puffer on top", "Swap to wider trousers"]
 fix = "Swap to slim straight trousers"
-why = "Big on top and big below leaves no line to follow."
+why = "Unanchored volume on top and below leaves no line to follow."
 
 [[exam.items]]
 id = "c1-x5"
@@ -451,3 +537,12 @@ issue = "Shoe too light"
 fixes = ["Swap to a lug-sole loafer", "Swap to a thinner sandal", "Untuck the tee"]
 fix = "Swap to a lug-sole loafer"
 why = "A wide hem needs a shoe with weight."
+
+[[exam.items]]
+id = "c1-x6"
+photo = "belted-stripes.jpg"
+prompt = "Goal: lengthen the silhouette"
+issue = "Broken vertical"
+fixes = ["Add an open long coat or drop the contrast belt", "Add a wider contrast belt", "Cuff the trousers higher"]
+fix = "Add an open long coat or drop the contrast belt"
+why = "Stripes and a high-contrast belt cut the eye horizontally; an open vertical layer restores height."

@@ -39,8 +39,20 @@ def test_a_dress_alone_is_an_outfit_and_no_base_is_not():
 def test_cold_adds_a_coat_and_rain_is_mentioned():
     cold = closet.today_look(BASE, [], TODAY, temp=9)
     assert "c1" in cold["itemIds"] and cold["reason"] == "cold"
-    assert "c1" not in closet.today_look(BASE, [], TODAY, temp=30)["itemIds"]
-    assert closet.today_look(BASE, [], TODAY, rain=80)["reason"] == "rain"
+    hot = closet.today_look(BASE, [], TODAY, temp=30)
+    assert "c1" not in hot["itemIds"] and hot["reason"] == "hot"
+    rain = closet.today_look(BASE, [], TODAY, rain=80)
+    assert rain["reason"] == "rain" and "c1" in rain["itemIds"]
+
+
+def test_weather_missing_clothes_dialogue():
+    no_coat = [piece("t1", "top"), piece("b1", "bottom"), piece("s1", "shoes")]
+    cold_miss = closet.today_look(no_coat, [], TODAY, temp=8)
+    assert cold_miss["reason"] == "cold_missing" and cold_miss["line"] in stylist.DAY_LINES["cold_missing"]
+    rain_miss = closet.today_look(no_coat, [], TODAY, rain=80)
+    assert rain_miss["reason"] == "rain_missing" and rain_miss["line"] in stylist.DAY_LINES["rain_missing"]
+    empty_weather = closet.today_look([piece("s1", "shoes")], [], TODAY, temp=10)
+    assert empty_weather["itemIds"] == [] and empty_weather["reason"] == "weather_missing"
 
 
 def test_no_neglect_talk_without_three_weeks_of_history():
@@ -77,6 +89,57 @@ def test_mood():
     assert closet.mood(0, TODAY - timedelta(days=4), TODAY)["mood"] == "dramatic"
     assert closet.mood(1, TODAY, TODAY) is None
     assert closet.mood(0, None, TODAY) is None
+
+
+def test_weather_stylist_classification_and_matching():
+    rain_ok = closet.weather_stylist(BASE, temp=22, precipitation=1.2)
+    assert rain_ok["state"] == "rain" and rain_ok["ok"] and rain_ok["mood"] == "verified"
+    assert rain_ok["audio"] == "/audio/closet/weather/weather_rain_ok.mp3"
+    assert {"c1", "s1"}.issubset(rain_ok["itemIds"])
+
+    cold_ok = closet.weather_stylist(BASE, temp=15, wind=10)
+    assert cold_ok["state"] == "cold" and cold_ok["ok"] and cold_ok["audio"].endswith("weather_cold_ok.mp3")
+    assert {"c1", "t1", "b1"}.issubset(cold_ok["itemIds"])
+
+    windy_cold = closet.weather_stylist(BASE, temp=23, wind=30)
+    assert windy_cold["state"] == "cold" and windy_cold["ok"]
+
+    hot_ok = closet.weather_stylist([piece("d1", "dress")], temp=32)
+    assert hot_ok["state"] == "hot" and hot_ok["ok"] and hot_ok["itemIds"] == ["d1"]
+    assert hot_ok["audio"] == "/audio/closet/weather/weather_hot_ok.mp3"
+
+    no_coat = closet.weather_stylist([piece("t1", "top"), piece("b1", "bottom"), piece("s1", "shoes")], temp=14)
+    assert not no_coat["ok"] and no_coat["mood"] == "judging"
+    assert no_coat["audio"].endswith("weather_missing_coat.mp3") and "Jack" in no_coat["line"]
+
+    no_shoes = closet.weather_stylist([piece("c1", "outerwear"), piece("t1", "top")], temp=20, code=61)
+    assert not no_shoes["ok"] and no_shoes["mood"] == "judging"
+    assert no_shoes["audio"].endswith("weather_missing_shoes.mp3") and "Kansas" in no_shoes["line"]
+
+    no_general = closet.weather_stylist([piece("c1", "outerwear")], temp=29)
+    assert not no_general["ok"] and no_general["mood"] == "judging"
+    assert no_general["audio"].endswith("weather_missing_general.mp3") and "Groundbreaking" in no_general["line"]
+
+
+def test_menu_reactions_cover_music_and_dark_mode():
+    for kind in ("music_switch", "music_off", "dark_mode_on", "dark_mode_off", "voice_wake", "voice_color_missing", "voice_unknown"):
+        out = closet.menu_reaction(kind)
+        assert out["line"] and out["audio"] == f"/audio/closet/menu/{kind}.mp3"
+
+
+def test_parse_voice_command_handles_natural_phrasing_and_color():
+    assert closet.parse_voice_command("Hey closet")["intent"] == "wake"
+    pink = closet.parse_voice_command("Hey closet dress me in pink today")
+    assert pink == {"intent": "dress", "color": "pink", "category": None}
+    clothes = closet.parse_voice_command("hey closet give me some clothes")
+    assert clothes["intent"] == "dress"
+    coat = closet.parse_voice_command("hey closet find me a black jacket")
+    assert coat == {"intent": "dress", "color": "black", "category": "outerwear"}
+    assert closet.parse_voice_command("hey closet is it raining outside")["intent"] == "weather"
+    assert closet.parse_voice_command("hey closet dim the lights") == {"intent": "dark", "value": True}
+    assert closet.parse_voice_command("hey closet switch the song")["intent"] == "music"
+    assert closet.parse_voice_command("hey closet go to wardrobe") == {"intent": "navigate", "view": "Wardrobe"}
+    assert closet.parse_voice_command("hey closet go away")["intent"] == "dismiss"
 
 
 def test_mood_starts_at_exactly_three_days():

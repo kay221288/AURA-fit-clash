@@ -31,6 +31,7 @@ export const S = {
   query: '',
   wardrobeQuery: '',
   wardrobeSort: 'newest',
+  wardrobeWeather: null, // C.L.O.S.E.T. Weather Stylist: { status, temp, wind, precipitation, code, place, muted, audioNote }
   modal: '',
   challengeId: '',
   focusChallenge: '', // the challenge picked in Explore; Battle shows its duel first
@@ -51,6 +52,12 @@ export const S = {
   rackCat: 'All pieces', // and the category chip there
   addFor: false,      // add-piece was opened from the entry sheet, so it goes back there
   closetCalled: false, // C.L.O.S.E.T. summoned from the top bar, on this page
+  closetMenuOpen: false, // 4-button dropdown under the C.L.O.S.E.T. button
+  musicTrack: -1,      // -1 = off, 0+ = active atelier track index
+  darkMode: false,     // true = data-theme="dark" (design hook ready for owner's dark theme)
+  voiceListening: false, // hands-free "Hey C.L.O.S.E.T." wake-word listening
+  voiceAwake: false,   // true for ~9s right after hearing "Hey C.L.O.S.E.T."
+  voiceHeard: '',      // last heard phrase shown briefly in the badge
   closetDay: null,    // "Dress me": the outfit he is suggesting
   closetGreet: null,  // his smug or dramatic hello
   closetTurn: -1,     // counts the calls, so the line changes
@@ -69,6 +76,10 @@ export const S = {
 
   // one-off animation bookkeeping
   countersShown: false,
+  diaryWeek: 0,        // Weekly Style Diary book offset: 0 = this week, 1 = last week, ...
+  diaryFlip: '',       // 'prev' | 'next' | '' for the book page-turn animation
+  closetHop: '',       // 'next' | 'prev' | '' when C.L.O.S.E.T. flies onto a newly opened page
+  introDone: false,    // red velvet curtain + C.L.O.S.E.T. opening sequence played once per load
   auraShown: null,     // ring fill (percent of the level) the sidebar last displayed
   levelShown: null,    // level the sidebar ring last displayed
   sessionPicks: 0,     // votes cast since the page opened

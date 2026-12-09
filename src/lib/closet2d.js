@@ -13,7 +13,7 @@ export const EXPRESSIONS = {
 };
 // The 3D robot's moods, for the places the drawn one stands in for it (no WebGL).
 export const MOOD_FACES = {
-  idle: 'idle', ready: 'idle', scanning: 'scanning', mismatch: 'shocked', verified: 'approving', retake: 'sulking',
+  idle: 'idle', ready: 'idle', scanning: 'scanning', mismatch: 'shocked', verified: 'approving', judging: 'judging', retake: 'sulking',
 };
 
 export const closet2dTag = (name, { play = false, who = '', kind = '' } = {}) => `<closet-2d name="${name}"${play ? ' play' : ''}${who ? ` data-who="${who}"` : ''}${kind ? ` class="${kind}"` : ''} aria-hidden="true"></closet-2d>`;

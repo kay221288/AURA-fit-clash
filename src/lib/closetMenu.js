@@ -1,0 +1,91 @@
+// C.L.O.S.E.T. 4-button dropdown actions: Music switcher (playlist ready for owner tracks)
+// and Dark mode toggle (sets data-theme="dark", ready for owner's dark theme design).
+// Dialogue lines mirror server/aura/closet.py MENU_COPY.
+import { S } from '../state.js';
+
+const THEME_KEY = 'aura.theme';
+const MUTE_KEY = 'aura.closet.muted';
+const AUDIO_BASE = '/audio/closet/menu/';
+
+// Drop MP3 URLs here later (e.g. '/audio/music/runway-1.mp3') to enable live soundtrack playback.
+export const MUSIC_TRACKS = [];
+
+const MENU_COPY = {
+  music_switch: {
+    clip: 'music_switch.mp3',
+    face: 'verified',
+    line: 'New tempo, darling. A proper runway demands a proper beat—walk like the front row is watching.',
+  },
+  music_off: {
+    clip: 'music_off.mp3',
+    face: 'retake',
+    line: 'Silence in the atelier? Very minimalist. Very tortured genius. Bring me better tracks soon, darling.',
+  },
+  dark_mode_on: {
+    clip: 'dark_mode_on.mp3',
+    face: 'ready',
+    line: 'Dimming the lights? Oh, dramatic. After-hours couture—now the silhouettes really whisper.',
+  },
+  dark_mode_off: {
+    clip: 'dark_mode_off.mp3',
+    face: 'idle',
+    line: 'Back to full gallery lighting, darling. Nowhere to hide a bad seam now.',
+  },
+};
+
+let voiceClip = null;
+let bgMusic = null;
+
+function isMuted() {
+  try { return localStorage.getItem(MUTE_KEY) === '1'; } catch { return false; }
+}
+
+export function playMenuVoice(src) {
+  if (!src || isMuted()) return;
+  voiceClip?.pause();
+  voiceClip = new Audio(src);
+  voiceClip.play().catch(() => { /* clip not uploaded yet or autoplay blocked */ });
+}
+
+export function initTheme() {
+  let dark = false;
+  try { dark = localStorage.getItem(THEME_KEY) === 'dark'; } catch { /* private mode */ }
+  S.darkMode = dark;
+  if (typeof document !== 'undefined') {
+    document.documentElement.dataset.theme = dark ? 'dark' : '';
+  }
+}
+
+export function toggleMusic() {
+  const count = MUSIC_TRACKS.length;
+  if (count > 0) {
+    S.musicTrack = S.musicTrack + 1 >= count ? -1 : S.musicTrack + 1;
+  } else {
+    S.musicTrack = S.musicTrack >= 0 ? -1 : 0;
+  }
+  bgMusic?.pause();
+  if (S.musicTrack >= 0 && MUSIC_TRACKS[S.musicTrack]) {
+    bgMusic = new Audio(MUSIC_TRACKS[S.musicTrack]);
+    bgMusic.loop = true;
+    bgMusic.volume = 0.35;
+    bgMusic.play().catch(() => { /* autoplay blocked or missing file */ });
+  }
+  const key = S.musicTrack >= 0 ? 'music_switch' : 'music_off';
+  const { clip, face, line } = MENU_COPY[key];
+  const audio = `${AUDIO_BASE}${clip}`;
+  playMenuVoice(audio);
+  return { key, face, line, audio };
+}
+
+export function toggleDarkMode() {
+  S.darkMode = !S.darkMode;
+  if (typeof document !== 'undefined') {
+    document.documentElement.dataset.theme = S.darkMode ? 'dark' : '';
+  }
+  try { localStorage.setItem(THEME_KEY, S.darkMode ? 'dark' : 'light'); } catch { /* private mode */ }
+  const key = S.darkMode ? 'dark_mode_on' : 'dark_mode_off';
+  const { clip, face, line } = MENU_COPY[key];
+  const audio = `${AUDIO_BASE}${clip}`;
+  playMenuVoice(audio);
+  return { key, face, line, audio };
+}

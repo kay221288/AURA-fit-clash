@@ -45,12 +45,7 @@ const MAGNET_PX = 6;
 
 function pointerEffects(root) {
   if (!finePointer()) return;
-  const dot = document.createElement('div');
-  dot.className = 'cursor-dot';
-  dot.setAttribute('aria-hidden', 'true');
-  dot.innerHTML = '<i></i><span></span>';
-  document.body.appendChild(dot);
-  const label = dot.querySelector('span');
+  // Legacy bubblegum-pink cursor dot retired to match the oxblood/brass couture palette; keep subtle magnetic buttons only.
   let magnet = null;
   let frame = 0;
   let last = null;
@@ -58,16 +53,12 @@ function pointerEffects(root) {
   const paint = () => {
     frame = 0;
     const event = last;
-    dot.style.transform = `translate3d(${event.clientX}px, ${event.clientY}px, 0)`;
     const target = event.target instanceof Element ? event.target : null;
-    const word = target?.closest('[data-cursor]')?.dataset.cursor || '';
-    if (label.textContent !== word) label.textContent = word;
-    dot.classList.toggle('has-label', Boolean(word));
     const next = target?.closest(MAGNET) || null;
+    const box = next && !next.disabled ? next.getBoundingClientRect() : null;
     if (magnet && magnet !== next) magnet.style.translate = '';
     magnet = next && !next.disabled ? next : null;
-    if (magnet) {
-      const box = magnet.getBoundingClientRect();
+    if (magnet && box) {
       const x = ((event.clientX - box.left) / box.width - 0.5) * 2 * MAGNET_PX;
       const y = ((event.clientY - box.top) / box.height - 0.5) * 2 * MAGNET_PX;
       magnet.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`;
@@ -75,13 +66,11 @@ function pointerEffects(root) {
   };
 
   window.addEventListener('pointermove', (event) => {
-    if (event.pointerType !== 'mouse' || reduced()) { dot.classList.remove('is-on'); return; }
+    if (event.pointerType !== 'mouse' || reduced()) return;
     last = event;
-    dot.classList.add('is-on');
     if (!frame) frame = requestAnimationFrame(paint);
   }, { passive: true });
-  document.addEventListener('pointerleave', () => { dot.classList.remove('is-on'); if (magnet) magnet.style.translate = ''; });
-  root.addEventListener('pointerdown', () => dot.classList.remove('has-label'));
+  document.addEventListener('pointerleave', () => { if (magnet) magnet.style.translate = ''; });
 }
 
 // -- phones: a card tilts up to 4° toward the finger while it is pressed ----------------
@@ -188,7 +177,7 @@ function crownBeat(stage, side) {
     // finish in a fresh task, so the next pair's render never lands inside GSAP's frame
     tl = gsap.timeline({ onComplete: () => { cleanup(); setTimeout(finish); } });
     if (other) tl.to(other, { x: -dir * Math.max(window.innerWidth * 0.6, 320), rotation: -dir * 16, opacity: 0, duration: 0.5, ease: 'power2.in', transition: 'none' }, 0);
-    tl.fromTo(layer.querySelector('.crown'), { y: -80, scale: 1.4, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.45, ease: 'back.out(2.2)' }, 0.12);
+    tl.fromTo(layer.querySelector('.crown'), { y: -72, scale: 1.24, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.42, ease: 'power3.out' }, 0.1);
     tl.fromTo(sparks, { x: 0, y: 0, scale: 0.4, opacity: 1 }, {
       x: (index) => Math.cos((index / PARTICLES) * Math.PI * 2) * (54 + (index % 3) * 14),
       y: (index) => Math.sin((index / PARTICLES) * Math.PI * 2) * (40 + (index % 2) * 16),
@@ -217,7 +206,7 @@ async function flyAura(from, to) {
   gsap.set(sparks, { x: sx, y: sy, scale: 0 });
   const tl = gsap.timeline({ onComplete: () => {
     layer.remove();
-    if (to.isConnected) gsap.fromTo(to, { scale: 1.16 }, { scale: 1, duration: 0.5, ease: 'back.out(3)', clearProps: 'transform' });
+    if (to.isConnected) gsap.fromTo(to, { scale: 1.09 }, { scale: 1, duration: 0.36, ease: 'power3.out', clearProps: 'transform' });
   } });
   sparks.forEach((spark, index) => {
     // fan out first, then converge, so the five read as a burst and not a line

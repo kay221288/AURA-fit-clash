@@ -9,7 +9,7 @@
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0",
     "start": "cd server && .venv/bin/uvicorn aura.main:app --host 0.0.0.0 --port ${PORT:-8000}",
-    "test": "cd server && .venv/bin/pytest -q"
+    "test": "cd server && .venv/bin/pytest -q --tb=short"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",

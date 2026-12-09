@@ -137,12 +137,63 @@ closet-3d { display: block; width: 100%; height: 100%; }
 @media (min-width: 701px) { .closet-cats { flex-wrap: wrap; gap: 4px; } .closet-cats button { padding-inline: 9px; font-size: 12px; } }
 .closet-none { grid-column: 1 / -1; margin: 0; padding: 18px 0; text-align: center; }
 
-/* Called from the top bar: a small stage under it, with a way to send him off. */
+/* Called from the top bar: stays fixed in the top-right corner with its 4-button dropdown. */
+.closet-call-wrap { position: fixed; z-index: 35; top: 12px; right: 24px; display: flex; flex-direction: column; align-items: flex-end; view-transition-name: closet-call; }
+.diary-call {
+  position: fixed; z-index: 35; top: 12px; right: 86px; width: 52px; height: 52px; padding: 0;
+  border: 0; border-radius: 50%; background: none; display: grid; place-items: center;
+  view-transition-name: diary-call;
+}
+.diary-call img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 6px 8px rgba(40, 14, 10, .35)); transition: transform 160ms var(--ease-out); }
+.diary-call:hover img { transform: translateY(-1px) scale(1.04); }
+.diary-call:active img { transform: scale(.96); }
+::view-transition-group(closet-call), ::view-transition-new(closet-call),
+::view-transition-group(diary-call), ::view-transition-new(diary-call) { animation: none; }
+::view-transition-old(closet-call), ::view-transition-old(diary-call) { display: none; }
 .closet-call { flex: none; width: 52px; height: 52px; padding: 0; border: 0; border-radius: 50%; background: none; display: grid; place-items: center; }
 .closet-call img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 6px 8px rgba(40, 14, 10, .35)); transition: transform 160ms var(--ease-expo); }
 .closet-call:hover img { transform: translateY(-1px) scale(1.04); }
 .closet-call:active img { transform: scale(.96); }
-.closet-call[aria-expanded="true"] { box-shadow: 0 0 0 3px var(--ink); }
+.closet-call[aria-expanded="true"] { box-shadow: 0 0 0 3px var(--gold-light), 0 0 0 5px var(--leather); }
+.closet-call-wrap.is-listening .closet-call { box-shadow: 0 0 0 2.5px var(--gold-light), 0 0 14px rgba(236, 211, 162, .7); }
+.closet-call-wrap.is-awake .closet-call { box-shadow: 0 0 0 3px var(--crimson), 0 0 18px rgba(184, 48, 79, .85); }
+.closet-voice-pill {
+  position: absolute; top: 50%; right: calc(100% + 10px); transform: translateY(-50%);
+  max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: 6px 12px; border-radius: var(--r-pill); background: var(--card); color: var(--wall-ink);
+  border: 1px solid #d9ad52; box-shadow: 0 6px 14px rgba(66, 24, 14, .2);
+  font: 600 12px/1.2 var(--font-ui); pointer-events: none;
+}
+.closet-voice-pill.is-awake { background: var(--leather); color: var(--gold-light); border-color: var(--gold-light); }
+.closet-menu {
+  position: absolute; top: calc(100% + 10px); right: 0; display: grid; gap: 7px; min-width: 152px;
+  transform-origin: top right;
+}
+.closet-menu[hidden] { display: none; }
+.closet-menu-item {
+  display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 8px 14px 8px 12px;
+  border: 1px solid #d9ad52; border-radius: var(--r-pill); background: var(--card); color: var(--wall-ink);
+  font: 700 12.5px/1 var(--font-ui); letter-spacing: var(--track-caps); white-space: nowrap;
+  box-shadow: 0 8px 18px rgba(66, 24, 14, .22);
+  transition: transform 160ms var(--ease-expo), background 160ms ease, color 160ms ease;
+}
+.closet-menu-item svg { flex: none; color: var(--leather); }
+.closet-menu-item:hover { transform: translateX(-3px); background: var(--paper); }
+.closet-menu-item.is-on { background: var(--leather); color: var(--bone); border-color: var(--gold-light); }
+.closet-menu-item.is-on svg { color: var(--gold-light); }
+@media (prefers-reduced-motion: no-preference) {
+  .closet-call-wrap.is-open .closet-menu-item { animation: closet-menu-drop .34s var(--ease-expo) both; animation-delay: calc(var(--i) * 48ms); }
+}
+@keyframes closet-menu-drop {
+  from { opacity: 0; transform: translateY(-14px) scale(.92); }
+  to { opacity: 1; transform: none; }
+}
+/* Brass Rail Swoop streak when C.L.O.S.E.T. flies in */
+.closet-swoop-rail {
+  position: fixed; z-index: -1; top: 34px; right: 44px; width: 220px; height: 4px; border-radius: 99px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, #f5d88e 40%, #b57c2e 78%, transparent);
+  transform-origin: top right; transform: rotate(-64deg) scaleX(0); opacity: 0;
+}
 .closet-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* Called, he drops in at the bottom right on a short rail, with no panel behind him: the look he picks,
    what he says (and Dress me), the robot, then close and voice. Only the pieces themselves take taps. */
@@ -150,13 +201,15 @@ closet-3d { display: block; width: 100%; height: 100%; }
   position: fixed; z-index: 24; right: 12px; bottom: 6px; display: grid; align-items: end; gap: 8px 10px; pointer-events: none;
   grid-template-columns: auto minmax(0, 220px) 200px 44px; grid-template-areas: 'look bubble bot close' 'look dress bot mute';
   grid-template-rows: 1fr auto; max-width: calc(100vw - var(--sidebar-width) - 24px); --bot: 200px;
+  view-transition-name: closet-called;
 }
+::view-transition-group(closet-called), ::view-transition-old(closet-called), ::view-transition-new(closet-called) { animation: none; }
 .closet-called > * { pointer-events: auto; }
 .closet-called .closet-bot { grid-area: bot; align-self: end; width: var(--bot); height: var(--bot); margin: 24px 0 0; transition: none; }
 .closet-called .closet-bot > closet-3d { filter: drop-shadow(0 12px 14px rgba(66, 24, 14, .35)); }
 .closet-called .closet-bubble { grid-area: bubble; align-self: end; background: var(--card); color: var(--wall-ink); box-shadow: 0 0 0 1px var(--card-edge), 0 12px 20px rgba(66, 24, 14, .22); }
 .closet-called .closet-bubble::before { top: auto; bottom: 18px; left: auto; right: -6px; box-shadow: 1px -1px 0 var(--card-edge); transition: none; }
-.closet-called .closet-name { color: #6b4f42; }
+.closet-called .closet-name { color: #46302a; }
 .closet-dismiss, .closet-mute { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--card); color: var(--leather); box-shadow: 0 0 0 1px var(--card-edge), 0 6px 12px rgba(66, 24, 14, .25); cursor: pointer; }
 .closet-called .closet-dismiss { grid-area: close; align-self: end; }
 .closet-called .closet-mute { grid-area: mute; }
@@ -165,9 +218,10 @@ closet-3d { display: block; width: 100%; height: 100%; }
 .closet-mute[aria-pressed="true"] .mute-cross { display: inline; }
 .closet-day { grid-area: dress; display: grid; gap: 6px; justify-items: center; color: var(--wall-ink); font-size: 13px; }
 .closet-day p { margin: 0; }
+.closet-weather { font: 700 12px/1.3 var(--font-ui); letter-spacing: var(--track-caps); color: var(--leather); }
 .closet-day [role="alert"] { padding: 8px 10px; border-radius: var(--r-md); background: var(--card); box-shadow: 0 0 0 1px var(--card-edge); }
 .closet-day .button { min-height: 44px; padding-inline: 18px; font-size: 13px; }
-.closet-day.is-look { grid-area: look; align-self: end; justify-items: stretch; width: min(300px, 100%); max-height: 226px; overflow-y: auto; padding: 10px 12px; border-radius: var(--r-lg); background: var(--card); box-shadow: 0 0 0 1px var(--card-edge), 0 14px 24px rgba(66, 24, 14, .25); }
+.closet-day.is-look { grid-area: look; align-self: end; justify-items: stretch; width: min(320px, 100%); max-height: 290px; overflow-y: auto; padding: 10px 12px; border-radius: var(--r-lg); background: var(--card); box-shadow: 0 0 0 1px var(--card-edge), 0 14px 24px rgba(66, 24, 14, .25); }
 .closet-day ul { display: flex; gap: 8px; margin: 0; padding: 0; list-style: none; overflow-x: auto; }
 .closet-day li { flex: none; width: 56px; display: grid; gap: 2px; justify-items: center; text-align: center; font-size: 11px; line-height: 1.2; }
 .closet-day li small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -200,11 +254,75 @@ closet-3d { display: block; width: 100%; height: 100%; }
   .closet-slot.is-mismatch .closet-garment { animation: closet-shake .4s ease-in-out 2; }
   .closet-seal { animation: closet-stamp .5s var(--ease-expo) both; }
   .closet-called { animation: closet-arrive .25s ease both; }
-  .closet-called .closet-bot { animation: closet-fly .6s var(--ease-expo) both; }
+  .closet-called .closet-bot { animation: closet-fly .72s var(--ease-expo) both; }
+  .closet-called .closet-swoop-rail { animation: closet-rail-flash .65s var(--ease-expo) both; }
+  .closet-called.is-hop-next .closet-bot { animation: closet-hop-next .72s var(--ease-expo) both; }
+  .closet-called.is-hop-prev .closet-bot { animation: closet-hop-prev .72s var(--ease-expo) both; }
+  .closet-called:is(.is-hop-next, .is-hop-prev) .closet-bubble { animation: closet-bubble-pop .42s var(--ease-expo) .18s both; }
   .closet-called .cl-blink { animation: closet-blink 5.5s ease-in-out infinite; }
 }
 @keyframes closet-arrive { from { opacity: 0; } }
-@keyframes closet-fly { from { transform: translate(48px, 72px) rotate(8deg); opacity: 0; } 60% { transform: translate(8px, 14px) rotate(2deg); opacity: 1; } }
+@keyframes closet-fly {
+  0% { transform: translate(76px, -180px) scale(.74); opacity: 0; }
+  40% { opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes closet-rail-flash {
+  0% { opacity: 0; transform: rotate(-64deg) scaleX(0); }
+  35% { opacity: .9; transform: rotate(-64deg) scaleX(1.1); }
+  100% { opacity: 0; transform: rotate(-64deg) scaleX(1.3) translateX(-40px); }
+}
+@keyframes closet-hop-next {
+  0% { transform: translate(-180px, -16px) scale(.92); opacity: .75; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes closet-hop-prev {
+  0% { transform: translate(180px, -16px) scale(.92); opacity: .75; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes closet-bubble-pop { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* Opening sequence before entering AURA: red velvet curtains part, then C.L.O.S.E.T. glides to his top-right perch. */
+.aura-curtain-intro {
+  position: fixed; inset: 0; z-index: 900; display: grid; place-items: center; overflow: hidden;
+  cursor: pointer;
+}
+.aura-curtain-intro.is-open { pointer-events: none; }
+.aura-curtain-half {
+  position: absolute; top: 0; bottom: 0; width: 51%;
+  background:
+    repeating-linear-gradient(90deg, rgba(24, 2, 6, .42) 0 18px, rgba(164, 22, 44, .18) 18px 42px, rgba(24, 2, 6, .35) 42px 62px),
+    linear-gradient(180deg, #5e0817 0%, #8b0f24 38%, #540614 100%);
+  box-shadow: inset 0 0 48px rgba(18, 2, 6, .75);
+  transition: transform 760ms cubic-bezier(.76, 0, .24, 1);
+  will-change: transform;
+}
+.aura-curtain-half.is-left { left: 0; border-right: 4px solid #d9ad52; box-shadow: 12px 0 32px rgba(24, 2, 6, .6), inset -18px 0 28px rgba(24, 2, 6, .45); }
+.aura-curtain-half.is-right { right: 0; border-left: 4px solid #d9ad52; box-shadow: -12px 0 32px rgba(24, 2, 6, .6), inset 18px 0 28px rgba(24, 2, 6, .45); }
+.aura-curtain-intro.is-open .aura-curtain-half.is-left { transform: translateX(-102%); }
+.aura-curtain-intro.is-open .aura-curtain-half.is-right { transform: translateX(102%); }
+.aura-curtain-crest {
+  position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 10px;
+  color: #f8e3b2; text-align: center; transition: opacity 280ms ease, transform 380ms var(--ease-out);
+}
+.aura-curtain-crest strong { font: italic 700 clamp(34px, 6vw, 56px)/1 var(--font-display); letter-spacing: .16em; text-shadow: 0 4px 18px rgba(0, 0, 0, .55); }
+.aura-curtain-crest span { font: 700 11px/1 var(--font-ui); letter-spacing: .28em; text-transform: uppercase; color: #e2be72; }
+.aura-curtain-intro.is-open .aura-curtain-crest { opacity: 0; transform: scale(.94); }
+.aura-curtain-closet {
+  position: relative; z-index: 3; width: clamp(132px, 22vw, 184px); opacity: 0; transform: scale(.86) translateY(16px);
+  filter: drop-shadow(0 18px 26px rgba(32, 8, 8, .55));
+}
+.aura-curtain-intro.is-closet .aura-curtain-closet { animation: curtain-closet-open 720ms var(--ease-out) forwards; }
+@keyframes curtain-closet-open {
+  0% { opacity: 0; transform: scale(.86) translateY(16px); }
+  38% { opacity: 1; transform: scale(1) translateY(0); }
+  70% { opacity: 1; transform: scale(1) translateY(0); }
+  100% { opacity: 0; transform: translate(34vw, -36vh) scale(.42); }
+}
+.aura-curtain-intro.is-done { opacity: 0; transition: opacity 280ms ease; }
+@media (prefers-reduced-motion: reduce) {
+  .aura-curtain-intro { display: none; }
+}
 @keyframes closet-bob { 50% { translate: 0 5px; } }
 @keyframes closet-shade { 50% { scale: .8; } }
 @keyframes closet-blink { 0%, 94%, 100% { transform: translateY(0); } 97% { transform: translateY(14px); } }

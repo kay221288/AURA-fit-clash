@@ -194,6 +194,7 @@ export const MOODS = {
   scanning: { mode: 2, lid: 0.0, tilt: 0.0, brow: [0.87, 1.05, 0.92], left: 'chest', beam: 1 },
   mismatch: { mode: 3, lid: 0.40, tilt: 0, brow: [1.0, 0.76, 1.0], left: 'point', beam: 0, vee: 1, lidVee: 0.55 },
   verified: { mode: 4, lid: 0.0, tilt: 0.0, brow: [0.86, 1.05, 0.91], left: 'chef', beam: 0 },
+  judging: { mode: 3, lid: 0.52, tilt: 0.18, brow: [0.96, 0.80, 0.92], left: 'point', beam: 0, vee: 0.7, lidVee: 0.35 },
   retake: { mode: 0, lid: 1.0, tilt: -0.05, brow: [0.70, 0.86, 0.74], left: 'face', beam: 0 },
 };
 // A furious lid is a V (lidVee): it dips in the middle.

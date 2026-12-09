@@ -37,6 +37,24 @@ function poked(node) {
   }, 3600);
 }
 
+let hereTurn = 0;
+
+export function alreadyHere(node) {
+  if (!node) return;
+  const line = node.querySelector('.closet-line');
+  if (!line) return;
+  line.dataset.own ??= line.textContent;
+  say(node, dayLine('already_here', hereTurn));
+  hereTurn += 1;
+  node.classList.add('is-saying');
+  clearTimeout(hush);
+  hush = setTimeout(() => {
+    node.classList.remove('is-saying');
+    if (node.matches('.closet-stage') && line.dataset.own !== undefined) line.textContent = line.dataset.own;
+    delete line.dataset.own;
+  }, 3600);
+}
+
 let greeted = false; let calledAt = 0; let sulking = false; let pokes = 0;
 
 export function arrive() {
@@ -73,34 +91,62 @@ if (typeof document !== 'undefined') {
 }
 
 // The design preview has no server: any dress, or top and bottom, will do.
-function sample(turn, temp) {
+function sample(turn, weather) {
   const of = (kind) => (S.store.wardrobe || []).filter((item) => item.category === kind);
   const looks = [...of('dress').map((dress) => [dress]), ...of('top').flatMap((top) => of('bottom').map((bottom) => [top, bottom]))];
-  if (!looks.length) return { itemIds: [], line: dayLine('no_outfit') };
-  const cold = temp < 18 && of('outerwear')[0];
-  const look = [...looks[turn % looks.length], ...(cold ? [cold] : [])];
-  return { itemIds: look.map((item) => item.id), line: dayLine(cold ? 'cold' : 'today', turn), gap: of('shoes').length ? null : { line: dayLine('gap').replace('{piece}', 'pair of shoes').replace('{count}', looks.length) } };
+  const temp = weather?.temp; const rain = weather?.rain;
+  if (!looks.length) {
+    const reason = temp != null || rain != null ? 'weather_missing' : 'no_outfit';
+    return { itemIds: [], reason, line: dayLine(reason, turn) };
+  }
+  const coat = of('outerwear')[0];
+  const hasShoes = of('shoes').length > 0;
+  const look = [...looks[turn % looks.length]];
+  let reason = 'today';
+  if (temp != null && temp < 18) {
+    if (coat) { look.splice(1, 0, coat); reason = 'cold'; }
+    else reason = 'cold_missing';
+  } else if (temp != null && temp >= 28) {
+    reason = 'hot';
+  }
+  if (rain != null && rain >= 50) {
+    if (coat && hasShoes) {
+      if (!look.includes(coat)) look.splice(1, 0, coat);
+      reason = 'rain';
+    } else reason = 'rain_missing';
+  }
+  return { itemIds: look.map((item) => item.id), reason, line: dayLine(reason, turn), gap: hasShoes ? null : { line: dayLine('gap').replace('{piece}', 'pair of shoes').replace('{count}', looks.length) } };
 }
 
 async function dress(turn, paint) {
   const day = { ...S.closetDay, turn, busy: true, worn: false, note: '' };
   S.closetDay = day; paint();
-  try { Object.assign(day, isDemo ? sample(turn, day.weather?.temp) : await api(`/closet/today?${new URLSearchParams({ turn, ...day.weather })}`)); }
+  const params = new URLSearchParams({ turn });
+  if (day.weather?.temp != null) params.set('temp', day.weather.temp);
+  if (day.weather?.rain != null) params.set('rain', day.weather.rain);
+  try { Object.assign(day, isDemo ? sample(turn, day.weather) : await api(`/closet/today?${params}`)); }
   catch (error) { day.note = error.message; }
   day.busy = false; if (S.closetDay === day) paint();
 }
 
 async function checkWeather(paint) {
-  const day = S.closetDay;
+  const day = S.closetDay || { turn: 0 };
+  S.closetDay = day;
+  day.busy = true; day.note = ''; paint();
   try {
-    let found = { temp: 12 };
+    let found = { temp: 12, label: 'Light rain', rain: 70, place: 'Demo' };
     if (!isDemo) {
       const { coords } = await new Promise((ok, no) => navigator.geolocation.getCurrentPosition(ok, no, { timeout: 8000, maximumAge: 600000 }));
       found = await api(`/weather?lat=${coords.latitude.toFixed(2)}&lon=${coords.longitude.toFixed(2)}`);
     }
-    day.weather = { temp: found.temp, ...(found.rain != null && { rain: found.rain }) };
-    await dress(day.turn, paint);
-  } catch (error) { day.note = error.code ? 'Location is off, so no weather.' : error.message; paint(); }
+    day.weather = {
+      temp: found.temp,
+      ...(found.rain != null && { rain: found.rain }),
+      ...(found.label && { label: found.label }),
+      ...(found.place && { place: found.place }),
+    };
+    await dress(day.turn || 0, paint);
+  } catch (error) { day.busy = false; day.note = error.code ? 'Location is off, so no weather.' : error.message; paint(); }
 }
 
 export const wearLine = async (ids) => (isDemo ? dayLine('worn', ids.length) : (await api('/wears', { method: 'POST', json: { item_ids: ids } })).line);
@@ -109,9 +155,9 @@ export async function dayAction(action, paint) {
   const day = S.closetDay;
   S.closetGreet = null;
   if (action === 'closet-day-dress') return dress(0, paint);
+  if (action === 'closet-day-weather') return checkWeather(paint);
   if (!day || day.busy) return undefined;
   if (action === 'closet-day-another') return dress(day.turn + 1, paint);
-  if (action === 'closet-day-weather') return checkWeather(paint);
   day.busy = true; paint();
   try { day.line = await wearLine(day.itemIds); day.worn = true; day.note = ''; }
   catch (error) { day.note = error.message; }
@@ -119,16 +165,28 @@ export async function dayAction(action, paint) {
   return undefined;
 }
 
+function weatherBadge(weather) {
+  if (!weather || weather.temp == null) return '';
+  const parts = [`${Math.round(weather.temp)}°C`];
+  if (weather.label) parts.push(weather.label);
+  if (weather.rain != null && weather.rain >= 20) parts.push(`${Math.round(weather.rain)}% rain`);
+  if (weather.place) parts.push(weather.place);
+  return `<p class="closet-weather">${e(parts.join(' · '))}</p>`;
+}
+
 export function dayPanel() {
   const wardrobe = S.store.wardrobe || [];
-  if (!wardrobe.length) return '';
   const day = S.closetDay;
   const off = day?.busy ? 'disabled' : '';
   const button = (action, label, extra = off, kind = '') => `<button type="button" class="button ${kind}" data-action="closet-day-${action}" ${extra}>${label}</button>`;
   const note = day?.note ? `<p role="alert">${e(day.note)}</p>` : '';
-  if (!day?.itemIds) return `<div class="closet-day">${button('dress', 'Dress me', off, 'primary')}${note}</div>`;
+  if (!day?.itemIds) {
+    return `<div class="closet-day"><div>${wardrobe.length ? button('dress', 'Dress me', off, 'primary') : ''}${button('weather', 'Weather', off)}</div>${note}</div>`;
+  }
   const pieces = day.itemIds.map((id) => wardrobe.find((item) => item.id === id)).filter(Boolean);
-  return `<div class="closet-day is-look"><ul>${pieces.map((item) => `<li>${item.image_url ? `<img src="${e(item.image_url)}" alt="">` : I('Wardrobe', 22)}<small>${e(item.name)}</small></li>`).join('')}</ul>
+  const weather = weatherBadge(day.weather);
+  const missing = ['cold_missing', 'rain_missing', 'weather_missing'].includes(day.reason);
+  return `<div class="closet-day is-look">${weather}${pieces.length ? `<ul>${pieces.map((item) => `<li>${item.image_url ? `<img src="${e(item.image_url)}" alt="">` : I('Wardrobe', 22)}<small>${e(item.name)}</small></li>`).join('')}</ul>` : ''}
   ${[day.memory, day.gap?.line].filter(Boolean).map((text) => `<p>${e(text)}</p>`).join('')}${note}
-  <div>${pieces.length ? button('wear', day.worn ? `${I('Check', 14)} Noted` : 'Wearing this', day.worn ? 'disabled' : off, 'primary') + button('another', 'Another') : ''}${day.weather || !pieces.length ? '' : button('weather', 'Check weather')}</div></div>`;
+  <div>${pieces.length ? button('wear', day.worn ? `${I('Check', 14)} Noted` : 'Wearing this', day.worn ? 'disabled' : off, 'primary') + button('another', 'Another') : ''}${missing ? '<button type="button" class="button primary" data-modal="add-item">Add a piece</button>' : ''}${day.weather ? '' : button('weather', 'Weather')}</div></div>`;
 }

@@ -4,9 +4,10 @@ import { challengeSheetBody, ranksPanel } from './challenges.js';
 import { CATEGORIES, MAX_PHOTOS } from '../lib/pieceQueue.js';
 import { AI_PROVIDERS, aiKey } from '../lib/aiKey.js';
 import { confetti, howToBody } from './guide.js';
-import { duelDoneBody, duelUnlockBody, tutorialDoneBody, tutorialOn } from './tutorial.js';
+import { duelDoneBody, duelUnlockBody, tutorialDoneBody, tutorialOn, tutorialPair } from './tutorial.js';
 import { COPY, calibrationBody } from './calibration.js';
 import { closetSheetBody, heldShot } from './closet.js';
+import { styleDiary } from './profile.js';
 import { keptToday } from '../lib/seal.js';
 import { EXPRESSIONS, closet2dTag } from '../lib/closet2d.js';
 
@@ -52,9 +53,15 @@ function renderModal() {
     return sheet('zoom-sheet', 'zoom-title', row?.winnerImage ? `<h2 id="zoom-title" class="sr-only">${e(row.challenge)}: your winning look</h2><img src="${e(row.winnerImage)}" alt="${e(row.challenge)}: your winning look, full size" data-no-develop>` : '<h2 id="zoom-title">That look is no longer on the runway.</h2>');
   }
   if (S.modal === 'zoom') {
-    const look = (S.store.entries || []).find((entry) => entry.id === S.sheetId);
-    return sheet('zoom-sheet', 'zoom-title', look?.image ? `<h2 id="zoom-title" class="sr-only">${e(look.name)}’s look</h2><img src="${e(look.image)}" alt="${e(look.name)}’s look, full size" data-no-develop>` : '<h2 id="zoom-title">That look is no longer on the runway.</h2>');
+    const entry = (S.store.entries || []).find((row) => row.id === S.sheetId);
+    const practice = (S.store.practiceLooks || {})[S.sheetId];
+    const tut = tutorialPair();
+    const tutLook = tut && (tut.left?.id === S.sheetId ? tut.left : tut.right?.id === S.sheetId ? tut.right : null);
+    const image = entry?.image || practice?.image || tutLook?.image || '';
+    const who = entry?.name || practice?.title || tutLook?.name || 'Look';
+    return sheet('zoom-sheet', 'zoom-title', image ? `<h2 id="zoom-title" class="sr-only">${e(who)}’s look</h2><img src="${e(image)}" alt="${e(who)}’s look, full size" data-no-develop>` : '<h2 id="zoom-title">That look is no longer on the runway.</h2>');
   }
+  if (S.modal === 'style-diary') return sheet('diary-modal', 'mirror-title', styleDiary());
   if (S.modal === 'new-password') return sheet('form-modal', 'new-password-title', `<h2 id="new-password-title">Set a new password</h2><form class="form-stack" id="new-password-form"><label>New password<input name="password" type="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters" autofocus></label><button class="button primary" type="submit">Save password ${I('Arrow', 16)}</button></form>`);
   if (S.modal === 'daily-fit') return sheet('form-modal daily-fit-modal', 'daily-fit-title', dailyFitBody());
   if (S.modal === 'how-to') return sheet('form-modal howto-modal', 'howto-title', howToBody());

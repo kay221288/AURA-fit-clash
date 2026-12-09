@@ -1,7 +1,8 @@
 import { S } from '../state.js';
 import { e, I, plural } from '../lib/ui.js';
 import { isWhole } from '../lib/fit.js';
-import { EXPRESSIONS, closet2dTag } from '../lib/closet2d.js';
+import { EXPRESSIONS, MOOD_FACES, closet2dTag } from '../lib/closet2d.js';
+import { getDemoWeather, matchWardrobeWeather } from '../lib/wardrobeWeather.js';
 
 const FILTERS = ['All pieces', 'Top', 'Bottom', 'Dress', 'Shoes', 'Outerwear', 'Accessory'];
 const EMPTY_NAMES = { Top: 'tops', Bottom: 'bottoms', Dress: 'dresses', Shoes: 'shoes', Outerwear: 'outerwear', Accessory: 'accessories' };
@@ -38,6 +39,35 @@ function emptyShelf(wardrobe, query) {
   return `<div class="empty-state" id="empty-${noun}">${curious()}<strong>No ${noun} yet.</strong><span>Add ${noun} to style them into a look.</span><button class="button primary" data-modal="add-item" data-id="${e(S.filter.toLowerCase())}">Add ${noun} ${I('Arrow', 15)}</button></div>`;
 }
 
+const SPEAKER_ICON = '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3L12 5v14l-5-4.5H4z"/><path class="mute-waves" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/><path class="mute-cross" d="m16 9.5 5 5m0-5-5 5"/></svg>';
+const PLAY_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>';
+
+const IDLE_PROPS = `<div class="wardrobe-idle-props" aria-hidden="true">
+  <svg class="idle-prop prop-swatch" viewBox="0 0 46 46"><g transform="translate(8 38)"><rect class="sw-card sw-1" x="0" y="-30" width="12" height="30" rx="2.5" fill="#2c1816" stroke="#e3bf76" stroke-width="1"/><rect class="sw-card sw-2" x="0" y="-30" width="12" height="30" rx="2.5" fill="#8f1828" stroke="#e3bf76" stroke-width="1"/><rect class="sw-card sw-3" x="0" y="-30" width="12" height="30" rx="2.5" fill="#e3bf76" stroke="#7a4c18" stroke-width="1"/><rect class="sw-card sw-4" x="0" y="-30" width="12" height="30" rx="2.5" fill="#f7e8d6" stroke="#c89a4b" stroke-width="1"/><circle cx="6" cy="-4" r="2" fill="#e3bf76"/></g></svg>
+  <svg class="idle-prop prop-loupe" viewBox="0 0 40 40"><circle cx="17" cy="17" r="10.5" fill="rgba(255,244,218,.28)" stroke="#d9ad52" stroke-width="2.6"/><circle cx="17" cy="17" r="7.5" fill="none" stroke="#fff4d6" stroke-width="1" stroke-dasharray="6 14"/><line x1="25" y1="25" x2="35" y2="35" stroke="#8a5a1e" stroke-width="3.6" stroke-linecap="round"/></svg>
+  <svg class="idle-prop prop-hanger" viewBox="0 0 42 42"><path d="M10 28a14 14 0 1 1 22-4" fill="none" stroke="#e3bf76" stroke-width="2" stroke-dasharray="4 4" stroke-linecap="round"/><path class="lint-spark" d="M31 11l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="#fff2c8"/></svg>
+  <svg class="idle-prop prop-tape" viewBox="0 0 76 18"><rect x="2" y="4" width="72" height="10" rx="2" fill="#efd089" stroke="#8a5a1e" stroke-width="1.2"/><path d="M10 4v4M18 4v6M26 4v4M34 4v6M42 4v4M50 4v6M58 4v4M66 4v6" stroke="#6b3e14" stroke-width="1.2"/></svg>
+  <svg class="idle-prop prop-bowtie" viewBox="0 0 36 22"><path d="M18 11 5 4v14zM18 11l13-7v14z" fill="#9e1b24" stroke="#f5d88e" stroke-width="1.2"/><circle cx="18" cy="11" r="2.8" fill="#5e0d14"/><path class="bow-glint" d="M29 2l1.2 3.2L33.5 6.5l-3.3 1.2L29 11l-1.2-3.3-3.3-1.2 3.3-1.3z" fill="#fff4d6"/></svg>
+</div>`;
+
+function weatherStylistCard(wardrobe) {
+  const w = S.wardrobeWeather || getDemoWeather();
+  if (!w || w.status === 'loading') {
+    const bot = `<div class="weather-stylist-bot wardrobe-idle-stage" title="Tap C.L.O.S.E.T."><closet-3d mood="idle" data-who="wardrobe-weather" aria-hidden="true">${closet2dTag('idle', { play: true, who: '2d-wardrobe-weather' })}</closet-3d>${IDLE_PROPS}</div>`;
+    return `<section class="weather-stylist is-loading" aria-label="C.L.O.S.E.T. Weather Stylist">${bot}<div class="weather-stylist-copy"><span class="weather-stylist-eyebrow">TODAY'S FORECAST</span><p class="weather-stylist-line">C.L.O.S.E.T. is reading the sky…</p></div></section>`;
+  }
+  const result = matchWardrobeWeather(wardrobe, w);
+  const meta = [result.label, w.wind ? `${w.wind} km/h wind` : '', w.precipitation > 0 ? `${w.precipitation} mm` : '', w.place || ''].filter(Boolean).join(' · ');
+  const missingCat = result.missing[0] && ['outerwear', 'shoes', 'top', 'bottom', 'dress'].includes(result.missing[0]) ? result.missing[0] : '';
+  const piecesHtml = result.ok
+    ? `<ul class="weather-stylist-picks" aria-label="Recommended outfit">${result.pieces.map((item) => `<li><button type="button" data-modal="piece" data-id="${e(item.id)}" aria-label="${e(item.name)}">${item.image_url ? `<img src="${e(item.image_url)}" alt="" loading="lazy" decoding="async">` : I('Wardrobe', 18)}<span>${e(item.name)}</span></button></li>`).join('')}</ul>`
+    : `<button type="button" class="button primary weather-upload-cta" data-modal="add-item" data-id="${e(missingCat)}">${I('Plus', 15)} UPLOAD MISSING PIECE</button>`;
+  const bot = `<div class="weather-stylist-bot wardrobe-idle-stage" title="Tap C.L.O.S.E.T."><closet-3d mood="${e(result.mood)}" data-who="wardrobe-weather" aria-hidden="true">${closet2dTag(MOOD_FACES[result.mood] || 'idle', { play: true, who: '2d-wardrobe-weather' })}</closet-3d>${IDLE_PROPS}</div>`;
+  const controls = `<div class="weather-stylist-audio"><button type="button" class="weather-icon-btn" data-action="weather-audio-play" data-audio="${e(result.audio)}" aria-label="Play C.L.O.S.E.T. forecast voice" title="Play voice">${PLAY_ICON}</button><button type="button" class="weather-icon-btn weather-mute" data-action="weather-audio-mute" data-audio="${e(result.audio)}" aria-label="${w.muted ? 'Unmute forecast voice' : 'Mute forecast voice'}" aria-pressed="${Boolean(w.muted)}" title="${w.muted ? 'Unmute' : 'Mute'}">${SPEAKER_ICON}</button></div>`;
+  const note = w.audioNote ? `<small class="weather-audio-note">${e(w.audioNote)}</small>` : '';
+  return `<section class="weather-stylist is-${result.ok ? 'ok' : 'missing'}" data-weather-state="${e(result.state)}" aria-label="C.L.O.S.E.T. Weather Stylist">${bot}<div class="weather-stylist-copy"><div class="weather-stylist-top"><span class="weather-stylist-eyebrow">TODAY'S FORECAST · ${e(w.temp)}°C</span><span class="weather-stylist-meta">${e(meta)}</span></div><p class="weather-stylist-line">${e(result.line)}</p>${note}</div><div class="weather-stylist-side">${piecesHtml}${controls}</div></section>`;
+}
+
 function wardrobePage() {
   const wardrobe = S.store.wardrobe;
   const sort = SORTS[S.wardrobeSort] ? S.wardrobeSort : 'newest';
@@ -50,7 +80,7 @@ function wardrobePage() {
   const chips = FILTERS.map((name) => `<button class="${S.filter === name ? 'chosen' : ''}" data-filter="${e(name)}" aria-pressed="${S.filter === name}">${e(name)}</button>`).join('');
   const options = Object.entries(SORTS).map(([key, label]) => `<option value="${key}" ${sort === key ? 'selected' : ''}>${label}</option>`).join('');
   const addTile = `<button class="add-tile" data-modal="add-item" data-id="${e(category)}">${I('Plus', 28)}<span>Add piece</span></button>`;
-  return `<div class="page wardrobe-page"><header class="wardrobe-head"><div class="room-board"><h1>My Wardrobe</h1></div><label class="wardrobe-search">${I('Search', 17)}<span class="sr-only">Search your wardrobe</span><input id="wardrobe-search" type="search" placeholder="Search your wardrobe" value="${e(S.wardrobeQuery || '')}" autocomplete="off"></label></header><section class="wall-case" aria-label="Your pieces"><div class="wardrobe-toolbar"><div class="filter-pills" role="group" aria-label="Filter by category">${chips}<span class="chip-ink" aria-hidden="true"></span></div><label class="wardrobe-sort"><span>Sort:</span><select id="wardrobe-sort">${options}</select></label><div class="page-actions"><button class="button primary" data-modal="add-item">${I('Plus', 16)} Add a piece</button></div></div><p class="sr-only" aria-live="polite">${plural(count, 'piece')}</p><div class="wardrobe-grid">${(S.saving || []).map(savingCard).join('')}${sorted.map((item, index) => wardrobeCard(item, index, shown(item))).join('')}${filled ? addTile : emptyShelf(wardrobe, query)}</div></section></div>`;
+  return `<div class="page wardrobe-page"><header class="wardrobe-head"><div class="room-board"><h1>My Wardrobe</h1></div><label class="wardrobe-search">${I('Search', 17)}<span class="sr-only">Search your wardrobe</span><input id="wardrobe-search" type="search" placeholder="Search your wardrobe" value="${e(S.wardrobeQuery || '')}" autocomplete="off"></label></header>${weatherStylistCard(wardrobe)}<section class="wall-case" aria-label="Your pieces"><div class="wardrobe-toolbar"><div class="filter-pills" role="group" aria-label="Filter by category">${chips}<span class="chip-ink" aria-hidden="true"></span></div><label class="wardrobe-sort"><span>Sort:</span><select id="wardrobe-sort">${options}</select></label><div class="page-actions"><button class="button primary" data-modal="add-item">${I('Plus', 16)} Add a piece</button></div></div><p class="sr-only" aria-live="polite">${plural(count, 'piece')}</p><div class="wardrobe-grid">${(S.saving || []).map(savingCard).join('')}${sorted.map((item, index) => wardrobeCard(item, index, shown(item))).join('')}${filled ? addTile : emptyShelf(wardrobe, query)}</div></section></div>`;
 }
 
 

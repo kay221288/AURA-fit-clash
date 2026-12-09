@@ -124,9 +124,30 @@
       "It's cold. A coat, not a cry for help.",
       "Layer up, darling. Goosebumps clash."
     ],
+    "cold_missing": [
+      "It's freezing and you own zero coats. Bold, reckless, tragic.",
+      "Not a single coat in this archive. Shivering is not a silhouette."
+    ],
+    "hot": [
+      "It's sweltering. Keep it light and let the fabric breathe.",
+      "Heatwave rules, darling: minimal layers, maximum drama."
+    ],
     "rain": [
       "Rain is coming. Protect the shoes.",
       "Wet forecast. Leave the suede ego home."
+    ],
+    "rain_missing": [
+      "Rain is coming and you're missing rain gear. Add a coat or shoes, darling.",
+      "A downpour with no outerwear? Couture does not survive soggy."
+    ],
+    "weather_missing": [
+      "I checked the sky, darling, and your wardrobe has nothing to wear for it.",
+      "The forecast is ready. Your wardrobe is not. Add a piece."
+    ],
+    "already_here": [
+      "I am already right here, darling. Open your eyes.",
+      "You called? I haven't moved an inch.",
+      "Two of me would be a gift, darling, but one is plenty."
     ],
     "forgotten": [
       "{piece} misses you. Tragically.",
@@ -163,5 +184,18 @@
       "Fine. I was mid-sentence.",
       "Rude. I had more."
     ]
-  }
+  },
+  "pendingVoice": [
+    "I am already right here, darling. Open your eyes.",
+    "You called? I haven't moved an inch.",
+    "Two of me would be a gift, darling, but one is plenty.",
+    "It's freezing and you own zero coats. Bold, reckless, tragic.",
+    "Not a single coat in this archive. Shivering is not a silhouette.",
+    "It's sweltering. Keep it light and let the fabric breathe.",
+    "Heatwave rules, darling: minimal layers, maximum drama.",
+    "Rain is coming and you're missing rain gear. Add a coat or shoes, darling.",
+    "A downpour with no outerwear? Couture does not survive soggy.",
+    "I checked the sky, darling, and your wardrobe has nothing to wear for it.",
+    "The forecast is ready. Your wardrobe is not. Add a piece."
+  ]
 }
