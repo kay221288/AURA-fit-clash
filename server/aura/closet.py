@@ -283,8 +283,10 @@ def parse_voice_command(transcript: str) -> dict[str, Any]:
     if not text:
         return {"intent": "wake"}
 
-    # Strip wake word prefix if still present
-    for prefix in ("hey closet", "hi closet", "hello closet", "ok closet", "okay closet", "closet"):
+    # Strip wake word prefix if still present (including common speech-recognition mis-transcriptions)
+    wake_names = ("closet", "closest", "close it", "clauset", "clozet", "claus it", "claws it", "cosette", "c.l.o.s.e.t", "c l o s e t")
+    prefixes = tuple(f"{lead} {name}".strip() for lead in ("hey", "hi", "hello", "ok", "okay", "a", "") for name in wake_names)
+    for prefix in prefixes:
         if text == prefix:
             return {"intent": "wake"}
         if text.startswith(prefix + " ") or text.startswith(prefix + ","):
@@ -300,6 +302,8 @@ def parse_voice_command(transcript: str) -> dict[str, Any]:
     if any(phrase in text for phrase in ("light mode", "lights on", "day mode", "bright mode")):
         return {"intent": "dark", "value": False}
     if any(word in text for word in ("music", "song", "track", "playlist", "soundtrack", "beat")):
+        if any(f" {w} " in f" {text} " for w in ("stop", "pause", "off", "mute", "quiet", "silence", "kill", "end")):
+            return {"intent": "music", "action": "stop"}
         return {"intent": "music"}
     if any(word in text for word in ("weather", "forecast", "rain", "raining", "temperature", "cold outside", "hot outside", "umbrella")):
         return {"intent": "weather"}

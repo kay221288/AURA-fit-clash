@@ -137,7 +137,10 @@ def test_parse_voice_command_handles_natural_phrasing_and_color():
     assert coat == {"intent": "dress", "color": "black", "category": "outerwear"}
     assert closet.parse_voice_command("hey closet is it raining outside")["intent"] == "weather"
     assert closet.parse_voice_command("hey closet dim the lights") == {"intent": "dark", "value": True}
-    assert closet.parse_voice_command("hey closet switch the song")["intent"] == "music"
+    assert closet.parse_voice_command("hey closet switch the song") == {"intent": "music"}
+    assert closet.parse_voice_command("hey closet stop music") == {"intent": "music", "action": "stop"}
+    assert closet.parse_voice_command("hey closest turn off the music") == {"intent": "music", "action": "stop"}
+    assert closet.parse_voice_command("hey c.l.o.s.e.t. play music") == {"intent": "music"}
     assert closet.parse_voice_command("hey closet go to wardrobe") == {"intent": "navigate", "view": "Wardrobe"}
     assert closet.parse_voice_command("hey closet go away")["intent"] == "dismiss"
 
