@@ -193,7 +193,18 @@ def test_delta_is_positive_int(winner, loser):
     (None, [f"lesson:c1-l{n}" for n in range(1, 7)], False),  # lessons without the exam
     ({"aura_points": 5000}, ["exam:c10"], False),
 ])
-def test_clash_opens_after_chapter_one(profile, paid, expected):
+def test_vote_opens_after_chapter_one(profile, paid, expected):
+    assert rules.vote_open(profile, paid) is expected
+
+
+@pytest.mark.parametrize("profile, paid, expected", [
+    ({}, ["exam:c2"], True),
+    ({"clash_grandfathered": True}, [], True),
+    ({}, ["exam:c1"], False),
+    ({"placement_passed": True}, [], False),
+    (None, [f"lesson:c2-l{n}" for n in range(1, 7)], False),
+])
+def test_clash_opens_after_chapter_two(profile, paid, expected):
     assert rules.clash_open(profile, paid) is expected
 
 

@@ -2,14 +2,14 @@ import { Idiomorph } from 'idiomorph';
 import { readLocation, urlFor } from './lib/router.js';
 import { enterDialog, leaveDialog, trapTab } from './lib/a11y.js';
 import { hideVeil, showVeil } from './lib/coachVeil.js';
-import { coachDock, coachPlan, currentStep, duelStep, duelTutorialOn, readDuelTutorial, readTutorial, saveDuelTutorial, saveTutorial, tutorialOn } from './views/tutorial.js';
+import { coachDialogue, coachDock, coachPlan, currentStep, duelStep, duelTutorialOn, readDuelTutorial, readTutorial, saveDuelTutorial, saveTutorial, tutorialOn } from './views/tutorial.js';
 import { crownBeat, develop, flip, fly, flyAura, forecast, pointerEffects, reduced, touchTilt } from './lib/motion.js';
 import { hasSupabaseConfig, supabase } from './lib/supabase.js';
 import { api, apiBlob, loadAuraState, subscribeToAura } from './lib/api.js';
 import { demoGrant, demoSplit, demoStore, isDemo } from './lib/demoStore.js';
 import { alreadyHere, arrive, dayAction, sendAway, wearLine } from './lib/closetDay.js';
-import { initTheme, playMenuVoice, stopMusic, toggleDarkMode, toggleMusic } from './lib/closetMenu.js';
-import { VOICE_REPLY, initVoiceCommands, pickStyledLook, toggleVoiceListening } from './lib/closetVoiceCmd.js';
+import { initTheme, nextMusic, playMenuVoice, prevMusic, speakClosetLine, stopMusic, toggleDarkMode, toggleMusic } from './lib/closetMenu.js';
+import { VOICE_REPLY, initVoiceCommands, pickStyledLook, showPill, toggleVoiceListening } from './lib/closetVoiceCmd.js';
 import { loadWardrobeWeather, playWeatherAudio, toggleWeatherMute } from './lib/wardrobeWeather.js';
 import { syncWardrobeIdle } from './lib/wardrobeIdle.js';
 import { keptToday, playStamp, sealArt, sealFace } from './lib/seal.js';
@@ -39,11 +39,11 @@ import { AI_PROVIDERS, aiKey, clearAiKey, saveAiKey } from './lib/aiKey.js';
 import { NAV_LABELS, S, TAB_FEATURE, closetOpen, enterOpen, featureOpen, viewOpen, views } from './state.js';
 import { clearShot, openMirror, snapMirror, syncMirror } from './lib/liveMirror.js';
 import { e, I, sparkle, avatar, levelOf, atTop } from './lib/ui.js';
-import { wardrobePage } from './views/wardrobe.js';
+import { wardrobePage, wardrobeFloatingCloset } from './views/wardrobe.js';
 import { challengesPage, countdown } from './views/challenges.js';
 import { battlePage, getMatchup } from './views/battle.js';
 import { leaderboardPage, historyPage } from './views/ranked.js';
-import { profilePage, diaryCallButton, flipCard, unflipCards } from './views/profile.js';
+import { profilePage, flipCard, unflipCards } from './views/profile.js';
 import { learnPage } from './views/school.js';
 import { closetCallButton, closetCalled, closetForm, closetPicker, closetStage, rackReady } from './views/closet.js';
 import { RACK_MAX, demoScan, rackPieces } from './lib/closet.js';
@@ -411,10 +411,9 @@ function render() {
     <main class="main-area" id="main-content"><header class="topbar">
 
       <span class="mobile-brand">AURA <i>Fit &amp; Clash</i></span><div class="topbar-spacer"></div>
-      <label class="search-box">${I('Search', 17)}<input id="theme-search" type="search" placeholder="Search challenges…" aria-label="Search challenges" value="${e(S.query)}"></label><button class="search-jump" data-action="search" aria-label="Search challenges">${I('Search', 19)}</button>
       <button class="spark-button" aria-label="Play a round" title="Play a round" data-view="Battle">${sparkle()}</button>
       <span class="avatar-wrap"><button class="avatar-button" data-action="profile" aria-label="Open profile, level ${levelOf(S.store).level}">${avatar(S.store.avatarPath, S.store.name)}</button><span class="level-pip" aria-hidden="true">${levelOf(S.store).level}</span></span>
-    </header><div class="content-wrap view-enter" id="page-${pageKey()}">${renderPage()}</div>${diaryCallButton()}${closetCallButton()}${closetCalled()}${coachDock()}${mobileTabs()}</main>
+    </header><div class="content-wrap view-enter" id="page-${pageKey()}">${renderPage()}</div>${closetCallButton()}${closetCalled()}${S.view === 'Wardrobe' ? wardrobeFloatingCloset() : ''}${coachDock()}${mobileTabs()}</main>
     ${fitNotices()}${S.modal ? renderModal() : ''}<div id="toast-region" aria-live="polite" data-keep></div>
   </div>`);
   afterRender();
@@ -512,8 +511,8 @@ function coachAfterRender() {
   const plan = coachPlan(step);
   const holes = plan?.holes ? [...root.querySelectorAll(plan.holes)] : [];
   const target = plan?.point ? root.querySelector(plan.point) : null;
-  // The page is never locked: he only points. A wanted target that isn't on screen yet sends him off.
-  if (plan && (holes.length || !plan.holes)) showVeil(target); else hideVeil();
+  // The page is never locked: he only points and speaks via his own dialogue bubble.
+  if (plan && (holes.length || !plan.holes)) showVeil(target, coachDialogue()); else hideVeil();
   // data-js-* survives morphs, so the ring's pulse keeps going across re-renders
   root.querySelectorAll('[data-js-coach]').forEach((node) => { if (node !== target) delete node.dataset.jsCoach; });
   if (!target || target.dataset.jsCoach) return;
@@ -834,16 +833,67 @@ async function actionClick(event, node) {
     if (S.closetMenuOpen && !S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; arrive(); }
     render();
   }
-  else if (action === 'closet-menu-weather') {
+  else if (action === 'closet-menu-weather' || action === 'open-weather-modal') {
     S.closetMenuOpen = false;
-    if (S.view === 'Wardrobe') { loadWardrobeWeather(render, { force: true }); }
-    if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; arrive(); render(); }
-    dayAction('closet-day-weather', paintCalled);
+    S.modal = 'weather-stylist';
+    render();
+    loadWardrobeWeather(render, { force: true });
+  }
+  else if (action === 'closet-menu-audit' || action === 'closet-audit') {
+    S.closetMenuOpen = false;
+    runAuditAction();
+  }
+  else if (action === 'closet-menu-critic' || action === 'closet-critic-toggle') {
+    S.closetMenuOpen = false;
+    S.criticMode = !S.criticMode;
+    S.criticPick = [];
+    S.criticResult = null;
+    if (S.criticMode) {
+      S.closetDay = null;
+      S.closetGreet = { line: 'Tap 2–3 pieces in your wardrobe for a CIELAB color verdict, darling.', face: 'ready' };
+      if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; }
+      if (S.view !== 'Wardrobe') go('Wardrobe');
+      else render();
+    } else {
+      render();
+    }
+  }
+  else if (action === 'critic-pick') {
+    const id = node.dataset.id;
+    if (!id) return;
+    const cur = S.criticPick || [];
+    S.criticPick = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur.slice(-2), id];
+    S.criticResult = null;
+    if (S.criticPick.length < 2) {
+      S.closetDay = null;
+      S.closetGreet = {
+        line: S.criticPick.length === 1 ? '1 selected—tap one more piece for the verdict.' : 'Tap 2–3 pieces in your wardrobe for a CIELAB color verdict, darling.',
+        face: 'ready',
+      };
+      if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; }
+      render();
+    } else {
+      runCriticCheck();
+    }
+  }
+  else if (action === 'critic-swap') {
+    const rep = node.dataset.replace;
+    const wit = node.dataset.with;
+    if (rep && wit) {
+      S.criticPick = (S.criticPick || []).map((id) => (id === rep ? wit : id));
+      render();
+      runCriticCheck();
+    }
   }
   else if (action === 'closet-menu-dress') {
     S.closetMenuOpen = false;
     if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; arrive(); render(); }
     dayAction('closet-day-dress', paintCalled);
+  }
+  else if (action === 'closet-menu-diary') {
+    S.closetMenuOpen = false;
+    S.modal = 'style-diary';
+    render();
   }
   else if (action === 'closet-menu-music') {
     S.closetMenuOpen = false;
@@ -867,11 +917,23 @@ async function actionClick(event, node) {
     if (on) toast('Listening — say "Hey CLOSET" anytime.');
     render();
   }
-  else if (action === 'closet-dismiss') sendAway(dismissCloset);
+  else if (action === 'closet-dismiss') {
+    S.criticMode = false;
+    S.criticPick = [];
+    S.criticResult = null;
+    sendAway(dismissCloset);
+  }
   else if (action === 'closet-mute') toggleMute();
   else if (action.startsWith('closet-day-')) dayAction(action, paintCalled);
   else if (action === 'closet-wear-rack') wearLine(S.rack).then(toast, showError);
-  else if (action === 'weather-audio-play') playWeatherAudio(node.dataset.audio, render);
+  else if (action === 'weather-audio-play') {
+    const line = node.dataset.line;
+    if (line && !isDemo && S.session?.access_token) {
+      speakClosetLine(line, node.dataset.audio, S.session.access_token);
+    } else {
+      playWeatherAudio(node.dataset.audio, render);
+    }
+  }
   else if (action === 'weather-audio-mute') toggleWeatherMute(node.dataset.audio, render);
   else if (action === 'weather-refresh') loadWardrobeWeather(render, { force: true });
   else if (action === 'profile') go('Profile');
@@ -1499,8 +1561,96 @@ initCalibration({
   startTutorial: startTutorialAfterQuiz,
 });
 
-function runVoiceCommand(cmd) {
+function sayWithVoice(line, fallbackAudio = null) {
+  speakClosetLine(line, fallbackAudio, isDemo ? null : S.session?.access_token);
+}
+
+function demoAudit(wardrobe) {
+  const items = wardrobe || [];
+  if (!items.length) return { status: 'empty', line: "An empty archive? Minimalism has gone too far, darling. Upload your staples." };
+  const cats = items.reduce((acc, i) => { const c = String(i.category || '').toLowerCase(); acc[c] = (acc[c] || 0) + 1; return acc; }, {});
+  if ((cats.top || 0) >= 3 && !cats.bottom) return { status: 'gap', line: `${cats.top} tops and zero trousers or skirts—we're building a house with no foundation, darling.` };
+  if (!cats.shoes && ((cats.top || 0) + (cats.dress || 0)) >= 2) return { status: 'gap', line: 'Gorgeous silhouettes, zero shoes. Are we floating down the runway barefoot?' };
+  return { status: 'balanced', line: `Balanced capsule across ${items.length} pieces, darling. The foundation holds.` };
+}
+
+async function runAuditAction() {
+  let res;
+  if (!isDemo && S.session?.access_token) {
+    try { res = await api('/api/closet/audit'); } catch { res = demoAudit(S.store?.wardrobe); }
+  } else {
+    res = demoAudit(S.store?.wardrobe);
+  }
+  S.closetDay = null;
+  S.closetGreet = { line: res.line, face: res.status === 'balanced' ? 'verified' : 'judging' };
+  if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; }
+  sayWithVoice(res.line);
+  render();
+}
+
+function demoCritic(selected, wardrobe) {
+  if (selected.length < 2) return { ok: false, score: 0, line: 'Pick at least two pieces, darling.' };
+  const neutrals = new Set(['black', 'charcoal', 'grey', 'gray', 'white', 'ivory', 'cream', 'beige', 'camel', 'brown', 'navy', 'denim']);
+  const isNeutral = (item) => [...neutrals].some((n) => `${item.color || ''} ${item.name || ''}`.toLowerCase().includes(n));
+  const allNeutral = selected.every(isNeutral);
+  const hasNeutral = selected.some(isNeutral);
+  const score = allNeutral ? 92 : hasNeutral ? 88 : 64;
+  const swap = !hasNeutral && wardrobe.find((w) => !selected.some((s) => s.id === w.id) && w.category === selected[1]?.category && isNeutral(w));
+  const line = score >= 88
+    ? `${score}/100 — Neutral-anchored harmony. Effortless cohesion, darling.`
+    : swap
+      ? `${score}/100 — Two bold shades fighting. Swap ${selected[1].name} for ${swap.name} and thank me later.`
+      : `${score}/100 — High-contrast tension, darling. Anchor one piece with a neutral.`;
+  return {
+    ok: true,
+    score,
+    line,
+    swap: swap ? { replaceId: selected[1].id, replaceName: selected[1].name, withId: swap.id, withName: swap.name } : null,
+  };
+}
+
+async function runCriticCheck() {
+  const ids = S.criticPick || [];
+  if (ids.length < 2) return;
+  const wardrobe = S.store?.wardrobe || [];
+  let res;
+  if (!isDemo && S.session?.access_token) {
+    try { res = await api('/api/closet/critic', { method: 'POST', body: { item_ids: ids } }); } catch { res = null; }
+  }
+  if (!res) {
+    const selected = ids.map((id) => wardrobe.find((w) => w.id === id)).filter(Boolean);
+    res = demoCritic(selected, wardrobe);
+  }
+  S.criticResult = res;
+  S.closetDay = null;
+  S.closetGreet = { line: res.line, face: res.face || (res.score >= 88 ? 'verified' : res.score >= 74 ? 'ready' : 'judging') };
+  if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; }
+  sayWithVoice(res.line);
+  render();
+}
+
+async function runHistoryAction(mode = 'auto') {
+  const wardrobe = S.store?.wardrobe || [];
+  let res;
+  if (!isDemo && S.session?.access_token) {
+    try { res = await api(`/api/closet/history?mode=${encodeURIComponent(mode)}`); } catch { res = null; }
+  }
+  if (!res) {
+    const hero = wardrobe[wardrobe.length - 1];
+    res = hero
+      ? { kind: 'comeback', itemIds: [hero.id], face: 'ready', line: `Comeback tour for ${hero.name}—it's been gathering dust in the back row.` }
+      : { kind: 'none', itemIds: [], face: 'idle', line: 'No pieces in your archive yet, darling.' };
+  }
+  S.closetDay = res.itemIds?.length ? { turn: 0, itemIds: res.itemIds, line: res.line, reason: res.kind } : null;
+  S.closetGreet = { line: res.line, face: res.face || 'ready' };
+  if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; }
+  sayWithVoice(res.line);
+  render();
+}
+
+async function runVoiceCommand(cmd) {
   S.closetMenuOpen = false;
+  if (!cmd) return;
   if (cmd.intent === 'wake') {
     S.closetDay = null;
     S.closetGreet = { line: VOICE_REPLY.wake.line, face: VOICE_REPLY.wake.face };
@@ -1511,16 +1661,28 @@ function runVoiceCommand(cmd) {
   if (cmd.intent === 'dismiss') { if (S.closetCalled) sendAway(dismissCloset); return; }
   if (cmd.intent === 'navigate' && cmd.view) { go(cmd.view); return; }
   if (cmd.intent === 'weather') {
-    if (S.view === 'Wardrobe') loadWardrobeWeather(render, { force: true });
-    if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; arrive(); render(); }
-    dayAction('closet-day-weather', paintCalled);
+    S.modal = 'weather-stylist';
+    render();
+    loadWardrobeWeather(render, { force: true });
     return;
   }
   if (cmd.intent === 'music') {
-    const reply = cmd.action === 'stop' ? stopMusic() : toggleMusic();
+    const reply = cmd.action === 'stop' ? stopMusic() : cmd.action === 'prev' ? prevMusic() : nextMusic();
+    if (reply.title) showPill(`♪ ${reply.title}`);
     S.closetDay = null; S.closetGreet = { line: reply.line, face: reply.face };
     if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; }
     render();
+    return;
+  }
+  if (cmd.intent === 'audit') { await runAuditAction(); return; }
+  if (cmd.intent === 'history') { await runHistoryAction(cmd.mode || 'auto'); return; }
+  if (cmd.intent === 'critic') {
+    S.criticMode = true; S.criticPick = []; S.criticResult = null;
+    S.closetDay = null;
+    S.closetGreet = { line: 'Tap 2–3 pieces in your wardrobe for a CIELAB color verdict, darling.', face: 'ready' };
+    if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; }
+    if (S.view !== 'Wardrobe') await go('Wardrobe');
+    else render();
     return;
   }
   if (cmd.intent === 'dark') {
@@ -1531,11 +1693,19 @@ function runVoiceCommand(cmd) {
     return;
   }
   if (cmd.intent === 'dress') {
-    if (cmd.color || cmd.category) {
-      const picked = pickStyledLook(S.store?.wardrobe, cmd);
+    if (cmd.mood || cmd.color || cmd.category) {
+      let picked;
+      if (!isDemo && S.session?.access_token) {
+        const qs = new URLSearchParams();
+        if (cmd.mood) qs.set('mood', cmd.mood);
+        if (cmd.color) qs.set('color', cmd.color);
+        if (cmd.category) qs.set('category', cmd.category);
+        try { picked = await api(`/api/closet/style?${qs.toString()}`); } catch { picked = null; }
+      }
+      if (!picked) picked = pickStyledLook(S.store?.wardrobe, cmd);
       S.closetDay = { turn: 0, itemIds: picked.itemIds, line: picked.line, reason: picked.ok ? 'voice' : 'weather_missing' };
       S.closetGreet = { line: picked.line, face: picked.face };
-      if (picked.audio) playMenuVoice(picked.audio);
+      sayWithVoice(picked.line, picked.audio);
       if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; }
       render();
     } else {

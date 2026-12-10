@@ -53,6 +53,9 @@ export function closetStage(scan = S.closetScan, full = !(S.store.wardrobe || []
 const MENU_ICONS = {
   weather: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v2M5.6 5.6l1.4 1.4M3 12h2M17.5 19H7a4 4 0 0 1-.5-7.97A5.5 5.5 0 0 1 17 10a3.5 3.5 0 0 1 .5 9z"/></svg>',
   dress: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7a2 2 0 1 0-2-2c0 1.5 2 2 2 3.5L3.5 16a1.5 1.5 0 0 0 1 2.5h15a1.5 1.5 0 0 0 1-2.5L12 8.5"/></svg>',
+  audit: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="m9 14 2 2 4-4"/></svg>',
+  critic: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" opacity=".25"/></svg>',
+  diary: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',
   music: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
   dark: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
   voice: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5 10.5a7 7 0 0 0 14 0M12 17.5v4M8.5 21.5h7"/></svg>',
@@ -64,18 +67,24 @@ export const closetCallButton = () => {
   const open = Boolean(S.closetMenuOpen);
   const listening = Boolean(S.voiceListening);
   const awake = Boolean(S.voiceAwake);
+  const playingMusic = S.musicTrack >= 0;
   const item = (key, label, pressed = null, i = 0) => `<button type="button" class="closet-menu-item${pressed ? ' is-on' : ''}" role="menuitem" style="--i:${i}" data-action="closet-menu-${key}"${pressed != null ? ` aria-pressed="${pressed}"` : ''}>${MENU_ICONS[key]}<span>${label}</span></button>`;
-  const voiceItem = voiceSupported() ? item('voice', listening ? 'Hey CLOSET: On' : 'Hey CLOSET', listening, 4) : '';
+  const voiceItem = voiceSupported() ? item('voice', listening ? 'Hey CLOSET: On' : 'Hey CLOSET', listening, 7) : '';
   const pill = S.voiceHeard ? `<span class="closet-voice-pill" role="status">“${e(S.voiceHeard)}”</span>` : awake ? '<span class="closet-voice-pill is-awake" role="status">Listening…</span>' : '';
-  return `<div class="closet-call-wrap${open ? ' is-open' : ''}${listening ? ' is-listening' : ''}${awake ? ' is-awake' : ''}">${pill}<button type="button" class="closet-call" data-action="closet-call" aria-label="C.L.O.S.E.T. menu" title="C.L.O.S.E.T." aria-haspopup="menu" aria-expanded="${open}"><img src="/room/robot-button.webp" alt="" width="52" height="53" draggable="false" data-no-develop></button><div class="closet-menu" role="menu" aria-label="C.L.O.S.E.T. controls"${open ? '' : ' hidden'}>${item('weather', 'Weather', null, 0)}${item('dress', 'Dress me', null, 1)}${item('music', 'Music', S.musicTrack >= 0, 2)}${item('dark', 'Dark mode', Boolean(S.darkMode), 3)}${voiceItem}</div></div>`;
+  return `<div class="closet-call-wrap${open ? ' is-open' : ''}${listening ? ' is-listening' : ''}${awake ? ' is-awake' : ''}${playingMusic ? ' is-playing-music' : ''}">${pill}<button type="button" class="closet-call" data-action="closet-call" aria-label="C.L.O.S.E.T. menu" title="C.L.O.S.E.T." aria-haspopup="menu" aria-expanded="${open}"><img src="/room/robot-button.webp" alt="" width="52" height="53" draggable="false" data-no-develop></button><div class="closet-menu" role="menu" aria-label="C.L.O.S.E.T. controls"${open ? '' : ' hidden'}>${item('weather', 'Weather', null, 0)}${item('dress', 'Dress me', null, 1)}${item('audit', 'Audit closet', null, 2)}${item('critic', 'Color critic', Boolean(S.criticMode), 3)}${item('diary', 'Style diary', null, 4)}${item('music', 'Music', playingMusic, 5)}${item('dark', 'Dark mode', Boolean(S.darkMode), 6)}${voiceItem}</div></div>`;
 };
 
 // C.L.O.S.E.T. when called, outside the entry sheet. The live region stays in the page while he
 // is away, so a screen reader hears the line when he arrives.
 export function closetCalled() {
+  // Never duplicate C.L.O.S.E.T. while tutorial guide or a modal sheet is active.
+  if (S.tutorial?.mode === 'on' || S.duelTutorial === 'on' || S.modal) {
+    return '<div class="closet-summon"><span class="closet-said" role="status"></span></div>';
+  }
   const line = S.closetCalled ? S.closetDay?.line || S.closetGreet?.line || callLine(S.view, S.closetTurn) : '';
   const hop = S.closetHop ? ` is-hop-${S.closetHop}` : '';
-  const panel = line ? `<div class="closet-called${hop}" data-turn="${S.closetTurn}"><span class="closet-swoop-rail" aria-hidden="true"></span><div class="closet-bot">${bot(S.closetGreet?.face || 'idle', 'called')}</div><p class="closet-bubble"><span class="closet-name">C.L.O.S.E.T.</span><span class="closet-line" aria-hidden="true">${e(line)}</span></p><button type="button" class="closet-dismiss" data-action="closet-dismiss" aria-label="Send C.L.O.S.E.T. away">${I('Close', 16)}</button>${muteButton()}${dayPanel()}</div>` : '';
+  const home = S.view === 'Wardrobe' ? ' is-on-wardrobe' : '';
+  const panel = line ? `<div class="closet-called${hop}${home}" data-turn="${S.closetTurn}"><span class="closet-swoop-rail" aria-hidden="true"></span><div class="closet-bot">${bot(S.closetGreet?.face || 'idle', 'called')}</div><p class="closet-bubble"><span class="closet-name">C.L.O.S.E.T.</span><span class="closet-line" aria-hidden="true">${e(line)}</span></p><button type="button" class="closet-dismiss" data-action="closet-dismiss" aria-label="Send C.L.O.S.E.T. away">${I('Close', 16)}</button>${muteButton()}${dayPanel()}</div>` : '';
   return `<div class="closet-summon"><span class="closet-said" role="status">${e(line)}</span>${panel}</div>`;
 }
 

@@ -5,6 +5,7 @@
   background: radial-gradient(125% 105% at 50% 32%, transparent 52%, rgba(112, 46, 20, .3)), linear-gradient(180deg, var(--wall), var(--wall-low)); }
 /* as in the mockups: the same row on every page, hung from above the screen, so only each lamp's rim and lens peek in */
 .room-lamps { position: absolute; inset: 0 10% auto 6.6%; display: flex; justify-content: space-between; transform: translate3d(0, calc(-1 * var(--room-scroll, 0px)), 0); will-change: transform; }
+[data-section="learn"] .room-lamps { transform: none; }
 .room-lamps i { position: relative; width: 60px; height: 94px; margin-top: -75px; }
 /* the glow first, so the brass is painted over it and stays crisp */
 .room-lamps i::before { content: ''; position: absolute; inset: 0; z-index: 1; background: url(/room/spotlight.webp) top / contain no-repeat; }
@@ -15,7 +16,7 @@
 .room-curtain { position: absolute; top: 0; width: clamp(120px, 19vw, 270px); aspect-ratio: 720 / 627; background: url(/room/curtain.webp) top left / contain no-repeat; opacity: 0; transition: opacity 400ms ease; }
 .room-curtain.curtain-start { left: 0; }
 .room-curtain.curtain-end { right: 0; transform: scaleX(-1); }
-[data-section="learn"] .room-curtain.curtain-start, [data-section="me"] .room-curtain.curtain-end { opacity: 1; }
+[data-section="learn"] .room-curtain.curtain-start { opacity: 1; }
 .room-floor { position: absolute; inset: auto 0 0; height: var(--floor-h); background: url(/room/floor.webp) center / auto 100% repeat-x; box-shadow: 0 -2px 0 rgba(66, 38, 20, .35), 0 -14px 24px -14px rgba(66, 38, 20, .28); }
 /* the same floor again, in front of the page: a long page rises from behind it */
 .room-front { position: fixed; z-index: 20; inset: auto 0 0 var(--sidebar-width); height: var(--floor-h); background: url(/room/floor.webp) center / auto 100% repeat-x; box-shadow: 0 -2px 0 rgba(66, 38, 20, .35), 0 -14px 24px -14px rgba(66, 38, 20, .28); view-transition-name: floor; }
@@ -26,11 +27,6 @@ html { scroll-padding-bottom: calc(var(--floor-h) + 16px); }
 @media (min-width: 921px) {
   .app-shell .content-wrap > .page { padding-top: clamp(48px, 11vh, 96px); padding-bottom: calc(var(--floor-h) + 40px); }
   .app-shell .spark-button, .app-shell .avatar-wrap { display: none; }
-}
-@media (min-width: 921px) {
-  [data-section="me"] .room-curtain.curtain-start { opacity: 1; }
-  [data-section="me"] .room-curtain.curtain-end { opacity: 0; }
-  [data-section="me"] .room-drape .curtain-start { width: clamp(100px, 13vw, 190px); } /* in front now: it stops short of the avatar */
 }
 .app-shell:not([data-section="clash"]) .search-box, .app-shell:not([data-section="clash"]) .search-jump { display: none; }
 /* A move between sections slides the wall's contents; the wall, sidebar and bars stay put. */
@@ -60,9 +56,10 @@ html { scroll-padding-bottom: calc(var(--floor-h) + 16px); }
 .learn-judge { display: flex; justify-content: center; margin-bottom: 10px; }
 .judge-badge { display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border-radius: var(--r-pill); background: var(--ink); color: var(--gold-light); font-size: 12px; font-weight: 700; letter-spacing: var(--track-caps); text-transform: uppercase; }
 .learn-empty { color: var(--muted); display: flex; gap: 8px; align-items: center; justify-content: center; }
-.chapter { box-sizing: border-box; min-height: 100dvh; padding-bottom: calc(var(--floor-h) + 48px); margin-bottom: 0; scroll-margin-top: clamp(48px, 11vh, 96px); }
-.chapter + .chapter { padding-top: clamp(48px, 11vh, 96px); }
-@media (max-width: 920px) { .chapter { min-height: 100dvh; padding-bottom: calc(var(--floor-h) + 84px); scroll-margin-top: 28px; } .chapter + .chapter { padding-top: 28px; } }
+.app-shell .content-wrap:has(> .learn-page:not(.is-playing)) { padding-bottom: 0; }
+.app-shell .content-wrap > .learn-page:not(.is-playing) { padding-top: 0; padding-bottom: 0; }
+.chapter { box-sizing: border-box; min-height: 100dvh; padding-top: clamp(64px, 11vh, 96px); padding-bottom: calc(var(--floor-h) + 116px); margin: 0; scroll-margin-top: 0; }
+@media (max-width: 920px) { .chapter { min-height: 100dvh; padding-top: calc(env(safe-area-inset-top) + 60px); padding-bottom: calc(var(--bar-h, 68px) + var(--floor-h) + 112px); scroll-margin-top: 0; } }
 .chapter-skipped { display: flex; justify-content: center; align-items: center; gap: 5px; margin: 8px 0 0; font-size: 12px; color: var(--muted); }
 .rail-dots { display: none; }
 .tag-rail { position: relative; padding-top: 38px; margin-top: clamp(6px, 1.6vh, 18px); }
@@ -105,8 +102,8 @@ html { scroll-padding-bottom: calc(var(--floor-h) + 16px); }
   .tag-title { font-size: clamp(13px, 1.25vw, 15.5px); }
 }
 
-/* The week's streak as sewing buttons, with Practice and today's two new lessons. */
-.streak-panel { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px 22px; width: min(940px, 100%); margin: clamp(0px, 1.5vh, 14px) auto 40px; padding: 16px 24px; border-radius: var(--r-lg); background: linear-gradient(180deg, rgba(252, 236, 222, .86), rgba(243, 212, 188, .82)); box-shadow: 0 0 0 1px var(--card-edge), 0 10px 22px rgba(82, 34, 14, .14); }
+/* The week's streak stays fixed above the floor on Learn so scrolling chapters never moves it. */
+.streak-panel { position: fixed; z-index: 21; bottom: calc(var(--floor-h) + 12px); left: calc(var(--sidebar-width) + (100vw - var(--sidebar-width)) / 2); transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px 22px; width: min(940px, calc(100vw - var(--sidebar-width) - 48px)); margin: 0; padding: 16px 24px; border-radius: var(--r-lg); background: linear-gradient(180deg, rgba(252, 236, 222, .92), rgba(243, 212, 188, .88)); box-shadow: 0 0 0 1px var(--card-edge), 0 10px 22px rgba(82, 34, 14, .14); }
 .streak-panel::before { content: ''; position: absolute; inset: 5px; border-radius: calc(var(--r-lg) - 4px); border: 1px dashed rgba(138, 74, 44, .28); pointer-events: none; }
 .streak-panel h2 { margin: 0; display: inline-flex; align-items: center; gap: 8px; font: italic 700 30px var(--font-display); color: var(--leather); }
 .streak-count { padding: 3px 9px; border-radius: var(--r-pill); background: var(--leather); color: var(--gold-light); font: 700 12px/1 var(--font-ui); font-style: normal; letter-spacing: var(--track-caps); }
@@ -154,7 +151,26 @@ body:has(.app-shell) { background: var(--wall-low); }
 .weather-stylist.is-missing { box-shadow: 0 0 0 1.5px var(--crimson), 0 10px 22px rgba(122, 16, 36, .18); }
 .weather-stylist.is-loading { grid-template-columns: 96px 1fr; }
 .weather-stylist-bot { position: relative; width: 96px; height: 96px; flex: none; cursor: pointer; }
-.weather-stylist-bot closet-3d { display: block; width: 100%; height: 100%; transition: transform .35s var(--ease-expo); }
+.weather-stylist-bot closet-3d,
+.wardrobe-closet-host closet-3d,
+.wardrobe-closet-host closet-rack-idle { display: block; width: 100%; height: 100%; position: relative; transition: transform .35s var(--ease-expo); }
+.wardrobe-closet-host closet-rack-idle .closet-rack-canvas { display: block; width: 100%; height: 100%; }
+.wardrobe-closet-host closet-rack-idle[data-ready="1"] > :not(.closet-rack-canvas) { display: none; }
+.wardrobe-closet-host {
+  position: fixed; right: 12px; bottom: 6px; z-index: 25;
+  width: 390px; height: 280px; cursor: pointer;
+  filter: drop-shadow(0 12px 16px rgba(66, 24, 14, .28));
+  opacity: 1;
+  transition: opacity 380ms var(--ease-expo) 120ms;
+}
+.wardrobe-closet-host.is-called {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 280ms ease 260ms;
+}
+@media (max-width: 700px) {
+  .wardrobe-closet-host { right: 6px; bottom: calc(var(--bar-h, 68px) + 8px); width: 280px; height: 204px; }
+}
 .wardrobe-idle-props { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
 .idle-prop { position: absolute; opacity: 0; pointer-events: none; will-change: transform, opacity; }
 .prop-swatch { right: -10px; bottom: 8px; width: 46px; height: 46px; }

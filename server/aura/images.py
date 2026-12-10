@@ -17,12 +17,20 @@ from dataclasses import dataclass
 
 from PIL import Image
 
-ALLOWED_FORMATS = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}
-EXTENSIONS = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
+try:
+    import pillow_heif
+
+    pillow_heif.register_heif_opener()
+    HEIF_ENABLED = True
+except ImportError:
+    HEIF_ENABLED = False
+
+ALLOWED_FORMATS = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp", "HEIF": "image/heif"}
+EXTENSIONS = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heif": "heic"}
 MAX_PIXELS = 40_000_000  # refuse decompression bombs before decoding
-# PNG and WebP are decoded whole (no draft mode), so they get lower caps to stay under ~200 MB
+# PNG, WebP and HEIF are decoded whole (no draft mode), so they get lower caps to stay under ~200 MB
 # each on a 512 MB server. Measured peaks: PNG 12 MP ~130 MB, WebP 8 MP ~175 MB.
-FORMAT_MAX_PIXELS = {"JPEG": MAX_PIXELS, "PNG": 12_000_000, "WEBP": 8_000_000}
+FORMAT_MAX_PIXELS = {"JPEG": MAX_PIXELS, "PNG": 12_000_000, "WEBP": 8_000_000, "HEIF": 12_000_000}
 STORE_MAX_SIDE = 1600  # what we keep in Storage
 AI_MAX_SIDE = 768  # what we send to Gemini
 UPLOAD_FOLDERS = {"wardrobe", "avatar", "worn"}
@@ -53,7 +61,7 @@ def open_image(data: bytes, max_bytes: int, max_side: int | None = None) -> Imag
     try:
         probe = Image.open(io.BytesIO(data))
         if probe.format not in ALLOWED_FORMATS:
-            raise ImageError("Use a JPEG, PNG or WebP photo.")
+            raise ImageError("Use a JPEG, PNG, WebP or HEIC photo.")
         if probe.width * probe.height > FORMAT_MAX_PIXELS[probe.format]:
             raise ImageError("That photo is too large. Try a smaller one.")
         probe.verify()  # catches truncated or corrupt files

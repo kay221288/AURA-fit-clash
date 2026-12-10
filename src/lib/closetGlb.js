@@ -27,7 +27,7 @@ ${shader.fragmentShader}`
   material.customProgramCacheKey = () => `grain-${scale}-${colour}`;
 }
 
-function dress(material) {
+export function dress(material) {
   const m = material;
   if (m.name === 'Burgundy') { Object.assign(m, { roughness: 0.86, sheen: 0.55, sheenRoughness: 0.45 }); m.sheenColor?.set('#c2364a'); grain(m, 'vec3(26.)', 0.34, 0.1); }
   else if (m.name === 'Gold') grain(m, 'vec3(5.,34.,5.)', 0.09, 0.14);
@@ -39,7 +39,7 @@ function dress(material) {
 }
 
 // A warm room for the gold and the glaze to reflect.
-function room(renderer) {
+export function room(renderer) {
   const scene = new THREE.Scene();
   const shell = new THREE.SphereGeometry(20, 32, 24);
   const colours = []; const low = new THREE.Color('#5a3024'); const mid = new THREE.Color('#b88f78'); const high = new THREE.Color('#fff0dc');
@@ -89,7 +89,7 @@ const STEP = 0.34; const MOST = 160; const THICK = [0.31, 0.215]; // at the shou
 const HAND_Z = 2.7; // how far in front of him a reaching hand travels
 const mix = (a, b, t) => a.clone().lerp(b, t);
 
-function tentacle(parent, gold, seam) {
+export function tentacle(parent, gold, seam) {
   const profile = [[0.001, -0.5], [0.8, -0.5], [0.97, -0.4], [1, -0.05], [0.97, 0.36], [0.82, 0.5], [0.001, 0.5]];
   const barrel = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 24);
   const skin = new THREE.InstancedMesh(barrel, gold, MOST);

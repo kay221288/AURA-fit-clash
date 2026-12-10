@@ -157,3 +157,58 @@ def test_day_lines_fit_the_bubble():
         for index in range(12):
             line = stylist.day_line(bank, str(index), piece="x" * 40, count=999)
             assert len(line) <= stylist.LINE_MAX + 8, line
+
+
+def test_voice_parser_moods_audit_history_and_dj():
+    assert closet.parse_voice_command("hey closet date night") == {"intent": "dress", "mood": "date-night", "color": None, "category": None}
+    assert closet.parse_voice_command("hey closet all black outfit") == {"intent": "dress", "mood": "all-black", "color": "black", "category": None}
+    assert closet.parse_voice_command("hey closet audit my closet") == {"intent": "audit"}
+    assert closet.parse_voice_command("hey closet next song") == {"intent": "music", "action": "next"}
+    assert closet.parse_voice_command("hey closet previous track") == {"intent": "music", "action": "prev"}
+    assert closet.parse_voice_command("hey closet repeat offender") == {"intent": "history", "mode": "repeat"}
+    assert closet.parse_voice_command("hey closet comeback look") == {"intent": "history", "mode": "comeback"}
+    assert closet.parse_voice_command("hey closet critique my look") == {"intent": "critic"}
+
+
+def test_style_for_mood_capsule_audit_and_history():
+    wardrobe = [
+        {"id": "t1", "category": "top", "name": "Black Tee", "color": "Black"},
+        {"id": "t2", "category": "top", "name": "Red Blouse", "color": "Red"},
+        {"id": "b1", "category": "bottom", "name": "Black Trousers", "color": "Black"},
+        {"id": "s1", "category": "shoes", "name": "Black Loafers", "color": "Black"},
+    ]
+    look = closet.style_for_mood(wardrobe, mood="all-black")
+    assert look["ok"] is True
+    assert set(look["itemIds"]) == {"t1", "b1", "s1"}
+
+    rainy = closet.style_for_mood(wardrobe, mood="rainy-day")
+    assert rainy["ok"] is False
+    assert "outerwear" in rainy["missing"]
+
+    top_heavy = [{"id": f"t{i}", "category": "top", "name": f"Top {i}", "color": "Red"} for i in range(5)]
+    audit = closet.capsule_audit(top_heavy)
+    assert audit["status"] == "gap"
+    assert "foundation" in audit["line"]
+
+    wears = [wear(0, "t1"), wear(1, "t1"), wear(2, "t1")]
+    rep = closet.wardrobe_history_callout(wardrobe, wears, TODAY, mode="repeat")
+    assert rep["kind"] == "repeat"
+    assert rep["pieceId"] == "t1"
+
+    comeback = closet.wardrobe_history_callout(wardrobe, wears, TODAY, mode="comeback")
+    assert comeback["kind"] == "comeback"
+    assert comeback["pieceId"] != "t1"
+
+
+async def test_tts_falls_back_gracefully_when_empty_or_unavailable(monkeypatch):
+    from aura import tts
+
+    assert await tts.synthesize_speech("") is None
+    import builtins
+    real_import = builtins.__import__
+    def no_edge(name, *a, **kw):
+        if name == "edge_tts":
+            raise ImportError("no edge_tts")
+        return real_import(name, *a, **kw)
+    monkeypatch.setattr(builtins, "__import__", no_edge)
+    assert await tts.synthesize_speech("Fresh unique line for test 999") is None

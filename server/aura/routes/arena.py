@@ -26,6 +26,7 @@ from .common import (
     prepare,
     read_upload,
     require_clash,
+    require_vote,
     store_image,
 )
 
@@ -269,12 +270,15 @@ class VoteIn(BaseModel):
 async def cast_vote(body: VoteIn, player: Player = Depends(current_player), db: Supabase = Depends(get_db)) -> dict:
     """Record a vote. Elo updates happen in the same database transaction.
 
+    Live voting opens after Chapter I (``require_vote``).
     The reply also carries the crowd split for that pair (how many voters made
     the same pick), which the database only reveals after the vote. The split is
     decoration: if it cannot be read, the vote still stands and ``split`` is None.
     """
     pair = {"p_left": parse_uuid(body.left, "look"), "p_right": parse_uuid(body.right, "look")}
-    vote = await db.rpc("aura_cast_vote", player.token, {**pair, "p_winner": parse_uuid(body.winner, "look")})
+    winner = parse_uuid(body.winner, "look")
+    await require_vote(db, player)
+    vote = await db.rpc("aura_cast_vote", player.token, {**pair, "p_winner": winner})
     try:
         split = guide.crowd_split(await db.rpc("aura_pair_split", player.token, pair))
     except SupabaseError:

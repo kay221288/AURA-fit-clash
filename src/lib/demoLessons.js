@@ -4,7 +4,8 @@
 import OUTLINE from '../../lessons/outline.json';
 
 export const DEMO_OUTLINE = OUTLINE;
-export const LESSONS_PER_DAY = 2; // server/aura/rules.py LESSONS_PER_DAY
+export const LESSONS_PER_DAY = 2; // legacy mirror
+export const CHAPTERS_PER_DAY = 1; // server/aura/rules.py CHAPTERS_PER_DAY
 
 // Preview copy of lessons.public_manifest: photos become /lessons/ URLs and the exam says how
 // many to pass. The preview grades exams itself, so their answers stay in.
@@ -57,6 +58,6 @@ export function schoolProgress(manifest, refs = [], todayRefs = [], placementPas
     return row;
   });
   const lessonsDone = units.flatMap((unit) => unit.lessons).filter((row) => row.done).length;
-  const fresh = todayRefs.filter((ref) => /^(lesson|exam):/.test(ref) && !CHAPTER_ONE_REF.test(ref)).length;
-  return { units, current, judge, lessonsDone, newLeft: Math.max(0, LESSONS_PER_DAY - fresh) };
+  const finishedToday = new Set(todayRefs.filter((ref) => /^exam:/.test(ref)).map((ref) => ref.split(':')[1].split('-')[0]));
+  return { units, current, judge, lessonsDone, newLeft: Math.max(0, CHAPTERS_PER_DAY - finishedToday.size) };
 }

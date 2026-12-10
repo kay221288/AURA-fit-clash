@@ -162,9 +162,11 @@ def today_progress(rewards: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
     """How much of each daily AURA cap the player has used today."""
     rewards = list(rewards)  # read twice below, so a one-shot iterable must be listed first
     counts = Counter(row.get("kind") for row in rewards)
+    practice_today = sum(1 for row in rewards if row.get("kind") == "vote" and str(row.get("ref") or "").startswith("practice:"))
     return {
         "earned": sum(row.get("amount") or 0 for row in rewards),
         "votes": counts["vote"], "voteCap": rules.VOTE_DAILY_CAP, "voteReward": rules.VOTE_REWARD,
+        "practiceVotes": practice_today, "practiceVoteCap": rules.PRACTICE_VOTE_DAILY_CAP,
         "critiques": counts["critique"], "critiqueCap": rules.CRITIQUE_DAILY_CAP,
         "critiqueReward": rules.CRITIQUE_REWARD,
         "entries": counts["entry"], "entryCap": rules.ENTRY_DAILY_CAP, "entryReward": rules.ENTRY_REWARD,
@@ -442,7 +444,8 @@ def shape_store(
     )
     unlocks = {
         "closet": level["level"] >= rules.CLOSET_MIN_LEVEL,
-        "clash": rules.clash_open(profile, school_refs),  # entering and creating; voting is open
+        "vote": rules.vote_open(profile, school_refs),    # live clash voting opens after Chapter I
+        "clash": rules.clash_open(profile, school_refs),  # entering and creating open after Chapter II
         "duel": level["level"] >= rules.DUEL_MIN_LEVEL,
         "layered": level["level"] >= rules.LAYERED_MIN_LEVEL,
     }

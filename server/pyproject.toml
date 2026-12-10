@@ -9,8 +9,10 @@ dependencies = [
   "httpx>=0.28",
   "python-multipart>=0.0.20",
   "pillow>=11.0",
+  "pillow-heif>=0.21",
   "numpy>=2.1",
   "opencv-python-headless>=4.10,<5",
+  "edge-tts>=7.0",
 ]
 
 [project.optional-dependencies]

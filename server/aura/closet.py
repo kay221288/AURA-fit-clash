@@ -14,7 +14,7 @@ from datetime import date, timedelta
 from itertools import product
 from typing import Any
 
-from . import rules, stylist
+from . import colors, rules, stylist
 
 FORGOTTEN_DAYS = 21
 MEMORY_DAYS = 7
@@ -276,9 +276,19 @@ VOICE_CATEGORIES = {
     "pants": "bottom", "trousers": "bottom", "jeans": "bottom", "skirt": "bottom", "shorts": "bottom",
 }
 
+VOICE_MOODS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("all-black", ("all black", "all-black", "noir", "monochrome black")),
+    ("monochrome", ("monochrome", "tonal", "one color", "single color")),
+    ("quiet-luxury", ("quiet luxury", "old money", "minimalist", "minimal", "clean", "capsule")),
+    ("date-night", ("date night", "date", "dinner", "evening", "romantic", "night out", "party", "cocktail")),
+    ("office", ("office", "work", "meeting", "business", "corporate", "interview", "smart")),
+    ("rainy-day", ("rainy day", "rainy", "wet", "storm")),
+    ("casual", ("casual", "weekend", "errands", "chill", "relaxed", "coffee", "everyday")),
+)
+
 
 def parse_voice_command(transcript: str) -> dict[str, Any]:
-    """Parse natural speech after 'Hey CLOSET' into an intent plus optional color/category slots."""
+    """Parse natural speech after 'Hey CLOSET' into an intent plus optional mood/color/category slots."""
     text = " ".join(str(transcript or "").lower().split())
     if not text:
         return {"intent": "wake"}
@@ -302,10 +312,25 @@ def parse_voice_command(transcript: str) -> dict[str, Any]:
     if any(phrase in text for phrase in ("light mode", "lights on", "day mode", "bright mode")):
         return {"intent": "dark", "value": False}
     if any(word in text for word in ("music", "song", "track", "playlist", "soundtrack", "beat")):
-        if any(f" {w} " in f" {text} " for w in ("stop", "pause", "off", "mute", "quiet", "silence", "kill", "end")):
+        padded_m = f" {text} "
+        if any(f" {w} " in padded_m for w in ("stop", "pause", "off", "mute", "quiet", "silence", "kill", "end")):
             return {"intent": "music", "action": "stop"}
+        if any(f" {w} " in padded_m for w in ("previous", "prev", "back", "last")):
+            return {"intent": "music", "action": "prev"}
+        if any(f" {w} " in padded_m for w in ("next", "skip", "another", "change")):
+            return {"intent": "music", "action": "next"}
         return {"intent": "music"}
-    if any(word in text for word in ("weather", "forecast", "rain", "raining", "temperature", "cold outside", "hot outside", "umbrella")):
+    if any(phrase in text for phrase in ("audit my closet", "audit closet", "audit wardrobe", "capsule audit", "what am i missing", "closet gap", "audit")):
+        return {"intent": "audit"}
+    if any(phrase in text for phrase in ("repeat offender", "overworn", "overwearing", "wear too much")):
+        return {"intent": "history", "mode": "repeat"}
+    if any(phrase in text for phrase in ("comeback", "forgotten", "unworn", "back of my closet", "neglected")):
+        return {"intent": "history", "mode": "comeback"}
+    if any(phrase in text for phrase in ("critique", "color harmony", "does this match", "judge my look", "ask closet")):
+        return {"intent": "critic"}
+
+    mood = next((name for name, kws in VOICE_MOODS if any(kw in text for kw in kws)), None)
+    if mood != "rainy-day" and any(word in text for word in ("weather", "forecast", "rain", "raining", "temperature", "cold outside", "hot outside", "umbrella")):
         return {"intent": "weather"}
     if any(phrase in text for phrase in ("go to ", "open ", "show me ", "switch to ")):
         if any(w in text for w in ("wardrobe", "archive")):
@@ -321,8 +346,11 @@ def parse_voice_command(transcript: str) -> dict[str, Any]:
     cat_text = text.replace("dress me", "style me")
     category = next((cat for kw, cat in VOICE_CATEGORIES.items() if f" {kw} " in f" {cat_text} "), None)
     dress_triggers = ("dress", "outfit", "clothes", "wear", "style me", "fit", "give me", "pick", "pull", "look", "something")
-    if color or category or any(t in text for t in dress_triggers):
-        return {"intent": "dress", "color": color, "category": category}
+    if mood or color or category or any(t in text for t in dress_triggers):
+        res: dict[str, Any] = {"intent": "dress", "color": color, "category": category}
+        if mood:
+            res["mood"] = mood
+        return res
 
     return {"intent": "unknown", "raw": text}
 
@@ -418,4 +446,330 @@ def weather_stylist(
         "missing": missing,
         "line": line,
         "audio": f"{WEATHER_AUDIO_PREFIX}{clip}",
+    }
+
+
+# -- Occasion & Mood Styling, Capsule Gap Audit, Repeat/Comeback Callouts --
+
+_MOOD_LABELS = {
+    "all-black": "all-black noir",
+    "monochrome": "tonal monochrome",
+    "quiet-luxury": "quiet luxury",
+    "date-night": "date night",
+    "office": "office tailoring",
+    "rainy-day": "rainy day",
+    "casual": "off-duty casual",
+}
+
+
+def _matches_mood(item: Row, mood: str | None) -> bool:
+    info = colors.item_color_info(dict(item))
+    base = info.base if info else str(item.get("color") or "").lower()
+    if mood == "all-black":
+        return base in ("black", "charcoal")
+    if mood == "quiet-luxury":
+        return bool(info and info.neutral)
+    return True
+
+
+def _pick_best_harmony_look(
+    items: Sequence[Row],
+    hero: Row,
+    require_outerwear: bool = False,
+) -> tuple[list[Row], dict[str, Any] | None]:
+    """Build a top+bottom+shoes (or dress+shoes) look around hero maximizing CIELAB harmony."""
+    by_kind: dict[str, list[Row]] = {}
+    for item in items:
+        if item["id"] != hero["id"]:
+            by_kind.setdefault(_kind(item), []).append(item)
+
+    def best_partner(kind: str, anchors: Sequence[Row]) -> Row | None:
+        cands = by_kind.get(kind, [])
+        if not cands:
+            return None
+        def score_cand(c: Row) -> int:
+            c_info = colors.item_color_info(dict(c))
+            if not c_info:
+                return 75
+            scores = []
+            for a in anchors:
+                a_info = colors.item_color_info(dict(a))
+                if a_info:
+                    scores.append(int(colors.color_harmony(c_info.hex, a_info.hex)["score"]))
+            return min(scores) if scores else 75
+        return max(cands, key=score_cand)
+
+    cat = _kind(hero)
+    chosen: list[Row] = [hero]
+    if cat == "top":
+        b = best_partner("bottom", chosen)
+        if b:
+            chosen.append(b)
+    elif cat == "bottom":
+        t = best_partner("top", chosen)
+        if t:
+            chosen.insert(0, t)
+    elif cat != "dress":
+        d = best_partner("dress", chosen)
+        if d:
+            chosen.append(d)
+        else:
+            t = best_partner("top", chosen)
+            if t:
+                chosen.append(t)
+            b = best_partner("bottom", chosen)
+            if b:
+                chosen.append(b)
+
+    if require_outerwear and cat != "outerwear":
+        o = best_partner("outerwear", chosen)
+        if o and len(chosen) < rules.RACK_MAX_PIECES:
+            chosen.append(o)
+
+    if cat != "shoes":
+        s = best_partner("shoes", chosen)
+        if s and len(chosen) < rules.RACK_MAX_PIECES:
+            chosen.append(s)
+
+    harmony = colors.evaluate_outfit_harmony([dict(p) for p in chosen]) if len(chosen) >= 2 else None
+    return chosen, harmony
+
+
+def style_for_mood(
+    items: Sequence[Row],
+    mood: str | None = None,
+    color: str | None = None,
+    category: str | None = None,
+) -> dict[str, Any]:
+    """Pick a full outfit for an occasion, mood, or color using CIELAB harmony."""
+    if not items:
+        return {
+            "ok": False,
+            "itemIds": [],
+            "face": "judging",
+            "missing": ["pieces"],
+            "line": "Your archive is empty, darling. Upload a few pieces before demanding couture.",
+        }
+
+    def match_color(item: Row) -> bool:
+        if not color:
+            return True
+        hay = f"{item.get('color') or ''} {item.get('name') or ''}".lower()
+        return color in hay
+
+    def match_cat(item: Row) -> bool:
+        return not category or _kind(item) == category
+
+    candidates = [
+        item for item in items
+        if match_color(item) and match_cat(item) and _matches_mood(item, mood)
+    ]
+
+    # Rainy day requires outerwear + shoes
+    if mood == "rainy-day":
+        has_coat = any(_kind(i) == "outerwear" for i in items)
+        has_shoes = any(_kind(i) == "shoes" for i in items)
+        if not has_coat or not has_shoes:
+            missing = [m for m, ok in (("outerwear", has_coat), ("shoes", has_shoes)) if not ok]
+            return {
+                "ok": False,
+                "itemIds": [],
+                "face": "judging",
+                "missing": missing,
+                "line": f"Rainy day with zero {' or '.join(missing)}? Couture does not survive soggy, darling.",
+            }
+
+    # Monochrome: pick the color family with >= 2 pieces if no explicit color given
+    if mood == "monochrome" and not color and candidates:
+        color_groups: dict[str, list[Row]] = {}
+        for item in candidates:
+            info = colors.item_color_info(dict(item))
+            key = info.base if info else "neutral"
+            color_groups.setdefault(key, []).append(item)
+        best_group = max(color_groups.values(), key=len)
+        if len(best_group) >= 2:
+            candidates = best_group
+
+    if not candidates:
+        label = _MOOD_LABELS.get(mood or "", color or category or "that brief")
+        return {
+            "ok": False,
+            "itemIds": [],
+            "face": "judging",
+            "missing": [label],
+            "line": f"Not a single piece for {label} in your archive, darling. Upload one and I'll work miracles.",
+        }
+
+    # Prefer dress/top/bottom as hero so we build a full look
+    priority = {"dress": 0, "top": 1, "bottom": 2, "outerwear": 3, "shoes": 4}
+    hero = min(candidates, key=lambda i: priority.get(_kind(i), 5))
+    pool = candidates if mood in ("all-black", "quiet-luxury", "monochrome") and len(candidates) >= 2 else items
+    chosen, harmony = _pick_best_harmony_look(pool, hero, require_outerwear=(mood in ("rainy-day", "office")))
+
+    cats = {_kind(p) for p in chosen}
+    missing: list[str] = []
+    if "dress" not in cats:
+        if "top" not in cats:
+            missing.append("top")
+        if "bottom" not in cats:
+            missing.append("bottom")
+    if "shoes" not in cats:
+        missing.append("shoes")
+
+    mood_label = _MOOD_LABELS.get(mood or "", " ".join(x for x in (color, category) if x) or "today")
+    names = " + ".join(str(p.get("name") or "piece") for p in chosen[:3])
+    if missing:
+        line = f"Pulled {names} for {mood_label}, though you're missing {missing[0]}—we can't leave the atelier half-dressed."
+        face = "retake"
+    elif harmony and harmony.get("ok"):
+        line = f"{mood_label.capitalize()}: {names}. {harmony['label']} ({harmony['score']}/100)—wear it like you own the block."
+        face = "verified"
+    else:
+        line = f"Pulled {names} for your {mood_label} mood, darling. You're welcome."
+        face = "verified"
+
+    return {
+        "ok": True,
+        "itemIds": [p["id"] for p in chosen],
+        "face": face,
+        "missing": missing,
+        "harmony": harmony,
+        "line": line,
+    }
+
+
+def capsule_audit(items: Sequence[Row]) -> dict[str, Any]:
+    """Scan wardrobe category balance and neutral-vs-accent ratio for capsule gaps."""
+    total = len(items)
+    cats = Counter(_kind(item) for item in items)
+    neutrals = 0
+    accents = 0
+    for item in items:
+        info = colors.item_color_info(dict(item))
+        if info and info.neutral:
+            neutrals += 1
+        elif info:
+            accents += 1
+        else:
+            neutrals += 1
+
+    if total == 0:
+        return {
+            "status": "empty",
+            "total": 0,
+            "categories": dict(cats),
+            "neutrals": 0,
+            "accents": 0,
+            "missing": ["top", "bottom", "shoes"],
+            "line": "An empty archive? Minimalism has gone too far, darling. Upload your staples.",
+        }
+
+    missing: list[str] = []
+    if cats["bottom"] == 0 and cats["dress"] == 0:
+        missing.append("bottom")
+    if cats["top"] == 0 and cats["dress"] == 0:
+        missing.append("top")
+    if cats["shoes"] == 0:
+        missing.append("shoes")
+    if cats["outerwear"] == 0:
+        missing.append("outerwear")
+
+    if cats["top"] >= 3 and cats["bottom"] == 0:
+        line = f"{cats['top']} tops and zero trousers or skirts—we're building a house with no foundation, darling."
+        status = "gap"
+    elif cats["shoes"] == 0 and (cats["top"] + cats["dress"]) >= 2:
+        line = "Gorgeous silhouettes, zero shoes. Are we floating down the runway barefoot?"
+        status = "gap"
+    elif accents > neutrals and neutrals <= 2:
+        line = f"{accents} statement shades and barely any neutrals—anchor the drama with black or cream trousers."
+        status = "gap"
+    elif accents == 0 and total >= 4:
+        line = f"All {neutrals} neutrals and zero accents? Safe, darling, but a little crimson or olive wouldn't kill you."
+        status = "gap"
+    elif missing:
+        line = f"Missing {missing[0]} in this capsule—add one to multiply your looks."
+        status = "gap"
+    else:
+        line = f"Balanced capsule, darling: {neutrals} neutrals, {accents} accents across {total} pieces. The foundation holds."
+        status = "balanced"
+
+    return {
+        "status": status,
+        "total": total,
+        "categories": dict(cats),
+        "neutrals": neutrals,
+        "accents": accents,
+        "missing": missing,
+        "line": line,
+    }
+
+
+def wardrobe_history_callout(
+    items: Sequence[Row],
+    wears: Sequence[Row],
+    today: date,
+    mode: str = "auto",
+) -> dict[str, Any]:
+    """Detect repeat offenders (3+ wears in a row or week) or pull a forgotten comeback piece."""
+    by_id = {item["id"]: item for item in items}
+    if not by_id:
+        return {"kind": "none", "itemIds": [], "face": "idle", "line": "No pieces in your archive yet, darling."}
+
+    # Check consecutive wears (sorted newest first)
+    sorted_wears = sorted(
+        [w for w in wears if _day(w.get("worn_on"))],
+        key=lambda w: _day(w.get("worn_on")) or date.min,
+        reverse=True,
+    )
+    repeat_piece: Row | None = None
+    if len(sorted_wears) >= 3:
+        recent_sets = [set(w.get("item_ids") or []) for w in sorted_wears[:3]]
+        common = recent_sets[0] & recent_sets[1] & recent_sets[2]
+        for pid in common:
+            if pid in by_id:
+                repeat_piece = by_id[pid]
+                break
+
+    if not repeat_piece:
+        since = today - timedelta(days=MEMORY_DAYS)
+        counts: Counter[str] = Counter()
+        for wear in wears:
+            day = _day(wear.get("worn_on"))
+            if day and day > since:
+                counts.update(wear.get("item_ids") or [])
+        for pid, times in counts.most_common():
+            if times >= MEMORY_TIMES and pid in by_id:
+                repeat_piece = by_id[pid]
+                break
+
+    if mode == "repeat" or (mode == "auto" and repeat_piece):
+        if repeat_piece:
+            return {
+                "kind": "repeat",
+                "pieceId": repeat_piece["id"],
+                "pieceName": repeat_piece.get("name") or "That piece",
+                "itemIds": [repeat_piece["id"]],
+                "face": "judging",
+                "line": stylist.day_line("memory", repeat_piece["id"], piece=repeat_piece.get("name") or "That piece"),
+            }
+        if mode == "repeat":
+            return {
+                "kind": "none",
+                "itemIds": [],
+                "face": "verified",
+                "line": "No repeat offenders this week—you're actually rotating your archive. Shocking.",
+            }
+
+    # Comeback look: oldest unworn or longest-neglected piece
+    seen = last_worn(wears)
+    unworn = [item for item in items if item["id"] not in seen]
+    hero = unworn[0] if unworn else min(items, key=lambda i: seen.get(i["id"], date.min))
+    chosen, _ = _pick_best_harmony_look(items, hero)
+    return {
+        "kind": "comeback",
+        "pieceId": hero["id"],
+        "pieceName": hero.get("name") or "That piece",
+        "itemIds": [p["id"] for p in chosen],
+        "face": "ready",
+        "line": f"Comeback tour for {hero.get('name') or 'this piece'}—it's been gathering dust in the back row.",
     }

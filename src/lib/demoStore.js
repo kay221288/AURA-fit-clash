@@ -22,7 +22,7 @@ export function demoStore() {
     aura: 0,
     auraPoints: 0,
     level: demoLevel(0),
-    today: { earned: 0, votes: 0, voteCap: 15, voteReward: 2, critiques: 0, critiqueCap: 10, critiqueReward: 1, entries: 0, entryCap: 3, entryReward: 10, streakPaid: false, streakReward: 0 },
+    today: { earned: 0, votes: 0, voteCap: 15, voteReward: 2, practiceVotes: 0, practiceVoteCap: 3, critiques: 0, critiqueCap: 10, critiqueReward: 1, entries: 0, entryCap: 3, entryReward: 10, streakPaid: false, streakReward: 0 },
     recentRewards: [],
     earn: [
       { label: 'Finish a lesson', amount: '+10', note: 'once per lesson, 2 new a day after Chapter I' },
@@ -153,9 +153,10 @@ function withGuide(store) {
   const open = (store.challenges || []).find((row) => store.lobby?.[row.id]?.canEnter);
   const step = (row, cta, target) => ({ key: `first-${row.key}`, title: row.label, body: row.note, cta, reward: `+${row.reward} AURA`, ...target });
   const level = store.level?.level ?? 0;
-  // server/aura/rules.py clash_open: entering and creating need Chapter I; voting is open to everyone
-  const clash = Boolean(store.clashGrandfathered || store.placementPassed || (store.lessonRefs || []).includes('exam:c1'));
-  const unlocks = { closet: level >= CLOSET_MIN_LEVEL, clash, duel: level >= DUEL_MIN_LEVEL, layered: level >= LAYERED_MIN_LEVEL };
+  // server/aura/rules.py: live voting opens after Chapter I; entering & creating open after Chapter II
+  const vote = Boolean(store.clashGrandfathered || store.placementPassed || (store.lessonRefs || []).includes('exam:c1'));
+  const clash = Boolean(store.clashGrandfathered || (store.lessonRefs || []).includes('exam:c2'));
+  const unlocks = { closet: level >= CLOSET_MIN_LEVEL, vote, clash, duel: level >= DUEL_MIN_LEVEL, layered: level >= LAYERED_MIN_LEVEL };
   const canEnter = unlocks.closet && unlocks.clash;
   const lessonMove = { key: 'lesson', title: 'Take a lesson', body: 'Two minutes. Tap the glowing tag.', cta: 'Start', reward: store.lessonRefs?.length ? '+10 AURA' : `+${10 + FIRST_LESSON_BONUS} AURA`, view: 'Learn' };
   const judge = { key: 'judge', title: 'Judge clashes', body: `${duels} waiting for a judge. ${store.today.voteCap - store.today.votes} of your votes still pay today.`, cta: 'Judge now', reward: '+2 AURA each', view: 'Battle' };

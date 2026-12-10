@@ -15,7 +15,8 @@ from ..ai.gemini import CATEGORIES, Gemini, GeminiUnavailable
 from ..ai.removebg import CutoutUnavailable, RemoveBg
 from ..ai.tidy_image import TidyImageError, generate as generate_tidy_image
 from ..config import Settings
-from .. import closet, guide, rules, stylist
+from .. import closet, guide, rules, stylist, tts
+from ..colors import evaluate_outfit_harmony, extract_garment_color
 from ..deps import Player, current_player, get_db, get_gemini, get_http, get_removebg, get_settings, get_weather, service_db
 from ..images import for_ai
 from ..matchmaking import add_rankings
@@ -170,6 +171,7 @@ async def add_item(
         raise HTTPException(422, "Choose a valid wardrobe category.")
 
     tidy = None
+    detected_color = None
     image_url: str | None = None
     uploaded: str | None = None
     photo_url: str | None = None
@@ -182,6 +184,9 @@ async def add_item(
             tidy = await run_tidy_check(real_prepared.data, category, gemini, settings.catalog_dir, settings.tidy_match_threshold)
         if tidy and tidy.status == REJECTED:
             raise HTTPException(422, tidy.message)
+        detected_color = extract_garment_color(prepared.data)
+        if color is None and detected_color is not None:
+            color = detected_color.name
         uploaded = await store_image(db, prepared, player.id, "wardrobe", player.token)
         image_url = uploaded
         if real is not None:
@@ -200,7 +205,10 @@ async def add_item(
         await discard_image(db, uploaded, player.token)
         await discard_image(db, photo_url, player.token)
         raise
-    return {"item": item, "tidy": tidy.to_json() if tidy else None}
+    out = {"item": item, "tidy": tidy.to_json() if tidy else None}
+    if detected_color is not None:
+        out["detectedColor"] = detected_color.to_json()
+    return out
 
 
 @router.delete("/items/{item_id}")
@@ -360,6 +368,77 @@ async def post_wear(
         log.warning("Wear not recorded: %s", exc.message)
         raise HTTPException(503, "I can't remember outfits yet. Try again later.") from exc
     return {"line": stylist.day_line("worn", "|".join(ids))}
+
+
+@router.get("/closet/style")
+async def closet_style(
+    mood: str | None = Query(None, max_length=40),
+    color: str | None = Query(None, max_length=40),
+    category: str | None = Query(None, max_length=40),
+    player: Player = Depends(current_player),
+    db: Supabase = Depends(get_db),
+) -> dict:
+    """Occasion/mood/color outfit styling using CIELAB harmony."""
+    items = await db.select("items", player.token, "id,name,category,color,created_at", {"user_id": player.id})
+    return closet.style_for_mood(items, mood=mood, color=color, category=category)
+
+
+@router.get("/closet/audit")
+async def closet_audit(
+    player: Player = Depends(current_player),
+    db: Supabase = Depends(get_db),
+) -> dict:
+    """Capsule gap audit: category balance and neutral-vs-accent ratio."""
+    items = await db.select("items", player.token, "id,name,category,color,created_at", {"user_id": player.id})
+    return closet.capsule_audit(items)
+
+
+@router.get("/closet/history")
+async def closet_history(
+    mode: str = Query("auto", max_length=20),
+    player: Player = Depends(current_player),
+    db: Supabase = Depends(get_db),
+) -> dict:
+    """Repeat offender (3+ wears) or forgotten piece comeback look."""
+    items, wears = await asyncio.gather(
+        db.select("items", player.token, "id,name,category,color,created_at", {"user_id": player.id}),
+        optional_select(
+            db, "aura_wears", player.token, "worn_on,item_ids", {"user_id": player.id},
+            order="worn_on.desc", extra={"limit": str(WEAR_HISTORY)},
+        ),
+    )
+    today = datetime.now(timezone.utc).date()
+    return closet.wardrobe_history_callout(items, wears, today, mode=mode)
+
+
+class CriticBody(BaseModel):
+    item_ids: list[str] = Field(default_factory=list, max_length=3)
+
+
+@router.post("/closet/critic")
+async def closet_critic(
+    body: CriticBody,
+    player: Player = Depends(current_player),
+    db: Supabase = Depends(get_db),
+) -> dict:
+    """Score 2-3 selected pieces in CIELAB space and suggest a 1-tap closet swap if they clash."""
+    ids = parse_uuid_list(body.item_ids, "piece")
+    items = await db.select("items", player.token, "id,name,category,color,created_at", {"user_id": player.id})
+    by_id = {item["id"]: item for item in items}
+    selected = [by_id[pid] for pid in ids if pid in by_id]
+    return evaluate_outfit_harmony(selected, items)
+
+
+@router.get("/closet/tts")
+async def closet_tts(
+    text: str = Query(..., min_length=1, max_length=260),
+    _player: Player = Depends(current_player),
+) -> Response:
+    """Live dynamic C.L.O.S.E.T. voice synthesis via edge-tts, returning 204 if offline."""
+    audio = await tts.synthesize_speech(text)
+    if not audio:
+        return Response(status_code=204)
+    return Response(content=audio, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=86400"})
 
 
 # -- erase account -------------------------------------------------------------

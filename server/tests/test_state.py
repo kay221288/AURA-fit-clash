@@ -293,8 +293,8 @@ def test_school_progress_and_judge_come_from_the_ledger(tmp_path, monkeypatch):
     done = shape({"school": [{"ref": "lesson:u1-l1"}, {"ref": "exam:u1"}]})
     assert done["judge"] is True and done["school"]["lessonsDone"] == 1
     assert fresh["canCreate"] is False and done["canCreate"] is False  # level 2 opens it, not the badge
-    assert shape({"profile": {"aura_points": 500}})["canCreate"] is False  # not before Chapter I
-    assert shape({"profile": {"aura_points": 500, "placement_passed": True}})["canCreate"] is True
+    assert shape({"profile": {"aura_points": 500}})["canCreate"] is False  # not before Chapter II
+    assert shape({"profile": {"aura_points": 500}, "school": [{"ref": "exam:c2"}]})["canCreate"] is True
     assert done["school"]["units"][0]["exam"]["passed"] is True
 
 
@@ -460,13 +460,16 @@ def test_a_waiting_duel_shows_its_clash_length():
 
 def test_unlocks_follow_the_level():
     fresh = shape()
-    assert fresh["unlocks"] == {"closet": False, "clash": False, "duel": False, "layered": False}
+    assert fresh["unlocks"] == {"closet": False, "vote": False, "clash": False, "duel": False, "layered": False}
     assert "clashMinLevel" not in fresh and fresh["duelMinLevel"] == 2 and fresh["clashUnlocked"] is False
     assert shape({"profile": {"aura_points": 99}})["unlocks"]["closet"] is False
     one = shape({"profile": {"aura_points": 100}})
-    assert one["unlocks"] == {"closet": True, "clash": False, "duel": False, "layered": False}
-    # entering opens with Chapter I, the placement check or grandfathering, never with AURA alone
+    assert one["unlocks"] == {"closet": True, "vote": False, "clash": False, "duel": False, "layered": False}
+    # live voting opens with Chapter I, placement, or grandfathering
     for raw in ({"school": [{"ref": "exam:c1"}]}, {"profile": {"placement_passed": True}}, {"profile": {"clash_grandfathered": True}}):
+        assert shape(raw)["unlocks"]["vote"] is True
+    # entering/creating opens with Chapter II or grandfathering, never with AURA or Chapter I alone
+    for raw in ({"school": [{"ref": "exam:c2"}]}, {"profile": {"clash_grandfathered": True}}):
         opened = shape(raw)
         assert opened["unlocks"]["clash"] is True and opened["clashUnlocked"] is True
     assert shape({"profile": {"aura_points": 500}})["unlocks"]["duel"] is True

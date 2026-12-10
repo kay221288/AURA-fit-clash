@@ -3,6 +3,7 @@ import { e, I, plural } from '../lib/ui.js';
 import { isWhole } from '../lib/fit.js';
 import { EXPRESSIONS, MOOD_FACES, closet2dTag } from '../lib/closet2d.js';
 import { getDemoWeather, matchWardrobeWeather } from '../lib/wardrobeWeather.js';
+import '../lib/closetRackIdle.js';
 
 const FILTERS = ['All pieces', 'Top', 'Bottom', 'Dress', 'Shoes', 'Outerwear', 'Accessory'];
 const EMPTY_NAMES = { Top: 'tops', Bottom: 'bottoms', Dress: 'dresses', Shoes: 'shoes', Outerwear: 'outerwear', Accessory: 'accessories' };
@@ -27,7 +28,10 @@ export const found = (item, query) => !query || [item.name, item.color, item.cat
 // Every piece is always rendered; the filter and search only hide cards, so Flip can animate leavers out.
 function wardrobeCard(item, index, shown) {
   const tilt = index % 2 ? 3 : -3;
-  return `<article class="wardrobe-card deal-tilt" id="piece-${e(item.id)}" style="--i:${Math.min(index, 12)};--r:${tilt}deg" data-tilt ${shown ? '' : 'hidden'}><button class="card-hit" data-modal="piece" data-id="${e(item.id)}" data-cursor="VIEW" aria-label="View ${e(item.name)}"></button><div class="wardrobe-visual ${e(item.icon)}" data-grow>${item.image_url ? `<img class="wardrobe-photo ${isWhole(item) ? 'is-whole' : ''}" src="${e(item.image_url)}" alt="${e(item.name)}, ${e(item.category)}" loading="lazy" decoding="async">${item.ai_tidy ? '<span class="ai-tag" title="AI tidy photo">AI</span>' : ''}` : ''}<span class="category-chip">${e(item.category)}</span><button class="dots-button" data-action="remove-item" data-id="${e(item.id)}" aria-label="Remove ${e(item.name)}">${I('Close', 18)}</button></div><div class="wardrobe-card-info"><strong>${e(item.name)}</strong><div><small>${e(item.color || 'Everyday favorite')}</small><span class="owned-count">${plural(item.count || 0, 'look')}</span></div></div></article>`;
+  const critic = Boolean(S.criticMode);
+  const picked = critic && (S.criticPick || []).includes(item.id);
+  const hitAction = critic ? `data-action="critic-pick" data-id="${e(item.id)}" aria-pressed="${picked}"` : `data-modal="piece" data-id="${e(item.id)}" data-cursor="VIEW"`;
+  return `<article class="wardrobe-card deal-tilt${picked ? ' is-critic-picked' : ''}" id="piece-${e(item.id)}" style="--i:${Math.min(index, 12)};--r:${tilt}deg" data-tilt ${shown ? '' : 'hidden'}><button class="card-hit" ${hitAction} aria-label="${critic ? `Select ${e(item.name)} for harmony check` : `View ${e(item.name)}`}">${picked ? `<span class="critic-badge" aria-hidden="true">${I('Check', 13)}</span>` : ''}</button><div class="wardrobe-visual ${e(item.icon)}" data-grow>${item.image_url ? `<img class="wardrobe-photo ${isWhole(item) ? 'is-whole' : ''}" src="${e(item.image_url)}" alt="${e(item.name)}, ${e(item.category)}" loading="lazy" decoding="async">${item.ai_tidy ? '<span class="ai-tag" title="AI tidy photo">AI</span>' : ''}` : ''}<span class="category-chip">${e(item.category)}</span><button class="dots-button" data-action="remove-item" data-id="${e(item.id)}" aria-label="Remove ${e(item.name)}">${I('Close', 18)}</button></div><div class="wardrobe-card-info"><strong>${e(item.name)}</strong><div><small>${e(item.color || 'Everyday favorite')}</small><span class="owned-count">${plural(item.count || 0, 'look')}</span></div></div></article>`;
 }
 
 const curious = () => closet2dTag(EXPRESSIONS.empty, { kind: 'c2-spot' });
@@ -50,7 +54,7 @@ const IDLE_PROPS = `<div class="wardrobe-idle-props" aria-hidden="true">
   <svg class="idle-prop prop-bowtie" viewBox="0 0 36 22"><path d="M18 11 5 4v14zM18 11l13-7v14z" fill="#9e1b24" stroke="#f5d88e" stroke-width="1.2"/><circle cx="18" cy="11" r="2.8" fill="#5e0d14"/><path class="bow-glint" d="M29 2l1.2 3.2L33.5 6.5l-3.3 1.2L29 11l-1.2-3.3-3.3-1.2 3.3-1.3z" fill="#fff4d6"/></svg>
 </div>`;
 
-function weatherStylistCard(wardrobe) {
+export function weatherStylistCard(wardrobe) {
   const w = S.wardrobeWeather || getDemoWeather();
   if (!w || w.status === 'loading') {
     const bot = `<div class="weather-stylist-bot wardrobe-idle-stage" title="Tap C.L.O.S.E.T."><closet-3d mood="idle" data-who="wardrobe-weather" aria-hidden="true">${closet2dTag('idle', { play: true, who: '2d-wardrobe-weather' })}</closet-3d>${IDLE_PROPS}</div>`;
@@ -63,9 +67,16 @@ function weatherStylistCard(wardrobe) {
     ? `<ul class="weather-stylist-picks" aria-label="Recommended outfit">${result.pieces.map((item) => `<li><button type="button" data-modal="piece" data-id="${e(item.id)}" aria-label="${e(item.name)}">${item.image_url ? `<img src="${e(item.image_url)}" alt="" loading="lazy" decoding="async">` : I('Wardrobe', 18)}<span>${e(item.name)}</span></button></li>`).join('')}</ul>`
     : `<button type="button" class="button primary weather-upload-cta" data-modal="add-item" data-id="${e(missingCat)}">${I('Plus', 15)} UPLOAD MISSING PIECE</button>`;
   const bot = `<div class="weather-stylist-bot wardrobe-idle-stage" title="Tap C.L.O.S.E.T."><closet-3d mood="${e(result.mood)}" data-who="wardrobe-weather" aria-hidden="true">${closet2dTag(MOOD_FACES[result.mood] || 'idle', { play: true, who: '2d-wardrobe-weather' })}</closet-3d>${IDLE_PROPS}</div>`;
-  const controls = `<div class="weather-stylist-audio"><button type="button" class="weather-icon-btn" data-action="weather-audio-play" data-audio="${e(result.audio)}" aria-label="Play C.L.O.S.E.T. forecast voice" title="Play voice">${PLAY_ICON}</button><button type="button" class="weather-icon-btn weather-mute" data-action="weather-audio-mute" data-audio="${e(result.audio)}" aria-label="${w.muted ? 'Unmute forecast voice' : 'Mute forecast voice'}" aria-pressed="${Boolean(w.muted)}" title="${w.muted ? 'Unmute' : 'Mute'}">${SPEAKER_ICON}</button></div>`;
+  const controls = `<div class="weather-stylist-audio"><button type="button" class="weather-icon-btn" data-action="weather-audio-play" data-audio="${e(result.audio)}" data-line="${e(result.line)}" aria-label="Play C.L.O.S.E.T. forecast voice" title="Play voice">${PLAY_ICON}</button><button type="button" class="weather-icon-btn weather-mute" data-action="weather-audio-mute" data-audio="${e(result.audio)}" aria-label="${w.muted ? 'Unmute forecast voice' : 'Mute forecast voice'}" aria-pressed="${Boolean(w.muted)}" title="${w.muted ? 'Unmute' : 'Mute'}">${SPEAKER_ICON}</button></div>`;
   const note = w.audioNote ? `<small class="weather-audio-note">${e(w.audioNote)}</small>` : '';
   return `<section class="weather-stylist is-${result.ok ? 'ok' : 'missing'}" data-weather-state="${e(result.state)}" aria-label="C.L.O.S.E.T. Weather Stylist">${bot}<div class="weather-stylist-copy"><div class="weather-stylist-top"><span class="weather-stylist-eyebrow">TODAY'S FORECAST · ${e(w.temp)}°C</span><span class="weather-stylist-meta">${e(meta)}</span></div><p class="weather-stylist-line">${e(result.line)}</p>${note}</div><div class="weather-stylist-side">${piecesHtml}${controls}</div></section>`;
+}
+
+export function wardrobeFloatingCloset() {
+  // Strictly one C.L.O.S.E.T. on any active page: yield to tutorial guide or open modals.
+  if (S.tutorial?.mode === 'on' || S.duelTutorial === 'on' || S.modal) return '';
+  const called = Boolean(S.closetCalled);
+  return `<div class="wardrobe-closet-host wardrobe-idle-stage${called ? ' is-called' : ''}" data-action="closet-call" role="button" tabindex="${called ? '-1' : '0'}" aria-label="Call C.L.O.S.E.T." title="Call C.L.O.S.E.T."${called ? ' aria-hidden="true"' : ''}><closet-rack-idle called="${called ? '1' : '0'}" aria-hidden="true">${closet2dTag('idle', { play: true, who: '2d-wardrobe-idle' })}</closet-rack-idle></div>`;
 }
 
 function wardrobePage() {
@@ -80,7 +91,7 @@ function wardrobePage() {
   const chips = FILTERS.map((name) => `<button class="${S.filter === name ? 'chosen' : ''}" data-filter="${e(name)}" aria-pressed="${S.filter === name}">${e(name)}</button>`).join('');
   const options = Object.entries(SORTS).map(([key, label]) => `<option value="${key}" ${sort === key ? 'selected' : ''}>${label}</option>`).join('');
   const addTile = `<button class="add-tile" data-modal="add-item" data-id="${e(category)}">${I('Plus', 28)}<span>Add piece</span></button>`;
-  return `<div class="page wardrobe-page"><header class="wardrobe-head"><div class="room-board"><h1>My Wardrobe</h1></div><label class="wardrobe-search">${I('Search', 17)}<span class="sr-only">Search your wardrobe</span><input id="wardrobe-search" type="search" placeholder="Search your wardrobe" value="${e(S.wardrobeQuery || '')}" autocomplete="off"></label></header>${weatherStylistCard(wardrobe)}<section class="wall-case" aria-label="Your pieces"><div class="wardrobe-toolbar"><div class="filter-pills" role="group" aria-label="Filter by category">${chips}<span class="chip-ink" aria-hidden="true"></span></div><label class="wardrobe-sort"><span>Sort:</span><select id="wardrobe-sort">${options}</select></label><div class="page-actions"><button class="button primary" data-modal="add-item">${I('Plus', 16)} Add a piece</button></div></div><p class="sr-only" aria-live="polite">${plural(count, 'piece')}</p><div class="wardrobe-grid">${(S.saving || []).map(savingCard).join('')}${sorted.map((item, index) => wardrobeCard(item, index, shown(item))).join('')}${filled ? addTile : emptyShelf(wardrobe, query)}</div></section></div>`;
+  return `<div class="page wardrobe-page"><header class="wardrobe-head"><div class="room-board"><h1>My Wardrobe</h1></div><label class="wardrobe-search">${I('Search', 17)}<span class="sr-only">Search your wardrobe</span><input id="wardrobe-search" type="search" placeholder="Search your wardrobe" value="${e(S.wardrobeQuery || '')}" autocomplete="off"></label></header><section class="wall-case" aria-label="Your pieces"><div class="wardrobe-toolbar"><div class="filter-pills" role="group" aria-label="Filter by category">${chips}<span class="chip-ink" aria-hidden="true"></span></div><label class="wardrobe-sort"><span>Sort:</span><select id="wardrobe-sort">${options}</select></label><div class="page-actions"><button class="button primary" data-modal="add-item">${I('Plus', 16)} Add a piece</button></div></div><p class="sr-only" aria-live="polite">${plural(count, 'piece')}</p><div class="wardrobe-grid">${(S.saving || []).map(savingCard).join('')}${sorted.map((item, index) => wardrobeCard(item, index, shown(item))).join('')}${filled ? addTile : emptyShelf(wardrobe, query)}</div></section></div>`;
 }
 
 

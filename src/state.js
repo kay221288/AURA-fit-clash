@@ -8,8 +8,9 @@
 export const NAV_LABELS = { Battle: 'Clash', Profile: 'Me' };
 export const CLASH_VIEWS = new Set(['Battle', 'Challenges', 'Leaderboard', 'Vote History']);
 export const TAB_FEATURE = { Wardrobe: 'closet' };
-const OPEN_BY_DEFAULT = { closet: true, clash: true, duel: false, layered: false }; // clash = may enter
+const OPEN_BY_DEFAULT = { closet: true, vote: true, clash: true, duel: false, layered: false }; // vote = after Ch I; clash = enter/create after Ch II
 export const featureOpen = (feature) => Boolean({ ...OPEN_BY_DEFAULT, ...(S.store?.unlocks || {}) }[feature]);
+export const voteOpen = () => featureOpen('vote');
 export const enterOpen = () => featureOpen('clash');
 export const closetOpen = () => featureOpen('closet');
 // Is this the phone layout (phone.css)? Me orders its cards differently there.
@@ -62,6 +63,9 @@ export const S = {
   closetGreet: null,  // his smug or dramatic hello
   closetTurn: -1,     // counts the calls, so the line changes
   closetScan: null,   // { verdict, line, slots, unlisted }: the scan state shown in the entry sheet
+  criticMode: false,  // Wardrobe Color-Harmony Critic selection mode
+  criticPick: [],     // selected 2-3 piece ids for CIELAB harmony check
+  criticResult: null, // latest /api/closet/critic verdict + swap suggestion
   fitJobs: [],         // background Fit Authenticator checks: { key, challengeId, title, form, labels, photo, status, v, message }
   lastPick: null,      // { voteId, name, split, noted, tags }: what the last vote did, shown under the duel
   combo: 0,            // picks in a row that agree with the crowd
