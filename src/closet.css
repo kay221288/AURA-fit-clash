@@ -157,6 +157,18 @@ closet-3d { display: block; width: 100%; height: 100%; }
 .closet-call[aria-expanded="true"] { box-shadow: 0 0 0 3px var(--gold-light), 0 0 0 5px var(--leather); }
 .closet-call-wrap.is-listening .closet-call { box-shadow: 0 0 0 2.5px var(--gold-light), 0 0 14px rgba(236, 211, 162, .7); }
 .closet-call-wrap.is-awake .closet-call { box-shadow: 0 0 0 3px var(--crimson), 0 0 18px rgba(184, 48, 79, .85); }
+.closet-call-wrap.is-playing-music .closet-call { box-shadow: 0 0 0 2.5px var(--gold-light), 0 0 18px rgba(217, 173, 82, .65); animation: closet-runway-pulse 2.4s ease-in-out infinite; }
+@keyframes closet-runway-pulse {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(236, 211, 162, .75), 0 0 12px rgba(217, 173, 82, .45); }
+  50% { box-shadow: 0 0 0 4px rgba(236, 211, 162, .95), 0 0 24px rgba(217, 173, 82, .85); }
+}
+@media (prefers-reduced-motion: reduce) { .closet-call-wrap.is-playing-music .closet-call { animation: none; } }
+
+/* Wardrobe Color Critic selection + weather modal */
+.wardrobe-card.is-critic-picked { outline: 2.5px solid var(--gold-light); outline-offset: 2px; }
+.critic-badge { position: absolute; bottom: 8px; right: 8px; z-index: 3; width: 22px; height: 22px; border-radius: 50%; background: var(--crimson); color: #fff; display: grid; place-items: center; }
+.weather-modal { max-width: 720px; width: min(94vw, 720px); }
+.weather-modal .weather-stylist { margin: 0; }
 .closet-voice-pill {
   position: absolute; top: 50%; right: calc(100% + 10px); transform: translateY(-50%);
   max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -254,18 +266,29 @@ closet-3d { display: block; width: 100%; height: 100%; }
   .closet-slot.is-mismatch .closet-garment { animation: closet-shake .4s ease-in-out 2; }
   .closet-seal { animation: closet-stamp .5s var(--ease-expo) both; }
   .closet-called { animation: closet-arrive .25s ease both; }
-  .closet-called .closet-bot { animation: closet-fly .72s var(--ease-expo) both; }
-  .closet-called .closet-swoop-rail { animation: closet-rail-flash .65s var(--ease-expo) both; }
+  .closet-called:not(.is-on-wardrobe) .closet-bot { animation: closet-fly-wardrobe .78s var(--ease-expo) both; }
+  .closet-called:not(.is-on-wardrobe) .closet-swoop-rail { animation: closet-rail-flash .65s var(--ease-expo) both; }
+  .closet-called.is-on-wardrobe .closet-swoop-rail { display: none; }
+  .closet-called.is-on-wardrobe .closet-bot { animation: closet-wardrobe-handoff .44s var(--ease-expo) .18s both; }
+  .closet-called.is-on-wardrobe .closet-bubble { animation: closet-bubble-pop .38s var(--ease-expo) .24s both; }
   .closet-called.is-hop-next .closet-bot { animation: closet-hop-next .72s var(--ease-expo) both; }
   .closet-called.is-hop-prev .closet-bot { animation: closet-hop-prev .72s var(--ease-expo) both; }
   .closet-called:is(.is-hop-next, .is-hop-prev) .closet-bubble { animation: closet-bubble-pop .42s var(--ease-expo) .18s both; }
   .closet-called .cl-blink { animation: closet-blink 5.5s ease-in-out infinite; }
 }
 @keyframes closet-arrive { from { opacity: 0; } }
-@keyframes closet-fly {
-  0% { transform: translate(76px, -180px) scale(.74); opacity: 0; }
-  40% { opacity: 1; }
+@keyframes closet-fly-wardrobe {
+  0% { transform: translate(-52vw, -220px) scale(.58) rotate(-10deg); opacity: 0; }
+  35% { opacity: 1; }
+  70% { transform: translate(-6vw, -24px) scale(.92) rotate(3deg); opacity: 1; }
   100% { transform: none; opacity: 1; }
+}
+@media (max-width: 920px) {
+  @keyframes closet-fly-wardrobe {
+    0% { transform: translate(-18px, 84px) scale(.58) rotate(-8deg); opacity: 0; }
+    40% { opacity: 1; }
+    100% { transform: none; opacity: 1; }
+  }
 }
 @keyframes closet-rail-flash {
   0% { opacity: 0; transform: rotate(-64deg) scaleX(0); }
@@ -330,6 +353,7 @@ closet-3d { display: block; width: 100%; height: 100%; }
 @keyframes closet-hang { from { transform: rotate(-9deg) translateY(-6px); opacity: 0; } 60% { transform: rotate(4deg); opacity: 1; } to { transform: none; } }
 @keyframes closet-stamp { from { transform: scale(2.2) rotate(-12deg); opacity: 0; } to { transform: scale(1) rotate(-2deg); opacity: 1; } }
 @keyframes closet-shake { 25% { transform: rotate(-6deg); } 75% { transform: rotate(6deg); } }
+@keyframes closet-wardrobe-handoff { from { opacity: 0; transform: translate(-18px, 6px) scale(.94); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
   .closet-bot, .closet-bubble::before, .closet-bot .cl-lid, .closet-bot .cl-under { transition: none; }
 }

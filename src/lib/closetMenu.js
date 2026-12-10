@@ -18,6 +18,20 @@ export const MUSIC_TRACKS = [
   '/audio/music/stitch-by-stitch-instrumental.m4a',
 ];
 
+const TRACK_TITLES = [
+  "Atelier's Pulse",
+  "Atelier's Pulse II",
+  'Atelier Secret',
+  'Atelier Secret II',
+  'Runaway Ready',
+  'Stitch by Stitch',
+  'Stitch by Stitch (Inst.)',
+];
+
+export function trackTitle(index = S.musicTrack) {
+  return TRACK_TITLES[index] || 'Runway Beat';
+}
+
 const MENU_COPY = {
   music_switch: {
     clip: 'music_switch.mp3',
@@ -55,6 +69,48 @@ export function playMenuVoice(src) {
   voiceClip.play().catch(() => { /* clip not uploaded yet or autoplay blocked */ });
 }
 
+let ttsAbort = null;
+const ttsBlobCache = new Map();
+
+// Speak dynamic C.L.O.S.E.T. lines via Python edge-tts endpoint, falling back silently to static audio or text.
+export async function speakClosetLine(text, fallbackAudio = null, token = null) {
+  if (!text || isMuted()) return false;
+  if (!token) {
+    if (fallbackAudio) playMenuVoice(fallbackAudio);
+    return false;
+  }
+  const clean = String(text).replace(/\s+/g, ' ').trim().slice(0, 260);
+  if (!clean) return false;
+  try {
+    if (ttsBlobCache.has(clean)) {
+      playMenuVoice(ttsBlobCache.get(clean));
+      return true;
+    }
+    ttsAbort?.abort();
+    ttsAbort = new AbortController();
+    const res = await fetch(`/api/closet/tts?text=${encodeURIComponent(clean)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: ttsAbort.signal,
+    });
+    if (res.status !== 200) {
+      if (fallbackAudio) playMenuVoice(fallbackAudio);
+      return false;
+    }
+    const blob = await res.blob();
+    if (!blob.size) {
+      if (fallbackAudio) playMenuVoice(fallbackAudio);
+      return false;
+    }
+    const url = URL.createObjectURL(blob);
+    ttsBlobCache.set(clean, url);
+    playMenuVoice(url);
+    return true;
+  } catch {
+    if (fallbackAudio) playMenuVoice(fallbackAudio);
+    return false;
+  }
+}
+
 export function initTheme() {
   let dark = false;
   try { dark = localStorage.getItem(THEME_KEY) === 'dark'; } catch { /* private mode */ }
@@ -80,13 +136,8 @@ export function stopMusic() {
   return { key: 'music_off', face, line, audio };
 }
 
-export function toggleMusic() {
-  const count = MUSIC_TRACKS.length;
-  if (count > 0) {
-    S.musicTrack = S.musicTrack + 1 >= count ? -1 : S.musicTrack + 1;
-  } else {
-    S.musicTrack = S.musicTrack >= 0 ? -1 : 0;
-  }
+function playTrackAt(index) {
+  S.musicTrack = index;
   bgMusic?.pause();
   if (S.musicTrack >= 0 && MUSIC_TRACKS[S.musicTrack]) {
     bgMusic = new Audio(MUSIC_TRACKS[S.musicTrack]);
@@ -98,7 +149,28 @@ export function toggleMusic() {
   const { clip, face, line } = MENU_COPY[key];
   const audio = `${AUDIO_BASE}${clip}`;
   playMenuVoice(audio);
-  return { key, face, line, audio };
+  const title = S.musicTrack >= 0 ? trackTitle(S.musicTrack) : '';
+  return { key, face, line, audio, title };
+}
+
+export function toggleMusic() {
+  const count = MUSIC_TRACKS.length;
+  const next = count > 0 ? (S.musicTrack + 1 >= count ? -1 : S.musicTrack + 1) : (S.musicTrack >= 0 ? -1 : 0);
+  return playTrackAt(next);
+}
+
+export function nextMusic() {
+  const count = MUSIC_TRACKS.length;
+  if (!count) return playTrackAt(-1);
+  const next = S.musicTrack < 0 ? 0 : (S.musicTrack + 1) % count;
+  return playTrackAt(next);
+}
+
+export function prevMusic() {
+  const count = MUSIC_TRACKS.length;
+  if (!count) return playTrackAt(-1);
+  const prev = S.musicTrack <= 0 ? count - 1 : S.musicTrack - 1;
+  return playTrackAt(prev);
 }
 
 export function toggleDarkMode() {

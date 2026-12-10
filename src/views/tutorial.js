@@ -110,7 +110,7 @@ function coachPlan(step) {
     return { holes: button, point: button };
   }
   if (step.key === 'streak') return { holes: '.streak-orbit', point: '.streak-orbit' }; // the sidebar's, or the bottom bar's on phones
-  if (step.key === 'vote') return S.tutorialPick ? { holes: '.is-comment .scene-copy', point: '#tutorial-comment' } : { holes: '.duel-stage, .duel-head', point: '' };
+  if (step.key === 'vote') return S.tutorialPick ? { holes: '.is-comment .scene-copy', point: '#tutorial-comment' } : { holes: '.duel-stage, .duel-head', point: '.duel-head' };
   return null;
 }
 
@@ -163,29 +163,37 @@ function duelDoneBody() {
   return `<span class="fit-eyebrow">YOUR CLASH</span><h2 id="duel-done-title">It’s live.</h2><p class="reward-gain">${sparkle()} Create · Enter · Win</p><button class="button primary" data-action="close-modal">Keep playing ${I('Arrow', 16)}</button>`;
 }
 
-// One bar at the foot of the page: where you are in the steps, what to do, one button.
+// Tutorial window (.coach-dock) is replaced by C.L.O.S.E.T.'s own dialogue bubble (.coach-say).
 function coachDock() {
-  if (S.lesson || S.exam) return ''; // a lesson or an exam has the screen to itself
-  if (duelTutorialOn()) return duelDock();
+  return '';
+}
+
+function coachDialogue() {
+  if (S.lesson || S.exam || S.modal) return '';
+  if (duelTutorialOn()) {
+    const step = duelStep();
+    if (!step) return '';
+    const here = sameView(step.view);
+    const checking = step.key === 'own' && fitJob()?.status === 'checking';
+    const stuck = here && step.key === 'own' && !step.enter && !checking;
+    return checking ? 'Checking your fit…' : !here ? 'Tap Explore to start your own clash.' : stuck ? 'Your clash is full, darling.' : step.line;
+  }
   if (!tutorialOn()) return '';
-  const steps = tutorialSteps(); const step = currentStep();
+  const step = currentStep();
   if (!step) return '';
-  const index = steps.findIndex((row) => row.key === step.key);
   const here = sameView(step.view);
   const checking = step.key === 'enter' && fitJob()?.status === 'checking';
-  const locked = step.key === 'enter' && !enterOpen(); // a skipped step, or the server's step is stale
-  const stuck = locked || (here && ((step.key === 'enter' && !step.enter && !step.create) || (['vote', 'lesson', 'piece'].includes(step.key) && !step.ready)));
+  const locked = step.key === 'enter' && !enterOpen();
   const round = Math.min((S.tutorial.clash || 0) + 1, CLASH_ROUNDS);
-  const voteLine = S.tutorialPick ? 'Say why you picked it.' : `Double-tap or drag the look you’d wear. ${round} of ${CLASH_ROUNDS}.`;
-  const line = checking ? 'Checking your fit…' : locked ? COPY.entriesAfter : stuck ? 'Nothing open yet.' : !here ? `Tap ${{ lesson: 'Learn', piece: 'Wardrobe', enter: 'Clash', vote: 'Clash' }[step.key]} to go there.` : step.key === 'vote' ? voteLine : step.line;
-  const action = checking ? '' : stuck
-    ? `<button class="button outline coach-cta" id="coach-next" data-action="tutorial-skip-step" data-id="${step.key}">${steps.filter((row) => !row.done && !row.skipped).length === 1 ? 'Finish' : 'Next step'} ${I('Arrow', 14)}</button>`
-    : '';
-  return dock(steps, step, line, action);
+  const voteLine = S.tutorialPick ? 'Tell me why you picked it, darling.' : `Judge the look you’d wear — double-tap or drag. ${round} of ${CLASH_ROUNDS}.`;
+  if (checking) return 'Checking your fit…';
+  if (locked) return 'Finish Chapter II to enter a clash, darling.';
+  if (!here) return `Tap ${{ lesson: 'Learn', piece: 'Wardrobe', enter: 'Clash', vote: 'Clash' }[step.key]} to go there.`;
+  return step.key === 'vote' ? voteLine : `${step.title} — ${step.line}`;
 }
 
 function tutorialDoneBody() {
   return `<span class="fit-eyebrow">TUTORIAL</span><h2 id="tutorial-done-title">You're in the game.</h2><p class="reward-gain">${sparkle()} Learn · Wardrobe · Judge · Enter · Streak</p><button class="button primary" data-action="close-modal">Keep playing ${I('Arrow', 16)}</button>`;
 }
 
-export { CLASH_ROUNDS, TUTORIAL_CLASH, tutorialCommentScene, tutorialPair, STEPS, coachDock, coachPlan, currentStep, readTutorial, saveTutorial, tutorialDoneBody, tutorialOn, duelDoneBody, duelStep, duelTutorialOn, duelUnlockBody, readDuelTutorial, saveDuelTutorial };
+export { CLASH_ROUNDS, TUTORIAL_CLASH, tutorialCommentScene, tutorialPair, STEPS, coachDialogue, coachDock, coachPlan, currentStep, readTutorial, saveTutorial, tutorialDoneBody, tutorialOn, duelDoneBody, duelStep, duelTutorialOn, duelUnlockBody, readDuelTutorial, saveDuelTutorial };

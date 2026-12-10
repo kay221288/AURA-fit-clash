@@ -69,8 +69,16 @@ def test_level_one_passes_the_gate(client, supabase):
 
 
 @pytest.mark.real_level
-def test_a_new_player_may_vote(client, supabase):
+def test_live_voting_needs_chapter_one(client, supabase):
     Db(supabase, profiles=at(0))
+    pair = {"left": LEFT, "right": RIGHT, "winner": LEFT}
+    res = client.post("/api/votes", headers=AUTH, json=pair)
+    assert res.status_code == 403 and res.json()["detail"] == "Finish Chapter I to vote in clashes."
+
+
+@pytest.mark.real_level
+def test_chapter_one_opens_live_voting(client, supabase):
+    Db(supabase, profiles=at(100), aura_rewards=[{"ref": "exam:c1"}])
     vote = supabase.post(f"{REST}/rpc/aura_cast_vote").mock(return_value=httpx.Response(200, json={"id": "v1"}))
     supabase.post(f"{REST}/rpc/aura_pair_split").mock(return_value=httpx.Response(200, json={"picked": 1, "total": 1}))
     pair = {"left": LEFT, "right": RIGHT, "winner": LEFT}
@@ -86,19 +94,18 @@ def test_a_new_player_may_vote(client, supabase):
         ("/api/challenges", {"json": {"theme": "everyday"}}, "create a clash"),
     ],
 )
-def test_entering_and_creating_need_chapter_one(client, supabase, path, data, what):
+def test_entering_and_creating_need_chapter_two(client, supabase, path, data, what):
     Db(supabase, profiles=at(5000))
     response = client.post(path, headers=AUTH, **data)
-    assert response.status_code == 403 and response.json()["detail"] == f"Finish Chapter I to {what}."
+    assert response.status_code == 403 and response.json()["detail"] == f"Finish Chapter II to {what}."
 
 
 @pytest.mark.real_level
 @pytest.mark.parametrize("tables", [
-    {"aura_rewards": [{"ref": "exam:c1"}]},
-    {"profiles": [{"id": USER_ID, "placement_passed": True}]},
+    {"aura_rewards": [{"ref": "exam:c2"}]},
     {"profiles": [{"id": USER_ID, "clash_grandfathered": True}]},
 ])
-def test_chapter_one_placement_or_grandfathering_passes_the_gate(client, supabase, tables):
+def test_chapter_two_or_grandfathering_passes_the_gate(client, supabase, tables):
     Db(supabase, **tables)
     duel = supabase.post(f"{REST}/rpc/aura_create_duel").mock(return_value=httpx.Response(200, json={"id": CLASH_ID}))
     assert client.post("/api/challenges", headers=AUTH, json={"theme": "everyday"}).status_code == 200

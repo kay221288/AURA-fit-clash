@@ -127,7 +127,7 @@ def test_damaged_exif_still_rotates():
 def test_gif_is_the_wrong_format():
     buffer = io.BytesIO()
     Image.new("P", (10, 10)).save(buffer, format="GIF")
-    with pytest.raises(ImageError, match="JPEG, PNG or WebP"):
+    with pytest.raises(ImageError, match="JPEG, PNG, WebP or HEIC"):
         prepare_upload(buffer.getvalue(), LIMIT)
 
 

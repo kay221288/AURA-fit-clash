@@ -180,6 +180,13 @@ export function dayPanel() {
   const off = day?.busy ? 'disabled' : '';
   const button = (action, label, extra = off, kind = '') => `<button type="button" class="button ${kind}" data-action="closet-day-${action}" ${extra}>${label}</button>`;
   const note = day?.note ? `<p role="alert">${e(day.note)}</p>` : '';
+  if (S.criticMode) {
+    const swap = S.criticResult?.swap;
+    const swapBtn = swap
+      ? `<button type="button" class="button primary" data-action="critic-swap" data-replace="${e(swap.replaceId)}" data-with="${e(swap.withId)}">Swap ${e(swap.replaceName)} → ${e(swap.withName)}</button>`
+      : '';
+    return `<div class="closet-day"><div>${swapBtn}<button type="button" class="button" data-action="closet-critic-toggle">Done</button></div></div>`;
+  }
   if (!day?.itemIds) {
     return `<div class="closet-day"><div>${wardrobe.length ? button('dress', 'Dress me', off, 'primary') : ''}${button('weather', 'Weather', off)}</div>${note}</div>`;
   }

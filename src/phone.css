@@ -17,7 +17,7 @@
   .room-lamps i:nth-child(n + 3) { display: none; }
   .room-curtain { width: 104px; }
   .room-drape { inset: 0 0 var(--bar-h) 0; }
-  .room-drape .room-curtain.curtain-start { opacity: 1; }
+  [data-section="learn"] .room-drape .room-curtain.curtain-start { opacity: 1; }
   .room-drape .room-curtain.curtain-end { display: none; }
 
   /* no top bar: only the Diary and C.L.O.S.E.T. medallions, top right */
@@ -39,7 +39,7 @@
 
   /* Learn on phone: 3D spinning circular brass wardrobe carousel, vertically centered on single-chapter views */
   .app-shell[data-section="learn"] .main-area, .app-shell[data-section="learn"] .content-wrap { padding-bottom: 0; }
-  .app-shell .content-wrap > .page.learn-page:not(.is-playing) { padding-top: calc(64px + env(safe-area-inset-top)); padding-bottom: calc(var(--floor-h) + var(--bar-h)); }
+  .app-shell .content-wrap > .page.learn-page:not(.is-playing) { padding-top: 0; padding-bottom: 0; }
   .learn-page .chapter:only-of-type { position: relative; min-height: calc(100dvh - 64px - env(safe-area-inset-top) - var(--floor-h) - var(--bar-h)); display: flex; flex-direction: column; justify-content: center; padding-bottom: 10px; }
   .app-shell .learn-page .room-board { position: relative; z-index: 25; width: min(100%, 284px); min-width: 0; min-height: 76px; padding: 12px 24px; }
   /* Photographic backlit oak & antique-brass wardrobe cabinet framing ONLY the spinning carousel + tags */
@@ -98,7 +98,8 @@
   .learn-page .rail-dot.is-active { width: 18px; background: var(--leather); opacity: 1; border-color: var(--leather); }
   .learn-page .rail-dot.is-exam.is-active { background: var(--gold-ink); border-color: var(--gold-ink); }
 
-  .learn-page .streak-panel { position: relative; z-index: 25; flex-wrap: wrap; gap: 9px 10px; width: min(100%, 340px); margin: 14px auto 0; padding: 14px 12px 13px; }
+  .app-shell .content-wrap:has(> .learn-page:not(.is-playing)) { padding-top: 0; padding-bottom: 0; }
+  .learn-page .streak-panel { position: fixed; z-index: 25; left: 50%; bottom: calc(var(--bar-h) + var(--floor-h) + 8px); transform: translateX(-50%); flex-wrap: wrap; gap: 9px 10px; width: min(calc(100vw - 24px), 340px); margin: 0; padding: 12px 12px 11px; }
   .learn-page .streak-panel h2 { font-size: 18px; }
   .learn-page .week { gap: 8px; }
   .learn-page .week li { font-size: 10px; letter-spacing: 0; gap: 5px; }

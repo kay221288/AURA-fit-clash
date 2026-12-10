@@ -599,11 +599,13 @@ def grade_exam(exam: Mapping[str, Any], answers: Mapping[str, Mapping[str, str]]
 
 
 def new_left(today_refs: Iterable[str]) -> int:
-    """New lessons still open today, from the refs paid today (``lesson:`` and ``exam:`` count, except
-    Chapter I's, which have no daily limit)."""
-    fresh = sum(1 for ref in today_refs if isinstance(ref, str) and ref.split(":", 1)[0] in ("lesson", "exam")
-                and not re.match(rules.CHAPTER_ONE_REF, ref))
-    return max(0, rules.LESSONS_PER_DAY - fresh)
+    """Chapters still open to finish today (1 chapter per UTC day; owner, 2026-12-10)."""
+    finished_chapters = {
+        rules.chapter_of(ref)
+        for ref in today_refs
+        if isinstance(ref, str) and ref.startswith("exam:")
+    }
+    return max(0, rules.CHAPTERS_PER_DAY - len(finished_chapters))
 
 
 SKIPPABLE_UNIT = "c1"  # a passed placement check counts as this chapter done

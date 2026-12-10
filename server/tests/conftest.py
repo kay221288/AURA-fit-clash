@@ -138,8 +138,12 @@ def _player_is_level_five(request, monkeypatch):
     async def past_chapter_one(_db, _player, _what):
         return None
 
+    async def past_vote_gate(_db, _player):
+        return None
+
     import aura.routes.arena as arena_module
     import aura.routes.common as common_module
 
     monkeypatch.setattr(common_module, "player_level", top)
     monkeypatch.setattr(arena_module, "require_clash", past_chapter_one)
+    monkeypatch.setattr(arena_module, "require_vote", past_vote_gate)

@@ -37,6 +37,31 @@ function spotFor(aim, size, low, near) { // near: the model flies closer, so its
     else x = Math.max(2, Math.min(w - size - 2, dock.right + 6));
   }
   if (form && !comment) x = w - size - 2; // no room under Send: stand clear of it, at the side
+  // On Clash, never block any participant's mirror look (.duel-card): pick the clearest corner/margin.
+  const cards = [...document.querySelectorAll('.duel-card')].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+  if (cards.length) {
+    const overlap = (cx, cy) => cards.reduce((sum, r) => {
+      const ox = Math.max(0, Math.min(cx + size + 8, r.right) - Math.max(cx - 8, r.left));
+      const oy = Math.max(0, Math.min(cy + size + 8, r.bottom) - Math.max(cy - 8, r.top));
+      return sum + ox * oy;
+    }, 0);
+    if (overlap(x, y) > 0) {
+      const candidates = [
+        [w - size - 14, floor - size - 14],              // bottom-right corner
+        [w - size - 14, Math.max(10, aim.top - 10)],     // top-right beside theme header
+        [Math.max(10, (document.querySelector('.sidebar')?.getBoundingClientRect().right || 0) + 12), Math.max(10, aim.top - 10)], // top-left beside header
+        [Math.max(10, (document.querySelector('.sidebar')?.getBoundingClientRect().right || 0) + 12), floor - size - 14],          // bottom-left
+      ];
+      let best = [x, y]; let bestArea = overlap(x, y);
+      for (const [cx, cy] of candidates) {
+        const bx = Math.max(4, Math.min(w - size - 4, cx));
+        const by = Math.max(4, Math.min(floor - size - 4, cy));
+        const area = overlap(bx, by);
+        if (area < bestArea) { best = [bx, by]; bestArea = area; }
+      }
+      [x, y] = best;
+    }
+  }
   return { x, y, tx, ty };
 }
 
@@ -161,8 +186,13 @@ export function createGuide({ drawn = !canCloset3D(), gasp = false } = {}) {
     ink.clearRect(0, 0, pw, ph); ink.drawImage(shot.source, 0, shot.top, pw, ph, 0, 0, pw, ph);
   }
 
+  const say = (line) => {
+    const slot = talk.querySelector('.closet-line');
+    if (slot) slot.textContent = line || '';
+    rider.classList.toggle('is-saying', Boolean(line));
+  };
   function leave() { if (shown) show(false); rider.classList.remove('is-saying'); goal = null; settled = false; coiled = 0; }
-  return { follow, leave };
+  return { follow, leave, say };
 }
 
 // After a wrong answer in a lesson his arm reaches to the right one. Never in an exam.

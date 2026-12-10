@@ -354,7 +354,7 @@ def test_progress_current_lesson_and_locked_exam():
     assert progress["current"] == "c1-l1" and progress["judge"] is False and progress["lessonsDone"] == 0
     assert progress["units"][0]["exam"] == {"id": "c1-exam", "title": "Synthesis", "ready": True, "unlocked": False, "passed": False}
     assert progress["units"][0]["lessons"][0]["plate"] == "I.1" and progress["units"][1]["no"] == 2
-    assert progress["units"][1]["exam"] is None and progress["newLeft"] == rules.LESSONS_PER_DAY
+    assert progress["units"][1]["exam"] is None and progress["newLeft"] == rules.CHAPTERS_PER_DAY
     some = lessons.school_progress(two_chapter_manifest(), ["lesson:c1-l1"])
     assert some["current"] == "c1-l2" and some["lessonsDone"] == 1
     assert some["units"][0]["lessons"][0]["done"] and some["units"][0]["exam"]["unlocked"] is False
@@ -385,16 +385,13 @@ def test_progress_ignores_unready_lessons_for_unlocking():
     assert lessons.school_progress(empty, [])["units"][0]["exam"]["unlocked"] is False
 
 
-def test_new_left_counts_todays_lessons_and_exams_after_chapter_one():
-    assert lessons.new_left([]) == 2
-    assert lessons.new_left(["lesson:c2-l1"]) == 1
+def test_new_left_counts_finished_chapters_today():
+    assert lessons.new_left([]) == 1
+    assert lessons.new_left(["lesson:c1-l1", "lesson:c1-l2"]) == 1
+    assert lessons.new_left(["lesson:c1-l1", "exam:c1"]) == 0
     assert lessons.new_left(["lesson:c2-l1", "exam:c2"]) == 0
-    assert lessons.new_left(["lesson:a", "lesson:b", "lesson:c"]) == 0
-    # Chapter I takes no slot, and c10 is not Chapter I
-    assert lessons.new_left(["lesson:c1-l1", "lesson:c1-l2", "exam:c1"]) == 2
-    assert lessons.new_left(["lesson:c10-l1", "exam:c10"]) == 0
-    assert lessons.new_left(["streak:2026-11-24", "vote:x", None, "starter:piece"]) == 2
-    progress = lessons.school_progress(two_chapter_manifest(), ["lesson:c2-l1"], ["lesson:c2-l1", "streak:x"])
+    assert lessons.new_left(["streak:2026-11-24", "vote:x", None, "starter:piece"]) == 1
+    progress = lessons.school_progress(two_chapter_manifest(), ["lesson:c1-l1"], ["lesson:c1-l1", "streak:x"])
     assert progress["newLeft"] == 1
 
 
@@ -683,18 +680,18 @@ def test_the_first_lesson_bonus_is_passed_through(client, supabase, school):
     assert (body["paid"], body["bonus"]) == (10, 90)
 
 
-def test_chapter_one_has_no_daily_limit(client, supabase, school):
-    read_rewards(supabase, [], today=["lesson:c2-l1", "lesson:c2-l2"])
+def test_same_chapter_lessons_today_are_allowed(client, supabase, school):
+    read_rewards(supabase, [], today=["lesson:c1-l0"])
     route = grant(supabase)
     assert client.post("/api/lessons/c1-l1/complete", headers=AUTH, json=DONE).status_code == 200
     assert route.called
 
 
-@pytest.mark.parametrize("ref", ["lesson:c2-l3", "exam:c2", "lesson:c10-l1"])
-def test_a_third_new_lesson_today_after_chapter_one_is_429(ref):
+@pytest.mark.parametrize("ref", ["lesson:c2-l1", "exam:c2", "lesson:c10-l1"])
+def test_a_second_chapter_today_is_429(ref):
     with pytest.raises(HTTPException) as caught:
-        _check_cap(ref, set(), ["lesson:c2-l1", "lesson:c2-l2"])
-    assert (caught.value.status_code, caught.value.detail) == (429, "Two new lessons a day. More tomorrow.")
+        _check_cap(ref, set(), ["lesson:c1-l1", "exam:c1"])
+    assert (caught.value.status_code, caught.value.detail) == (429, "One chapter a day. More tomorrow.")
 
 
 def test_a_replay_is_allowed_after_the_cap_and_pays_nothing(client, supabase, school):
@@ -739,8 +736,8 @@ def test_passing_the_exam_pays_exam_reward_for_the_token_user(client, supabase, 
         "p_user_id": USER_ID, "p_ref": "exam:c1", "p_amount": rules.EXAM_REWARD}
 
 
-def test_the_chapter_one_exam_needs_no_free_slot(client, supabase, school):
-    read_rewards(supabase, ["lesson:c1-l1"], today=["lesson:c2-l1", "lesson:c2-l2"])
+def test_same_chapter_exam_after_lessons_today_is_allowed(client, supabase, school):
+    read_rewards(supabase, ["lesson:c1-l1"], today=["lesson:c1-l1"])
     route = grant(supabase)
     assert client.post("/api/exams/c1/submit", headers=AUTH, json=exam_body(5)).status_code == 200
     assert route.called

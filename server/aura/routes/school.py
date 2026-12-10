@@ -15,7 +15,7 @@ from ..supabase import Supabase
 
 router = APIRouter(prefix="/api", tags=["school"])
 
-DAILY_CAP = "Two new lessons a day. More tomorrow."
+DAILY_CAP = "One chapter a day. More tomorrow."
 EXAM_FIRST = "Pass the last chapter's exam first."
 
 
@@ -43,12 +43,20 @@ async def _ledger(db: Supabase, player: Player) -> tuple[set[str], list[str]]:
 
 
 def _check_cap(ref: str, paid: set[str], today_refs: list[str]) -> None:
-    """A replay is always allowed (it pays nothing), and so is Chapter I; any other new lesson
-    needs a free slot today.
+    """A replay is always allowed (it pays nothing). Any new lesson/exam in a different
+    chapter than one already worked on or finished today is refused with 429.
 
     ``aura_grant_lesson`` enforces the same cap under a lock; this answers early with a 429.
     """
-    if ref not in paid and not re.match(rules.CHAPTER_ONE_REF, ref) and not lessons.new_left(today_refs):
+    if ref in paid:
+        return
+    target = rules.chapter_of(ref)
+    today_chapters = {
+        rules.chapter_of(r)
+        for r in today_refs
+        if isinstance(r, str) and r.split(":", 1)[0] in ("lesson", "exam")
+    }
+    if today_chapters and target not in today_chapters:
         raise HTTPException(429, DAILY_CAP)
 
 

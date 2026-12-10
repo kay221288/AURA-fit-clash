@@ -7,8 +7,8 @@ import { MOOD_FACES } from './closet2d.js';
 const VERT = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
 
 const FRAG = `precision highp float;
-uniform vec2 uRes; uniform mat3 uRot; uniform float uTime, uMode, uLid, uTilt, uVee, uBeam, uSwing;
-uniform vec2 uLook; uniform vec3 uBrow[5]; uniform vec3 uL[13]; uniform vec3 uR[13]; uniform vec3 uHang;
+uniform vec2 uRes; uniform mat3 uRot; uniform float uTime, uMode, uLid, uTilt, uVee, uBeam, uSwing, uProp;
+uniform vec2 uLook; uniform vec3 uBrow[5]; uniform vec3 uL[13]; uniform vec3 uR[13]; uniform vec3 uHang, uPropPos;
 const vec3 HEAD=vec3(0.,.5,0.), EYE=vec3(.065,.45,.40), PIVOT=vec3(0.,.15,0.), BODY=vec3(0.,-.445,0.);
 float sph(vec3 p,float r){return length(p)-r;}
 float cap(vec3 p,vec3 a,vec3 b,float r){vec3 pa=p-a,ba=b-a;float h=clamp(dot(pa,ba)/max(dot(ba,ba),1e-5),0.,1.);return length(pa-ba*h)-r;}
@@ -38,6 +38,61 @@ float joins(vec3 p,vec3 h[13]){
   s=max(s,max(join(p,h[2],h[3],.97),join(p,h[3],h[4],.2)));
   for(int i=5;i<12;i+=2){ s=max(s,max(join(p,mix(h[2],h[i],.6),h[i],.08),join(p,h[i],h[i+1],.04))); }
   return s;
+}
+float box(vec3 p,vec3 b){vec3 q=abs(p)-b;return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.);}
+vec2 prop3d(vec3 p){
+  if(uProp<.5) return vec2(1e5,0.);
+  vec3 q=p-uPropPos;
+  if(uProp<1.5){
+    // 3D Pantone Swatch Fan in his left hand
+    vec2 r=vec2(1e5,0.);
+    for(int i=0;i<4;i++){
+      float ang=(float(i)-1.5)*(.24+.06*sin(uTime*3.2));
+      float c=cos(ang),s=sin(ang);
+      vec3 cp=q-vec3(0.,0.,float(i)*.012);
+      cp.xy=mat2(c,-s,s,c)*cp.xy;
+      float d=box(cp-vec3(0.,.075,0.),vec3(.036,.075,.006))-.004;
+      float m=i==0?6.:i==1?4.:i==2?2.:5.;
+      r=U(r,d,m);
+    }
+    return U(r,sph(q,.016),2.);
+  }
+  if(uProp<2.5){
+    // 3D Brass Loupe held up to inspect
+    float rim=torZ(q,.095,.016);
+    float handle=cap(q,vec3(.06,-.075,0.),vec3(.14,-.18,0.),.015);
+    float lens=max(length(q.xy)-.082,abs(q.z)-.006);
+    vec2 r=U(vec2(1e5,0.),min(rim,handle),2.);
+    return U(r,lens,5.);
+  }
+  if(uProp<3.5){
+    // 3D Tailor's Measuring Tape spool + ribbon
+    float spool=torZ(q.xzy,.045,.016);
+    float rib=box(q-vec3(.11,-.02-.018*sin(q.x*18.+uTime*2.),.01),vec3(.11,.014,.005))-.002;
+    vec2 r=U(vec2(1e5,0.),spool,2.);
+    return U(r,rib,5.);
+  }
+  // 3D Fashion-Show Garment Rack: brass rail + 4 hanging outfits that flip as his hand passes
+  vec3 rp=p-vec3(-.66,-.20,.46);
+  float rail=cap(rp,vec3(-.26,.24,0.),vec3(.24,.24,0.),.015);
+  rail=min(rail,cap(rp,vec3(-.24,.24,0.),vec3(-.24,-.22,0.),.014));
+  rail=min(rail,cap(rp,vec3(.22,.24,0.),vec3(.22,-.22,0.),.014));
+  vec2 r=U(vec2(1e5,0.),rail,2.);
+  float sweep=fract(uTime*.75)*4.;
+  for(int i=0;i<4;i++){
+    float fi=float(i);
+    float gx=-.17+fi*.115;
+    float push=exp(-pow(sweep-fi,2.)*3.5)*.45;
+    vec3 gp=rp-vec3(gx,.23,0.);
+    float c=cos(push),s=sin(push);
+    gp.yz=mat2(c,-s,s,c)*gp.yz;
+    gp.xz=mat2(c,-s,s,c)*gp.xz;
+    r=U(r,torZ(gp-vec3(0.,-.015,0.),.02,.007),2.);
+    float gar=cone(gp,vec3(0.,-.04,0.),vec3(0.,-.30,0.),.036,.072)-.006;
+    float m=i==0?4.:i==1?5.:i==2?6.:4.;
+    r=U(r,gar,m);
+  }
+  return r;
 }
 float hanger(vec3 p){
   vec3 q=p-uHang; float c=cos(uSwing),s=sin(uSwing); q.xy=mat2(c,-s,s,c)*q.xy;
@@ -78,6 +133,7 @@ vec2 map(vec3 p){
   r=U(r,arm(p,uL),2.);
   r=U(r,arm(p,uR),2.);
   r=U(r,hanger(p),2.);
+  vec2 pr=prop3d(p); if(pr.x<r.x) r=pr;
   return r;
 }
 vec3 nrm(vec3 p){vec2 e=vec2(.0018,-.0018);return normalize(e.xyy*map(p+e.xyy).x+e.yyx*map(p+e.yyx).x+e.yxy*map(p+e.yxy).x+e.xxx*map(p+e.xxx).x);}
@@ -220,8 +276,8 @@ const targets = (name, reaching = false) => {
 };
 
 // ---- habits and reactions: what he does with himself (never under reduced motion) ----
-const ACTS = { polish: 2.6, tie: 1.8, twirl: 1.4, preen: 2.4, gasp: 1, clap: 2.4, offended: 2.8 };
-const HABITS = ['polish', 'tie', 'twirl'];
+const ACTS = { polish: 2.6, tie: 1.8, twirl: 1.4, preen: 2.4, inspect: 2.2, swatch: 2.6, loupe: 2.4, tape: 2.5, rack: 3.8, gasp: 1, clap: 2.4, offended: 2.8 };
+const HABITS = ['rack', 'swatch', 'loupe', 'tape', 'polish', 'tie', 'twirl', 'preen'];
 const NAP = 60; // quiet seconds before he dozes
 let stirred = 0; // when the player last tapped, typed or scrolled
 const start = (s, act) => { s.act = act; s.t = 0; };
@@ -262,9 +318,25 @@ function perform(goal, s, reach) {
   };
   if (s.act === 'gasp') { goal[0] = 0; for (let i = 4; i < 18; i += 3) goal[i] += 0.09 * ease; }
   if (s.act === 'preen') { goal[0] += (0.62 - goal[0]) * ease; for (let i = 4; i < 18; i += 3) goal[i] += 0.05 * ease; } // chin up, unimpressed
+  if (s.act === 'inspect') {
+    goal[0] += (0.14 - goal[0]) * ease; // eye widens to appraise
+    goal[1] += (0.18 * Math.sin(t * 2.8) - goal[1]) * ease; // subtle head tilt
+    goal[7] += 0.045 * ease; // curious brow arch
+  }
   if (reach) return;
   if (s.act === 'polish') move(LEFT.face.flat(), Math.sin(t * 10) * 0.05, 0.2 + Math.cos(t * 10) * 0.035);
   if (s.act === 'tie') move(LEFT.chest.flat(), Math.sin(t * 14) * 0.025, 0.17);
+  if (s.act === 'swatch') move(LEFT.chest.flat(), -0.14 + Math.sin(t * 4) * 0.03, 0.18);
+  if (s.act === 'loupe') {
+    goal[0] += (0.12 - goal[0]) * ease;
+    move(LEFT.face.flat(), -0.08 + Math.sin(t * 3.5) * 0.03, 0.12);
+  }
+  if (s.act === 'tape') move(LEFT.chest.flat(), -0.12, 0.12 + Math.sin(t * 4) * 0.02);
+  if (s.act === 'rack') {
+    const scan = (t * 0.75) % 1;
+    move(LEFT.chest.flat(), -0.32 + scan * 0.24, 0.06 + Math.sin(t * 10) * 0.03);
+    goal[7] += 0.03 * ease; // focused brow while flipping through outfits
+  }
   if (s.act === 'clap') {
     const near = ease * 0.19 * (0.5 - 0.5 * Math.cos(t * 8));
     for (let i = 6; i < 39; i += 3) { goal[18 + i] += near; goal[57 + i] -= near; }
@@ -295,14 +367,14 @@ function renderer() {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     const a = gl.getAttribLocation(prog, 'a'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
     const u = {};
-    for (const n of ['uRes', 'uRot', 'uTime', 'uMode', 'uLid', 'uTilt', 'uVee', 'uBeam', 'uSwing', 'uLook', 'uBrow', 'uL', 'uR', 'uHang']) u[n] = gl.getUniformLocation(prog, n);
+    for (const n of ['uRes', 'uRot', 'uTime', 'uMode', 'uLid', 'uTilt', 'uVee', 'uBeam', 'uSwing', 'uProp', 'uLook', 'uBrow', 'uL', 'uR', 'uHang', 'uPropPos']) u[n] = gl.getUniformLocation(prog, n);
     canvas.addEventListener('webglcontextlost', () => { R = false; live.forEach((el) => el.fallback()); });
     R = { canvas, gl, u };
   } catch (error) { console.warn('closet-3d: using the flat drawing.', error); }
   return R;
 }
 
-// ?closet=glb draws him from the Blender model instead (remembered; ?closet=shader goes back).
+// Defaults to the 3D Blender model (closet.glb + 3D tentacle arm); ?closet=shader switches back.
 // Until it loads, or if it can't, the shader draws him as before.
 let model = null;
 function wantsModel() {
@@ -310,8 +382,8 @@ function wantsModel() {
   const asked = new URLSearchParams(location.search).get('closet');
   try {
     if (asked) localStorage.setItem('aura.closet', asked);
-    return (asked || localStorage.getItem('aura.closet')) === 'glb';
-  } catch { return asked === 'glb'; }
+    return (asked || localStorage.getItem('aura.closet')) !== 'shader';
+  } catch { return asked !== 'shader'; }
 }
 if (wantsModel()) {
   import('./closetGlb.js').then((glb) => glb.loadCloset()).then((loaded) => {
@@ -346,6 +418,12 @@ function schedule() {
 const Base = typeof HTMLElement === 'undefined' ? class {} : HTMLElement;
 class Closet3D extends Base {
   static get observedAttributes() { return ['mood', 'reach']; }
+
+  performHabit(act) {
+    if (!this.state || still.matches || !ACTS[act]) return;
+    stirred = performance.now() / 1000;
+    start(this.state, act);
+  }
 
   connectedCallback() {
     if (!renderer()) return;
@@ -507,6 +585,12 @@ class Closet3D extends Base {
     gl.uniform2f(u.uLook, s.look[0] * 0.17, s.look[1] * 0.12);
     gl.uniform3fv(u.uBrow, brow); gl.uniform3fv(u.uL, left); gl.uniform3fv(u.uR, right);
     gl.uniform3f(u.uHang, (right[12] + right[18]) / 2 + 0.012, (right[13] + right[19]) / 2, (right[14] + right[20]) / 2);
+    const propKind = calm ? 0 : s.act === 'swatch' ? 1 : s.act === 'loupe' ? 2 : s.act === 'tape' ? 3 : s.act === 'rack' ? 4 : 0;
+    gl.uniform1f(u.uProp, propKind);
+    const px = propKind === 2 ? left[12] - 0.03 : left[12] - 0.14;
+    const py = propKind === 2 ? left[13] + 0.04 : left[13] + 0.05;
+    const pz = propKind === 2 ? left[14] + 0.06 : left[14] + 0.22;
+    gl.uniform3f(u.uPropPos, px, py, pz);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
     else this.ctx.clearRect(0, 0, w, h);

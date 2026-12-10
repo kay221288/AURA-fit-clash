@@ -1,4 +1,4 @@
-import { S, enterOpen, closetOpen } from '../state.js';
+import { S, enterOpen, voteOpen, closetOpen } from '../state.js';
 import { e, I, sparkle, plural, avatar } from '../lib/ui.js';
 import { countdown } from './challenges.js';
 import { tutorialCommentScene, tutorialPair } from './tutorial.js';
@@ -8,7 +8,7 @@ import { EXPRESSIONS, closet2dTag } from '../lib/closet2d.js';
 // only take the ones this session hasn't voted on or skipped yet.
 function openPairs() {
   const data = S.store;
-  if (!data) return [];
+  if (!data || !voteOpen()) return [];
   const byId = new Map(data.entries.map((entry) => [entry.id, entry]));
   const done = new Set([...(data.votes || []), ...(data.skippedPairs || [])]);
   return (data.matchups || [])
@@ -22,6 +22,9 @@ function openPairs() {
 // A player whose own look is waiting sees that (and the invite button) instead.
 function practicePairs() {
   const data = S.store; const looks = data?.practiceLooks || {};
+  const cap = data?.today?.practiceVoteCap ?? 3;
+  const used = data?.today?.practiceVotes ?? 0;
+  if (used >= cap) return [];
   if ((data?.entries || []).some((entry) => entry.user_id === data.userId && entry.challenge_status !== 'settled')) return [];
   const done = new Set([...(data?.practiceVotes || []), ...(data?.skippedPairs || [])]);
   const look = (id) => looks[id] && { id, name: looks[id].title, outfit: looks[id].event, image: looks[id].image, elo: 1000, practice: true };
@@ -105,7 +108,9 @@ function scene(mode, own) {
     waiting: own?.isLive ? ['Your look is in a live duel.', 'The crowd is judging it now.',
       `<button class="button primary" data-view="Explore">Explore challenges ${I('Arrow', 14)}</button>`]
       : ['Your look is on the runway.', waitingCopy(own), `<button class="button primary" data-action="share-challenge" data-id="${e(own?.challenge_id)}">Invite a challenger ${I('Arrow', 14)}</button><button class="button ghost" data-view="Explore">Explore challenges</button>`],
-    empty: ['Nothing to judge yet.', 'Take a lesson.', `<button class="button primary" data-view="Learn">Take a lesson ${I('Arrow', 14)}</button>`],
+    empty: !voteOpen()
+      ? ['3 of 3 practice votes done today.', 'Finish Chapter I to unlock live clashes.', `<button class="button primary" data-view="Learn">Take a lesson ${I('Arrow', 14)}</button>`]
+      : ['Nothing to judge yet.', 'Take a lesson.', `<button class="button primary" data-view="Learn">Take a lesson ${I('Arrow', 14)}</button>`],
     done: ['Every clash judged.', `You made ${plural(S.sessionPicks, 'pick')} this session.`, (S.store.voteHistory || []).length ? `<button class="button primary" data-view="Vote History">See your picks ${I('Arrow', 14)}</button><button class="button ghost" data-view="Explore">Explore challenges</button>` : `<button class="button primary" data-view="Explore">Explore challenges ${I('Arrow', 14)}</button>`],
   }[mode];
   const main = mode === 'waiting' ? ['Nothing to judge yet.', 'Take a lesson.', `<button class="button primary" data-view="Learn">Take a lesson ${I('Arrow', 14)}</button>`] : copy;

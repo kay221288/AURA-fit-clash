@@ -64,6 +64,8 @@ MIN_VOTES_TO_WIN = 2  # raise to 3 once each duel has more possible voters
 # Practice duels (``aura_cast_practice_vote``) share VOTE_REWARD and VOTE_DAILY_CAP with real votes.
 VOTE_REWARD = 2
 VOTE_DAILY_CAP = 15  # rewarded votes per day; voting past it still counts
+PRACTICE_VOTE_DAILY_CAP = 3  # fake/practice votes per UTC day (owner, 2026-12-10)
+CHAPTERS_PER_DAY = 1  # max chapters finished per UTC day (owner, 2026-12-10)
 CRITIQUE_REWARD = 1
 CRITIQUE_DAILY_CAP = 10
 ENTRY_REWARD = 10
@@ -128,11 +130,24 @@ def streak_reward(streak: int) -> int:
     return STREAK_STEP * min(max(streak, 1), STREAK_MAX_DAYS)
 
 
-def clash_open(profile: Mapping[str, Any] | None, paid_refs: Iterable[str]) -> bool:
-    """May this player enter and create clashes? Chapter I's exam passed, the placement check
-    passed (it counts as the whole chapter), or a player who had Clash before this rule."""
+def chapter_of(ref: str) -> str:
+    """Extract chapter id from a lesson/exam ref: ``lesson:c1-l2`` -> ``c1``, ``exam:c2`` -> ``c2``."""
+    body = ref.split(":", 1)[1] if ":" in ref else ref
+    return body.split("-", 1)[0]
+
+
+def vote_open(profile: Mapping[str, Any] | None, paid_refs: Iterable[str]) -> bool:
+    """May this player vote in live clashes? Chapter I's exam passed, the placement check
+    passed (counts as Chapter I), or a grandfathered player (owner, 2026-12-10)."""
     profile = profile or {}
     return bool(profile.get("clash_grandfathered") or profile.get("placement_passed") or "exam:c1" in set(paid_refs))
+
+
+def clash_open(profile: Mapping[str, Any] | None, paid_refs: Iterable[str]) -> bool:
+    """May this player enter and create clashes? Chapter II's exam passed, or a grandfathered
+    player (owner, 2026-12-10)."""
+    profile = profile or {}
+    return bool(profile.get("clash_grandfathered") or "exam:c2" in set(paid_refs))
 
 
 def level_for(total: int | None) -> dict[str, Any]:

@@ -8,6 +8,7 @@ import { duelDoneBody, duelUnlockBody, tutorialDoneBody, tutorialOn, tutorialPai
 import { COPY, calibrationBody } from './calibration.js';
 import { closetSheetBody, heldShot } from './closet.js';
 import { styleDiary } from './profile.js';
+import { weatherStylistCard } from './wardrobe.js';
 import { keptToday } from '../lib/seal.js';
 import { EXPRESSIONS, closet2dTag } from '../lib/closet2d.js';
 
@@ -62,6 +63,7 @@ function renderModal() {
     return sheet('zoom-sheet', 'zoom-title', image ? `<h2 id="zoom-title" class="sr-only">${e(who)}’s look</h2><img src="${e(image)}" alt="${e(who)}’s look, full size" data-no-develop>` : '<h2 id="zoom-title">That look is no longer on the runway.</h2>');
   }
   if (S.modal === 'style-diary') return sheet('diary-modal', 'mirror-title', styleDiary());
+  if (S.modal === 'weather-stylist') return sheet('weather-modal', 'weather-modal-title', `<h2 id="weather-modal-title" class="sr-only">C.L.O.S.E.T. Weather Stylist</h2>${weatherStylistCard(S.store.wardrobe || [])}`);
   if (S.modal === 'new-password') return sheet('form-modal', 'new-password-title', `<h2 id="new-password-title">Set a new password</h2><form class="form-stack" id="new-password-form"><label>New password<input name="password" type="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters" autofocus></label><button class="button primary" type="submit">Save password ${I('Arrow', 16)}</button></form>`);
   if (S.modal === 'daily-fit') return sheet('form-modal daily-fit-modal', 'daily-fit-title', dailyFitBody());
   if (S.modal === 'how-to') return sheet('form-modal howto-modal', 'howto-title', howToBody());

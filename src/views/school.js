@@ -100,7 +100,9 @@ function learnPage() {
   const found = units.findIndex((unit) => unit.lessons.some((lesson) => lesson.id === school.current) || unit.exam?.id === school.current);
   const shown = units.filter((unit) => unit.open !== false || unit.lessons.some((lesson) => lesson.done));
   const at = Math.max(0, found);
-  return `<div class="page learn-page">${head}${shown.map((unit, index) => chapter(unit, school.current, newLeft, index === at ? streakPanel(newLeft, practice, unit.id !== 'c1') : '') /* Chapter I has no daily limit */).join('')}</div>`;
+  const activeUnit = shown[at] || shown[0];
+  const streak = streakPanel(newLeft, practice, Boolean(activeUnit && activeUnit.id !== 'c1'));
+  return `<div class="page learn-page">${head}${shown.map((unit) => chapter(unit, school.current, newLeft)).join('')}${streak}</div>`;
 }
 
 // -- the lesson player ------------------------------------------------------

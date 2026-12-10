@@ -21,6 +21,18 @@ const VOICE_CATEGORIES = {
   pants: 'bottom', trousers: 'bottom', jeans: 'bottom', skirt: 'bottom', shorts: 'bottom',
 };
 
+const VOICE_MOODS = [
+  ['all-black', ['all black', 'all-black', 'noir', 'monochrome black']],
+  ['monochrome', ['monochrome', 'tonal', 'one color', 'single color']],
+  ['quiet-luxury', ['quiet luxury', 'old money', 'minimalist', 'minimal', 'clean', 'capsule']],
+  ['date-night', ['date night', 'date', 'dinner', 'evening', 'romantic', 'night out', 'party', 'cocktail']],
+  ['office', ['office', 'work', 'meeting', 'business', 'corporate', 'interview', 'smart']],
+  ['rainy-day', ['rainy day', 'rainy', 'wet', 'storm']],
+  ['casual', ['casual', 'weekend', 'errands', 'chill', 'relaxed', 'coffee', 'everyday']],
+];
+
+const NEUTRAL_SHADES = new Set(['black', 'charcoal', 'grey', 'gray', 'white', 'ivory', 'cream', 'beige', 'camel', 'brown', 'navy', 'denim']);
+
 export const VOICE_REPLY = {
   wake: { line: "You rang? What's the fashion emergency?", face: 'ready', audio: `${AUDIO_BASE}voice_wake.mp3` },
   colorMissing: { line: "Not a single piece in that shade in your archive, darling. Upload one and I'll work miracles.", face: 'judging', audio: `${AUDIO_BASE}voice_color_missing.mp3` },
@@ -46,9 +58,18 @@ export function parseVoiceCommand(transcript) {
   if (/(light mode|lights on|day mode|bright mode)/.test(text)) return { intent: 'dark', value: false };
   if (/\b(music|song|track|playlist|soundtrack|beat)\b/.test(text)) {
     if (/\b(stop|pause|off|mute|quiet|silence|kill|end)\b/.test(text)) return { intent: 'music', action: 'stop' };
-    return { intent: 'music' };
+    if (/\b(previous|prev|back|last)\b/.test(text)) return { intent: 'music', action: 'prev' };
+    if (/\b(next|skip|another|change)\b/.test(text)) return { intent: 'music', action: 'next' };
+    return { intent: 'music', action: 'next' };
   }
-  if (/\b(weather|forecast|rain|raining|temperature|umbrella)\b|cold outside|hot outside/.test(text)) return { intent: 'weather' };
+  if (/(audit my closet|audit closet|audit wardrobe|capsule audit|what am i missing|closet gap|\baudit\b)/.test(text)) return { intent: 'audit' };
+  if (/(repeat offender|overworn|overwearing|wear too much)/.test(text)) return { intent: 'history', mode: 'repeat' };
+  if (/(comeback|forgotten|unworn|back of my closet|neglected)/.test(text)) return { intent: 'history', mode: 'comeback' };
+  if (/(critique|color harmony|does this match|judge my look|ask closet)/.test(text)) return { intent: 'critic' };
+
+  const moodEntry = VOICE_MOODS.find(([, kws]) => kws.some((kw) => text.includes(kw)));
+  const mood = moodEntry ? moodEntry[0] : null;
+  if (mood !== 'rainy-day' && (/\b(weather|forecast|rain|raining|temperature|umbrella)\b|cold outside|hot outside/.test(text))) return { intent: 'weather' };
   if (/(go to |open |show me |switch to )/.test(text)) {
     if (/\b(wardrobe|archive)\b/.test(text)) return { intent: 'navigate', view: 'Wardrobe' };
     if (/\b(learn|lesson|school|academy)\b/.test(text)) return { intent: 'navigate', view: 'Learn' };
@@ -62,26 +83,35 @@ export function parseVoiceCommand(transcript) {
   const catEntry = Object.entries(VOICE_CATEGORIES).find(([kw]) => catPadded.includes(` ${kw} `));
   const category = catEntry ? catEntry[1] : null;
   const dressRe = /\b(dress|outfit|clothes|wear|style|fit|give me|pick|pull|look|something)\b/;
-  if (color || category || dressRe.test(text)) return { intent: 'dress', color, category };
+  if (mood || color || category || dressRe.test(text)) {
+    const res = { intent: 'dress', color, category };
+    if (mood) res.mood = mood;
+    return res;
+  }
 
   return { intent: 'unknown', raw: text };
 }
 
-// Build an outfit anchored on the requested color/category from the player's wardrobe.
-export function pickStyledLook(wardrobe, { color = null, category = null } = {}) {
+// Build an outfit anchored on the requested mood/color/category from the player's wardrobe (demo/offline fallback).
+export function pickStyledLook(wardrobe, { mood = null, color = null, category = null } = {}) {
   const items = wardrobe || [];
   const of = (kind) => items.filter((i) => String(i.category || '').toLowerCase() === kind);
   const matchesColor = (item) => !color || `${item.color || ''} ${item.name || ''}`.toLowerCase().includes(color);
   const matchesCat = (item) => !category || String(item.category || '').toLowerCase() === category;
+  const matchesMood = (item) => {
+    const shade = String(item.color || item.name || '').toLowerCase();
+    if (mood === 'all-black') return shade.includes('black') || shade.includes('charcoal');
+    if (mood === 'quiet-luxury') return [...NEUTRAL_SHADES].some((n) => shade.includes(n));
+    return true;
+  };
 
-  const hero = items.find((i) => matchesColor(i) && matchesCat(i));
+  const hero = items.find((i) => matchesColor(i) && matchesCat(i) && matchesMood(i));
   if (!hero) {
+    const label = mood || color || 'that shade';
     return {
       ok: false,
       itemIds: [],
-      line: color
-        ? `Not a single ${color} piece in this archive, darling. Upload one and I'll work miracles.`
-        : VOICE_REPLY.colorMissing.line,
+      line: `Not a single ${label} piece in this archive, darling. Upload one and I'll work miracles.`,
       audio: VOICE_REPLY.colorMissing.audio,
       face: 'judging',
     };
@@ -90,7 +120,8 @@ export function pickStyledLook(wardrobe, { color = null, category = null } = {})
   const cat = String(hero.category || '').toLowerCase();
   const chosen = [hero];
   const addOther = (kind) => {
-    const found = of(kind).find((i) => i.id !== hero.id);
+    const found = of(kind).find((i) => i.id !== hero.id && (mood !== 'all-black' && mood !== 'quiet-luxury' ? true : matchesMood(i)))
+      || of(kind).find((i) => i.id !== hero.id);
     if (found) chosen.push(found);
   };
   if (cat === 'top') addOther('bottom');
@@ -99,13 +130,14 @@ export function pickStyledLook(wardrobe, { color = null, category = null } = {})
     if (of('dress').length) addOther('dress');
     else { addOther('top'); addOther('bottom'); }
   }
+  if (mood === 'rainy-day' || mood === 'office') addOther('outerwear');
   if (cat !== 'shoes') addOther('shoes');
 
-  const label = [color, category || cat].filter(Boolean).join(' ');
+  const label = [mood, color, category || cat].filter(Boolean).join(' ');
   return {
     ok: true,
     itemIds: chosen.map((i) => i.id),
-    line: `Pulled ${hero.name} for your ${label} mood, darling. You're welcome.`,
+    line: `Pulled ${chosen.map((i) => i.name).slice(0, 3).join(' + ')} for your ${label} mood, darling. You're welcome.`,
     face: 'verified',
   };
 }
@@ -143,6 +175,10 @@ function setAwake(on) {
     awakeTimer = setTimeout(() => { S.voiceAwake = false; duckMusic(S.voiceListening); paintRef?.(); }, 12000);
   }
   paintRef?.();
+}
+
+export function showPill(text) {
+  showHeard(text);
 }
 
 function showHeard(text) {
