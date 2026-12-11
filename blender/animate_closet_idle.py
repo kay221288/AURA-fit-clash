@@ -448,8 +448,7 @@ def build_idle_animation():
         export_cameras=False,
         export_image_format="JPEG",
         export_jpeg_quality=85,
-        export_draco_mesh_compression_enable=True,
-        export_draco_mesh_compression_level=6,
+        export_draco_mesh_compression_enable=False,
     )
     print(f"SAVED_ANIM_GLB: {ANIM_GLB} ({os.path.getsize(ANIM_GLB) / 1024:.1f} KB)")
 
