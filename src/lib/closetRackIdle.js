@@ -5,7 +5,6 @@
 // frame while gliding C.L.O.S.E.T. into his called dock pose (and reverses on dismiss).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { dress, room, tentacle } from './closetGlb.js';
 
 const GLB_URL = '/closet3d/closet_wardrobe_idle.glb';
@@ -19,11 +18,7 @@ const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - ((-2 * t + 2) ** 3)
 let gltfPromise = null;
 function loadIdleScene() {
   if (!gltfPromise) {
-    const loader = new GLTFLoader();
-    const draco = new DRACOLoader();
-    draco.setDecoderPath('/draco/');
-    loader.setDRACOLoader(draco);
-    gltfPromise = loader.loadAsync(GLB_URL).catch((err) => {
+    gltfPromise = new GLTFLoader().loadAsync(GLB_URL).catch((err) => {
       gltfPromise = null;
       throw err;
     });
