@@ -204,7 +204,7 @@ function looksPanel(mine) {
       <figure class="duel-side is-pick" data-grow>${photo ? `<img src="${e(photo)}" alt="" loading="lazy">` : initial(entry.outfit)}<figcaption>${e(entry.number)}</figcaption></figure>
       <div class="duel-info"><span class="duel-when">${e(entry.theme)} · ${STATUS[entry.challenge_status] || 'Entered'}${entry.entered ? ` · ${new Date(entry.entered).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}</span><h3>${e(entry.outfit)}</h3><p>${plural(entry.matches, 'match', 'matches')} · ${plural(entry.votes || 0, 'vote')}</p></div>
       <div class="duel-tags"><span class="duel-chip is-win">Rating ${entry.elo}</span><span class="duel-chip">${ranked ? `#${place} on the board` : `${Math.max(0, S.store.rankedMatches - entry.matches)} to rank`}</span></div></article>`;
-  }).join('')}</div>` : `<div class="empty-state profile-empty">${closet2dTag(EXPRESSIONS.empty, { kind: 'c2-spot' })}<strong>No looks on the runway yet.</strong><span>Enter a challenge to get your first rating.</span><button class="button primary" data-view="Explore">Explore challenges ${I('Arrow', 15)}</button></div>`;
+  }).join('')}</div>` : `<div class="empty-state profile-empty">${closet2dTag(EXPRESSIONS.empty, { kind: 'c2-spot' })}<strong>No looks on the runway yet.</strong><span>Enter a challenge to get your first rating.</span><button class="button primary" data-view="Battle">Enter a clash ${I('Arrow', 15)}</button></div>`;
   const settled = results.length ? `<div class="subsection-head profile-subhead"><h2>Settled results</h2></div><div class="settled-list">${results.map((row) => settledCard(row, 22)).join('')}</div>` : '';
   return looks + settled;
 }

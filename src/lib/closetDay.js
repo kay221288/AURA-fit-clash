@@ -1,6 +1,7 @@
 // C.L.O.S.E.T. when called: "Dress me" and "Wearing this" (server/aura/closet.py chooses),
 // his greeting after a streak or an absence, and what he says when poked or sent off mid-sentence.
 import { S } from '../state.js';
+import { lookGreeting } from './closetLooks.js';
 import { api } from './api.js';
 import { isDemo } from './demoStore.js';
 import CLOSET from './closetLines.json';
@@ -60,7 +61,7 @@ let greeted = false; let calledAt = 0; let sulking = false; let pokes = 0;
 export function arrive() {
   S.closetDay = null; sulking = false; calledAt = Date.now();
   const mood = S.store.closet;
-  S.closetGreet = mood && !(mood.mood === 'dramatic' && greeted) ? { line: mood.line, face: mood.mood === 'smug' ? 'verified' : 'retake' } : null;
+  S.closetGreet = lookGreeting() || (mood && !(mood.mood === 'dramatic' && greeted) ? { line: mood.line, face: mood.mood === 'smug' ? 'verified' : 'retake' } : null);
   if (!S.closetGreet) return;
   greeted = true;
   setTimeout(() => { if (S.closetGreet) S.closetGreet.face = 'idle'; document.querySelector('.closet-called closet-3d')?.setAttribute('mood', 'idle'); }, 2600);

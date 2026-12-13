@@ -1,4 +1,5 @@
 import { MOOD_FACES } from './closet2d.js';
+import { closetLook } from './closetLooks.js';
 // C.L.O.S.E.T. in 3D: <closet-3d mood="idle|ready|scanning|mismatch|verified|retake">.
 // No dependencies. He is drawn by one shared WebGL context (a signed-distance-field shader) and
 // copied into each element's own canvas, so repaints never pile up contexts or recompile.
@@ -567,7 +568,7 @@ class Closet3D extends Base {
     if (model) {
       const chin = s.act === 'preen' ? Math.sin(Math.PI * Math.min(1, s.t / ACTS.preen)) : 0;
       const swing = calm ? 0 : -s.swing * 1.6 + Math.sin(time * 1.7) * 0.07 + twirl(s);
-      const pose = { rot, time: calm ? 1 : time, dt, calm, rig: (s.rig ||= {}), look: s.look, dart: (!calm && s.dart) || s.look, chin, swing, shake: 0, lid, tilt: v[1], beam: v[2], mode: s.mode, brow, left, right, restLeft: LEFT.chest.flat(), restRight: HOLD.flat(), reach: this.hasAttribute('reach') };
+      const pose = { rot, time: calm ? 1 : time, dt, calm, rig: (s.rig ||= {}), look: s.look, dart: (!calm && s.dart) || s.look, chin, swing, shake: 0, lid, tilt: v[1], beam: v[2], mode: s.mode, brow, left, right, restLeft: LEFT.chest.flat(), restRight: HOLD.flat(), reach: this.hasAttribute('reach'), wear: closetLook() };
       if (this.guided) { if (this.reaching) this.shot = model.guide({ ...pose, shake: calm ? 0 : this.reaching.reach.shake }, this.reaching.reach, this.reaching.scale); return; }
       const source = model.draw(pose, w, h);
       if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }

@@ -5,12 +5,12 @@ const ROUTES = {
   Learn: '/learn',
   Wardrobe: '/wardrobe',
   Battle: '/battle',
-  Challenges: '/explore',
   Profile: '/profile',
   Leaderboard: '/leaderboard',
   'Vote History': '/history',
 };
-const VIEW_BY_PATH = Object.fromEntries(Object.entries(ROUTES).map(([view, path]) => [path, view]));
+// /explore was the old challenges page; its links now land on Clash.
+const VIEW_BY_PATH = { ...Object.fromEntries(Object.entries(ROUTES).map(([view, path]) => [path, view])), '/explore': 'Battle' };
 
 const pathFor = (view) => ROUTES[view] || '/learn';
 

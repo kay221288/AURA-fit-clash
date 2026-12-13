@@ -10,6 +10,7 @@ import { dayPanel } from '../lib/closetDay.js';
 import { muteButton } from '../lib/closetVoice.js';
 import { voiceSupported } from '../lib/closetVoiceCmd.js';
 import { FILTERS, found, matches } from './wardrobe.js';
+import { currentStep, duelStep, duelTutorialOn, tutorialOn } from './tutorial.js';
 
 const SLOTS = RACK_MAX;
 // Rack tags must fit a phone-width slot at 11px.
@@ -77,8 +78,10 @@ export const closetCallButton = () => {
 // C.L.O.S.E.T. when called, outside the entry sheet. The live region stays in the page while he
 // is away, so a screen reader hears the line when he arrives.
 export function closetCalled() {
-  // Never duplicate C.L.O.S.E.T. while tutorial guide or a modal sheet is active.
-  if (S.tutorial?.mode === 'on' || S.duelTutorial === 'on' || S.modal) {
+  // Never duplicate C.L.O.S.E.T. while a tutorial guide step or a modal sheet is on screen. A
+  // tutorial saved as "on" with no step to show has no guide, so he must still come when called.
+  const guiding = (tutorialOn() && currentStep()) || (duelTutorialOn() && duelStep());
+  if (guiding || S.modal) {
     return '<div class="closet-summon"><span class="closet-said" role="status"></span></div>';
   }
   const line = S.closetCalled ? S.closetDay?.line || S.closetGreet?.line || callLine(S.view, S.closetTurn) : '';

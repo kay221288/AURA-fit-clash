@@ -1,8 +1,8 @@
-import { S, enterOpen, voteOpen, closetOpen } from '../state.js';
-import { e, I, sparkle, plural, avatar } from '../lib/ui.js';
-import { countdown } from './challenges.js';
-import { tutorialCommentScene, tutorialPair } from './tutorial.js';
-import { EXPRESSIONS, closet2dTag } from '../lib/closet2d.js';
+import { S, voteOpen } from '../state.js';
+import { e, I, sparkle } from '../lib/ui.js';
+import { countdown, lobbyButton, lobbyOf } from './challenges.js';
+import { duelLocked } from './modals.js';
+import { currentStep, duelStep, tutorialCommentScene, tutorialPair } from './tutorial.js';
 
 // The server ranks every votable pair (server/aura/matchmaking.py). Here we
 // only take the ones this session hasn't voted on or skipped yet.
@@ -14,7 +14,7 @@ function openPairs() {
   return (data.matchups || [])
     .map((pair) => ({ left: byId.get(pair.left), right: byId.get(pair.right), pairKey: pair.pairKey }))
     .filter((pair) => pair.left && pair.right && !done.has(pair.pairKey))
-    // a challenge picked in Explore goes first (a stable sort keeps the server's order otherwise)
+    // a challenge picked on the wall goes first (a stable sort keeps the server's order otherwise)
     .sort((a, b) => Number(b.left.challenge_id === S.focusChallenge) - Number(a.left.challenge_id === S.focusChallenge));
 }
 
@@ -33,7 +33,9 @@ function practicePairs() {
     .filter((pair) => pair.left && pair.right && !done.has(pair.pairKey));
 }
 
-const getMatchup = () => tutorialPair() || openPairs()[0] || practicePairs()[0] || null;
+// A tutorial step that enters or creates a clash needs the wall, where those buttons live; voting waits.
+const wallForced = () => currentStep()?.key === 'enter' || ['create', 'own'].includes(duelStep()?.key);
+const getMatchup = () => tutorialPair() || (wallForced() ? null : openPairs()[0] || practicePairs()[0] || null);
 
 const entriesById = (ids = []) => {
   const byId = new Map((S.store.entries || []).map((entry) => [entry.id, entry]));
@@ -55,10 +57,10 @@ function outfitBoard(entry, side) {
 function mirrorStage() {
   const act = (action, label, kind = 'primary') => `<button class="button ${kind}" type="button" data-action="${action}">${label}</button>`;
   const controls = S.mirrorShot
-    ? `${act('mirror-enter', `Enter a clash ${I(enterOpen() ? 'Arrow' : 'Lock', 14)}`)}${closetOpen() ? '<button class="button ghost" type="button" data-modal="daily-fit">Today’s fit</button>' : ''}${act('mirror-retake', 'Retake', 'ghost')}`
+    ? act('mirror-retake', 'Retake', 'ghost') // the shot waits in S; an Enter button beside the mirror picks the clash
     : S.mirrorCam === 'live' ? `<button class="button primary" type="button" data-action="mirror-snap" ${S.mirrorCount ? 'disabled' : ''}>Snap</button>`
       : `<button class="button primary" type="button" data-action="mirror-open" ${S.mirrorCam === 'starting' ? 'disabled' : ''}>Open mirror</button>${S.mirrorCam === 'denied' ? '<p class="mirror-off" role="status">Camera is off.</p>' : ''}`;
-  return `<div class="big-mirror"><div class="mirror-glass" id="mirror-glass" data-mirror data-keep></div>${mirrorArt}${S.mirrorCount ? `<b class="mirror-count" role="status">${S.mirrorCount}</b>` : ''}</div><div class="mirror-controls">${controls}</div>`;
+  return `<div class="big-mirror${S.mirrorPondering ? ' is-pondering' : ''}"><div class="mirror-glass" id="mirror-glass" data-mirror data-keep></div>${mirrorArt}${S.mirrorCount ? `<b class="mirror-count" role="status">${S.mirrorCount}</b>` : ''}</div><div class="mirror-controls">${controls}</div>`;
 }
 
 function liveStage(pair) {
@@ -77,49 +79,43 @@ function duelHead(pair) {
   return label ? `<header class="duel-head"><span>${e(kind)}</span><strong>${e(label)}</strong></header>` : '';
 }
 
-// How far along the duel is, and when entries close.
-function waitingCopy(own) {
-  const row = (S.store.lobby || {})[own?.challenge_id] || {};
-  const challenge = (S.store.challenges || []).find((item) => item.id === own?.challenge_id);
-  const looks = row.looks ?? null; const needed = row.needed ?? null;
-  const progress = looks == null || needed == null ? 'Waiting for a challenger.'
-    : needed > 0 ? `${looks} of ${looks + needed} looks in.` : 'Live. Players are judging it.';
-  // label by the field it counts down to: entries closing, or the whole battle ending
+// A clash's theme, capitalised ("night out" -> "Night out").
+const themeName = (challenge) => { const theme = String(challenge?.theme || challenge?.title || ''); return theme ? theme[0].toUpperCase() + theme.slice(1) : 'Clash'; };
+
+// The clock a clash runs on: entries closing, else the whole battle ending. app.js ticks [data-ends] every second.
+function clock(challenge) {
   const future = (iso) => iso && Date.parse(iso) > Date.now();
-  const [label, close] = future(challenge?.entries_close_at) ? ['Entries close in', challenge.entries_close_at] : future(challenge?.ends_at) ? ['Ends in', challenge.ends_at] : [];
-  return `${progress}${close ? `<br>${label} <b data-ends="${e(close)}">${countdown(close)}</b>` : ''}`;
+  const close = future(challenge?.entries_close_at) ? challenge.entries_close_at : future(challenge?.ends_at) ? challenge.ends_at : '';
+  return close ? `<b class="clash-time" data-ends="${e(close)}">${countdown(close)}</b>` : `<b class="clash-time">${e(challenge?.time || '')}</b>`;
 }
 
-// The Clash wall's leaderboard: the top ranked looks, with a way to the whole list.
-function hallOfMirrors() {
-  const need = S.store.rankedMatches ?? 0;
-  const rows = entriesById(S.store.leaderboard).filter((entry) => entry.matches >= need).slice(0, 5);
-  if (!rows.length) return '';
-  const list = rows.map((entry, index) => `<li><button type="button" data-modal="look" data-id="${e(entry.id)}" aria-label="View ${e(entry.outfit)} by ${e(entry.name)}"><b>${String(index + 1).padStart(2, '0')}</b><span class="hall-face">${avatar(entry.image, entry.name)}</span><span class="hall-name"><strong>${e(entry.name)}</strong><small>${e(entry.outfit)}</small></span><em>${entry.elo}</em></button></li>`).join('');
-  return `<div class="scene-copy hall-of-mirrors"><h2>Hall of Mirrors</h2><ol>${list}</ol><div class="scene-actions"><button class="button ghost" data-view="Leaderboard">See all ${I('Arrow', 14)}</button></div></div>`;
+// Left of the mirror: the clashes your fit is in that haven't settled.
+function pendingList(mine) {
+  if (!mine.length) return '';
+  const byId = new Map((S.store.challenges || []).map((row) => [row.id, row]));
+  const rows = mine.map((entry) => {
+    const challenge = byId.get(entry.challenge_id);
+    const fit = entry.image || (entry.pieces || []).find((piece) => piece.image_url)?.image_url;
+    const invite = challenge?.live ? '' : `<button type="button" class="clash-row-act" data-action="share-challenge" data-id="${e(entry.challenge_id)}" aria-label="Invite a challenger to ${e(themeName(challenge))}">${I('Duel', 15)}</button>`;
+    return `<li class="clash-row"><span class="clash-fit">${fit ? `<img src="${e(fit)}" alt="Your fit: ${e(entry.outfit || '')}" draggable="false" decoding="async">` : ''}</span><span class="clash-text"><strong>${e(themeName(challenge))}</strong>${challenge?.live ? '<small class="clash-live"><i class="live-dot" aria-hidden="true"></i>Live</small>' : ''}${clock(challenge)}</span>${invite}</li>`;
+  }).join('');
+  return `<section class="clash-list clash-pending" aria-labelledby="clash-pending-h"><h2 id="clash-pending-h">Pending</h2><ol>${rows}</ol></section>`;
 }
 
-function runwaySide(own, copy) {
-  return `<aside class="runway-side" aria-label="Your look"><div class="runway-look">${own.image ? `<img src="${e(own.image)}" alt="${e(own.name)}: ${e(own.outfit)}" draggable="false" decoding="async">` : ''}</div><div class="runway-text"><strong class="runway-title">${copy[0]}</strong><span>${copy[1]}</span><div class="scene-actions">${copy[2]}</div></div></aside>`;
+// Right of the mirror: the clashes you can still enter.
+function openList() {
+  const open = (S.store.challenges || []).filter((row) => row.status !== 'settled' && !lobbyOf(row.id).stalled && lobbyOf(row.id).canEnter && !lobbyOf(row.id).entered);
+  const rows = open.map((challenge) => `<li class="clash-row"><span class="clash-text"><strong>${e(themeName(challenge))}</strong>${clock(challenge)}</span>${lobbyButton(challenge, 'outline')}</li>`).join('');
+  const create = duelLocked() ? '' : `<button class="button ghost" type="button" data-modal="new-challenge">${I('Plus', 14)} Create a duel</button>`;
+  // the duel tutorial holds the wall until you create and enter; Later lets you go back to judging
+  const later = duelStep() ? '<button class="button ghost" type="button" data-action="duel-tutorial-finish">Later</button>' : '';
+  const more = `<div class="clash-list-foot">${create}${later}<button class="button ghost" type="button" data-view="Leaderboard">Leaderboard ${I('Arrow', 14)}</button></div>`;
+  return `<section class="clash-list clash-open" id="clash-open" aria-labelledby="clash-open-h"><h2 id="clash-open-h">Enter</h2>${rows ? `<ol>${rows}</ol>` : '<p class="clash-none">No open clashes.</p>'}${more}</section>`;
 }
 
-function scene(mode, own) {
-  const copy = {
-    waiting: own?.isLive ? ['Your look is in a live duel.', 'The crowd is judging it now.',
-      `<button class="button primary" data-view="Explore">Explore challenges ${I('Arrow', 14)}</button>`]
-      : ['Your look is on the runway.', waitingCopy(own), `<button class="button primary" data-action="share-challenge" data-id="${e(own?.challenge_id)}">Invite a challenger ${I('Arrow', 14)}</button><button class="button ghost" data-view="Explore">Explore challenges</button>`],
-    empty: !voteOpen()
-      ? ['3 of 3 practice votes done today.', 'Finish Chapter I to unlock live clashes.', `<button class="button primary" data-view="Learn">Take a lesson ${I('Arrow', 14)}</button>`]
-      : ['Nothing to judge yet.', 'Take a lesson.', `<button class="button primary" data-view="Learn">Take a lesson ${I('Arrow', 14)}</button>`],
-    done: ['Every clash judged.', `You made ${plural(S.sessionPicks, 'pick')} this session.`, (S.store.voteHistory || []).length ? `<button class="button primary" data-view="Vote History">See your picks ${I('Arrow', 14)}</button><button class="button ghost" data-view="Explore">Explore challenges</button>` : `<button class="button primary" data-view="Explore">Explore challenges ${I('Arrow', 14)}</button>`],
-  }[mode];
-  const main = mode === 'waiting' ? ['Nothing to judge yet.', 'Take a lesson.', `<button class="button primary" data-view="Learn">Take a lesson ${I('Arrow', 14)}</button>`] : copy;
-  const face = closet2dTag(mode === 'done' ? EXPRESSIONS.judged : EXPRESSIONS.empty, { kind: 'c2-spot' });
-  const hall = mode === 'done' ? '' : hallOfMirrors();
-  const words = hall || `<div class="scene-copy">${face}<h2>${main[0]}</h2><p>${main[1]}</p><div class="scene-actions">${main[2]}</div></div>`;
-  // waiting reads as an empty Clash (the mirror in the middle); the runway look is a side card
-  const side = mode === 'waiting' ? runwaySide(own, copy) : '';
-  return `<div class="arena-scene is-mirror is-${mode}">${mirrorStage()}${words.replaceAll('button primary', 'button ghost')}${side}</div>`;
+// Nothing to judge: your pending clashes, the mirror, the clashes you can enter.
+function scene(mode, mine) {
+  return `<div class="arena-scene is-mirror is-${mode}">${pendingList(mine)}${mirrorStage()}${openList()}</div>`;
 }
 
 // The Style School rule tags; the database accepts these (and 'theme' on older critiques).
@@ -145,16 +141,15 @@ function pickRow() {
 function battlePage() {
   const pair = getMatchup();
   // a look in a settled challenge is no longer on the runway
-  const live = pair ? [] : (S.store.entries || []).filter((entry) => entry.user_id === S.store.userId && entry.challenge_status !== 'settled');
-  const mine = live.find((entry) => entry.challenge_id === S.focusChallenge) || live[0] || null;
-  const own = mine && { ...mine, isLive: Boolean((S.store.challenges || []).find((challenge) => challenge.id === mine.challenge_id)?.live) };
-  const mode = pair ? 'live' : S.sessionPicks ? 'done' : own ? 'waiting' : 'empty';
+  const mine = pair ? [] : (S.store.entries || []).filter((entry) => entry.user_id === S.store.userId && entry.challenge_status !== 'settled')
+    .sort((a, b) => Number(b.challenge_id === S.focusChallenge) - Number(a.challenge_id === S.focusChallenge));
+  const mode = pair ? 'live' : S.sessionPicks ? 'done' : mine.length ? 'waiting' : 'empty';
 
   const onWall = !S.tutorialPick && !S.commentPick && (mode === 'empty' || mode === 'done' || mode === 'waiting');
 
   return `<div class="page battle-page">
     <h1 class="sr-only">Fit Clash Battle</h1>
-    <section class="arena is-${S.tutorialPick || S.commentPick ? 'waiting is-comment' : mode}${onWall ? ' is-mirrored' : ''}" aria-label="Clash">${S.tutorialPick ? tutorialCommentScene(outfitBoard) : S.commentPick ? commentScene() : `${pair ? liveStage(pair) : scene(mode, own)}${pair?.tutorial ? '' : pickRow()}`}</section>
+    <section class="arena is-${S.tutorialPick || S.commentPick ? 'waiting is-comment' : mode}${onWall ? ' is-mirrored' : ''}" aria-label="Clash">${S.tutorialPick ? tutorialCommentScene(outfitBoard) : S.commentPick ? commentScene() : `${pair ? liveStage(pair) : scene(mode, mine)}${pair?.tutorial ? '' : pickRow()}`}</section>
   </div>`;
 }
 

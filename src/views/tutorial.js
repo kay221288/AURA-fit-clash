@@ -81,7 +81,7 @@ function tutorialCommentScene(board) {
   return `<div class="arena-scene is-waiting is-comment"><div class="duel-lane lane-left">${board(pick.winner, 'back')}</div><div class="scene-copy"><h2>Why ${e(pick.winner.name)}’s look?</h2><form class="comment-form" id="tutorial-comment-form"><div class="comment-chips" role="group" aria-label="Quick reasons">${chips}</div><label class="sr-only" for="tutorial-comment">Your comment</label><textarea id="tutorial-comment" name="comment" rows="2" maxlength="140" required placeholder="e.g. The coat makes it"></textarea><button class="button primary" type="submit">Send ${I('Arrow', 15)}</button></form></div></div>`;
 }
 
-const sameView = (view) => !view || S.view === view || (view === 'Challenges' && S.view === 'Explore');
+const sameView = (view) => !view || S.view === view;
 // On a phone the star sits in the menu drawer, so the menu button comes first.
 
 // The element the ring points at on the step's page, or null.
@@ -93,20 +93,19 @@ function coachPlan(step) {
   if (S.lesson || S.exam) return null; // a lesson, its done screen and an exam are never covered
   if (['enter', 'own'].includes(step.key) && fitJob()?.status === 'checking') return null;
   if (!sameView(step.view)) {
-    const nav = step.view === 'Challenges' ? 'Explore' : step.view;
     const where = window.matchMedia('(max-width: 920px)').matches ? '.mobile-tabbar' : '.side-nav';
-    const button = `${where} [data-view="${nav}"]`;
+    const button = `${where} [data-view="${step.view}"]`;
     return { holes: button, point: button };
   }
   if (step.key === 'lesson') return { holes: '.tag.is-now .tag-card', point: '.tag.is-now .tag-card' };
   if (step.key === 'piece') return { holes: '.page-actions [data-modal="add-item"], .wardrobe-grid .empty-state [data-modal="add-item"]', point: '.page-actions [data-modal="add-item"]' };
-  if (step.key === 'create') return { holes: '.lobby-toolbar [data-modal="new-challenge"], .arena-actions [data-modal="new-challenge"]', point: '.lobby-toolbar [data-modal="new-challenge"], .arena-actions [data-modal="new-challenge"]' };
+  if (step.key === 'create') return { holes: '.clash-open [data-modal="new-challenge"]', point: '.clash-open [data-modal="new-challenge"]' };
   if (step.key === 'own') {
     const button = step.enter ? `[data-action="enter-challenge"][data-id="${CSS.escape(step.enter)}"]` : '';
     return { holes: button, point: button };
   }
   if (step.key === 'enter') {
-    const button = step.enter ? `[data-action="enter-challenge"][data-id="${CSS.escape(step.enter)}"]` : step.create ? '.lobby-toolbar [data-modal="new-challenge"], .arena-actions [data-modal="new-challenge"]' : '';
+    const button = step.enter ? `[data-action="enter-challenge"][data-id="${CSS.escape(step.enter)}"]` : step.create ? '.clash-open [data-modal="new-challenge"]' : '';
     return { holes: button, point: button };
   }
   if (step.key === 'streak') return { holes: '.streak-orbit', point: '.streak-orbit' }; // the sidebar's, or the bottom bar's on phones
@@ -117,8 +116,8 @@ function coachPlan(step) {
 // The second tutorial, once a player reaches the duel level: start a clash, then enter it.
 // Which steps are done comes from the server (aura/guide.py duel_tutorial); on/done lives here.
 const DUEL_STEPS = {
-  create: { word: 'Create', view: 'Challenges', title: 'Start your own clash', line: 'Tap Create a duel. Pick a theme, players and length.' },
-  own: { word: 'Enter', view: 'Challenges', title: 'Enter your clash', line: 'Your look and a mirror shot.' },
+  create: { word: 'Create', view: 'Battle', title: 'Start your own clash', line: 'Tap Create a duel. Pick a theme, players and length.' },
+  own: { word: 'Enter', view: 'Battle', title: 'Enter your clash', line: 'Your look and a mirror shot.' },
 };
 const DUEL_ORDER = ['create', 'own'];
 const duelKey = () => `aura-duel-tutorial:${S.user?.id || 'guest'}`;
@@ -151,7 +150,7 @@ function duelDock() {
   const here = sameView(step.view);
   const checking = step.key === 'own' && fitJob()?.status === 'checking';
   const stuck = here && step.key === 'own' && !step.enter && !checking;
-  const line = checking ? 'Checking your fit…' : !here ? 'Tap Explore to go there.' : stuck ? 'Your clash is full.' : step.line;
+  const line = checking ? 'Checking your fit…' : !here ? 'Tap Clash to go there.' : stuck ? 'Your clash is full.' : step.line;
   const action = stuck ? `<button class="button outline coach-cta" id="coach-next" data-action="duel-tutorial-finish">Finish ${I('Arrow', 14)}</button>` : '';
   return dock(duelSteps(), step, line, action);
 }
@@ -176,7 +175,7 @@ function coachDialogue() {
     const here = sameView(step.view);
     const checking = step.key === 'own' && fitJob()?.status === 'checking';
     const stuck = here && step.key === 'own' && !step.enter && !checking;
-    return checking ? 'Checking your fit…' : !here ? 'Tap Explore to start your own clash.' : stuck ? 'Your clash is full, darling.' : step.line;
+    return checking ? 'Checking your fit…' : !here ? 'Tap Clash to start your own clash.' : stuck ? 'Your clash is full, darling.' : step.line;
   }
   if (!tutorialOn()) return '';
   const step = currentStep();

@@ -53,6 +53,10 @@ export function parseVoiceCommand(transcript) {
     if (!text) return { intent: 'wake' };
   }
 
+  // Secret lines for the empty Clash mirror (app.js checks the page): "who is the most stylish
+  // of them all?" and "I love you". Speech often hears "stylish" as "stylist".
+  if (/\bwho(?:'s| is)?\b.*\b(?:(?:most|best)\b.*\b(?:styl\w*|fashion\w*|fair\w*|chic)|fairest)\b.*\bthem all\b/.test(text)) return { intent: 'mirror' };
+  if (/\bi love (?:you|u)\b/.test(text)) return { intent: 'love' };
   if (/\b(bye|go away|dismiss|leave|shoo|close closet|shut up)\b/.test(text)) return { intent: 'dismiss' };
   if (/(dark mode|lights off|dim the lights|night mode)/.test(text)) return { intent: 'dark', value: true };
   if (/(light mode|lights on|day mode|bright mode)/.test(text)) return { intent: 'dark', value: false };

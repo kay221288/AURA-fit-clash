@@ -138,6 +138,10 @@ html:has(.battle-page), body:has(.battle-page) { overflow: hidden; height: 100dv
 .battle-page .arena-scene.is-mirror { --mirror-h: clamp(300px, calc(100svh - var(--floor-h) - 260px), 540px); display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 0; }
 .battle-page .arena-scene.is-mirror > * { order: 0; }
 .big-mirror { container-type: inline-size; position: relative; width: calc(var(--mirror-h) * .62); max-width: 100%; height: var(--mirror-h); }
+/* Easter egg: asked who is the most stylish, the glass ponders (app.js mirrorSecret). */
+.big-mirror.is-pondering .mirror-glass::after { content: ''; position: absolute; inset: 0; z-index: 4; pointer-events: none; border-radius: inherit; background: linear-gradient(115deg, transparent 30%, rgba(255, 244, 226, .55) 46%, rgba(255, 214, 160, .25) 52%, transparent 68%) 0 0 / 300% 100%; animation: mirror-ponder 1.6s ease-in-out infinite; }
+@keyframes mirror-ponder { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .big-mirror.is-pondering .mirror-glass::after { animation: none; background-position: 50% 0; } }
 .big-mirror .mirror-art, .big-mirror .mirror-knobs { display: block; position: absolute; z-index: 5; pointer-events: none; }
 .mirror-glass { position: absolute; inset: 5cqw 8cqw 4.5cqw; overflow: hidden; border-radius: 42cqw 42cqw 0 0 / 42cqw 42cqw 0 0; background: linear-gradient(115deg, transparent 38%, rgba(255, 245, 230, .16) 46%, transparent 56%), radial-gradient(circle at 50% 30%, #5a4644, #1a1312 80%); }
 .mirror-glass :is(video, img) { width: 100%; height: 100%; object-fit: cover; }
@@ -150,38 +154,40 @@ html:has(.battle-page), body:has(.battle-page) { overflow: hidden; height: 100dv
 .battle-page .arena-scene.is-mirror .scene-copy p { color: var(--wall-ink); }
 .battle-page .arena-scene.is-mirror .scene-actions { justify-content: center; }
 .battle-page .arena.is-mirrored .button.ghost { color: var(--wall-ink); border-color: rgba(66, 38, 20, .35); }
-/* Hall of Mirrors: the leaderboard on the Clash wall */
-.battle-page .arena-scene.is-mirror .hall-of-mirrors { width: min(100%, 340px); text-align: left; }
-.hall-of-mirrors h2 { margin: 0 0 8px; text-align: center; }
-.hall-of-mirrors ol { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
-.hall-of-mirrors li button { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 26px 38px 1fr auto; align-items: center; gap: 10px; width: 100%; padding: 6px 10px; border-radius: 10px; background: rgba(250, 243, 230, .5); border: 1px solid rgba(66, 38, 20, .22); cursor: pointer; }
-.hall-of-mirrors li button:hover, .hall-of-mirrors li button:focus-visible { background: rgba(250, 243, 230, .8); outline: 2px solid var(--leather); outline-offset: 1px; }
-.hall-of-mirrors li:first-child b { color: var(--leather); }
-.hall-of-mirrors b { font: italic 600 15px var(--font-display); color: var(--wall-ink); }
-.hall-of-mirrors .hall-face { width: 38px; height: 38px; border-radius: 50%; overflow: hidden; display: block; }
-.hall-of-mirrors .hall-face img { width: 100%; height: 100%; object-fit: cover; }
-.hall-of-mirrors .hall-name { display: grid; min-width: 0; }
-.hall-of-mirrors .hall-name strong, .hall-of-mirrors .hall-name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hall-of-mirrors .hall-name small { font-size: 12px; opacity: .75; }
-.hall-of-mirrors em { font: 600 14px var(--font-display); font-style: normal; color: var(--leather); }
-.hall-of-mirrors .scene-actions { justify-content: center; }
-
-/* your entered look, a side card beside the mirror (waiting) */
-.battle-page .arena-scene.is-mirror .runway-side { display: flex; align-items: center; gap: 12px; max-width: 360px; padding: 10px 12px; border-radius: 12px; background: rgba(250, 243, 230, .55); border: 1px solid rgba(66, 38, 20, .25); color: var(--wall-ink); }
-.runway-side .runway-look { flex: 0 0 60px; width: 60px; aspect-ratio: 3 / 4; border-radius: 8px; overflow: hidden; border: 2px solid var(--gold, #c9a45c); background: #1a1312; }
-.runway-side .runway-look img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.runway-side .runway-text { display: grid; text-align: left; justify-items: start; gap: 4px; min-width: 0; font-size: 13px; }
-.runway-side .runway-text .runway-title { font: italic 600 16px var(--font-display); color: var(--leather); }
-.runway-side .scene-actions { justify-content: flex-start; flex-wrap: wrap; gap: 6px; }
-.runway-side .button { padding: 6px 12px; font-size: 13px; }
-@media (max-width: 920px) { .battle-page .arena-scene.is-mirror .runway-side { order: 1; } .battle-page .arena-scene.is-mirror .scene-copy { order: 2; } .battle-page .arena-scene.is-mirror { --mirror-h: clamp(300px, 48svh, 460px); } }
-/* wide screens: the mirror keeps the middle and the words stand beside it, all above the floor */
+/* the lists beside the mirror (views/battle.js): your pending clashes left, the ones you can enter right */
+.clash-list { width: min(100%, 340px); color: var(--wall-ink); }
+.clash-list h2 { margin: 0 0 8px; text-align: center; font: italic 600 clamp(22px, 2vw, 28px)/1.1 var(--font-display); color: var(--leather); }
+.clash-list ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: min(52svh, 420px); overflow-y: auto; scrollbar-width: thin; }
+.clash-row { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 6px 10px; border-radius: 10px; background: rgba(250, 243, 230, .55); border: 1px solid rgba(66, 38, 20, .22); }
+.clash-fit { flex: 0 0 42px; width: 42px; aspect-ratio: 3 / 4; border-radius: 6px; overflow: hidden; border: 2px solid var(--gold, #c9a45c); background: #1a1312; }
+.clash-fit img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.clash-text { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.clash-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: italic 600 16px var(--font-display); color: var(--wall-ink); }
+.clash-time { font: 600 12px var(--font-body, inherit); font-variant-numeric: lining-nums tabular-nums; color: var(--wall-ink); opacity: .8; }
+.clash-live { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; letter-spacing: var(--track-caps); text-transform: uppercase; color: var(--leather); }
+.clash-row .button { flex: none; padding: 6px 12px; font-size: 13px; }
+.clash-row-act { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 1px solid rgba(66, 38, 20, .35); background: none; color: var(--wall-ink); cursor: pointer; }
+.clash-row-act:hover, .clash-row-act:focus-visible { background: rgba(250, 243, 230, .8); outline: 2px solid var(--leather); outline-offset: 1px; }
+.clash-none { margin: 0; padding: 14px 10px; text-align: center; font: italic 600 15px var(--font-display); opacity: .8; }
+.clash-list-foot { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 10px; }
+.clash-list-foot .button { padding: 6px 12px; font-size: 13px; }
+/* phones and narrow windows: mirror, then what you can enter, then what you're waiting on */
+.battle-page .arena-scene.is-mirror .clash-open { order: 2; }
+.battle-page .arena-scene.is-mirror .clash-pending { order: 3; }
+@media (max-width: 920px) {
+  .battle-page .arena-scene.is-mirror { --mirror-h: clamp(300px, 48svh, 460px); }
+  .clash-list ol { max-height: none; }
+}
+/* the room is fixed; until the lists sit beside the mirror, the wall scrolls so both stay reachable above the floor (and tab bar) */
+@media (max-width: 1099px) { .app-shell .content-wrap > .battle-page:has(.arena.is-mirrored) { overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(var(--floor-h) + var(--bar-h, 0px) + 24px); } }
+/* wide screens: pending | mirror | enter, all above the floor */
 @media (min-width: 1100px) {
   .battle-page .arena-scene.is-mirror { --mirror-h: clamp(300px, calc(100svh - var(--floor-h) - 150px), 600px); display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); column-gap: clamp(24px, 3vw, 48px); row-gap: 14px; justify-items: center; }
   .battle-page .arena-scene.is-mirror .big-mirror { grid-area: 1 / 2; }
   .battle-page .arena-scene.is-mirror .mirror-controls { grid-area: 2 / 2; }
-  .battle-page .arena-scene.is-mirror .runway-side { grid-area: 1 / 1; align-self: center; justify-self: end; }
-  .battle-page .arena-scene.is-mirror .scene-copy { grid-area: 1 / 3; align-self: center; justify-self: start; max-width: 340px; }
+  /* both lists hang from the same line, level with the mirror's shoulders */
+  .battle-page .arena-scene.is-mirror .clash-pending { grid-area: 1 / 1; align-self: start; justify-self: end; margin-top: calc(var(--mirror-h) * .26); }
+  .battle-page .arena-scene.is-mirror .clash-open { grid-area: 1 / 3; align-self: start; justify-self: start; margin-top: calc(var(--mirror-h) * .26); }
 }
 
 /* a phone on its side: the comment step takes the whole height above the tab bar */
