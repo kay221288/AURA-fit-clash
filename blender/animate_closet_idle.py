@@ -70,6 +70,45 @@ def deg(a, b, c):
     return (math.radians(a), math.radians(b), math.radians(c))
 
 
+def check_left_hand(step=4, clearance=0.05):
+    """Fail the build if any vertex of the left hand goes inside his velvet body on any frame.
+
+    The web player draws each arm as a tube from shoulder to wrist, so a buried hand reads as a
+    stub with no hand (the 2026-12-13 Wardrobe bug). Distances are in Body-local units.
+    """
+    from mathutils.bvhtree import BVHTree
+
+    scene = bpy.context.scene
+    body = bpy.data.objects["Body"]
+    wrist = bpy.data.objects["WristL"]
+    worst = (float("inf"), None)
+    for f in range(FRAME_START, FRAME_END + 1, step):
+        scene.frame_set(f)
+        dg = bpy.context.evaluated_depsgraph_get()
+        to_body = body.matrix_world.inverted()
+        shell = bpy.data.objects["BodyMesh"].evaluated_get(dg)
+        mesh = shell.to_mesh()
+        m = to_body @ shell.matrix_world
+        bvh = BVHTree.FromPolygons([m @ v.co for v in mesh.vertices], [tuple(p.vertices) for p in mesh.polygons])
+        shell.to_mesh_clear()
+        parts = [wrist, *wrist.children_recursive]
+        for part in parts:
+            if part.type != "MESH":
+                continue
+            ev = part.evaluated_get(dg)
+            pm = to_body @ ev.matrix_world
+            for v in ev.data.vertices:
+                p = pm @ v.co
+                co, normal, _, dist = bvh.find_nearest(p)
+                signed = dist if (p - co).dot(normal) >= 0 else -dist
+                if signed < worst[0]:
+                    worst = (signed, f)
+    print(f"LEFT_HAND_CLEARANCE: {worst[0]:.3f} (frame {worst[1]})")
+    if worst[0] < clearance:
+        raise RuntimeError(f"Left hand enters the body at frame {worst[1]} (clearance {worst[0]:.3f})")
+    scene.frame_set(FRAME_START)
+
+
 def build_idle_animation():
     # 1. Open our finished clothes rack scene
     bpy.ops.wm.open_mainfile(filepath=RACK_BLEND)
@@ -302,27 +341,20 @@ def build_idle_animation():
         kf(th_r0,  "rotation_euler", f, deg(0, -curl * 0.5, curl * 0.3))
         kf(th_r1,  "rotation_euler", f, deg(0, -curl * 0.6, 0))
 
-    # Left arm: poised editorial gesture (rests gracefully, lifts subtly during judgment)
-    sh_l_keys = [
-        (1,   (6,   4,  8)),
-        (68,  (10,  8, 12)),
-        (178, (-14, 16, 18)),    # Editorial poise while inspecting
-        (220, (-18, 20, 22)),
-        (294, (8,   6, 10)),
-        (361, (6,   4,  8)),
-    ]
-    for f, rd in sh_l_keys:
-        kf(sh_l, "rotation_euler", f, deg(*rd))
-
-    el_l_keys = [
-        (1,   (0,  0, 14)),
-        (178, (12, 0, 28)),
-        (220, (16, 0, 32)),
-        (294, (4,  0, 16)),
-        (361, (0,  0, 14)),
-    ]
-    for f, rd in el_l_keys:
-        kf(el_l, "rotation_euler", f, deg(*rd))
+    # Left arm: hangs at his side like the character sheet's turnaround
+    # (video/character/closet), hand clear of the velvet body, fingers down, thumb forward;
+    # it lifts subtly outward during judgment. The rest pose of closet.glb puts this hand
+    # inside his belly, so the base pose was solved against BodyMesh (see check_left_hand).
+    SH_L = (5.3, 43.4, -44.3)
+    EL_L = (15.0, 28.6, 36.9)
+    WR_L = (28.6, 31.5, -18.6)
+    sway = lambda base, d: deg(*(b + o for b, o in zip(base, d)))
+    for f, d in [(1, (0, 0, 0)), (68, (3, 2, 0)), (178, (-3, 8, 2)), (220, (-4, 10, 3)), (294, (2, 1, 0)), (361, (0, 0, 0))]:
+        kf(sh_l, "rotation_euler", f, sway(SH_L, d))
+    for f, d in [(1, (0, 0, 0)), (178, (0, 0, 6)), (220, (0, 0, 8)), (294, (0, 0, 2)), (361, (0, 0, 0))]:
+        kf(el_l, "rotation_euler", f, sway(EL_L, d))
+    for f in (1, 361):
+        kf(wr_l, "rotation_euler", f, deg(*WR_L))
 
     # ------------------------------------------------------------------
     # HANGER & GARMENT INTERACTION PHYSICS
@@ -419,6 +451,7 @@ def build_idle_animation():
     # Smooth all Bezier curves
     for o in animated_objs:
         set_bezier_smooth(o)
+    check_left_hand()
 
     # Position main studio camera to frame BOTH the full rack AND C.L.O.S.E.T. comfortably
     cam = bpy.data.objects["MainCamera"]
