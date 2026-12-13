@@ -3,6 +3,7 @@
 // pivots. Loaded on demand: three.js stays out of the main bundle.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { makeLooks } from './closetLooks3d.js';
 
 const V = THREE.Vector3; const Q = THREE.Quaternion;
 const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
@@ -187,6 +188,8 @@ export async function loadCloset(url = '/closet3d/closet.glb') {
 
   // materials for the parts made here: the unshaded copies (the baked ones need their vertex colours)
   const named = {}; model.traverse((node) => { if (node.isMesh && !node.geometry.attributes.color) named[node.material.name] = node.material; });
+  const wearLook = makeLooks(neck, named.Gold); // the midnight and Fashion Week easter eggs
+  let eyeRing = null; part('NeckMesh')?.traverse((node) => { if (node.isMesh && node.material.name === 'Gold') eyeRing = node; });
   const local = (node) => model.worldToLocal(world(node));
   const arms = ['L', 'R'].map((side) => {
     const shoulder = part(`Shoulder${side}`); const elbow = part(`Elbow${side}`); const wrist = part(`Wrist${side}`);
@@ -287,6 +290,7 @@ export async function loadCloset(url = '/closet3d/closet.glb') {
     // the eye gets there first, the head follows, the body (rot) comes last
     neck.rotation.set(-p.look[1] * 0.07 - p.chin * 0.16, p.look[0] * 0.14 + p.shake, -p.chin * 0.07);
     look.rotation.set(-p.dart[1] * 0.17, p.dart[0] * 0.23, 0);
+    wearLook(p.wear || null, p, { brow, ring: eyeRing });
     // a slow weighted float, a figure of eight rather than a bounce
     const drift = p.calm ? [0, 0] : [Math.sin(p.time * 0.62) * 0.09, Math.sin(p.time * 1.24) * 0.075];
     turn.position.set(-0.9 + drift[0], -1.2 + drift[1], 0);

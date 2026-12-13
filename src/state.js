@@ -6,7 +6,7 @@
 // Level 1 opens the Wardrobe; below it its tab is a locked slot. Voting is open to everyone. Entering and
 // creating a clash open after Chapter I (server store.unlocks.clash: aura/state.py). A UI gate over the 403s.
 export const NAV_LABELS = { Battle: 'Clash', Profile: 'Me' };
-export const CLASH_VIEWS = new Set(['Battle', 'Challenges', 'Leaderboard', 'Vote History']);
+export const CLASH_VIEWS = new Set(['Battle', 'Leaderboard', 'Vote History']);
 export const TAB_FEATURE = { Wardrobe: 'closet' };
 const OPEN_BY_DEFAULT = { closet: true, vote: true, clash: true, duel: false, layered: false }; // vote = after Ch I; clash = enter/create after Ch II
 export const featureOpen = (feature) => Boolean({ ...OPEN_BY_DEFAULT, ...(S.store?.unlocks || {}) }[feature]);
@@ -35,7 +35,7 @@ export const S = {
   wardrobeWeather: null, // C.L.O.S.E.T. Weather Stylist: { status, temp, wind, precipitation, code, place, muted, audioNote }
   modal: '',
   challengeId: '',
-  focusChallenge: '', // the challenge picked in Explore; Battle shows its duel first
+  focusChallenge: '', // the challenge picked from a list or sheet; Battle shows its duel first
 
   // async work in flight
   voteBusy: false,

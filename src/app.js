@@ -9,6 +9,7 @@ import { api, apiBlob, loadAuraState, subscribeToAura } from './lib/api.js';
 import { demoGrant, demoSplit, demoStore, isDemo } from './lib/demoStore.js';
 import { alreadyHere, arrive, dayAction, sendAway, wearLine } from './lib/closetDay.js';
 import { initTheme, nextMusic, playMenuVoice, prevMusic, speakClosetLine, stopMusic, toggleDarkMode, toggleMusic } from './lib/closetMenu.js';
+import { lookGreeting } from './lib/closetLooks.js';
 import { VOICE_REPLY, initVoiceCommands, pickStyledLook, showPill, toggleVoiceListening } from './lib/closetVoiceCmd.js';
 import { loadWardrobeWeather, playWeatherAudio, toggleWeatherMute } from './lib/wardrobeWeather.js';
 import { syncWardrobeIdle } from './lib/wardrobeIdle.js';
@@ -40,7 +41,7 @@ import { NAV_LABELS, S, TAB_FEATURE, closetOpen, enterOpen, featureOpen, viewOpe
 import { clearShot, openMirror, snapMirror, syncMirror } from './lib/liveMirror.js';
 import { e, I, sparkle, avatar, levelOf, atTop } from './lib/ui.js';
 import { wardrobePage, wardrobeFloatingCloset } from './views/wardrobe.js';
-import { challengesPage, countdown } from './views/challenges.js';
+import { countdown } from './views/challenges.js';
 import { battlePage, getMatchup } from './views/battle.js';
 import { leaderboardPage, historyPage } from './views/ranked.js';
 import { profilePage, flipCard, unflipCards } from './views/profile.js';
@@ -53,7 +54,7 @@ import { COPY, calibrationAction, calibrationKey, calibrationOpen, initCalibrati
 
 const root = document.querySelector('#root');
 // Pages without a tab of their own light the tab they belong to.
-const TAB_OF = { Challenges: 'Battle', Leaderboard: 'Battle', 'Vote History': 'Battle' };
+const TAB_OF = { Leaderboard: 'Battle', 'Vote History': 'Battle' };
 const isActiveView = (label) => S.view === label || TAB_OF[S.view] === label;
 // Phones get the bottom bar only (no sidebar); the streak star sits in its middle. One star in the DOM at a time.
 const PHONE = window.matchMedia('(max-width: 920px)');
@@ -128,7 +129,7 @@ async function refresh(isBackground = false) {
     S.store = nextStore;
     S.justOpened = wasOpen ? unlockNote(wasOpen) : '';
     const justOpened = S.justOpened;
-    if (S.saving?.length) { const ids = new Set(nextStore.wardrobe.map((item) => item.id)); S.saving = S.saving.filter((job) => !(job.status === 'done' && ids.has(job.itemId))); }
+    if (S.saving?.length) { const ids = new Set(nextStore.wardrobe.map((item) => item.id)); const kept = []; for (const job of S.saving) { if (job.status === 'done' && ids.has(job.itemId)) { if (job.preview) URL.revokeObjectURL(job.preview); } else kept.push(job); } S.saving = kept; }
     let rewardNote = '';
     if (prevAura != null && data.auraPoints > prevAura) rewardNote = celebrate(data.auraPoints - prevAura, prevLevel, prevRefs);
     if (justOpened && S.modal !== 'reward') rewardNote = rewardNote ? `${rewardNote} · ${justOpened.note}` : justOpened.note; // a level-up says it in its sheet
@@ -200,7 +201,7 @@ function subscribe() {
 }
 
 // The featured challenge's countdown ticks each second without a full render.
-setInterval(() => root.querySelectorAll('[data-ends]').forEach((node) => { node.textContent = countdown(node.dataset.ends); }), 1000);
+setInterval(() => { if (!document.hidden) root.querySelectorAll('[data-ends]').forEach((node) => { node.textContent = countdown(node.dataset.ends); }); }, 1000);
 
 // Hidden for now: the /about landing page and the Forgot password link. VITE_LANDING=1 and
 // VITE_PASSWORD_RESET=1 bring them back. A reset link already emailed still works.
@@ -257,7 +258,7 @@ const URL_SHEETS = new Set(['add-item', 'new-challenge', 'enter-challenge', 'edi
 const growSource = (kind, id) => (kind && id ? root.querySelector(`#${kind}-${CSS.escape(id)} [data-grow]`) : null);
 
 // Each page with chips starts on its "all" chip.
-const DEFAULT_FILTER = { Wardrobe: 'All pieces', Leaderboard: 'All themes', Challenges: 'All themes', Profile: 'Vote history' };
+const DEFAULT_FILTER = { Wardrobe: 'All pieces', Leaderboard: 'All themes', Profile: 'Vote history' };
 
 function applyLocation() {
   const where = readLocation();
@@ -300,7 +301,7 @@ function grow(from, update) {
 }
 
 function go(view, { keepQuery = false } = {}) {
-  const asked = view === 'Explore' ? 'Challenges' : view;
+  const asked = ['Explore', 'Challenges'].includes(view) ? 'Battle' : view; // the Explore page is gone; its clashes sit beside the mirror
   if (!viewOpen(asked)) { toast(COPY.lockToast); return Promise.resolve(); } // a locked page never opens
   const next = asked;
   const changed = next !== S.view;
@@ -487,7 +488,7 @@ function openSharedChallenge() {
 }
 
 // The tutorial rings the one thing to tap on the step's page, and ends with a finish sheet.
-let coachSeen = '';
+let coachSeen = ''; let guideReplyTimer = 0;
 function coachAfterRender() {
   const duel = duelTutorialOn();
   const step = tutorialOn() ? currentStep() : duel ? duelStep() : null;
@@ -512,7 +513,14 @@ function coachAfterRender() {
   const holes = plan?.holes ? [...root.querySelectorAll(plan.holes)] : [];
   const target = plan?.point ? root.querySelector(plan.point) : null;
   // The page is never locked: he only points and speaks via his own dialogue bubble.
-  if (plan && (holes.length || !plan.holes)) showVeil(target, coachDialogue()); else hideVeil();
+  // Called while he is guiding: there is one of him, so the guide says the reply, then goes back
+  // to the step's line (views/closet.js keeps the second C.L.O.S.E.T. off the page).
+  const reply = S.closetCalled ? S.closetDay?.line || S.closetGreet?.line || '' : '';
+  if (reply && step) {
+    clearTimeout(guideReplyTimer);
+    guideReplyTimer = setTimeout(() => { S.closetCalled = false; S.closetDay = null; S.closetGreet = null; render(); }, 5000);
+  }
+  if (plan && (holes.length || !plan.holes)) showVeil(target, (step && reply) || coachDialogue()); else hideVeil();
   // data-js-* survives morphs, so the ring's pulse keeps going across re-renders
   root.querySelectorAll('[data-js-coach]').forEach((node) => { if (node !== target) delete node.dataset.jsCoach; });
   if (!target || target.dataset.jsCoach) return;
@@ -569,7 +577,6 @@ function renderPage() {
   switch (S.view) {
     case 'Learn': return learnPage();
     case 'Wardrobe': return wardrobePage();
-    case 'Challenges': return challengesPage();
     case 'Battle': return battlePage();
     case 'Leaderboard': return leaderboardPage();
     case 'Vote History': return historyPage();
@@ -719,7 +726,7 @@ root.addEventListener('click', (event) => {
   else if (node.dataset.modal) openSheet(node.dataset.modal, node, node.dataset.id || '');
   else if (node.dataset.filter) {
     const pick = () => { S.filter = node.dataset.filter; render(); };
-    const items = { Wardrobe: '.wardrobe-card', Leaderboard: '.leader-row', Challenges: '.challenge-card' }[S.view];
+    const items = { Wardrobe: '.wardrobe-card', Leaderboard: '.leader-row' }[S.view];
     if (items) flip(() => root, items, pick); else pick();
   }
   else actionClick(event, node);
@@ -777,11 +784,6 @@ root.addEventListener('input', (event) => {
   if (id === 'rack-search') { S.rackQuery = value; paintCloset(); }
   else if (id === 'wardrobe-search') { S.wardrobeQuery = value; render(); }
   if (id === 'wardrobe-sort') { const pick = () => { S.wardrobeSort = value; render(); }; flip(() => root, '.wardrobe-card', pick); }
-  if (id === 'theme-search' || id === 'explore-search') {
-    S.query = value;
-    clearTimeout(S.searchTimer);
-    S.searchTimer = setTimeout(() => { if (S.view === 'Challenges') render(); else go('Challenges', { keepQuery: true }); }, 220);
-  }
 });
 
 // Auth tabs follow the ARIA tabs pattern: arrow keys move between them.
@@ -801,11 +803,6 @@ async function actionClick(event, node) {
   if (action === 'mirror-open') { openMirror(render); return; }
   if (action === 'mirror-snap') { snapMirror(render); return; }
   if (action === 'mirror-retake') { clearShot(); openMirror(render); return; }
-  if (action === 'mirror-enter') { // the shot waits in S while the player picks a clash
-    if (!enterOpen()) openSheet('locked-entry', node);
-    else go('Challenges');
-    return;
-  }
   if (action === 'diary-prev' || action === 'diary-next') {
     const dir = action === 'diary-prev' ? 'prev' : 'next';
     S.diaryWeek = Math.max(0, (S.diaryWeek || 0) + (dir === 'prev' ? 1 : -1));
@@ -955,7 +952,6 @@ async function actionClick(event, node) {
   }
   else if (action === 'duel-tutorial-finish') { saveDuelTutorial('done'); render(); }
   else if (action === 'tutorial-skip-step') { saveTutorial({ ...S.tutorial, skip: [...S.tutorial.skip, id] }); render(); }
-  else if (action === 'search') go('Challenges', { keepQuery: true }).then(() => root.querySelector('#explore-search')?.focus());
   else if (action === 'sign-out') {
     if (isDemo) { closeSheet(); toast('Sign out is disabled in design preview mode.'); return; }
     await supabase.auth.signOut();
@@ -1328,7 +1324,7 @@ async function castVote(direction) {
   // A second vote during the crown beat fast-forwards it, so the animation never holds the player up.
   if (S.voteBusy) { S.beat?.skip(); return; }
   if (S.tutorialPick || S.commentPick) return; // the last pick's comment (or Skip) comes first
-  const pair = getMatchup(); if (!pair) { toast('No open matchups yet. Join a challenge in Explore.'); return; }
+  const pair = getMatchup(); if (!pair) { toast('No open matchups yet.'); return; }
   S.voteBusy = true;
   const side = direction < 0 ? 'left' : 'right';
   const winner = direction < 0 ? pair.left : pair.right;
@@ -1648,17 +1644,41 @@ async function runHistoryAction(mode = 'auto') {
   render();
 }
 
+// Easter eggs (owner, 2026-12-11): only on Clash with the empty mirror on the wall.
+const mirrorSecretOpen = () => S.view === 'Battle' && Boolean(root.querySelector('.arena [data-mirror]'));
+let secretTurn = 0;
+function mirrorSecret(intent) {
+  const turn = ++secretTurn;
+  S.closetDay = null;
+  if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; }
+  if (intent === 'love') {
+    S.closetGreet = { line: 'Of course you do.', face: 'verified' };
+    sayWithVoice(S.closetGreet.line); render();
+    return;
+  }
+  // the mirror ponders: a long dramatic pause, then the only possible answer
+  S.closetGreet = { line: '…', face: 'judging' }; S.mirrorPondering = true; render();
+  setTimeout(() => {
+    if (turn !== secretTurn) return;
+    S.mirrorPondering = false;
+    if (!S.closetCalled) { render(); return; }
+    S.closetGreet = { line: '…Me. Obviously. Next question.', face: 'verified' };
+    sayWithVoice(S.closetGreet.line); render();
+  }, 3200);
+}
+
 async function runVoiceCommand(cmd) {
   S.closetMenuOpen = false;
   if (!cmd) return;
   if (cmd.intent === 'wake') {
     S.closetDay = null;
-    S.closetGreet = { line: VOICE_REPLY.wake.line, face: VOICE_REPLY.wake.face };
+    S.closetGreet = lookGreeting() || { line: VOICE_REPLY.wake.line, face: VOICE_REPLY.wake.face };
     if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; }
     render();
     return;
   }
   if (cmd.intent === 'dismiss') { if (S.closetCalled) sendAway(dismissCloset); return; }
+  if ((cmd.intent === 'mirror' || cmd.intent === 'love') && mirrorSecretOpen()) { mirrorSecret(cmd.intent); return; }
   if (cmd.intent === 'navigate' && cmd.view) { go(cmd.view); return; }
   if (cmd.intent === 'weather') {
     S.modal = 'weather-stylist';
