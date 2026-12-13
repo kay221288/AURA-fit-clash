@@ -26,6 +26,7 @@ from .ai.gemini import Gemini
 from .ai.groq import Groq
 from .ai.removebg import RemoveBg
 from .config import Settings, get_settings
+from .decoy import DecoyTrap
 from .jobs import job_loop
 from .landing import find_challenge, load_assets, render_page
 from .routes import arena, onboarding, player, school, system
@@ -168,7 +169,7 @@ def create_app(settings: Settings | None = None, *, start_jobs: bool | None = No
     app.state.settings = settings
     app.state.rate_limiter = RateLimiter()
     # Each add_middleware wraps the app, so the last one added runs first:
-    # CORS (when set), then security headers, the body cap, rate limits and CatchErrors.
+    # CORS (when set), then security headers, the decoy trap, the body cap, rate limits and CatchErrors.
     app.add_middleware(CatchErrors)  # innermost, so a 500 still passes through the headers below
     app.add_middleware(RateLimit, limiter=app.state.rate_limiter)
     app.add_middleware(
@@ -176,6 +177,7 @@ def create_app(settings: Settings | None = None, *, start_jobs: bool | None = No
         max_bytes=settings.max_upload_bytes + BODY_OVERHEAD,
         message=f"Images must be smaller than {settings.max_upload_bytes // (1024 * 1024)} MB.",
     )
+    app.add_middleware(DecoyTrap)  # AI scrapers that ignore robots.txt get fake build notes (decoy.py)
     app.add_middleware(SecurityHeaders, supabase_url=settings.supabase_url)
     if settings.cors_origins:
         app.add_middleware(
