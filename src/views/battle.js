@@ -6,7 +6,7 @@ import { currentStep, duelStep, tutorialCommentScene, tutorialPair } from './tut
 
 // The server ranks every votable pair (server/aura/matchmaking.py). Here we
 // only take the ones this session hasn't voted on or skipped yet.
-function openPairs() {
+function allOpenPairs() {
   const data = S.store;
   if (!data || !voteOpen()) return [];
   const byId = new Map(data.entries.map((entry) => [entry.id, entry]));
@@ -16,6 +16,17 @@ function openPairs() {
     .filter((pair) => pair.left && pair.right && !done.has(pair.pairKey))
     // a challenge picked on the wall goes first (a stable sort keeps the server's order otherwise)
     .sort((a, b) => Number(b.left.challenge_id === S.focusChallenge) - Number(a.left.challenge_id === S.focusChallenge));
+}
+
+function matchesGenderFilter(pair, filter) {
+  if (!filter || filter === 'all') return true;
+  const scope = pair.left.gender_scope || pair.right.gender_scope || 'all';
+  if (scope === filter) return true;
+  return pair.left.gender === filter && pair.right.gender === filter;
+}
+
+function openPairs() {
+  return allOpenPairs().filter((pair) => matchesGenderFilter(pair, S.clashGender));
 }
 
 // Practice runway: AI-generated event looks (server/aura/practice.py), offered while fewer than two real duels are open.
@@ -29,7 +40,7 @@ function practicePairs() {
   const done = new Set([...(data?.practiceVotes || []), ...(data?.skippedPairs || [])]);
   const look = (id) => looks[id] && { id, name: looks[id].title, outfit: looks[id].event, image: looks[id].image, elo: 1000, practice: true };
   return (data?.practice || [])
-    .map((pair) => ({ left: look(pair.left), right: look(pair.right), pairKey: pair.pairKey, practice: true }))
+    .map((pair) => ({ left: look(pair.left), right: look(pair.right), pairKey: pair.pairKey, theme: pair.theme || look(pair.left)?.outfit, practice: true }))
     .filter((pair) => pair.left && pair.right && !done.has(pair.pairKey));
 }
 
@@ -50,7 +61,7 @@ const mirrorArt = '<span class="mirror-art" aria-hidden="true"></span><span clas
 function outfitBoard(entry, side) {
   const pieces = entry.image ? [] : (entry.pieces || []).slice(0, 4);
   const place = pieces.length ? pieces.map((piece) => `<span class="board-piece">${piece.image_url ? `<img src="${e(piece.image_url)}" alt="" draggable="false" decoding="async">` : ''}<small>${e(piece.name)}</small></span>`).join('') : '<span class="board-neutral"><small>Look details</small></span>';
-  return `<article class="duel-card duel-card-${side}" data-side="${side}" tabindex="0" role="button" aria-label="Vote for ${e(entry.name)}: ${e(entry.outfit)}"><div class="duel-image">${entry.image ? `<img class="duel-fill" src="${e(entry.image)}" alt="" draggable="false" decoding="async" aria-hidden="true" data-no-develop><img class="duel-photo" src="${e(entry.image)}" alt="" draggable="false" decoding="async">` : `<div class="fit-board ${pieces.length ? `fit-${Math.min(4, pieces.length)}` : 'fit-neutral'}">${place}</div>`}</div><div class="duel-card-foot"><span class="voter-avatar">${e((entry.name || '?')[0].toUpperCase())}</span>${entry.practice || entry.sample ? `<span class="practice-name"><strong>${e(entry.name)}</strong><small><span class="piece-of">${e(entry.outfit)} · </span>${entry.sample ? 'Sample look' : 'AI-generated'}</small></span>` : `<strong>${e(entry.name)}${entry.isOwn ? ' <em class="own-tag">you</em>' : ''}</strong>`}</div>${mirrorArt}${entry.image ? `<button type="button" class="duel-zoom" data-modal="zoom" data-id="${e(entry.id)}" aria-label="Enlarge ${e(entry.name)}’s look"><img src="/room/zoom-button.webp" alt="" width="30" height="30" draggable="false" data-no-develop></button>` : ''}<span class="vote-stamp" aria-hidden="true">${sparkle()}Chosen</span></article>`;
+  return `<article class="duel-card duel-card-${side}" data-side="${side}" tabindex="0" role="button" aria-label="Vote for ${e(entry.name)}: ${e(entry.outfit)}"><div class="duel-image">${entry.image ? `<img class="duel-fill" src="${e(entry.image)}" alt="" draggable="false" decoding="async" aria-hidden="true" data-no-develop><img class="duel-photo" src="${e(entry.image)}" alt="" draggable="false" decoding="async">` : `<div class="fit-board ${pieces.length ? `fit-${Math.min(4, pieces.length)}` : 'fit-neutral'}">${place}</div>`}</div><div class="duel-card-foot"><span class="voter-avatar">${e((entry.name || '?')[0].toUpperCase())}</span>${entry.sample ? `<span class="practice-name"><strong>${e(entry.name)}</strong><small><span class="piece-of">${e(entry.outfit)} · </span>Sample look</small></span>` : entry.practice ? `<span class="practice-name"><strong>${e(entry.name)}</strong><small>${e(entry.outfit)}</small></span>` : `<strong>${e(entry.name)}${entry.isOwn ? ' <em class="own-tag">you</em>' : ''}</strong>`}</div>${mirrorArt}${entry.image ? `<button type="button" class="duel-zoom" data-modal="zoom" data-id="${e(entry.id)}" aria-label="Enlarge ${e(entry.name)}’s look"><img src="/room/zoom-button.webp" alt="" width="30" height="30" draggable="false" data-no-develop></button>` : ''}<span class="vote-stamp" aria-hidden="true">${sparkle()}Chosen</span></article>`;
 }
 
 // Nothing to judge: one big mirror in the middle of the wall, showing the player's own camera.
@@ -63,18 +74,25 @@ function mirrorStage() {
   return `<div class="big-mirror${S.mirrorPondering ? ' is-pondering' : ''}"><div class="mirror-glass" id="mirror-glass" data-mirror data-keep></div>${mirrorArt}${S.mirrorCount ? `<b class="mirror-count" role="status">${S.mirrorCount}</b>` : ''}</div><div class="mirror-controls">${controls}</div>`;
 }
 
+const genderBar = () => {
+  const active = S.clashGender || 'all';
+  const opts = [['all', 'All'], ['female', 'Female'], ['male', 'Male']];
+  return `<div class="clash-gender-bar" role="group" aria-label="Filter live clashes by gender">${opts.map(([val, label]) => `<button type="button" class="clash-gender-btn${active === val ? ' is-active' : ''}" data-action="clash-gender" data-id="${val}" aria-pressed="${active === val}">${label}</button>`).join('')}</div>`;
+};
+
 function liveStage(pair) {
   const lane = (entry, side) => `<div class="duel-lane lane-${side}">${outfitBoard(entry, side === 'left' ? 'back' : 'front')}</div>`;
   const practice = duelHead(pair);
-  return `${practice}<div class="duel-stage ${S.dealIn ? 'deal-in' : ''}" id="duel-${e(pair.pairKey)}" data-drag="none">${lane(pair.left, 'left')}<div class="vs-burst" aria-hidden="true"><i class="vs-glow"></i><span>VS</span></div>${lane(pair.right, 'right')}</div>`;
+  const switcher = !pair.tutorial && !pair.practice ? genderBar() : '';
+  return `${practice}${switcher}<div class="duel-stage ${S.dealIn ? 'deal-in' : ''}" id="duel-${e(pair.pairKey)}" data-drag="none">${lane(pair.left, 'left')}<div class="vs-burst" aria-hidden="true"><i class="vs-glow"></i><span>VS</span></div>${lane(pair.right, 'right')}</div>`;
 }
 
 // The theme the two looks answer, centred above the stage, with what kind of duel it is.
 function duelHead(pair) {
   const challenge = pair.tutorial || pair.practice ? null : (S.store.challenges || []).find((row) => row.id === pair.left.challenge_id);
-  const theme = pair.tutorial ? pair.theme : pair.practice ? pair.left.outfit : challenge?.theme;
+  const theme = pair.tutorial ? pair.theme : pair.practice ? (pair.theme || pair.left.outfit) : challenge?.theme;
   // Only the theme names a clash here; a challenge's own title is not shown.
-  const kind = pair.tutorial ? `Tutorial clash · ${pair.round + 1} of 3` : pair.practice ? 'Practice runway · AI-made looks' : 'Theme';
+  const kind = pair.tutorial ? `Tutorial clash · ${pair.round + 1} of 3` : pair.practice ? 'Practice clash' : 'Theme';
   const label = theme ? `${String(theme)[0].toUpperCase()}${String(theme).slice(1)}` : ''; // duels store "night out"
   return label ? `<header class="duel-head"><span>${e(kind)}</span><strong>${e(label)}</strong></header>` : '';
 }
@@ -105,7 +123,8 @@ function pendingList(mine) {
 // Right of the mirror: the clashes you can still enter.
 function openList() {
   const open = (S.store.challenges || []).filter((row) => row.status !== 'settled' && !lobbyOf(row.id).stalled && lobbyOf(row.id).canEnter && !lobbyOf(row.id).entered);
-  const rows = open.map((challenge) => `<li class="clash-row"><span class="clash-text"><strong>${e(themeName(challenge))}</strong>${clock(challenge)}</span>${lobbyButton(challenge, 'outline')}</li>`).join('');
+  const scopeTag = (scope) => (scope === 'male' ? ' · Male' : scope === 'female' ? ' · Female' : ' · All genders');
+  const rows = open.map((challenge) => `<li class="clash-row"><span class="clash-text"><strong>${e(themeName(challenge))}</strong><small class="clash-scope">${scopeTag(challenge.gender_scope)}</small>${clock(challenge)}</span>${lobbyButton(challenge, 'outline')}</li>`).join('');
   const create = duelLocked() ? '' : `<button class="button ghost" type="button" data-modal="new-challenge">${I('Plus', 14)} Create a duel</button>`;
   // the duel tutorial holds the wall until you create and enter; Later lets you go back to judging
   const later = duelStep() ? '<button class="button ghost" type="button" data-action="duel-tutorial-finish">Later</button>' : '';
@@ -139,17 +158,20 @@ function pickRow() {
 }
 
 function battlePage() {
-  const pair = getMatchup();
+  const hasAnyLive = !wallForced() && allOpenPairs().length > 0;
+  const filteredEmpty = hasAnyLive && S.clashGender !== 'all' && openPairs().length === 0;
+  const pair = filteredEmpty ? null : getMatchup();
   // a look in a settled challenge is no longer on the runway
-  const mine = pair ? [] : (S.store.entries || []).filter((entry) => entry.user_id === S.store.userId && entry.challenge_status !== 'settled')
+  const mine = pair || filteredEmpty ? [] : (S.store.entries || []).filter((entry) => entry.user_id === S.store.userId && entry.challenge_status !== 'settled')
     .sort((a, b) => Number(b.challenge_id === S.focusChallenge) - Number(a.challenge_id === S.focusChallenge));
-  const mode = pair ? 'live' : S.sessionPicks ? 'done' : mine.length ? 'waiting' : 'empty';
+  const mode = pair ? 'live' : filteredEmpty ? 'empty' : S.sessionPicks ? 'done' : mine.length ? 'waiting' : 'empty';
 
-  const onWall = !S.tutorialPick && !S.commentPick && (mode === 'empty' || mode === 'done' || mode === 'waiting');
+  const onWall = !S.tutorialPick && !S.commentPick && !filteredEmpty && (mode === 'empty' || mode === 'done' || mode === 'waiting');
+  const emptyFilter = `<div class="clash-gender-empty">${genderBar()}<p>No ${e(S.clashGender)} clashes live right now.</p><button type="button" class="button primary" data-action="clash-gender" data-id="all">Show all clashes</button></div>`;
 
   return `<div class="page battle-page">
     <h1 class="sr-only">Fit Clash Battle</h1>
-    <section class="arena is-${S.tutorialPick || S.commentPick ? 'waiting is-comment' : mode}${onWall ? ' is-mirrored' : ''}" aria-label="Clash">${S.tutorialPick ? tutorialCommentScene(outfitBoard) : S.commentPick ? commentScene() : `${pair ? liveStage(pair) : scene(mode, mine)}${pair?.tutorial ? '' : pickRow()}`}</section>
+    <section class="arena is-${S.tutorialPick || S.commentPick ? 'waiting is-comment' : mode}${onWall ? ' is-mirrored' : ''}" aria-label="Clash">${S.tutorialPick ? tutorialCommentScene(outfitBoard) : S.commentPick ? commentScene() : filteredEmpty ? emptyFilter : `${pair ? liveStage(pair) : scene(mode, mine)}${pair?.tutorial ? '' : pickRow()}`}</section>
   </div>`;
 }
 

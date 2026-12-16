@@ -51,6 +51,16 @@ html:has(.battle-page), body:has(.battle-page) { overflow: hidden; height: 100dv
 .battle-page :is(.duel-stage, .is-comment) .duel-card-foot > :not(.practice-name), .battle-page :is(.duel-stage, .is-comment) .practice-name strong, .battle-page :is(.duel-stage, .is-comment) .piece-of { display: none; }
 .battle-page :is(.duel-stage, .is-comment) .practice-name small { display: block; padding: 4px 14px; border-radius: var(--r-pill); background: var(--card); color: var(--wall-ink); font: italic 700 14px var(--font-display); box-shadow: 0 3px 8px rgba(30, 12, 8, .35); }
 
+/* live clash gender filter bar (All · Female · Male) */
+.clash-gender-bar { display: inline-flex; align-items: center; justify-content: center; gap: 4px; margin: 0 auto 14px; padding: 4px; border-radius: var(--r-pill); background: rgba(36, 16, 12, .72); box-shadow: 0 4px 12px rgba(24, 10, 8, .28); }
+.battle-page .arena.is-live > .clash-gender-bar, .clash-gender-empty > .clash-gender-bar { display: flex; width: fit-content; }
+.clash-gender-btn { appearance: none; border: 0; border-radius: var(--r-pill); padding: 6px 14px; background: transparent; color: #ead9cd; font: 600 13px/1.1 var(--font-ui); cursor: pointer; transition: background 140ms ease, color 140ms ease; }
+.clash-gender-btn:hover { color: #fff; }
+.clash-gender-btn.is-active { background: var(--card); color: var(--wall-ink); box-shadow: 0 2px 6px rgba(24, 10, 8, .25); }
+.clash-gender-empty { display: grid; justify-items: center; gap: 14px; padding: 36px 20px; text-align: center; color: var(--wall-ink); }
+.clash-gender-empty p { margin: 0; font: italic 600 18px/1.3 var(--font-display); }
+.clash-scope { font-size: 11px; color: var(--muted); font-weight: 500; }
+
 /* the medallion: its rods end on the mirrors' knobs */
 .battle-page .duel-stage .vs-burst { --medal-w: calc(var(--vs-gap) + 16px); position: absolute; z-index: 8; left: 50%; top: calc(var(--card-h) * .5006); display: grid; place-items: center; width: var(--medal-w); height: auto; aspect-ratio: 400 / 227; border: 0; border-radius: 0; background: url(/room/vs-medallion.webp) center / 100% 100% no-repeat; box-shadow: none; color: #3d0a14; font: italic 600 calc(var(--medal-w) * .22)/1 var(--font-display); filter: drop-shadow(0 8px 8px rgba(66, 24, 14, .35)); }
 .battle-page .duel-stage .vs-burst .vs-glow { display: none; }

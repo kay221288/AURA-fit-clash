@@ -10,24 +10,53 @@ from aura import practice
 from aura.matchmaking import add_practice, pair_key
 
 LOOKS = [
-    {"id": "met-01", "file": "met-01.webp", "title": "Crimson armour", "event": "Met Gala"},
-    {"id": "met-02", "file": "met-02.webp", "title": "Gold", "event": "Met Gala"},
-    {"id": "met-03", "file": "met-03.webp", "title": "Lace", "event": "Met Gala"},
-    {"id": "oscar-01", "file": "oscar-01.webp", "title": "Velvet", "event": "Oscars"},
-    {"id": "oscar-02", "file": "oscar-02.webp", "title": "Silk", "event": "Oscars"},
+    {"id": "campus-001", "file": "campus-001.webp", "title": "Campus #1", "event": "Campus"},
+    {"id": "campus-002", "file": "campus-002.webp", "title": "Campus #2", "event": "Campus"},
+    {"id": "campus-003", "file": "campus-003.webp", "title": "Campus #3", "event": "Campus"},
+    {"id": "campus-004", "file": "campus-004.webp", "title": "Campus #4", "event": "Campus"},
+    {"id": "date-001", "file": "date-001.webp", "title": "Date #1", "event": "Date"},
+    {"id": "date-002", "file": "date-002.webp", "title": "Date #2", "event": "Date"},
+    {"id": "date-003", "file": "date-003.webp", "title": "Date #3", "event": "Date"},
+    {"id": "date-004", "file": "date-004.webp", "title": "Date #4", "event": "Date"},
+    {"id": "office-001", "file": "office-001.webp", "title": "Office #1", "event": "Office"},
+    {"id": "office-002", "file": "office-002.webp", "title": "Office #2", "event": "Office"},
 ]
 EVENT = {look["id"]: look["event"] for look in LOOKS}
 
 
-def test_pairs_same_event_first_interleaved_then_cross_event():
+def test_pairs_same_category_only_interleaved_and_non_repeating():
     pairs = practice.practice_pairs(LOOKS, limit=50)
-    events = [(EVENT[p["left"]], EVENT[p["right"]]) for p in pairs]
-    same = [e for e in events if e[0] == e[1]]
-    assert events[: len(same)] == same and all(e[0] != e[1] for e in events[len(same):])
-    assert len(pairs) == 10 and len({p["pairKey"] for p in pairs}) == 10
-    # consecutive same-event pairs differ in event while both events have pairs left
-    assert [e[0] for e in same[:2]] != [same[0][0]] * 2
-    assert pairs == practice.practice_pairs(LOOKS, limit=50)  # deterministic
+    assert len(pairs) == 5
+    # Same category only (no cross-category pairs)
+    assert all(EVENT[p["left"]] == EVENT[p["right"]] for p in pairs)
+    # Zero repeated outfits across all pairs
+    seen = [side for p in pairs for side in (p["left"], p["right"])]
+    assert len(seen) == len(set(seen))
+    # Categories interleaved: first 3 pairs come from 3 distinct categories
+    assert len({EVENT[p["left"]] for p in pairs[:3]}) == 3
+    # Every pair carries a creative theme from its category pool
+    for p in pairs:
+        assert p["theme"] in practice.themes_for_event(EVENT[p["left"]])
+    # Deterministic without user_id
+    assert pairs == practice.practice_pairs(LOOKS, limit=50)
+
+
+def test_pairs_shuffle_differently_per_user_and_stay_stable():
+    # Build a larger pool so two users almost certainly get different orders
+    big = [
+        {"id": f"date-{i:03d}", "file": f"date-{i:03d}.webp", "title": f"Date #{i}", "event": "Date"}
+        for i in range(1, 21)
+    ] + [
+        {"id": f"campus-{i:03d}", "file": f"campus-{i:03d}.webp", "title": f"Campus #{i}", "event": "Campus"}
+        for i in range(1, 21)
+    ]
+    a1 = practice.practice_pairs(big, user_id="user-alice", limit=20)
+    a2 = practice.practice_pairs(big, user_id="user-alice", limit=20)
+    b1 = practice.practice_pairs(big, user_id="user-bob", limit=20)
+    assert a1 == a2  # stable on refresh for the same player
+    assert [p["pairKey"] for p in a1] != [p["pairKey"] for p in b1]
+    # Same canonical set of pairs so crowd splits accumulate
+    assert {p["pairKey"] for p in a1} == {p["pairKey"] for p in b1}
 
 
 def test_voted_pairs_are_skipped_and_limit_applies():
@@ -37,33 +66,37 @@ def test_voted_pairs_are_skipped_and_limit_applies():
     assert first["pairKey"] == pair_key(first["left"], first["right"])
 
 
-def test_early_pairs_do_not_repeat_a_look():
-    pairs = practice.practice_pairs(LOOKS)[: len(LOOKS) // 2]
-    seen = [side for p in pairs for side in (p["left"], p["right"])]
-    assert len(seen) == len(set(seen))
-
-
 def test_manifest_loader(tmp_path):
     path = tmp_path / "manifest.json"
     assert practice.load_manifest(path) == []  # missing
     path.write_text("not json")
     assert practice.load_manifest(path) == []
     other = tmp_path / "m2.json"
-    other.write_text(json.dumps({"looks": [LOOKS[0], {"id": "BAD", "file": "x", "title": "t", "event": "e"}, 5]}))
-    assert practice.load_manifest(other) == [LOOKS[0]]
+    old_id = {"id": "met-01", "file": "met-01.webp", "title": "Crimson armour", "event": "Met Gala"}
+    other.write_text(json.dumps({"looks": [LOOKS[0], old_id, {"id": "BAD", "file": "x", "title": "t", "event": "e"}, 5]}))
+    assert practice.load_manifest(other) == [LOOKS[0], old_id]
 
 
 def test_add_practice_only_below_two_real_duels():
-    store = {"matchups": [], "practiceVotes": []}
+    store = {"userId": "player-1", "matchups": [], "practiceVotes": []}
     add_practice(store, LOOKS)
     assert store["practice"] and set(store["practiceLooks"]) <= set(EVENT)
-    assert store["practiceLooks"]["met-01"] == {"image": "/practice/met-01.webp", "title": "Crimson armour", "event": "Met Gala"}
-    busy = {"matchups": [{}, {}], "practiceVotes": []}
+    look = store["practiceLooks"]["campus-001"]
+    assert look["image"].endswith("/campus-001.webp") and look["title"] == "Campus #1" and look["event"] == "Campus"
+    busy = {"userId": "player-1", "matchups": [{}, {}], "practiceVotes": []}
     add_practice(busy, LOOKS)
     assert busy["practice"] == [] and busy["practiceLooks"] == {}
 
 
-def test_build_converts_and_writes_manifest(tmp_path):
+def test_image_url_uses_base_url_when_configured():
+    assert practice.image_url("campus-001.webp", base_url="") == "/practice/campus-001.webp"
+    assert (
+        practice.image_url("campus-001.webp", base_url="https://example.supabase.co/storage/v1/object/public/aura-practice/")
+        == "https://example.supabase.co/storage/v1/object/public/aura-practice/campus-001.webp"
+    )
+
+
+def test_build_flat_folder_converts_and_writes_manifest(tmp_path):
     src, out = tmp_path / "src", tmp_path / "out"
     src.mkdir()
     Image.new("RGB", (400, 300), "red").save(src / "met-01__Crimson_armour__Met Gala.png")
@@ -80,3 +113,18 @@ def test_build_converts_and_writes_manifest(tmp_path):
         assert path.stat().st_size < 220 * 1024
         with Image.open(path) as image:
             assert image.size == (900, 1200) and image.format == "WEBP"
+
+
+def test_build_style_subfolders_writes_custom_images_dir(tmp_path):
+    src, out, imgs = tmp_path / "Outfit", tmp_path / "practice", tmp_path / "cache"
+    (src / "Campus").mkdir(parents=True)
+    (src / "winter").mkdir(parents=True)
+    Image.new("RGB", (600, 800), "navy").save(src / "Campus" / "1001.jpg")
+    Image.new("RGB", (600, 800), "green").save(src / "Campus" / "1002.jpg")
+    Image.new("RGB", (600, 800), "white").save(src / "winter" / "2001.png")
+    assert practice.main(["build", str(src), "--out", str(out), "--images-dir", str(imgs)]) == 0
+    manifest = json.loads((out / "manifest.json").read_text())
+    assert [look["id"] for look in manifest["looks"]] == ["campus-001", "campus-002", "winter-001"]
+    assert [look["event"] for look in manifest["looks"]] == ["Campus", "Campus", "Winter"]
+    assert (imgs / "campus-001.webp").is_file()
+    assert not (out / "images").exists()

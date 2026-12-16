@@ -86,6 +86,7 @@ class Settings:
     signed_url_seconds: int = 3600
     catalog_dir: Path = field(default_factory=lambda: REPO_ROOT / "catalog")
     practice_dir: Path = field(default_factory=lambda: REPO_ROOT / "practice")
+    practice_base_url: str = ""
     lessons_dir: Path = field(default_factory=lambda: REPO_ROOT / "lessons")
     static_dir: Path = field(default_factory=lambda: REPO_ROOT / "dist")
     run_jobs: bool = True
@@ -132,6 +133,7 @@ def settings_from_env() -> Settings:
         removebg_api_key=_first("REMOVEBG_API_KEY"),
         catalog_dir=Path(catalog) if catalog else REPO_ROOT / "catalog",
         practice_dir=Path(practice) if practice else REPO_ROOT / "practice",
+        practice_base_url=_first("AURA_PRACTICE_BASE_URL").rstrip("/"),
         lessons_dir=Path(lessons) if lessons else REPO_ROOT / "lessons",
         static_dir=Path(static) if static else REPO_ROOT / "dist",
         run_jobs=_flag("AURA_RUN_JOBS", True),

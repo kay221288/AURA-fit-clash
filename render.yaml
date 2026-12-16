@@ -10,6 +10,8 @@ services:
     envVars:
       - key: VITE_SUPABASE_URL
         value: https://frtkzjjhbwjwldkbrvyn.supabase.co
+      - key: AURA_PRACTICE_BASE_URL
+        value: https://frtkzjjhbwjwldkbrvyn.supabase.co/storage/v1/object/public/aura-practice
       - key: VITE_SUPABASE_ANON_KEY
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY

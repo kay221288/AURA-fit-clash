@@ -18,6 +18,7 @@ const seeded = () => typeof location !== 'undefined' && new URLSearchParams(loca
 export function demoStore() {
   const base = {
     name: 'AURA member',
+    gender: 'female',
     userId: 'demo-user',
     aura: 0,
     auraPoints: 0,
@@ -84,9 +85,12 @@ export function demoStore() {
   if (new URLSearchParams(location.search).get('seed') === 'new') {
     Object.assign(game, { calibration: base.calibration, auraPoints: forced ?? 0, closet: null, streak: 0, mirrorToday: false, mirrors: [], wardrobe: [], outfits: [], entries: [], matchups: [], leaderboard: [], topPicks: [], weekActivity: [], settledResults: [], practiceVotes: [] });
     const photo = ['/media/hero.webp', '/media/hero-inset.webp'];
-    game.practiceLooks = Object.fromEntries([['met-01', 'Crimson armour', 'Met Gala'], ['met-02', 'Liquid silver', 'Met Gala'], ['run-01', 'Sharp tailoring', 'Paris runway'], ['run-02', 'Soft column', 'Paris runway']]
+    game.practiceLooks = Object.fromEntries([['campus-001', 'Campus #1', 'Campus'], ['campus-002', 'Campus #2', 'Campus'], ['date-001', 'Date #1', 'Date'], ['date-002', 'Date #2', 'Date']]
       .map(([id, title, event], index) => [id, { image: photo[index % 2], title, event }]));
-    game.practice = [['met-01', 'met-02'], ['run-01', 'run-02']].map(([left, right]) => ({ left, right, pairKey: `${left}:${right}` }));
+    game.practice = [
+      { left: 'campus-001', right: 'campus-002', pairKey: 'campus-001:campus-002', theme: 'Quad Walk' },
+      { left: 'date-001', right: 'date-002', pairKey: 'date-001:date-002', theme: 'Candlelight Table' },
+    ];
     game.lobby = { c0: { canEnter: true, label: 'Enter a look', looks: 0, needed: 2 }, c1: { canEnter: true, label: 'Take the clash', looks: 1, needed: 1 } };
   }
   if (forced != null && forced >= 0 && new URLSearchParams(location.search).get('seed') !== 'new') game.auraPoints = forced;
@@ -220,15 +224,15 @@ function sampleGame() {
   const photo = ['/media/hero.webp', '/media/hero-inset.webp'];
   const piece = (name, index) => ({ name, image_url: photo[index % 2] });
   const looks = [
-    ['Mira', 'Velvet after dark', 'Night out', ['Velvet blazer', 'Silk slip', 'Pointed heels']],
-    ['Jonah', 'Tailored noir', 'Night out', ['Wool coat', 'Fedora']],
-    ['Ines', 'Soft power', 'Office', ['Cream shirt', 'Pleated trousers', 'Loafers', 'Gold cuff']],
-    ['Theo', 'Borrowed classics', 'Office', ['Grey suit']],
-    ['Ama', 'Red on red', 'Color story', ['Crimson knit', 'Wide-leg pants']],
-    ['Kai', 'Street ceremony', 'Street style', ['Bomber', 'Cargo', 'High-tops']],
+    ['Mira', 'Velvet after dark', 'Night out', ['Velvet blazer', 'Silk slip', 'Pointed heels'], 'female', 'all'],
+    ['Jonah', 'Tailored noir', 'Night out', ['Wool coat', 'Fedora'], 'male', 'all'],
+    ['Ines', 'Soft power', 'Office', ['Cream shirt', 'Pleated trousers', 'Loafers', 'Gold cuff'], 'female', 'female'],
+    ['Ama', 'Red on red', 'Office', ['Crimson knit', 'Wide-leg pants'], 'female', 'female'],
+    ['Theo', 'Borrowed classics', 'Street style', ['Grey suit'], 'male', 'male'],
+    ['Kai', 'Street ceremony', 'Street style', ['Bomber', 'Cargo', 'High-tops'], 'male', 'male'],
   ];
-  const entries = looks.map(([name, outfit, theme, pieces], index) => ({
-    id: `e${index}`, user_id: `u${index}`, challenge_id: `c${index >> 1}`, name, outfit, theme,
+  const entries = looks.map(([name, outfit, theme, pieces, gender, gender_scope], index) => ({
+    id: `e${index}`, user_id: `u${index}`, challenge_id: `c${index >> 1}`, name, outfit, theme, gender, gender_scope,
     number: `#${String(index + 1).padStart(2, '0')}`, elo: 1040 - index * 18, matches: 6 - (index % 3),
     image: photo[index % 2], pieces: pieces.map(piece),
   }));
@@ -249,10 +253,15 @@ function sampleGame() {
     weekActivity: [day(0), day(1), day(2)].map((date, index) => ({ id: `m${index}`, date, image: photo[index % 2] })),
     mirrors: [day(0), day(1), day(2)].map((date, index) => ({ id: `m${index}`, date, image: photo[index % 2] })),
     challenges: [
-      { id: 'c0', title: 'Office, But Make It Fun', theme: 'Office', type: 'theme', status: 'open', featured: true, prize: '+50 AURA', entries: '4 of 24 looks', time: 'Ends in 3 days' },
-      { id: 'c1', title: 'Night out', theme: 'Night out', type: 'duel', status: 'open', prize: '+40 AURA', entries: '1 of 2 looks', time: 'Runs 24h once full' },
+      { id: 'c0', title: 'Night out', theme: 'Night out', type: 'theme', status: 'open', gender_scope: 'all', featured: true, prize: '+50 AURA', entries: '4 of 24 looks', time: 'Ends in 3 days' },
+      { id: 'c1', title: 'Office, But Make It Fun', theme: 'Office', type: 'duel', status: 'open', gender_scope: 'female', prize: '+40 AURA', entries: '2 of 2 looks', time: 'Runs 24h once full' },
+      { id: 'c2', title: 'Street style', theme: 'Street style', type: 'duel', status: 'open', gender_scope: 'male', prize: '+40 AURA', entries: '2 of 2 looks', time: 'Runs 24h once full' },
     ],
-    lobby: { c0: { canEnter: true, watch: true, label: 'Enter a look', looks: 4, needed: 0 }, c1: { canEnter: true, label: 'Take the clash', looks: 1, needed: 1 } },
+    lobby: {
+      c0: { canEnter: true, genderScope: 'all', genderLocked: false, watch: true, label: 'Enter a look', looks: 4, needed: 0 },
+      c1: { canEnter: true, genderScope: 'female', genderLocked: false, watch: true, label: 'Enter a look', looks: 1, needed: 1 },
+      c2: { canEnter: false, genderScope: 'male', genderLocked: true, watch: true, label: 'Male looks only', looks: 2, needed: 0 },
+    },
     settledResults: [{ id: 'settled-1', challenge: 'One Statement Piece', winner: entries[0].name, winnerImage: entries[0].image, winnerOutfit: entries[0].outfit, winnerPieces: entries[0].pieces, mine: false, reward: 40 }],
   };
 }

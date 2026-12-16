@@ -29,6 +29,12 @@ export const S = {
   view: 'Learn',
   lastView: '',
   filter: 'All pieces',
+  clashGender: (() => {
+    try {
+      const saved = localStorage.getItem('aura-clash-gender');
+      return saved === 'male' || saved === 'female' ? saved : 'all';
+    } catch { return 'all'; }
+  })(),
   query: '',
   wardrobeQuery: '',
   wardrobeSort: 'newest',

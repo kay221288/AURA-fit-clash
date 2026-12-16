@@ -34,6 +34,18 @@ MIN_ENTRIES_TO_WIN = 2
 # Voting starts as soon as a challenge has this many looks; it keeps taking entries until it closes.
 VOTING_MIN_ENTRIES = 2
 VOTABLE_STATUSES = ("open", "voting")
+# Player gender and live clash division rules (mirrored in 20261217120000_practice_bucket_and_gender_divisions.sql).
+# Voting is always open to every player; entering or creating a gender-specific clash requires matching gender.
+PLAYER_GENDERS = ("male", "female", "unspecified")
+CLASH_GENDER_SCOPES = ("all", "male", "female")
+
+
+def can_enter_gender_scope(player_gender: str | None, clash_scope: str | None) -> bool:
+    """Whether a player with ``player_gender`` may enter a clash with ``clash_scope``."""
+    scope = (clash_scope or "all").strip().lower()
+    if scope == "all":
+        return True
+    return (player_gender or "unspecified").strip().lower() == scope
 # Level gates (owner, 2026-11-24). The server enforces the closet and layered gates with a 403;
 # aura_create_duel enforces DUEL_MIN_LEVEL in SQL. Voting is open to everyone; entering and creating
 # a clash also need ``clash_open`` (owner, 2026-12-06).
