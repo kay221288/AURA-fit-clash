@@ -46,6 +46,7 @@ class DuelIn(BaseModel):
     theme: str = Field(..., max_length=40)
     max_players: int = Field(rules.DUEL_MIN_PLAYERS, ge=rules.DUEL_MIN_PLAYERS, le=rules.DUEL_MAX_PLAYERS)
     hours: int = Field(rules.DUEL_DEFAULT_HOURS)
+    gender_scope: str = Field("all", max_length=16)
 
 
 @router.post("/challenges")
@@ -58,10 +59,19 @@ async def create_duel(body: DuelIn, player: Player = Depends(current_player), db
     title = theme_label(theme)
     if body.hours not in rules.DUEL_HOURS:
         raise HTTPException(422, "Choose a clash length: 1h, 6h, 24h, 3 days or 7 days.")
+    gender_scope = clean_text(body.gender_scope, 16).lower() or "all"
+    if gender_scope not in rules.CLASH_GENDER_SCOPES:
+        raise HTTPException(422, "Choose a division: all, male or female.")
     challenge = await db.rpc(
         "aura_create_duel",
         player.token,
-        {"p_title": title, "p_theme": theme, "p_duration_hours": body.hours, "p_max_entries": body.max_players},
+        {
+            "p_title": title,
+            "p_theme": theme,
+            "p_duration_hours": body.hours,
+            "p_max_entries": body.max_players,
+            "p_gender_scope": gender_scope,
+        },
     )
     return {"challenge": challenge}
 
@@ -76,7 +86,7 @@ async def _check_can_enter(db: Supabase, player: Player, challenge_id: str) -> N
         db.select(
             "clashes",
             player.token,
-            "id,is_active,status,ends_at,entries_close_at,max_entries",
+            "id,is_active,status,ends_at,entries_close_at,max_entries,gender_scope",
             {"id": challenge_id},
         ),
         db.select("submissions", player.token, "id", {"clash_id": challenge_id, "user_id": player.id}),
@@ -91,6 +101,12 @@ async def _check_can_enter(db: Supabase, player: Player, challenge_id: str) -> N
         raise HTTPException(409, "This challenge has ended.")
     if clash.get("status") != "open" or (closes and closes <= now):
         raise HTTPException(409, "Entries for this challenge are closed.")
+    scope = clash.get("gender_scope") or "all"
+    if scope != "all":
+        profiles = await db.select("profiles", player.token, "gender", {"id": player.id})
+        player_gender = (profiles[0].get("gender") if profiles else None) or "unspecified"
+        if not rules.can_enter_gender_scope(player_gender, scope):
+            raise HTTPException(403, f"This clash is for {scope} looks only.")
     if mine:
         raise HTTPException(409, "You already entered this challenge.")
     if len(entries) >= (clash.get("max_entries") or 24):

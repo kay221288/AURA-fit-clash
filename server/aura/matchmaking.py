@@ -102,6 +102,7 @@ def lobby_state(
     user_id: str,
     now: datetime,
     matchups: Sequence[Mapping[str, str]] = (),
+    player_gender: str = "unspecified",
 ) -> dict[str, dict[str, Any]]:
     """For each challenge: can this player enter, can they judge it, and what the button says."""
     now_ms = int(now.timestamp() * 1000)
@@ -117,6 +118,8 @@ def lobby_state(
         status = challenge.get("status")
         count = challenge.get("entry_count") or 0
         judge = challenge["id"] in to_judge
+        gender_scope = challenge.get("gender_scope") or "all"
+        gender_ok = rules.can_enter_gender_scope(player_gender, gender_scope)
         # Under two looks with entries shut: nothing to enter or judge (in voting, the looks went
         # with their players' deleted accounts). Explore hides these.
         stalled = count < rules.VOTING_MIN_ENTRIES and (status == "voting" or (closed and status == "open"))
@@ -128,12 +131,16 @@ def lobby_state(
             label = "Vote in this battle" if judge else "You judged every duel"
         elif closed:
             label = "Entries closed"
+        elif not gender_ok:
+            label = f"{gender_scope.title()} looks only"
         else:
             label = "Enter a look"
         result[challenge["id"]] = {
             "entered": entered,
             "full": full,
-            "canEnter": not entered and not full and not closed and status == "open",
+            "canEnter": not entered and not full and not closed and status == "open" and gender_ok,
+            "genderScope": gender_scope,
+            "genderLocked": not gender_ok,
             "watch": judge,
             "stalled": stalled,
             "label": label,
@@ -170,11 +177,11 @@ def add_practice(store: dict[str, Any], looks: Sequence[Mapping[str, str]] | Non
         store["practice"], store["practiceLooks"] = [], {}
         return
     looks = practice.load_manifest() if looks is None else looks
-    pairs = practice.practice_pairs(looks, store.get("practiceVotes", []))
+    pairs = practice.practice_pairs(looks, store.get("practiceVotes", []), user_id=str(store.get("userId") or ""))
     used = {side for pair in pairs for side in (pair["left"], pair["right"])}
     store["practice"] = pairs
     store["practiceLooks"] = {
-        look["id"]: {"image": "/practice/" + look["file"], "title": look["title"], "event": look["event"]}
+        look["id"]: {"image": practice.image_url(look["file"]), "title": look["title"], "event": look["event"]}
         for look in looks
         if look["id"] in used
     }
@@ -189,6 +196,13 @@ def add_rankings(store: dict[str, Any], now: datetime, practice_looks: Sequence[
     store["leaderboard"] = order
     store["leaderboardThemes"] = leaderboard_themes(entries)
     store["topPicks"] = order[:TOP_PICKS]
-    store["lobby"] = lobby_state(store.get("challenges", []), entries, store["userId"], now, store["matchups"])
+    store["lobby"] = lobby_state(
+        store.get("challenges", []),
+        entries,
+        store["userId"],
+        now,
+        store["matchups"],
+        player_gender=str(store.get("gender") or "unspecified"),
+    )
     store["challenges"] = challenge_order(store.get("challenges", []), store["lobby"])
     return store

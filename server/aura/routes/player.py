@@ -269,6 +269,7 @@ async def remove_outfit(
 @router.post("/profile")
 async def update_profile(
     username: str = Form(...),
+    gender: str | None = Form(None),
     avatar: UploadFile | None = File(None),
     player: Player = Depends(current_player),
     db: Supabase = Depends(get_db),
@@ -277,16 +278,22 @@ async def update_profile(
     username = clean_text(username, 40)
     if not username:
         raise HTTPException(422, "Choose a display name.")
+    clean_gender = clean_text(gender, 16).lower() if gender is not None else None
+    if clean_gender is not None and clean_gender not in rules.PLAYER_GENDERS:
+        raise HTTPException(422, "Choose male, female or prefer not to say.")
     uploaded = None
     data = await read_upload(avatar, settings)
     if data is not None:
         uploaded = await store_image(db, await prepare(data, settings), player.id, "avatar", player.token)
     try:
-        await db.rpc("aura_update_profile", player.token, {"p_username": username, "p_avatar_path": uploaded})
+        args: dict[str, object] = {"p_username": username, "p_avatar_path": uploaded}
+        if clean_gender is not None:
+            args["p_gender"] = clean_gender
+        await db.rpc("aura_update_profile", player.token, args)
     except SupabaseError:
         await discard_image(db, uploaded, player.token)
         raise
-    return {"username": username, "avatar_path": uploaded}
+    return {"username": username, "avatar_path": uploaded, "gender": clean_gender}
 
 
 # -- today's fit ---------------------------------------------------------------

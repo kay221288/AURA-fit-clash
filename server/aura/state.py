@@ -36,7 +36,7 @@ CATEGORY_ICONS = {
 }
 
 PROFILE_COLUMNS = (
-    "id,username,aura_points,daily_streak,last_activity_on,last_mirror_on,avatar_path,avatar_url,style_xp,stylist_rank,"
+    "id,username,gender,aura_points,daily_streak,last_activity_on,last_mirror_on,avatar_path,avatar_url,style_xp,stylist_rank,"
     "skill_level,motivation,aesthetic,daily_goal,calibrated_at,placement_taken_at,placement_passed,"
     "clash_grandfathered"
 )
@@ -323,8 +323,10 @@ def shape_store(
                 "challenge_id": entry.get("clash_id"),
                 "challenge_status": challenge.get("status"),
                 "challenge_ends_at": challenge.get("ends_at"),
+                "gender_scope": challenge.get("gender_scope") or "all",
                 "number": entry_number(entry["id"]),
                 "name": usernames.get(entry.get("user_id")) or "AURA member",
+                "gender": (raw.get("genders") or {}).get(entry.get("user_id")) or "unspecified",
                 "outfit": entry.get("outfit_name") or (outfit or {}).get("name") or "Community look",
                 "theme": challenge.get("theme") or "Community",
                 "entered": epoch_ms(entry.get("created_at")),
@@ -395,6 +397,7 @@ def shape_store(
                 or (challenge.get("status") == "open" and count >= rules.VOTING_MIN_ENTRIES),
                 "status": challenge.get("status"),
                 "type": challenge.get("challenge_type"),
+                "gender_scope": challenge.get("gender_scope") or "all",
                 "mine": bool(challenge.get("created_by")) and challenge.get("created_by") == user["id"],
                 "ends_at": challenge.get("ends_at"),
                 "entries_close_at": challenge.get("entries_close_at"),
@@ -467,6 +470,7 @@ def shape_store(
 
     return {
         "name": profile.get("username") or metadata.get("display_name") or email.split("@")[0],
+        "gender": profile.get("gender") or metadata.get("gender") or "unspecified",
         "userId": user["id"],
         # ``aura`` is the ring fill (percent of the current level); the totals sit beside it.
         "aura": 100 if level["cost"] is None else round(100 * level["into"] / level["cost"]),
@@ -569,7 +573,7 @@ async def fetch_raw(db: Supabase, token: str, user_id: str, today: date) -> dict
         optional_select(db, "aura_practice_votes", token, "pair_key", {"voter_id": user_id}),
     )
     author_ids = sorted({row.get("user_id") for row in submissions if row.get("user_id")})
-    authors = await db.select("profiles", token, "id,username", {"id": author_ids}) if author_ids else []
+    authors = await db.select("profiles", token, "id,username,gender", {"id": author_ids}) if author_ids else []
     return {
         "profile": profiles[0] if profiles else None,
         "items": items,
@@ -586,6 +590,7 @@ async def fetch_raw(db: Supabase, token: str, user_id: str, today: date) -> dict
         "school": school,
         "practice_votes": practice_votes,
         "usernames": {row["id"]: row.get("username") for row in authors},
+        "genders": {row["id"]: row.get("gender") or "unspecified" for row in authors},
     }
 
 

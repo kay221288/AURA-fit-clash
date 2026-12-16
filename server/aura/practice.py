@@ -1,36 +1,240 @@
-"""Practice duels: AI-generated event looks a new player can judge before real duels exist.
+"""Practice duels: curated event looks a new player can judge before real duels exist.
 
 Layout, under ``Settings.practice_dir``::
 
-    manifest.json      {"looks": [{"id": "met-01", "file": "met-01.webp", "title": "...", "event": "Met Gala"}]}
-    images/<file>      900x1200 webp, served at ``/practice/<file>``
+    manifest.json      {"looks": [{"id": "campus-001", "file": "campus-001.webp", "title": "...", "event": "Campus"}]}
+    images/<file>      900x1200 webp, served at ``/practice/<file>`` (or ``AURA_PRACTICE_BASE_URL/<file>``)
 
-Build it from a folder of renders: ``python -m aura.practice build SRC_DIR``,
-where files are named ``<id>__<Title words>__<Event>.png|jpg|webp``.
+Build it from either:
+- a folder of style subfolders (e.g. ``Outfit/Campus/*.jpg``), or
+- a flat folder of ``<id>__<Title words>__<Event>.png|jpg|webp`` files:
+
+    python -m aura.practice build SRC_DIR [--out practice] [--images-dir practice/upload_cache]
+
+Upload built WebPs to a public Supabase Storage bucket:
+
+    python -m aura.practice upload practice/upload_cache --bucket aura-practice
 """
 
 from __future__ import annotations
 
 import argparse
+import asyncio
 import io
 import json
+import random
 import re
 import sys
 from functools import lru_cache
-from itertools import combinations, zip_longest
+from itertools import zip_longest
 from pathlib import Path
 from typing import Any, Sequence
 
-from PIL import Image
+import httpx
+from PIL import Image, ImageOps
 
 from . import matchmaking
 
-ID_RE = re.compile(r"^[a-z]+-[0-9]{2}$")
+ID_RE = re.compile(r"^[a-z]+-[0-9]{2,4}$")
 SOURCE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
 SIZE = (900, 1200)  # 3:4
 START_QUALITY = 82
 MAX_BYTES = 220 * 1024
 MIN_QUALITY = 30
+
+# Folder name (lowercased) -> (id prefix, canonical category label, creative inclusive themes).
+# Every theme is gender-neutral, color-agnostic, and 2-4 words so it fits any two looks in that folder.
+CATEGORY_SPEC: dict[str, tuple[str, str, tuple[str, ...]]] = {
+    "campus": (
+        "campus",
+        "Campus",
+        (
+            "Quad Walk",
+            "Morning Lecture",
+            "Library Chic",
+            "Between Classes",
+            "Study Hall",
+            "Campus Coffee Run",
+            "Creative Major",
+            "Late-Night Cram",
+            "Club Fair",
+            "Dean's List",
+        ),
+    ),
+    "daily casual": (
+        "casual",
+        "Daily Casual",
+        (
+            "Off-Duty Ease",
+            "Coffee Run",
+            "Weekend Errands",
+            "Sunday Stroll",
+            "Effortless Everyday",
+            "Neighborhood Favorite",
+            "Market Morning",
+            "Low-Key Cool",
+            "Main Character Errands",
+            "City Errands",
+        ),
+    ),
+    "date": (
+        "date",
+        "Date",
+        (
+            "First Impression",
+            "Candlelight Table",
+            "Golden Hour Date",
+            "Rooftop Drinks",
+            "Gallery Walk",
+            "Dinner for Two",
+            "Late-Night Espresso",
+            "Second Date Energy",
+            "Jazz Bar",
+            "Sunset Stroll",
+            "Sweet Escape",
+            "Starlight Evening",
+        ),
+    ),
+    "formal gala": (
+        "gala",
+        "Formal Gala",
+        (
+            "Black-Tie Drama",
+            "Red Carpet Arrival",
+            "Opening Night",
+            "Grand Ballroom",
+            "Velvet Rope",
+            "Champagne Toast",
+            "After-Party Entrance",
+            "Museum Gala",
+        ),
+    ),
+    "homewear": (
+        "homewear",
+        "Homewear",
+        (
+            "Sunday Morning",
+            "Cozy In",
+            "Slow Day at Home",
+            "Soft & Unbothered",
+            "Rainy Day Indoors",
+            "Coffee on the Couch",
+            "Movie Night In",
+            "Lazy Afternoon",
+            "Lounge Luxe",
+            "Weekend Reset",
+        ),
+    ),
+    "office": (
+        "office",
+        "Office",
+        (
+            "Corner Office",
+            "Monday Power Move",
+            "Client Pitch",
+            "Desk to Dinner",
+            "Creative Director",
+            "9-to-5 Polish",
+            "Boardroom Ready",
+            "Studio Workday",
+        ),
+    ),
+    "party": (
+        "party",
+        "Party",
+        (
+            "After-Hours Glow",
+            "Midnight Entry",
+            "Guest List Only",
+            "Dance Floor Ready",
+            "Neon Night Out",
+            "Friday Night Energy",
+            "House Party Icon",
+            "VIP Lounge",
+            "Spotlight Stealer",
+            "Last Call Look",
+        ),
+    ),
+    "sports": (
+        "sports",
+        "Sports",
+        (
+            "Studio to Street",
+            "Morning Run",
+            "Active & Sharp",
+            "Court Ready",
+            "Gym to Smoothie",
+            "Move in Style",
+            "Warm-Up Fit",
+            "Track Club",
+            "High-Tempo",
+            "Weekend Match",
+            "Post-Workout Cool",
+        ),
+    ),
+    "traveling": (
+        "travel",
+        "Traveling",
+        (
+            "Airport Lounge",
+            "Boarding Call",
+            "Weekend Getaway",
+            "City Explorer",
+            "Carry-On Only",
+            "Window Seat",
+            "Jet-Lag Proof",
+            "Passport Ready",
+            "Sightseeing Stroll",
+            "Departure Gate",
+        ),
+    ),
+    "wedding": (
+        "wedding",
+        "Wedding",
+        (
+            "Best-Dressed Guest",
+            "Garden Ceremony",
+            "Champagne Reception",
+            "Toast-Worthy",
+            "Golden Hour Vows",
+            "Cocktail Hour",
+            "Aisle-Side Chic",
+            "Save the Date",
+            "Evening Reception",
+            "Celebration Ready",
+        ),
+    ),
+    "winter": (
+        "winter",
+        "Winter",
+        (
+            "Frost & Flair",
+            "Cold-Weather Polish",
+            "Crisp Air Walk",
+            "Snow-Day Style",
+            "Bundled & Chic",
+            "Fireside Arrival",
+            "Chilly City Stroll",
+            "Winter Layering",
+        ),
+    ),
+}
+
+
+def themes_for_event(event: str) -> tuple[str, ...]:
+    """Creative theme pool for a practice category, falling back to the category name itself."""
+    spec = CATEGORY_SPEC.get(event.strip().lower())
+    return spec[2] if spec else (event,)
+
+
+def image_url(filename: str, base_url: str | None = None) -> str:
+    """Public URL for a practice image (Supabase Storage when configured, else local ``/practice/``)."""
+    if base_url is None:
+        from .config import get_settings
+
+        base_url = get_settings().practice_base_url
+    base = base_url.rstrip("/")
+    return f"{base}/{filename}" if base else f"/practice/{filename}"
 
 
 # -- manifest ---------------------------------------------------------------
@@ -70,30 +274,51 @@ def pair_key(left_id: str, right_id: str) -> str:
     return matchmaking.pair_key(left_id, right_id)
 
 
-def practice_pairs(looks: Sequence[dict[str, str]], voted_keys: Sequence[str] = (), limit: int = 20) -> list[dict[str, str]]:
-    """Unvoted pairs to judge: same-event pairs first (events interleaved), then cross-event.
+def practice_pairs(
+    looks: Sequence[dict[str, str]],
+    voted_keys: Sequence[str] = (),
+    limit: int = 20,
+    user_id: str = "",
+) -> list[dict[str, str]]:
+    """Unvoted same-category pairs to judge, with non-repeating looks and per-player order.
 
-    Deterministic. A first pass takes pairs that reuse no look, so the early
-    pairs show as many different looks as possible; the rest follow in order.
+    Every look belongs to at most one canonical pair within its own category,
+    so:
+    * outfits never compete across different categories;
+    * once a player votes on a pair, neither outfit repeats;
+    * every player gets the same canonical pairs (so crowd splits build up),
+      but in a deterministic per-``user_id`` shuffled order interleaved across
+      categories and creative themes;
+    * runs in O(N) instead of O(N^2), scaling cleanly to 1,000+ looks.
     """
     voted = set(voted_keys)
     by_event: dict[str, list[str]] = {}
     for look in sorted(looks, key=lambda look: look["id"]):
         by_event.setdefault(look["event"], []).append(look["id"])
-    within = [list(combinations(ids, 2)) for _, ids in sorted(by_event.items())]
-    interleaved = [pair for row in zip_longest(*within) for pair in row if pair]
-    event_of = {look["id"]: look["event"] for look in looks}
-    ids = sorted(event_of)
-    cross = [(a, b) for a, b in combinations(ids, 2) if event_of[a] != event_of[b]]
-    fresh = [(a, b) for a, b in interleaved + cross if pair_key(a, b) not in voted]
-    used: set[str] = set()
-    spread = []
-    for a, b in fresh:
-        if a not in used and b not in used:
-            spread.append((a, b))
-            used.update((a, b))
-    chosen = spread + [pair for pair in fresh if pair not in set(spread)]
-    return [{"left": a, "right": b, "pairKey": pair_key(a, b)} for a, b in chosen[:limit]]
+
+    buckets: list[list[dict[str, str]]] = []
+    events = sorted(by_event)
+    if user_id:
+        random.Random(f"practice:{user_id}:events").shuffle(events)
+
+    for event in events:
+        ids = by_event[event]
+        themes = themes_for_event(event)
+        pairs: list[dict[str, str]] = []
+        for idx in range(0, len(ids) - 1, 2):
+            left, right = ids[idx], ids[idx + 1]
+            key = pair_key(left, right)
+            if key in voted:
+                continue
+            theme = themes[(idx // 2) % len(themes)]
+            pairs.append({"left": left, "right": right, "pairKey": key, "theme": theme})
+        if pairs:
+            if user_id:
+                random.Random(f"practice:{user_id}:{event}").shuffle(pairs)
+            buckets.append(pairs)
+
+    interleaved = [pair for row in zip_longest(*buckets) for pair in row if pair]
+    return interleaved[:limit]
 
 
 # -- build ------------------------------------------------------------------
@@ -109,9 +334,9 @@ def parse_source_name(path: Path) -> dict[str, str] | None:
 
 
 def encode_look(path: Path) -> bytes:
-    """Centre-crop to 3:4, resize to 900x1200 and save a webp under ``MAX_BYTES`` when it can."""
+    """Auto-rotate EXIF, centre-crop to 3:4, resize to 900x1200 and save a webp under ``MAX_BYTES``."""
     with Image.open(path) as source:
-        image = source.convert("RGB")
+        image = ImageOps.exif_transpose(source).convert("RGB")
     width, height = image.size
     crop_w = min(width, height * 3 // 4)
     crop_h = crop_w * 4 // 3
@@ -126,39 +351,161 @@ def encode_look(path: Path) -> bytes:
         quality -= 6
 
 
-def build(src: Path, out: Path) -> list[dict[str, str]]:
-    """Convert every well-named image in ``src`` into ``out`` and write the manifest."""
-    images = out / "images"
+def _folder_prefix(name: str) -> tuple[str, str]:
+    spec = CATEGORY_SPEC.get(name.strip().lower())
+    if spec:
+        return spec[0], spec[1]
+    slug = re.sub(r"[^a-z]+", "", name.lower()) or "look"
+    return slug[:12], name.strip()
+
+
+def build(src: Path, out: Path, images_dir: Path | None = None) -> list[dict[str, str]]:
+    """Convert images in ``src`` into ``images_dir`` (default ``out/images``) and write ``out/manifest.json``.
+
+    Supports both a flat folder of ``<id>__<Title>__<Event>.<ext>`` files and
+    a category-subfolder tree such as ``Outfit/<Style>/*.jpg``.
+    """
+    images = images_dir or (out / "images")
     images.mkdir(parents=True, exist_ok=True)
-    looks = []
-    for path in sorted(p for p in src.iterdir() if p.suffix.lower() in SOURCE_SUFFIXES):
-        meta = parse_source_name(path)
-        if meta is None:
-            print(f"skipped {path.name}: expected <id>__<Title>__<Event>.png|jpg|webp", file=sys.stderr)
-            continue
-        (images / f"{meta['id']}.webp").write_bytes(encode_look(path))
-        looks.append({"id": meta["id"], "file": f"{meta['id']}.webp", "title": meta["title"], "event": meta["event"]})
+    out.mkdir(parents=True, exist_ok=True)
+    looks: list[dict[str, str]] = []
+
+    subdirs = sorted(p for p in src.iterdir() if p.is_dir() and not p.name.startswith("."))
+    if subdirs:
+        for folder in subdirs:
+            prefix, category = _folder_prefix(folder.name)
+            files = sorted(
+                p for p in folder.iterdir()
+                if p.is_file() and not p.name.startswith(".") and p.suffix.lower() in SOURCE_SUFFIXES
+            )
+            width = max(3, len(str(len(files))))
+            for index, path in enumerate(files, start=1):
+                look_id = f"{prefix}-{index:0{width}d}"
+                filename = f"{look_id}.webp"
+                try:
+                    data = encode_look(path)
+                except Exception as exc:
+                    print(f"skipped {folder.name}/{path.name}: {exc}", file=sys.stderr)
+                    continue
+                (images / filename).write_bytes(data)
+                looks.append({"id": look_id, "file": filename, "title": f"{category} #{index}", "event": category})
+    else:
+        for path in sorted(p for p in src.iterdir() if p.is_file() and p.suffix.lower() in SOURCE_SUFFIXES):
+            meta = parse_source_name(path)
+            if meta is None:
+                print(f"skipped {path.name}: expected <id>__<Title>__<Event>.png|jpg|webp", file=sys.stderr)
+                continue
+            (images / f"{meta['id']}.webp").write_bytes(encode_look(path))
+            looks.append({"id": meta["id"], "file": f"{meta['id']}.webp", "title": meta["title"], "event": meta["event"]})
+
     (out / "manifest.json").write_text(json.dumps({"looks": looks}, indent=2) + "\n")
     return looks
+
+
+# -- upload -----------------------------------------------------------------
+
+
+async def upload_bucket(
+    images_dir: Path,
+    bucket: str,
+    supabase_url: str,
+    service_role_key: str,
+    concurrency: int = 8,
+) -> tuple[int, int]:
+    """Upload all ``.webp`` files in ``images_dir`` to a public Supabase Storage bucket.
+
+    Returns ``(uploaded_count, failed_count)``. Safe to re-run (uses ``x-upsert: true``).
+    """
+    files = sorted(p for p in images_dir.iterdir() if p.is_file() and p.suffix.lower() == ".webp")
+    base = f"{supabase_url.rstrip('/')}/storage/v1/object/{bucket}"
+    headers = {
+        "Authorization": f"Bearer {service_role_key}",
+        "apikey": service_role_key,
+        "Content-Type": "image/webp",
+        "x-upsert": "true",
+        "cache-control": "public, max-age=31536000, immutable",
+    }
+    sem = asyncio.Semaphore(max(1, concurrency))
+    uploaded = 0
+    failed = 0
+
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        async def _send(path: Path) -> bool:
+            data = path.read_bytes()
+            url = f"{base}/{path.name}"
+            for attempt in range(4):
+                async with sem:
+                    try:
+                        resp = await client.post(url, headers=headers, content=data)
+                        if resp.status_code in (200, 201):
+                            return True
+                        if resp.status_code < 500 and resp.status_code != 429:
+                            print(f"failed {path.name}: {resp.status_code} {resp.text[:160]}", file=sys.stderr)
+                            return False
+                    except httpx.HTTPError as exc:
+                        if attempt == 3:
+                            print(f"failed {path.name}: {exc}", file=sys.stderr)
+                            return False
+                await asyncio.sleep(0.5 * (2**attempt))
+            return False
+
+        results = await asyncio.gather(*(_send(p) for p in files))
+        for ok in results:
+            if ok:
+                uploaded += 1
+            else:
+                failed += 1
+    return uploaded, failed
 
 
 def main(argv: list[str] | None = None) -> int:
     """Entry point for the ``aura-practice`` command."""
     parser = argparse.ArgumentParser(prog="aura-practice", description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
-    cmd = sub.add_parser("build", help="convert a folder of renders and write the manifest")
-    cmd.add_argument("src", help="folder of <id>__<Title>__<Event>.png|jpg|webp files")
-    cmd.add_argument("--out", help="practice directory (default: AURA_PRACTICE_DIR)")
+
+    cmd = sub.add_parser("build", help="convert a folder of outfits and write the manifest")
+    cmd.add_argument("src", help="folder of style subfolders or <id>__<Title>__<Event>.png|jpg|webp files")
+    cmd.add_argument("--out", help="practice directory for manifest.json (default: AURA_PRACTICE_DIR)")
+    cmd.add_argument("--images-dir", help="output directory for converted .webp files (default: <out>/images)")
+
+    up = sub.add_parser("upload", help="upload converted .webp files to a Supabase Storage bucket")
+    up.add_argument("images_dir", help="folder containing .webp files to upload")
+    up.add_argument("--bucket", default="aura-practice", help="Supabase Storage bucket name (default: aura-practice)")
+    up.add_argument("--concurrency", type=int, default=8, help="parallel uploads (default: 8)")
+
     args = parser.parse_args(argv)
-    if args.out:
-        out = Path(args.out)
-    else:
+    if args.command == "build":
+        if args.out:
+            out = Path(args.out)
+        else:
+            from .config import get_settings
+
+            out = get_settings().practice_dir
+        images_dir = Path(args.images_dir) if args.images_dir else None
+        looks = build(Path(args.src), out, images_dir=images_dir)
+        print(f"wrote {len(looks)} looks to {out}")
+        return 0
+
+    if args.command == "upload":
         from .config import get_settings
 
-        out = get_settings().practice_dir
-    looks = build(Path(args.src), out)
-    print(f"wrote {len(looks)} looks to {out}")
-    return 0
+        settings = get_settings()
+        if not settings.supabase_url or not settings.has_service_role:
+            print("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required to upload.", file=sys.stderr)
+            return 1
+        uploaded, failed = asyncio.run(
+            upload_bucket(
+                Path(args.images_dir),
+                args.bucket,
+                settings.supabase_url,
+                settings.service_role_key,
+                concurrency=args.concurrency,
+            )
+        )
+        print(f"uploaded {uploaded}, failed {failed} to bucket {args.bucket}")
+        return 0 if failed == 0 else 1
+
+    return 1
 
 
 if __name__ == "__main__":

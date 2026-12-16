@@ -127,9 +127,27 @@ PAIR = [{"left": "a", "right": "b", "pairKey": "a:b"}]
 
 def test_lobby_open_challenge_can_be_entered():
     assert lobby(challenge()) == {
-        "entered": False, "full": False, "canEnter": True, "watch": False, "stalled": False, "label": "Enter a look",
-        "looks": 1, "needed": 1,
+        "entered": False, "full": False, "canEnter": True, "genderScope": "all", "genderLocked": False,
+        "watch": False, "stalled": False, "label": "Enter a look", "looks": 1, "needed": 1,
     }
+
+
+def test_lobby_gender_division_blocks_wrong_gender_but_allows_all():
+    male_only = {**challenge(), "gender_scope": "male"}
+    open_all = {**challenge(cid="c2"), "gender_scope": "all"}
+    # Female player cannot enter male-only clash, can enter all-gender clash
+    m_for_female = lobby_state([male_only], [], "me", NOW, [], player_gender="female")["c1"]
+    assert not m_for_female["canEnter"] and m_for_female["genderLocked"] and m_for_female["label"] == "Male looks only"
+    a_for_female = lobby_state([open_all], [], "me", NOW, [], player_gender="female")["c2"]
+    assert a_for_female["canEnter"] and not a_for_female["genderLocked"]
+    # Male player can enter male-only clash
+    m_for_male = lobby_state([male_only], [], "me", NOW, [], player_gender="male")["c1"]
+    assert m_for_male["canEnter"] and not m_for_male["genderLocked"]
+    # Unspecified player can enter all-gender clash, cannot enter male-only clash
+    m_for_unspec = lobby_state([male_only], [], "me", NOW, [], player_gender="unspecified")["c1"]
+    assert not m_for_unspec["canEnter"] and m_for_unspec["genderLocked"]
+    a_for_unspec = lobby_state([open_all], [], "me", NOW, [], player_gender="unspecified")["c2"]
+    assert a_for_unspec["canEnter"]
 
 
 def test_lobby_entered():

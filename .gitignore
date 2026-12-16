@@ -29,13 +29,17 @@ catalog/*.onnx
 .vite/
 .DS_Store
 
-# Redesign originals and local assistant output: never commit (large files, account-linked URLs)
-ui-redesign/
-Claude outputs/
-
-# Account-linked URLs and local renders
-higgsfield/
+# Local creative, video production, and quarantine folders: never commit
+creative/
+poster_concept/
+video/
+_to_delete/
+messy_to_clean/
+*.blend1
 
 # Original image renders: large; only the built webps (and small JPEG lesson sources) are committed
 practice/renders/
+practice/upload_cache/
+Outfit/
+Outfit.zip
 lessons/src/**/*.png
