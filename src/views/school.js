@@ -97,12 +97,8 @@ function learnPage() {
   if (!units.length) return `<div class="page learn-page">${head}<p class="learn-empty">${closet2dTag(EXPRESSIONS.empty, { kind: 'c2-spot' })}Lessons are on the way.</p></div>`;
   // A later chapter stays off the wall until the exam before it is passed (anything already done
   // stays up); the streak panel hangs under the chapter being studied.
-  const found = units.findIndex((unit) => unit.lessons.some((lesson) => lesson.id === school.current) || unit.exam?.id === school.current);
   const shown = units.filter((unit) => unit.open !== false || unit.lessons.some((lesson) => lesson.done));
-  const at = Math.max(0, found);
-  const activeUnit = shown[at] || shown[0];
-  const streak = streakPanel(newLeft, practice, Boolean(activeUnit && activeUnit.id !== 'c1'));
-  return `<div class="page learn-page">${head}${shown.map((unit) => chapter(unit, school.current, newLeft)).join('')}${streak}</div>`;
+  return `<div class="page learn-page">${head}${shown.map((unit) => chapter(unit, school.current, newLeft)).join('')}</div>`;
 }
 
 // -- the lesson player ------------------------------------------------------

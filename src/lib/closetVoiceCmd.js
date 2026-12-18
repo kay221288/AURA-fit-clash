@@ -2,7 +2,7 @@
 // Mirrors server/aura/closet.py parse_voice_command so natural requests like
 // "Hey CLOSET, dress me in pink today" or "give me some clothes" work smoothly.
 import { S } from '../state.js';
-import { duckMusic, playMenuVoice } from './closetMenu.js';
+import { duckMusic, playMenuVoice, preloadMenuVoice } from './closetMenu.js';
 
 const AUDIO_BASE = '/audio/closet/menu/';
 const WAKE_RE = /\b(?:hey|hi|hello|ok|okay|a)?\s*(?:c\.?\s*l\.?\s*o\.?\s*s\.?\s*e\.?\s*t\.?|closet|closest|close it|clauset|clozet|claus it|claws it|cosette)\b[,.:!?]?\s*/i;
@@ -71,15 +71,26 @@ export function parseVoiceCommand(transcript) {
   if (/(comeback|forgotten|unworn|back of my closet|neglected)/.test(text)) return { intent: 'history', mode: 'comeback' };
   if (/(critique|color harmony|does this match|judge my look|ask closet)/.test(text)) return { intent: 'critic' };
 
+  const matchPage = (t) => {
+    if (/\b(leaderboard|ranks|ranking|top picks|hall of mirrors)\b/.test(t)) return 'Leaderboard';
+    if (/\b(wardrobe|archive|my clothes|closet page)\b/.test(t)) return 'Wardrobe';
+    if (/\b(learn|lesson|lessons|school|academy|chapter|exam|study|course)\b/.test(t)) return 'Learn';
+    if (/\b(clash|battle|duel|duels|vote|voting|runway)\b/.test(t)) return 'Battle';
+    if (/\b(profile|my page|diary|style diary|streak|trophy|cabinet|account)\b/.test(t)) return 'Profile';
+    return null;
+  };
+  if (/(go to |open |show me |switch to |take me to |bring me to |head to )/.test(text)) {
+    const view = matchPage(text) || (/\bme\b/.test(text) ? 'Profile' : null);
+    if (view) return { intent: 'navigate', view };
+  }
+
   const moodEntry = VOICE_MOODS.find(([, kws]) => kws.some((kw) => text.includes(kw)));
   const mood = moodEntry ? moodEntry[0] : null;
   if (mood !== 'rainy-day' && (/\b(weather|forecast|rain|raining|temperature|umbrella)\b|cold outside|hot outside/.test(text))) return { intent: 'weather' };
-  if (/(go to |open |show me |switch to )/.test(text)) {
-    if (/\b(wardrobe|archive)\b/.test(text)) return { intent: 'navigate', view: 'Wardrobe' };
-    if (/\b(learn|lesson|school|academy)\b/.test(text)) return { intent: 'navigate', view: 'Learn' };
-    if (/\b(clash|battle|duel|vote)\b/.test(text)) return { intent: 'navigate', view: 'Battle' };
-    if (/\b(profile|me|streak)\b/.test(text)) return { intent: 'navigate', view: 'Profile' };
-  }
+
+  // Any mention of a page redirects there and brings C.L.O.S.E.T. along.
+  const pageView = matchPage(text);
+  if (pageView) return { intent: 'navigate', view: pageView };
 
   const padded = ` ${text.replace(/[^a-z0-9\s]/g, ' ')} `;
   const catPadded = ` ${text.replace(/\bdress me\b/g, 'style me').replace(/[^a-z0-9\s]/g, ' ')} `;
@@ -146,11 +157,14 @@ export function pickStyledLook(wardrobe, { mood = null, color = null, category =
   };
 }
 
+let chimeCtx = null;
 function playWakeChime() {
   try {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return;
-    const ctx = new Ctx();
+    chimeCtx ||= new Ctx(); // one context for every call: building a new one each time costs the first notes
+    const ctx = chimeCtx;
+    if (ctx.state === 'suspended') ctx.resume();
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
@@ -230,6 +244,7 @@ function handleTranscript(transcript) {
 export function initVoiceCommands(onCommand, paint) {
   handlerRef = onCommand;
   paintRef = paint;
+  preloadMenuVoice(VOICE_REPLY.wake.audio, VOICE_REPLY.unknown.audio, VOICE_REPLY.colorMissing.audio);
   if (typeof window !== 'undefined') {
     window.__closetVoiceSimulate = (text) => handleTranscript(text);
   }
@@ -252,17 +267,26 @@ function startRecognizer(onError, retryMs = 260) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const rec = new SR();
   rec.continuous = true;
-  rec.interimResults = false;
+  rec.interimResults = true; // hear the wake word as it is spoken, not after the pause that ends the sentence
   rec.maxAlternatives = 3;
   rec.lang = 'en-US';
   recognition = rec;
+  const wokenEarly = new Set(); // result indexes whose wake word was already answered from an interim guess
 
   rec.onresult = (event) => {
     for (let i = event.resultIndex; i < event.results.length; i += 1) {
       const res = event.results[i];
-      if (!res.isFinal) continue;
       const alts = [];
       for (let j = 0; j < res.length; j += 1) alts.push(res[j]?.transcript || '');
+      if (!res.isFinal) {
+        // only a bare "hey closet" is acted on early; anything with a request waits for the final text
+        if (!wokenEarly.has(i) && !S.voiceAwake && alts.some((t) => WAKE_RE.test(t) && parseVoiceCommand(t).intent === 'wake')) {
+          wokenEarly.add(i);
+          handleTranscript(alts);
+        }
+        continue;
+      }
+      if (wokenEarly.delete(i) && alts.every((t) => !WAKE_RE.test(t) || parseVoiceCommand(t).intent === 'wake')) continue; // already answered
       handleTranscript(alts);
     }
   };

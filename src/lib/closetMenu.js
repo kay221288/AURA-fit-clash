@@ -65,8 +65,23 @@ function isMuted() {
 export function playMenuVoice(src) {
   if (!src || isMuted()) return;
   voiceClip?.pause();
-  voiceClip = new Audio(src);
+  // a preloaded element plays at once; a fresh one has to fetch the clip first
+  voiceClip = warmClips.get(src) || new Audio(src);
+  try { voiceClip.currentTime = 0; } catch { /* not seekable yet */ }
   voiceClip.play().catch(() => { /* clip not uploaded yet or autoplay blocked */ });
+}
+
+// Fetch the clips he answers a call with before anyone calls, so the reply starts without a download.
+const warmClips = new Map();
+export function preloadMenuVoice(...sources) {
+  if (typeof Audio === 'undefined') return;
+  for (const src of sources) {
+    if (!src || warmClips.has(src)) continue;
+    const clip = new Audio();
+    clip.preload = 'auto';
+    clip.src = src;
+    warmClips.set(src, clip);
+  }
 }
 
 let ttsAbort = null;

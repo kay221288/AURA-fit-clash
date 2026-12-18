@@ -67,6 +67,8 @@ export const S = {
   addFor: false,      // add-piece was opened from the entry sheet, so it goes back there
   closetCalled: false, // C.L.O.S.E.T. summoned from the top bar, on this page
   closetPos: null,    // { left, top } viewport px when dragged and placed by the user
+  closetSaid: '',     // the line he opened with; it stays while he follows you from page to page
+  closetHome: null,   // ' is-on-wardrobe' or '', fixed when he is summoned so his entrance never replays
   closetMenuOpen: false, // 4-button dropdown under the C.L.O.S.E.T. button
   clashHubOpen: false, // compact upper-right menu on Clash (Leaderboard + Outfit builder)
   musicTrack: -1,      // -1 = off, 0+ = active atelier track index

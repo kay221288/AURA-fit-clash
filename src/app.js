@@ -302,11 +302,6 @@ const DEFAULT_FILTER = { Wardrobe: 'All pieces', Leaderboard: 'All themes', Prof
 
 function applyLocation() {
   const where = readLocation();
-  if (where.view !== S.view && S.closetCalled) {
-    S.closetTurn += 1; S.closetDay = null; S.closetGreet = null;
-    S.closetHop = slideTo(section(S.view), section(where.view)) || 'next';
-    setTimeout(() => { S.closetHop = ''; }, 800);
-  }
   if (where.view !== S.view && DEFAULT_FILTER[where.view]) S.filter = DEFAULT_FILTER[where.view];
   S.view = where.view;
   S.modal = S.modal === 'calibrate' ? 'calibrate' : URL_SHEETS.has(where.sheet) ? where.sheet : ''; // Back doesn't leave the quiz
@@ -347,11 +342,6 @@ function go(view, { keepQuery = false } = {}) {
   const changed = next !== S.view;
   if (changed) {
     S.wardrobeQuery = '';
-    if (S.closetCalled) {
-      S.closetTurn += 1; S.closetDay = null; S.closetGreet = null;
-      S.closetHop = slideTo(section(S.view), section(next)) || 'next';
-      setTimeout(() => { S.closetHop = ''; }, 800);
-    }
   }
   if (changed && S.view === 'Learn') { S.lesson = null; S.exam = null; }
   S.view = next;

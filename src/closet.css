@@ -216,6 +216,8 @@ closet-3d { display: block; width: 100%; height: 100%; }
   view-transition-name: closet-called;
 }
 ::view-transition-group(closet-called), ::view-transition-old(closet-called), ::view-transition-new(closet-called) { animation: none; }
+/* he is one figure that rides along: the old snapshot would show him a second time while the page changes */
+::view-transition-old(closet-called) { display: none; }
 .closet-called > * { pointer-events: auto; }
 .closet-called.is-placed { right: auto; bottom: auto; }
 .closet-called .closet-bot, .closet-called .closet-bubble { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }

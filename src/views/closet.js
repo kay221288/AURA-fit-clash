@@ -82,15 +82,16 @@ export function closetCalled() {
   // Never duplicate C.L.O.S.E.T. while a tutorial guide step or a modal sheet is on screen. A
   // tutorial saved as "on" with no step to show has no guide, so he must still come when called.
   const guiding = (tutorialOn() && currentStep()) || (duelTutorialOn() && duelStep());
+  if (!S.closetCalled) { S.closetSaid = ''; S.closetHome = null; } else if (S.closetHome == null) S.closetHome = S.view === 'Wardrobe' ? ' is-on-wardrobe' : '';
   if (guiding || S.modal) {
     return '<div class="closet-summon"><span class="closet-said" role="status"></span></div>';
   }
-  const line = S.closetCalled ? S.closetDay?.line || S.closetGreet?.line || callLine(S.view, S.closetTurn) : '';
-  const hop = S.closetHop ? ` is-hop-${S.closetHop}` : '';
-  const home = S.view === 'Wardrobe' ? ' is-on-wardrobe' : '';
+  const line = S.closetCalled ? S.closetDay?.line || S.closetGreet?.line || (S.closetSaid ||= callLine(S.view, S.closetTurn)) : '';
+  // He stays as he is across pages: no new line, no fresh entrance, no second copy of him
+  const home = S.closetHome ?? '';
   const placed = S.closetPos ? ' is-placed' : '';
   const posStyle = S.closetPos ? ` style="left:${Math.round(S.closetPos.left)}px;top:${Math.round(S.closetPos.top)}px"` : '';
-  const panel = line ? `<div class="closet-called${hop}${home}${placed}" data-turn="${S.closetTurn}"${posStyle}><span class="closet-swoop-rail" aria-hidden="true"></span><div class="closet-bot">${bot(S.closetGreet?.face || 'idle', 'called')}</div><p class="closet-bubble"><span class="closet-name">C.L.O.S.E.T.</span><span class="closet-line" aria-hidden="true">${e(line)}</span></p><button type="button" class="closet-dismiss" data-action="closet-dismiss" aria-label="Send C.L.O.S.E.T. away">${I('Close', 16)}</button>${muteButton()}${dayPanel()}</div>` : '';
+  const panel = line ? `<div class="closet-called${home}${placed}" data-turn="${S.closetTurn}"${posStyle}><span class="closet-swoop-rail" aria-hidden="true"></span><div class="closet-bot">${bot(S.closetGreet?.face || 'idle', 'called')}</div><p class="closet-bubble"><span class="closet-name">C.L.O.S.E.T.</span><span class="closet-line" aria-hidden="true">${e(line)}</span></p><button type="button" class="closet-dismiss" data-action="closet-dismiss" aria-label="Send C.L.O.S.E.T. away">${I('Close', 16)}</button>${muteButton()}${dayPanel()}</div>` : '';
   return `<div class="closet-summon"><span class="closet-said" role="status">${e(line)}</span>${panel}</div>`;
 }
 
