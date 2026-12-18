@@ -21,9 +21,9 @@ html:has(.battle-page), body:has(.battle-page) { overflow: hidden; height: 100dv
 .battle-page :is(.duel-head, .room-board) span::before, .battle-page :is(.duel-head, .room-board) span::after { content: ''; width: clamp(14px, 4vw, 56px); height: 1px; background: currentColor; opacity: .6; }
 .battle-page .duel-head strong, .battle-page .room-board h1 { margin: 0; font: italic 600 clamp(26px, 3vw, 40px)/1.15 var(--font-display); color: var(--bone); }
 
-/* an open clash hangs straight on the wall; without Vote buttons, the mirrors grow larger */
-.app-shell .battle-page .arena.is-live { --card-h: clamp(340px, calc(100svh - var(--floor-h) - 228px), 680px); --vs-gap: clamp(88px, 12cqw, 176px); container-type: inline-size; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; color: var(--wall-ink); }
-.app-shell .battle-page .arena.is-live::before, .app-shell .battle-page .arena.is-live::after, .battle-page .duel-stage::after { display: none; }
+/* an open or locked clash hangs straight on the wall; without Vote buttons, the mirrors grow larger */
+.app-shell .battle-page .arena:is(.is-live, .is-locked) { --card-h: clamp(340px, calc(100svh - var(--floor-h) - 228px), 680px); --vs-gap: clamp(88px, 12cqw, 176px); container-type: inline-size; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; color: var(--wall-ink); }
+.app-shell .battle-page .arena:is(.is-live, .is-locked)::before, .app-shell .battle-page .arena:is(.is-live, .is-locked)::after, .battle-page .duel-stage::after { display: none; }
 .app-shell .battle-page .arena.is-live .duel-stage { --vs-gap: clamp(84px, 12cqw, 172px); --card-w: min(calc(var(--card-h) * .66), calc((100cqw - var(--vs-gap)) / 2)); display: grid; grid-template-columns: repeat(2, var(--card-w)); grid-template-rows: auto; justify-content: center; column-gap: var(--vs-gap); height: auto; }
 .app-shell .battle-page .duel-stage .duel-lane { display: flex; flex-direction: column; width: var(--card-w); height: auto; }
 .battle-page .duel-stage .duel-lane::before { display: none; }
@@ -40,29 +40,19 @@ html:has(.battle-page), body:has(.battle-page) { overflow: hidden; height: 100dv
 .battle-page :is(.duel-stage, .is-comment) :is(.mirror-art, .mirror-knobs), .locked-mirror .mirror-art, .locked-mirror .mirror-knobs { display: block; position: absolute; z-index: 5; pointer-events: none; }
 .mirror-art { inset: 0; border-style: solid; border-color: transparent; border-width: 48cqw 0 6cqw; border-image: url(/room/mirror-frame.webp) 384 0 48 0 fill / 48cqw 0 6cqw 0 stretch; filter: drop-shadow(0 12px 12px rgba(66, 24, 14, .32)); }
 .mirror-knobs { left: 0; right: 0; top: calc(50.06% - 4.2cqw); height: 8.4cqw; background: url(/room/mirror-knobs.webp) center / 100% 100% no-repeat; }
-.battle-page .duel-stage[data-drag="left"] .duel-card-back .mirror-art, .battle-page .duel-stage[data-drag="right"] .duel-card-front .mirror-art, .battle-page .duel-stage[data-result="left"] .duel-card-back .mirror-art, .battle-page .duel-stage[data-result="right"] .duel-card-front .mirror-art { filter: drop-shadow(0 0 14px rgba(255, 198, 84, .95)); }
+.battle-page .duel-stage[data-armed="left"] .duel-card-back .mirror-art, .battle-page .duel-stage[data-armed="right"] .duel-card-front .mirror-art, .battle-page .duel-stage[data-result="left"] .duel-card-back .mirror-art, .battle-page .duel-stage[data-result="right"] .duel-card-front .mirror-art { filter: drop-shadow(0 0 18px rgba(255, 198, 84, .98)); }
 .battle-page :is(.duel-stage, .is-comment) .duel-zoom { position: absolute; top: 3cqw; right: 5cqw; bottom: auto; z-index: 7; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; display: grid; place-items: center; }
 .battle-page :is(.duel-stage, .is-comment) .duel-zoom::after { content: ''; position: absolute; inset: -7px; border-radius: 50%; }
 .battle-page :is(.duel-stage, .is-comment) .duel-zoom img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 3px 8px rgba(18, 4, 6, .52)); transition: transform 160ms var(--ease-out); }
 .battle-page :is(.duel-stage, .is-comment) .duel-zoom:hover img { transform: scale(1.08); }
 .battle-page :is(.duel-stage, .is-comment) .duel-zoom:active img { transform: scale(.94); }
-/* no names under the mirrors; sample and AI looks keep their label */
-.battle-page :is(.duel-stage, .is-comment) .duel-card-foot { position: absolute; z-index: 6; inset: 11cqw 0 auto; height: auto; justify-content: center; padding: 0; background: none; pointer-events: none; }
-.battle-page :is(.duel-stage, .is-comment) .duel-card-foot > :not(.practice-name), .battle-page :is(.duel-stage, .is-comment) .practice-name strong, .battle-page :is(.duel-stage, .is-comment) .piece-of { display: none; }
-.battle-page :is(.duel-stage, .is-comment) .practice-name small { display: block; padding: 4px 14px; border-radius: var(--r-pill); background: var(--card); color: var(--wall-ink); font: italic 700 14px var(--font-display); box-shadow: 0 3px 8px rgba(30, 12, 8, .35); }
+/* no tags or names on the mirrors */
+.battle-page :is(.duel-stage, .is-comment) .duel-card-foot { display: none; }
 
-/* live clash gender filter bar (All · Female · Male) */
-.clash-gender-bar { display: inline-flex; align-items: center; justify-content: center; gap: 4px; margin: 0 auto 14px; padding: 4px; border-radius: var(--r-pill); background: rgba(36, 16, 12, .72); box-shadow: 0 4px 12px rgba(24, 10, 8, .28); }
-.battle-page .arena.is-live > .clash-gender-bar, .clash-gender-empty > .clash-gender-bar { display: flex; width: fit-content; }
-.clash-gender-btn { appearance: none; border: 0; border-radius: var(--r-pill); padding: 6px 14px; background: transparent; color: #ead9cd; font: 600 13px/1.1 var(--font-ui); cursor: pointer; transition: background 140ms ease, color 140ms ease; }
-.clash-gender-btn:hover { color: #fff; }
-.clash-gender-btn.is-active { background: var(--card); color: var(--wall-ink); box-shadow: 0 2px 6px rgba(24, 10, 8, .25); }
-.clash-gender-empty { display: grid; justify-items: center; gap: 14px; padding: 36px 20px; text-align: center; color: var(--wall-ink); }
-.clash-gender-empty p { margin: 0; font: italic 600 18px/1.3 var(--font-display); }
 .clash-scope { font-size: 11px; color: var(--muted); font-weight: 500; }
 
-/* the medallion: its rods end on the mirrors' knobs */
-.battle-page .duel-stage .vs-burst { --medal-w: calc(var(--vs-gap) + 16px); position: absolute; z-index: 8; left: 50%; top: calc(var(--card-h) * .5006); display: grid; place-items: center; width: var(--medal-w); height: auto; aspect-ratio: 400 / 227; border: 0; border-radius: 0; background: url(/room/vs-medallion.webp) center / 100% 100% no-repeat; box-shadow: none; color: #3d0a14; font: italic 600 calc(var(--medal-w) * .22)/1 var(--font-display); filter: drop-shadow(0 8px 8px rgba(66, 24, 14, .35)); }
+/* the medallion: cropped to the circular brass emblem with no side bars */
+.battle-page .duel-stage .vs-burst { --medal-w: calc(var(--vs-gap) + 16px); position: absolute; z-index: 8; left: 50%; top: calc(var(--card-h) * .5006); display: grid; place-items: center; width: calc(var(--medal-w) * .57); height: auto; aspect-ratio: 1; border: 0; border-radius: 50%; background: url(/room/vs-medallion.webp) center / 176.2% 100% no-repeat; box-shadow: none; color: #3d0a14; font: italic 600 calc(var(--medal-w) * .22)/1 var(--font-display); filter: drop-shadow(0 8px 8px rgba(66, 24, 14, .35)); }
 .battle-page .duel-stage .vs-burst .vs-glow { display: none; }
 .battle-page .duel-stage .vs-burst span { text-shadow: 0 1px 0 rgba(255, 240, 200, .6); }
 
@@ -95,7 +85,7 @@ html:has(.battle-page), body:has(.battle-page) { overflow: hidden; height: 100dv
 .locked-wall { --h: clamp(370px, calc(100svh - var(--floor-h) - 220px), 600px); --gap: 216px; --w: min(calc(var(--h) * .56), calc((100cqw - var(--gap)) / 2)); display: grid; grid-template-columns: var(--w) var(--w); justify-content: center; column-gap: var(--gap); position: relative; min-height: var(--h); }
 .locked-mirror { container-type: inline-size; position: relative; height: var(--h); }
 .locked-mirror .mirror-art { border-image-source: url(/room/mirror-locked.webp); }
-.locked-lock { position: absolute; z-index: 6; --lock-w: calc(var(--gap) + 14px); left: calc(50% - var(--lock-w) / 2); width: var(--lock-w); height: auto; top: calc(var(--h) * .5006 - var(--lock-w) * .614); filter: drop-shadow(0 10px 10px rgba(66, 24, 14, .35)); pointer-events: none; }
+.locked-lock { position: absolute; z-index: 6; --lock-w: 88px; left: calc(50% - var(--lock-w) / 2); width: var(--lock-w); height: auto; top: calc(var(--h) * .5 - var(--lock-w) * .75); filter: drop-shadow(0 10px 10px rgba(66, 24, 14, .35)); pointer-events: none; }
 .locked-card { position: absolute; z-index: 7; left: calc(50% - (var(--gap) - 2px) / 2); top: calc(var(--h) * .5 + 76px); box-sizing: border-box; width: calc(var(--gap) - 2px); padding: 12px 14px 16px; border-radius: 16px; background: radial-gradient(circle closest-side, #ffe9ac, #c8942f 55%, #7d561d 90%, transparent) left 11px top 11px / 11px 11px no-repeat, radial-gradient(circle closest-side, #ffe9ac, #c8942f 55%, #7d561d 90%, transparent) right 11px top 11px / 11px 11px no-repeat, radial-gradient(circle closest-side, #ffe9ac, #c8942f 55%, #7d561d 90%, transparent) left 11px bottom 11px / 11px 11px no-repeat, radial-gradient(circle closest-side, #ffe9ac, #c8942f 55%, #7d561d 90%, transparent) right 11px bottom 11px / 11px 11px no-repeat, var(--card); box-shadow: 0 0 0 1px var(--card-edge), 0 12px 22px rgba(66, 24, 14, .25); outline: 1px dashed rgba(141, 99, 36, .45); outline-offset: -7px; text-align: center; color: var(--wall-ink); }
 .locked-card h2 { margin: 0; font: italic 600 32px var(--font-display); color: var(--leather); }
 .locked-card h2::after { content: '✦'; display: block; font: 12px/1 var(--font-ui); margin: 2px 0 4px; }
@@ -103,7 +93,7 @@ html:has(.battle-page), body:has(.battle-page) { overflow: hidden; height: 100dv
 .locked-card .button.vote-art { --vote-h: 48px; display: flex; align-items: center; justify-content: center; font-size: 19px; }
 .summary-modal.locked-sheet { padding-top: 54px; } /* clear of the close button */
 .locked-sheet .locked-wall { container-type: normal; --gap: 56px; --w: 132px; --h: clamp(150px, 28svh, 225px); min-height: 0; row-gap: 16px; }
-.locked-sheet .locked-lock { --lock-w: 100px; top: calc(var(--h) * .5 - var(--lock-w) * .6); }
+.locked-sheet .locked-lock { --lock-w: 52px; top: calc(var(--h) * .5 - var(--lock-w) * .75); }
 .locked-sheet .locked-card { position: static; grid-column: 1 / -1; width: 100%; max-width: 300px; margin: 0 auto; }
 
 @media (max-width: 920px) {
@@ -137,6 +127,9 @@ html:has(.battle-page), body:has(.battle-page) { overflow: hidden; height: 100dv
   .battle-page .arena-scene .duel-card-foot > :not(.practice-name), .battle-page .arena-scene .practice-name strong, .battle-page .arena-scene .piece-of { display: none; }
   .battle-page .arena-scene .practice-name small { display: block; padding: 4px 12px; border-radius: var(--r-pill); background: var(--card); color: var(--wall-ink); font: italic 700 12px var(--font-display); }
   .battle-page .arena-scene .duel-zoom { top: 2cqw; right: 4cqw; bottom: auto; width: 26px; height: 26px; }
+  .battle-page .arena.is-locked .locked-wall { --gap: 28px; --w: min(168px, calc((100% - var(--gap)) / 2)); --h: clamp(280px, 46svh, 380px); min-height: 0; margin-top: 8px; }
+  .battle-page .arena.is-locked .locked-lock { --lock-w: 52px; top: calc(var(--h) * .5 - var(--lock-w) * .75); }
+  .battle-page .comment-form .comment-chips { display: none; }
 }
 
 /* the search box sits just under the lamps, clear of both fixed top-right buttons (Diary + C.L.O.S.E.T.) */
@@ -185,7 +178,8 @@ html:has(.battle-page), body:has(.battle-page) { overflow: hidden; height: 100dv
 .battle-page .arena-scene.is-mirror .clash-open { order: 2; }
 .battle-page .arena-scene.is-mirror .clash-pending { order: 3; }
 @media (max-width: 920px) {
-  .battle-page .arena-scene.is-mirror { --mirror-h: clamp(300px, 48svh, 460px); }
+  .battle-page .arena-scene.is-mirror { --mirror-h: min(calc(100svh - var(--bar-h, 68px) - 170px), calc((100vw - 32px) / .62), 620px); }
+  .battle-page .arena-scene.is-mirror :is(.clash-pending, .clash-open) { display: none; }
   .clash-list ol { max-height: none; }
 }
 /* the room is fixed; until the lists sit beside the mirror, the wall scrolls so both stay reachable above the floor (and tab bar) */
@@ -198,6 +192,39 @@ html:has(.battle-page), body:has(.battle-page) { overflow: hidden; height: 100dv
   /* both lists hang from the same line, level with the mirror's shoulders */
   .battle-page .arena-scene.is-mirror .clash-pending { grid-area: 1 / 1; align-self: start; justify-self: end; margin-top: calc(var(--mirror-h) * .26); }
   .battle-page .arena-scene.is-mirror .clash-open { grid-area: 1 / 3; align-self: start; justify-self: start; margin-top: calc(var(--mirror-h) * .26); }
+}
+
+/* compact upper-left Clash hub button (Leaderboard + Outfit builder), just right of the sidebar */
+.clash-hub-wrap { position: fixed; z-index: 35; top: 12px; left: calc(var(--sidebar-width) + 24px); display: flex; flex-direction: column; align-items: flex-start; }
+.clash-hub-btn {
+  width: 52px; height: 52px; padding: 0; border-radius: 50%; cursor: pointer;
+  display: grid; place-items: center;
+  border: 2px solid var(--gold-light, #e8c98a);
+  background: radial-gradient(circle at 35% 30%, #7f2238, #46101d 78%);
+  color: #fcebd0;
+  box-shadow: 0 6px 12px rgba(40, 14, 10, .35), inset 0 1px 0 rgba(255, 240, 200, .4);
+  transition: transform 160ms var(--ease-expo), filter 160ms ease;
+}
+.clash-hub-btn:hover { transform: translateY(-1px) scale(1.04); filter: brightness(1.08); }
+.clash-hub-btn:active { transform: scale(.96); }
+.clash-hub-btn[aria-expanded="true"] { box-shadow: 0 0 0 3px var(--gold-light), 0 0 0 5px var(--leather); }
+.clash-hub-menu {
+  margin-top: 8px; min-width: 174px; padding: 6px; border-radius: 14px;
+  border: 1px solid var(--gold-light, #d8b56c); background: var(--card, #f8ede7);
+  box-shadow: 0 14px 28px rgba(32, 10, 8, .35);
+  display: flex; flex-direction: column; gap: 2px;
+}
+.clash-hub-menu[hidden] { display: none; }
+.clash-hub-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 8px 12px;
+  border: 0; border-radius: 10px; background: transparent; color: var(--wall-ink, #2b1815);
+  font: 600 13px/1.2 var(--font-ui); text-align: left; cursor: pointer;
+}
+.clash-hub-item:hover, .clash-hub-item:focus-visible { background: rgba(127, 34, 56, .1); color: var(--crimson); }
+.clash-hub-item .icon { color: var(--crimson); flex: none; }
+@media (max-width: 920px) {
+  .clash-hub-wrap { top: calc(env(safe-area-inset-top) + 8px); left: 12px; }
+  .clash-hub-btn { width: 48px; height: 48px; }
 }
 
 /* a phone on its side: the comment step takes the whole height above the tab bar */

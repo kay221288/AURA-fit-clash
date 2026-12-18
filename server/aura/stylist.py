@@ -163,6 +163,21 @@ DAY_LINES: dict[str, tuple[str, ...]] = {
     "sulk": ("Fine. I was mid-sentence.", "Rude. I had more."),
 }
 
+AUTH_LINES: dict[str, tuple[str, ...]] = {
+    "login": (
+        "Careful with the porcelain, darling. Sign in first.",
+        "The Order judges silhouettes, not shyness. Step up.",
+        "Yes, I am watching you type. Spell it with conviction.",
+    ),
+    "contract": (
+        "Put your name on the parchment, darling. Ink doesn't bite.",
+        "Sign the oath. My rack is waiting.",
+    ),
+    "sealed": (
+        "Signed in ink, sealed in velvet. Welcome to the Order, darling.",
+    ),
+}
+
 LINE_MAX = 70  # characters, after {piece} is filled in with a short label
 
 
@@ -232,7 +247,11 @@ def client_payload() -> dict[str, Any]:
         "photo": {key: list(bank) for key, bank in PHOTO_LINES.items()},
         "call": {key: list(bank) for key, bank in CALL_LINES.items()},
         "day": {key: list(bank) for key, bank in DAY_LINES.items()},
-        "pendingVoice": [line for bank in sorted(PENDING_VOICE_BANKS) for line in DAY_LINES[bank]],
+        "auth": {key: list(bank) for key, bank in AUTH_LINES.items()},
+        "pendingVoice": [
+            *[line for bank in sorted(PENDING_VOICE_BANKS) for line in DAY_LINES[bank]],
+            *[line for bank in AUTH_LINES.values() for line in bank],
+        ],
     }
 
 

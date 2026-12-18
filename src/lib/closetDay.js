@@ -59,7 +59,7 @@ export function alreadyHere(node) {
 let greeted = false; let calledAt = 0; let sulking = false; let pokes = 0;
 
 export function arrive() {
-  S.closetDay = null; sulking = false; calledAt = Date.now();
+  S.closetDay = null; S.closetPos = null; sulking = false; calledAt = Date.now();
   const mood = S.store.closet;
   S.closetGreet = lookGreeting() || (mood && !(mood.mood === 'dramatic' && greeted) ? { line: mood.line, face: mood.mood === 'smug' ? 'verified' : 'retake' } : null);
   if (!S.closetGreet) return;
@@ -85,8 +85,66 @@ export function sendAway(close) {
 
 if (typeof document !== 'undefined') {
   const home = (event) => event.target.closest?.('.closet-called, .closet-stage, .coach-guide');
-  // the called and rack figures; the tutorial one announces itself (lib/coachGuide.js)
-  document.addEventListener('pointerdown', (event) => { if (event.target.closest?.('closet-3d')) poked(home(event)); }, true); // first, so a third poke's complaint wins
+  let drag = null;
+  const clampCalled = (panel, left, top) => {
+    const r = panel.getBoundingClientRect();
+    const pad = 8;
+    return {
+      left: Math.max(pad, Math.min(Math.max(pad, window.innerWidth - r.width - pad), left)),
+      top: Math.max(pad, Math.min(Math.max(pad, window.innerHeight - r.height - pad), top)),
+    };
+  };
+  document.addEventListener('pointerdown', (event) => {
+    if (event.button && event.button !== 0) return;
+    const called = event.target.closest?.('.closet-called');
+    const handle = called && event.target.closest?.('.closet-bot, .closet-bubble');
+    if (handle && !event.target.closest?.('button, a, input, textarea, select')) {
+      const rect = called.getBoundingClientRect();
+      drag = {
+        id: event.pointerId,
+        panel: called,
+        startX: event.clientX,
+        startY: event.clientY,
+        originLeft: rect.left,
+        originTop: rect.top,
+        onBot: Boolean(event.target.closest?.('closet-3d')),
+        moved: false,
+      };
+      return;
+    }
+    // the rack figure; the tutorial one announces itself (lib/coachGuide.js)
+    if (event.target.closest?.('closet-3d') && !called) poked(home(event));
+  }, true);
+  window.addEventListener('pointermove', (event) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const dx = event.clientX - drag.startX;
+    const dy = event.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+    drag.moved = true;
+    const pos = clampCalled(drag.panel, drag.originLeft + dx, drag.originTop + dy);
+    S.closetPos = pos;
+    drag.panel.classList.add('is-placed', 'is-dragging');
+    drag.panel.style.left = `${Math.round(pos.left)}px`;
+    drag.panel.style.top = `${Math.round(pos.top)}px`;
+  });
+  const endDrag = (event) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const done = drag;
+    drag = null;
+    done.panel.classList.remove('is-dragging');
+    if (!done.moved && done.onBot) poked(done.panel);
+  };
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
+  window.addEventListener('resize', () => {
+    if (!S.closetPos) return;
+    const called = document.querySelector('.closet-called');
+    if (!called) return;
+    const pos = clampCalled(called, S.closetPos.left, S.closetPos.top);
+    S.closetPos = pos;
+    called.style.left = `${Math.round(pos.left)}px`;
+    called.style.top = `${Math.round(pos.top)}px`;
+  });
   document.addEventListener('closet-poked', (event) => poked(home(event)));
   document.addEventListener('closet-offended', (event) => { pokes += 1; say(event.target.closest('.closet-called, .closet-stage'), dayLine('offended', pokes)); });
 }
@@ -189,12 +247,12 @@ export function dayPanel() {
     return `<div class="closet-day"><div>${swapBtn}<button type="button" class="button" data-action="closet-critic-toggle">Done</button></div></div>`;
   }
   if (!day?.itemIds) {
-    return `<div class="closet-day"><div>${wardrobe.length ? button('dress', 'Dress me', off, 'primary') : ''}${button('weather', 'Weather', off)}</div>${note}</div>`;
+    return note ? `<div class="closet-day">${note}</div>` : '';
   }
   const pieces = day.itemIds.map((id) => wardrobe.find((item) => item.id === id)).filter(Boolean);
   const weather = weatherBadge(day.weather);
   const missing = ['cold_missing', 'rain_missing', 'weather_missing'].includes(day.reason);
   return `<div class="closet-day is-look">${weather}${pieces.length ? `<ul>${pieces.map((item) => `<li>${item.image_url ? `<img src="${e(item.image_url)}" alt="">` : I('Wardrobe', 22)}<small>${e(item.name)}</small></li>`).join('')}</ul>` : ''}
   ${[day.memory, day.gap?.line].filter(Boolean).map((text) => `<p>${e(text)}</p>`).join('')}${note}
-  <div>${pieces.length ? button('wear', day.worn ? `${I('Check', 14)} Noted` : 'Wearing this', day.worn ? 'disabled' : off, 'primary') + button('another', 'Another') : ''}${missing ? '<button type="button" class="button primary" data-modal="add-item">Add a piece</button>' : ''}${day.weather ? '' : button('weather', 'Weather')}</div></div>`;
+  <div>${pieces.length ? button('wear', day.worn ? `${I('Check', 14)} Noted` : 'Wearing this', day.worn ? 'disabled' : off, 'primary') + button('another', 'Another') : ''}${missing ? '<button type="button" class="button primary" data-modal="add-item">Add a piece</button>' : ''}</div></div>`;
 }

@@ -24,6 +24,11 @@ export const S = {
   user: null,
   store: null,
   authMode: 'signup',
+  authStage: 'gate', // 'gate' | 'lore' | 'form'
+  storyAct: 0,       // 0 = Golden Age, 1 = The Fall, 2 = The Comeback
+  oathSigned: false, // Initiate Oath contract signed before entering the app
+  oathSealing: false, // wax seal + C.L.O.S.E.T. celebration in flight
+  authClosetLine: '', // C.L.O.S.E.T. dialogue bubble on auth / contract screens
 
   // navigation
   view: 'Learn',
@@ -37,6 +42,7 @@ export const S = {
   })(),
   query: '',
   wardrobeQuery: '',
+  wardrobeSearchOpen: false,
   wardrobeSort: 'newest',
   wardrobeWeather: null, // C.L.O.S.E.T. Weather Stylist: { status, temp, wind, precipitation, code, place, muted, audioNote }
   modal: '',
@@ -57,14 +63,18 @@ export const S = {
   rackFor: '',        // the challenge that rack belongs to
   rackQuery: '',      // what the player is searching the entry sheet for
   rackCat: 'All pieces', // and the category chip there
+  verifyPickOpen: false, // clash-picker window opened by clicking the red theme plaque
   addFor: false,      // add-piece was opened from the entry sheet, so it goes back there
   closetCalled: false, // C.L.O.S.E.T. summoned from the top bar, on this page
+  closetPos: null,    // { left, top } viewport px when dragged and placed by the user
   closetMenuOpen: false, // 4-button dropdown under the C.L.O.S.E.T. button
+  clashHubOpen: false, // compact upper-right menu on Clash (Leaderboard + Outfit builder)
   musicTrack: -1,      // -1 = off, 0+ = active atelier track index
   darkMode: false,     // true = data-theme="dark" (design hook ready for owner's dark theme)
   voiceListening: false, // hands-free "Hey C.L.O.S.E.T." wake-word listening
   voiceAwake: false,   // true for ~9s right after hearing "Hey C.L.O.S.E.T."
   voiceHeard: '',      // last heard phrase shown briefly in the badge
+  micPrompted: false,  // asks once per visit to open the mic for "Hey C.L.O.S.E.T."
   closetDay: null,    // "Dress me": the outfit he is suggesting
   closetGreet: null,  // his smug or dramatic hello
   closetTurn: -1,     // counts the calls, so the line changes
