@@ -13,9 +13,10 @@ const STEPS = {
   piece: { word: 'Wardrobe', icon: 'Wardrobe', view: 'Wardrobe', title: 'Add a piece', line: 'Photograph something you own.' },
   vote: { word: 'Judge', icon: 'Duel', view: 'Battle', title: 'Judge a clash', line: "Pick the look you'd wear." },
   enter: { word: 'Enter', icon: 'Crown', view: 'Battle', title: 'Enter a clash', line: 'Rack, then mirror.' },
+  closet: { word: 'C.L.O.S.E.T.', icon: 'Sparkle', view: '', title: 'Call C.L.O.S.E.T.', line: 'Need me, darling? Press this button—or just call me with the microphone.' },
   streak: { word: 'Streak', icon: 'Flame', view: '', title: 'Keep your streak', line: 'Tap the seal.' }, // the seal is on every page
 };
-const ORDER = ['lesson', 'piece', 'vote', 'enter', 'streak'];
+const ORDER = ['lesson', 'piece', 'streak', 'vote', 'closet', 'enter'];
 
 // The tutorial's own clash: three sample duels (public/tutorial, team-supplied photos), judged only here.
 // Picks and comments stay in this browser; nothing reaches real players or the leaderboard.
@@ -31,8 +32,8 @@ const COMMENT_CHIPS = ['Color', 'Proportion', 'Silhouette', 'Fit', 'Occasion'];
 const tutorialKey = () => `aura-tutorial:${S.user?.id || 'guest'}`;
 
 function readTutorial() {
-  try { const saved = JSON.parse(localStorage.getItem(tutorialKey()) || 'null'); if (saved?.mode) return { mode: saved.mode, skip: saved.skip || [], clash: saved.clash || 0, star: Boolean(saved.star) }; } catch { /* private mode or bad JSON */ }
-  return { mode: '', skip: [], clash: 0, star: false };
+  try { const saved = JSON.parse(localStorage.getItem(tutorialKey()) || 'null'); if (saved?.mode) return { mode: saved.mode, skip: saved.skip || [], clash: saved.clash || 0, closet: Boolean(saved.closet), star: Boolean(saved.star) }; } catch { /* private mode or bad JSON */ }
+  return { mode: '', skip: [], clash: 0, closet: false, star: false };
 }
 function saveTutorial(next) {
   S.tutorial = next;
@@ -47,27 +48,27 @@ const fitJob = () => (S.fitJobs || []).find((job) => ['checking', 'entered'].inc
 
 function tutorialSteps() {
   const server = S.store?.tutorial?.steps || [];
-  const shown = ORDER.filter((key) => (key === 'streak' ? closetOpen() && enterOpen() : server.some((step) => step.key === key)));
+  const shown = ORDER.filter((key) => (['streak', 'closet'].includes(key) ? closetOpen() : server.some((step) => step.key === key)));
   return shown.map((key) => {
     const row = server.find((step) => step.key === key) || { key, done: false };
-    const done = row.done || (key === 'lesson' && lessonsDone()) || (key === 'piece' && (S.store?.wardrobe || []).length > 0) || (key === 'enter' && fitJob()?.status === 'entered') || (key === 'vote' && (S.tutorial.clash || 0) >= CLASH_ROUNDS) || (key === 'streak' && S.tutorial.star);
-    // the tutorial clash and the star are always there; a lesson only once one is ready
-    const ready = ['vote', 'streak'].includes(key) ? true : key === 'lesson' ? lessonReady() : key === 'piece' ? row.ready !== false : row.ready;
+    const done = row.done || (key === 'lesson' && lessonsDone()) || (key === 'piece' && (S.store?.wardrobe || []).length > 0) || (key === 'enter' && fitJob()?.status === 'entered') || (key === 'vote' && (S.tutorial.clash || 0) >= CLASH_ROUNDS) || (key === 'closet' && S.tutorial.closet) || (key === 'streak' && S.tutorial.star);
+    // the tutorial clash, C.L.O.S.E.T. button and the star are always there; a lesson only once one is ready
+    const ready = ['vote', 'closet', 'streak'].includes(key) ? true : key === 'lesson' ? lessonReady() : key === 'piece' ? row.ready !== false : row.ready;
     return { ...STEPS[key], ...row, ready, done, skipped: !done && S.tutorial.skip.includes(key) };
   });
 }
-// The server may put a step first (vote before a clash nobody can enter yet); otherwise loop order.
-// On Battle, the practice clash comes first whatever step is next: a new player who opens Battle
-// early gets the sample duel to judge, not an empty runway under the veil.
+// Follow ORDER so client-side steps (streak after piece, closet after vote) are never skipped.
 function currentStep() {
-  const steps = tutorialSteps();
-  const vote = S.view === 'Battle' && steps.find((step) => step.key === 'vote' && !step.done && !step.skipped);
-  if (vote) return vote;
-  const first = steps.find((step) => step.key === S.store?.tutorial?.current && !step.done && !step.skipped);
-  return first || steps.find((step) => !step.done && !step.skipped) || null;
+  return tutorialSteps().find((step) => !step.done && !step.skipped) || null;
 }
 const tutorialOn = () => S.tutorial.mode === 'on' && Boolean(S.store?.tutorial);
-// The next sample duel, while the vote step is on and no comment is owed.
+// While the player is still on Learn, Wardrobe or Streak in the tutorial, Clash shows the locked mirror wall.
+function tutorialClashLocked() {
+  if (!tutorialOn()) return false;
+  const step = currentStep();
+  return Boolean(step && ['lesson', 'piece', 'streak'].includes(step.key));
+}
+// Fallback sample duel only if no Practice Clash looks are available on the vote step.
 function tutorialPair() {
   if (!tutorialOn() || S.tutorialPick || currentStep()?.key !== 'vote') return null;
   const round = S.tutorial.clash || 0; const pair = TUTORIAL_CLASH[round];
@@ -108,6 +109,7 @@ function coachPlan(step) {
     const button = step.enter ? `[data-action="enter-challenge"][data-id="${CSS.escape(step.enter)}"]` : step.create ? '.clash-open [data-modal="new-challenge"]' : '';
     return { holes: button, point: button };
   }
+  if (step.key === 'closet') return { holes: '.closet-call', point: '.closet-call' };
   if (step.key === 'streak') return { holes: '.streak-orbit', point: '.streak-orbit' }; // the sidebar's, or the bottom bar's on phones
   if (step.key === 'vote') return S.tutorialPick ? { holes: '.is-comment .scene-copy', point: '#tutorial-comment' } : { holes: '.duel-stage, .duel-head', point: '.duel-head' };
   return null;
@@ -156,7 +158,7 @@ function duelDock() {
 }
 
 function duelUnlockBody() {
-  return `<span class="fit-eyebrow">LEVEL ${S.store.duelMinLevel || 3}</span><h2 id="duel-unlock-title">Start your own clash.</h2><p class="reward-gain">${sparkle()} Theme · Players · Length</p><button class="button primary" data-action="duel-tutorial-start">Show me ${I('Arrow', 16)}</button>`;
+  return `<span class="fit-eyebrow">LEVEL ${S.store.duelMinLevel || 2}</span><h2 id="duel-unlock-title">Start your own clash.</h2><p class="reward-gain">${sparkle()} Theme · Players · Length</p><button class="button primary" data-action="duel-tutorial-start">Show me ${I('Arrow', 16)}</button>`;
 }
 function duelDoneBody() {
   return `<span class="fit-eyebrow">YOUR CLASH</span><h2 id="duel-done-title">It’s live.</h2><p class="reward-gain">${sparkle()} Create · Enter · Win</p><button class="button primary" data-action="close-modal">Keep playing ${I('Arrow', 16)}</button>`;
@@ -184,15 +186,20 @@ function coachDialogue() {
   const checking = step.key === 'enter' && fitJob()?.status === 'checking';
   const locked = step.key === 'enter' && !enterOpen();
   const round = Math.min((S.tutorial.clash || 0) + 1, CLASH_ROUNDS);
-  const voteLine = S.tutorialPick ? 'Tell me why you picked it, darling.' : `Judge the look you’d wear — double-tap or drag. ${round} of ${CLASH_ROUNDS}.`;
+  const hasPractice = Boolean((S.store?.practice || []).length);
+  const voteLine = S.tutorialPick
+    ? 'Tell me why you picked it, darling.'
+    : hasPractice
+      ? 'Welcome to Practice Clash, darling. Same-style looks go head-to-head — tap the one you’d wear to earn AURA.'
+      : `Judge the look you’d wear — tap twice to choose. ${round} of ${CLASH_ROUNDS}.`;
   if (checking) return 'Checking your fit…';
   if (locked) return 'Finish Chapter II to enter a clash, darling.';
-  if (!here) return `Tap ${{ lesson: 'Learn', piece: 'Wardrobe', enter: 'Clash', vote: 'Clash' }[step.key]} to go there.`;
-  return step.key === 'vote' ? voteLine : `${step.title} — ${step.line}`;
+  if (!here) return step.key === 'vote' ? 'Wardrobe done — tap Clash to try Practice Clash.' : `Tap ${{ lesson: 'Learn', piece: 'Wardrobe', enter: 'Clash', vote: 'Clash' }[step.key]} to go there.`;
+  return step.key === 'vote' ? voteLine : step.key === 'closet' ? step.line : `${step.title} — ${step.line}`;
 }
 
 function tutorialDoneBody() {
-  return `<span class="fit-eyebrow">TUTORIAL</span><h2 id="tutorial-done-title">You're in the game.</h2><p class="reward-gain">${sparkle()} Learn · Wardrobe · Judge · Enter · Streak</p><button class="button primary" data-action="close-modal">Keep playing ${I('Arrow', 16)}</button>`;
+  return `<span class="fit-eyebrow">TUTORIAL</span><h2 id="tutorial-done-title">You're in the game.</h2><p class="reward-gain">${sparkle()} Learn · Wardrobe · Streak · Judge · C.L.O.S.E.T. · Enter</p><button class="button primary" data-action="close-modal">Keep playing ${I('Arrow', 16)}</button>`;
 }
 
-export { CLASH_ROUNDS, TUTORIAL_CLASH, tutorialCommentScene, tutorialPair, STEPS, coachDialogue, coachDock, coachPlan, currentStep, readTutorial, saveTutorial, tutorialDoneBody, tutorialOn, duelDoneBody, duelStep, duelTutorialOn, duelUnlockBody, readDuelTutorial, saveDuelTutorial };
+export { CLASH_ROUNDS, TUTORIAL_CLASH, tutorialClashLocked, tutorialCommentScene, tutorialPair, STEPS, coachDialogue, coachDock, coachPlan, currentStep, readTutorial, saveTutorial, tutorialDoneBody, tutorialOn, duelDoneBody, duelStep, duelTutorialOn, duelUnlockBody, readDuelTutorial, saveDuelTutorial };
