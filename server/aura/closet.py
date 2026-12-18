@@ -329,18 +329,31 @@ def parse_voice_command(transcript: str) -> dict[str, Any]:
     if any(phrase in text for phrase in ("critique", "color harmony", "does this match", "judge my look", "ask closet")):
         return {"intent": "critic"}
 
+    def _match_page(t: str) -> str | None:
+        if any(w in t for w in ("leaderboard", "ranks", "ranking", "top picks", "hall of mirrors")):
+            return "Leaderboard"
+        if any(w in t for w in ("wardrobe", "archive", "my clothes", "closet page")):
+            return "Wardrobe"
+        if any(w in t for w in ("learn", "lesson", "school", "academy", "chapter", "exam", "study", "course")):
+            return "Learn"
+        if any(w in t for w in ("clash", "battle", "duel", "vote", "voting", "runway")):
+            return "Battle"
+        if any(w in t for w in ("profile", "my page", "diary", "streak", "trophy", "cabinet", "account")):
+            return "Profile"
+        return None
+
+    if any(phrase in text for phrase in ("go to ", "open ", "show me ", "switch to ", "take me to ", "bring me to ", "head to ")):
+        view = _match_page(text) or ("Profile" if " me " in f" {text} " else None)
+        if view:
+            return {"intent": "navigate", "view": view}
+
     mood = next((name for name, kws in VOICE_MOODS if any(kw in text for kw in kws)), None)
     if mood != "rainy-day" and any(word in text for word in ("weather", "forecast", "rain", "raining", "temperature", "cold outside", "hot outside", "umbrella")):
         return {"intent": "weather"}
-    if any(phrase in text for phrase in ("go to ", "open ", "show me ", "switch to ")):
-        if any(w in text for w in ("wardrobe", "archive")):
-            return {"intent": "navigate", "view": "Wardrobe"}
-        if any(w in text for w in ("learn", "lesson", "school", "academy")):
-            return {"intent": "navigate", "view": "Learn"}
-        if any(w in text for w in ("clash", "battle", "duel", "vote")):
-            return {"intent": "navigate", "view": "Battle"}
-        if any(w in text for w in ("profile", "me", "streak")):
-            return {"intent": "navigate", "view": "Profile"}
+
+    page_view = _match_page(text)
+    if page_view:
+        return {"intent": "navigate", "view": page_view}
 
     color = next((c for c in VOICE_COLORS if f" {c} " in f" {text} "), None)
     cat_text = text.replace("dress me", "style me")

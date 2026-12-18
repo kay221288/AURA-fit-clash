@@ -53,10 +53,11 @@ class DuelIn(BaseModel):
 async def create_duel(body: DuelIn, player: Player = Depends(current_player), db: Supabase = Depends(get_db)) -> dict:
     """Open a duel for 2 to 10 players (level 2, after Chapter I). Once full, its clock of ``hours`` starts."""
     await require_clash(db, player, "create a clash")
-    theme = clean_text(body.theme, 40).lower()
-    if theme not in DUEL_THEMES:
-        theme = "everyday"
-    title = theme_label(theme)
+    raw_theme = clean_text(body.theme, 40)
+    if not raw_theme:
+        raise HTTPException(422, "Enter a theme name for your clash.")
+    theme = raw_theme.lower()
+    title = theme_label(raw_theme)
     if body.hours not in rules.DUEL_HOURS:
         raise HTTPException(422, "Choose a clash length: 1h, 6h, 24h, 3 days or 7 days.")
     gender_scope = clean_text(body.gender_scope, 16).lower() or "all"

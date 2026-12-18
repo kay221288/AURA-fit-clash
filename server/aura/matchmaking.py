@@ -170,10 +170,11 @@ def challenge_order(challenges: Sequence[Mapping[str, Any]], lobby: Mapping[str,
 
 
 def add_practice(store: dict[str, Any], looks: Sequence[Mapping[str, str]] | None = None) -> None:
-    """With under two real duels to judge, offer practice pairs and the looks they use."""
+    """Offer practice pairs while under two real duels exist, or for a brand-new player's first practice clash."""
     from . import practice  # practice imports this module, so import it late
 
-    if len(store["matchups"]) >= 2:
+    first_timer = not store.get("votes") and not store.get("practiceVotes")
+    if len(store["matchups"]) >= 2 and not first_timer:
         store["practice"], store["practiceLooks"] = [], {}
         return
     looks = practice.load_manifest() if looks is None else looks
