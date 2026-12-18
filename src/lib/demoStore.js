@@ -246,6 +246,13 @@ function sampleGame() {
     outfits: [{ id: 'o0', name: 'Burgundy after hours', pieces: ['w0', 'w3', 'w4'], savedAt: Date.now() }],
     entries,
     matchups: [['e0', 'e1'], ['e2', 'e3'], ['e4', 'e5']].map(([left, right]) => ({ left, right, pairKey: `${left}:${right}` })),
+    practiceLooks: Object.fromEntries([['campus-001', 'Campus #1', 'Campus'], ['campus-002', 'Campus #2', 'Campus'], ['date-001', 'Date #1', 'Date'], ['date-002', 'Date #2', 'Date']]
+      .map(([id, title, event], index) => [id, { image: photo[index % 2], title, event }])),
+    practice: [
+      { left: 'campus-001', right: 'campus-002', pairKey: 'campus-001:campus-002', theme: 'Quad Walk' },
+      { left: 'date-001', right: 'date-002', pairKey: 'date-001:date-002', theme: 'Candlelight Table' },
+    ],
+    practiceVotes: [],
     leaderboard: entries.map((entry) => entry.id),
     leaderboardThemes: ['Night out', 'Office', 'Color story', 'Street style'],
     topPicks: ['e0', 'e2', 'e4'],

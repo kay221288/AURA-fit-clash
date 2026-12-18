@@ -75,8 +75,34 @@ export function createGuide({ drawn = !canCloset3D(), gasp = false } = {}) {
   const talk = make('p', 'coach-say');
   talk.innerHTML = '<span class="closet-name">C.L.O.S.E.T.</span> <span class="closet-line"></span>';
   rider.append(bot, talk);
-  // a tap on him: he flinches, wags, and has something to say (lib/closetDay.js)
-  rider.addEventListener('pointerdown', (event) => { event.preventDefault(); nudged = performance.now(); rider.dispatchEvent(new CustomEvent('closet-poked', { bubbles: true })); });
+  // tap him to poke; drag him to park him anywhere on screen while his arm still points at the target
+  let drag = null; let pinned = null;
+  const clampPos = (x, y) => {
+    const size = window.innerWidth < 700 ? 108 : 132;
+    return { x: Math.max(4, Math.min(window.innerWidth - size - 4, x)), y: Math.max(4, Math.min(window.innerHeight - size - 4, y)) };
+  };
+  rider.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    const cur = at || { x: 0, y: 0 };
+    drag = { id: event.pointerId, startX: event.clientX, startY: event.clientY, originX: cur.x, originY: cur.y, moved: false };
+  });
+  window.addEventListener('pointermove', (event) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const dx = event.clientX - drag.startX; const dy = event.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+    drag.moved = true;
+    rider.classList.add('is-dragging');
+    pinned = clampPos(drag.originX + dx, drag.originY + dy);
+    at = { ...pinned }; vel.x = 0; vel.y = 0; flying = false;
+  });
+  const endDrag = (event) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const wasDrag = drag.moved; drag = null;
+    rider.classList.remove('is-dragging');
+    if (!wasDrag) { nudged = performance.now(); rider.dispatchEvent(new CustomEvent('closet-poked', { bubbles: true })); }
+  };
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
   const arm = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   arm.setAttribute('class', 'coach-reach'); arm.setAttribute('aria-hidden', 'true');
   arm.innerHTML = ARM;
@@ -98,7 +124,9 @@ export function createGuide({ drawn = !canCloset3D(), gasp = false } = {}) {
     const size = w < 700 ? 108 : 132;
     const model = !drawn && modelReady();
     rider.classList.toggle('is-solid', model);
-    const spot = spotFor(aim, size, low, model);
+    const spot = pinned
+      ? { ...clampPos(pinned.x, pinned.y), tx: aim.left + aim.width / 2, ty: aim.top + aim.height / 2 }
+      : spotFor(aim, size, low, model);
     if (goal && Math.hypot(spot.tx - goal.tx, spot.ty - goal.ty) > 60) stretch = calm ? 1 : Math.min(stretch, 0.15); // a new thing to point at
     goal = spot;
     if (!shown) { // he flies up from the lower right
@@ -131,8 +159,10 @@ export function createGuide({ drawn = !canCloset3D(), gasp = false } = {}) {
     rider.style.width = rider.style.height = `${size}px`;
     rider.style.transform = `translate(${at.x}px, ${at.y}px)`;
     // his bubble stays on the screen, whichever side he is on
+    const floor = Math.min(window.innerHeight, ...[...document.querySelectorAll('.coach-dock, .mobile-tabbar')].map((bar) => bar.getBoundingClientRect().top || window.innerHeight));
     talk.style.left = `${Math.max(8, Math.min(w - 218, at.x + size / 2 - 105)) - at.x}px`;
-    talk.classList.toggle('is-below', at.y < 110 || aim.top + aim.height / 2 < at.y); // away from what he points at
+    const wantBelow = at.y < 110 || aim.top + aim.height / 2 < at.y;
+    talk.classList.toggle('is-below', wantBelow && at.y + size + 140 < floor); // never clip behind the bottom bar
 
     // he is drawn pointing left; mirror him when the target is to his right
     const mirrored = spot.tx > at.x + size / 2;
@@ -191,7 +221,7 @@ export function createGuide({ drawn = !canCloset3D(), gasp = false } = {}) {
     if (slot) slot.textContent = line || '';
     rider.classList.toggle('is-saying', Boolean(line));
   };
-  function leave() { if (shown) show(false); rider.classList.remove('is-saying'); goal = null; settled = false; coiled = 0; }
+  function leave() { if (shown) show(false); rider.classList.remove('is-saying', 'is-dragging'); goal = null; settled = false; coiled = 0; drag = null; pinned = null; }
   return { follow, leave, say };
 }
 

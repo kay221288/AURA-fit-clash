@@ -52,3 +52,32 @@ picture { display: contents; } /* a <picture> wrapper (AVIF with WebP fallback) 
 /* Phones narrower than 360px: the brand drops its subtitle so the top bar buttons keep their size. */
 @media(max-width:359px){.mobile-brand i{display:none}.topbar{padding:0 12px;gap:6px}}
 
+/* --- Login Gate & C.L.O.S.E.T. Story Intro --- */
+.auth-gate{min-height:100vh;display:grid;place-items:center;padding:24px}
+.auth-gate-card{width:min(100%,500px);padding:38px 32px;border:1px solid #ddc8bf;border-radius:var(--r-lg);background:var(--paper);box-shadow:var(--shadow-2);text-align:center}
+.auth-gate-bot{width:112px;margin:0 auto 14px;color:var(--crimson)}
+.auth-gate-card h1{font:500 32px/1.15 var(--font-display);margin:10px 0 24px;color:var(--ink)}
+.auth-gate-actions{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.auth-gate-actions .button{min-width:124px;min-height:44px}
+
+.auth-story{min-height:100vh;max-width:1040px;margin:auto;padding:28px 32px;display:grid;grid-template-columns:.95fr 1.05fr;align-items:center;gap:40px}
+.auth-story-stage{position:relative;height:560px;border-radius:var(--r-lg);overflow:hidden;border:1px solid #59353c;background:radial-gradient(circle at 50% 34%,#56252f,#241115 72%);display:grid;place-items:center;box-shadow:var(--shadow-2)}
+.auth-story-video,.auth-story-poster{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1}
+.auth-story-bot{width:150px;color:#f4d8c8;filter:drop-shadow(0 12px 24px rgba(0,0,0,.45))}
+.link-button.auth-story-skip{position:absolute;top:14px;right:14px;z-index:2;min-height:36px;padding:6px 14px;border-radius:999px;background:rgba(24,13,15,.78);color:#fff4ef;border:1px solid rgba(255,235,228,.3);text-decoration:none}
+.auth-story-card{display:flex;flex-direction:column;gap:14px}
+.auth-story-line{font:400 20px/1.5 var(--font-display);color:var(--ink);margin:0}
+.auth-story-nav{display:flex;gap:12px;margin-top:8px;flex-wrap:wrap}
+.auth-story-nav .button{min-height:44px}
+.auth-foot-links{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:10px}
+.auth-foot-links .auth-about,.auth-foot-links .auth-replay{margin-top:0}
+
+@media(max-width:700px){
+  .auth-gate{padding:16px}
+  .auth-gate-card{padding:28px 20px}
+  .auth-gate-card h1{font-size:26px}
+  .auth-story{grid-template-columns:1fr;padding:16px;gap:18px;align-content:center}
+  .auth-story-stage{height:300px}
+  .auth-story-line{font-size:17px}
+}
+

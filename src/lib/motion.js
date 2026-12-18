@@ -142,49 +142,31 @@ const PARTICLES = 8;
 // Elo expected score: how likely the crowd's ratings made this pick, before the vote.
 const forecast = (mine = 1000, theirs = 1000) => Math.round(100 / (1 + 10 ** ((theirs - mine) / 400)));
 
-// Returns { done, skip, undo }. `done` resolves after ~1.1s, or at once when skipped.
+// Returns { done, skip, undo }. `done` resolves after the red wax stamp lands (~0.75s), or at once when skipped.
 function crownBeat(stage, side) {
   const chosen = stage?.querySelector(side === 'left' ? '.duel-card-back' : '.duel-card-front');
   const other = stage?.querySelector(side === 'left' ? '.duel-card-front' : '.duel-card-back');
   if (!stage || !chosen) return { done: Promise.resolve(), skip() {}, undo() {} };
 
-  const rect = chosen.getBoundingClientRect();
-  const layer = document.createElement('div');
-  layer.className = 'crown-layer';
-  layer.setAttribute('aria-hidden', 'true');
-  layer.style.setProperty('--cx', `${rect.left + rect.width / 2}px`);
-  layer.style.setProperty('--cy', `${rect.top + 18}px`);
-  layer.innerHTML = `<span class="crown">${CROWN}</span>${'<i class="crown-spark"></i>'.repeat(PARTICLES)}`;
-  document.body.appendChild(layer);
   let finish;
   const done = new Promise((resolve) => { finish = resolve; });
   let tl = null;
-  const cleanup = () => { layer.remove(); };
-  // skipped before GSAP arrives: never build the timeline over the next pair
+  let timer = 0;
   let skipped = false;
-  const skip = () => { skipped = true; if (tl) tl.progress(1); else { cleanup(); finish(); } };
-  const undo = () => { skipped = true; tl?.kill(); cleanup(); if (other) other.style.cssText = ''; };
+  const skip = () => { skipped = true; clearTimeout(timer); if (tl) tl.progress(1); else finish(); };
+  const undo = () => { skipped = true; clearTimeout(timer); tl?.kill(); if (other) other.style.cssText = ''; };
 
   if (reduced()) {
-    layer.classList.add('is-still');
-    setTimeout(() => { cleanup(); finish(); }, 700);
+    timer = setTimeout(() => finish(), 500);
     return { done, skip, undo };
   }
   loadGsap().then(({ gsap }) => {
     if (skipped) return;
     const dir = side === 'left' ? -1 : 1;
-    const sparks = layer.querySelectorAll('.crown-spark');
-    // finish in a fresh task, so the next pair's render never lands inside GSAP's frame
-    tl = gsap.timeline({ onComplete: () => { cleanup(); setTimeout(finish); } });
+    tl = gsap.timeline({ onComplete: () => { setTimeout(finish); } });
     if (other) tl.to(other, { x: -dir * Math.max(window.innerWidth * 0.6, 320), rotation: -dir * 16, opacity: 0, duration: 0.5, ease: 'power2.in', transition: 'none' }, 0);
-    tl.fromTo(layer.querySelector('.crown'), { y: -72, scale: 1.24, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.42, ease: 'power3.out' }, 0.1);
-    tl.fromTo(sparks, { x: 0, y: 0, scale: 0.4, opacity: 1 }, {
-      x: (index) => Math.cos((index / PARTICLES) * Math.PI * 2) * (54 + (index % 3) * 14),
-      y: (index) => Math.sin((index / PARTICLES) * Math.PI * 2) * (40 + (index % 2) * 16),
-      scale: 1, opacity: 0, duration: 0.6, ease: 'power2.out',
-    }, 0.45);
-    tl.to({}, { duration: 0.1 });
-  }).catch(() => { cleanup(); finish(); });
+    tl.to({}, { duration: 0.72 }, 0);
+  }).catch(() => { finish(); });
   return { done, skip, undo };
 }
 

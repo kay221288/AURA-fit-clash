@@ -194,8 +194,9 @@
 /* C.L.O.S.E.T. the guide (lib/coachGuide.js): his rail, himself and the arm that stretches to the target. */
 .coach-guide, .coach-reach { position: fixed; z-index: 50; top: 0; left: 0; pointer-events: none; display: none; }
 .coach-guide.is-on, .coach-reach.is-on { display: block; }
-/* tap him and he talks back, like a character in a game */
-.coach-guide::after { content: ''; position: absolute; inset: 16%; border-radius: 50%; pointer-events: auto; cursor: pointer; }
+/* tap him and he talks back; drag him to park him anywhere on screen */
+.coach-guide::after { content: ''; position: absolute; inset: 16%; border-radius: 50%; pointer-events: auto; cursor: grab; touch-action: none; }
+.coach-guide.is-dragging::after { cursor: grabbing; }
 .coach-say { position: absolute; bottom: calc(100% - 6px); width: 210px; margin: 0; padding: 10px 14px 12px; border: 2px solid #d9ad52; border-radius: var(--r-md); background: var(--card); color: var(--wall-ink); box-shadow: 0 12px 20px rgba(66, 24, 14, .3); font-size: 14px; font-weight: 600; line-height: 1.35; display: none; }
 .coach-say.is-below { bottom: auto; top: calc(100% - 6px); }
 .coach-say .closet-name { display: block; margin-bottom: 2px; color: #6b4f42; }
