@@ -2,7 +2,7 @@ import { Idiomorph } from 'idiomorph';
 import { readLocation, urlFor } from './lib/router.js';
 import { enterDialog, leaveDialog, trapTab } from './lib/a11y.js';
 import { hideVeil, showVeil } from './lib/coachVeil.js';
-import { coachDialogue, coachDock, coachPlan, currentStep, duelStep, duelTutorialOn, readDuelTutorial, readTutorial, saveDuelTutorial, saveTutorial, tutorialOn } from './views/tutorial.js';
+import { CLASH_ROUNDS, coachDialogue, coachDock, coachPlan, currentStep, duelStep, duelTutorialOn, readDuelTutorial, readTutorial, saveDuelTutorial, saveTutorial, tutorialOn } from './views/tutorial.js';
 import { crownBeat, develop, flip, fly, flyAura, forecast, pointerEffects, reduced, touchTilt } from './lib/motion.js';
 import { hasSupabaseConfig, supabase } from './lib/supabase.js';
 import { api, apiBlob, loadAuraState, subscribeToAura } from './lib/api.js';
@@ -10,7 +10,7 @@ import { demoGrant, demoSplit, demoStore, isDemo } from './lib/demoStore.js';
 import { alreadyHere, arrive, dayAction, sendAway, wearLine } from './lib/closetDay.js';
 import { initTheme, nextMusic, playMenuVoice, prevMusic, speakClosetLine, stopMusic, toggleDarkMode, toggleMusic } from './lib/closetMenu.js';
 import { lookGreeting } from './lib/closetLooks.js';
-import { VOICE_REPLY, initVoiceCommands, pickStyledLook, showPill, toggleVoiceListening } from './lib/closetVoiceCmd.js';
+import { VOICE_REPLY, initVoiceCommands, pickStyledLook, showPill, toggleVoiceListening, voiceSupported } from './lib/closetVoiceCmd.js';
 import { loadWardrobeWeather, playWeatherAudio, toggleWeatherMute } from './lib/wardrobeWeather.js';
 import { syncWardrobeIdle } from './lib/wardrobeIdle.js';
 import { keptToday, playStamp, sealArt, sealFace } from './lib/seal.js';
@@ -32,6 +32,13 @@ import './room.css';
 import './phone.css';
 import './clash.css';
 import './moments.css';
+import './auth.css';
+import './verify.css';
+import { verifyPage, verifyPicker, verifyRack, verifySubmitHtml } from './views/verify.js';
+import { authContractView, authFormView, authGateView, authLoreView, nextAuthClosetLine, showAuthClosetLine } from './views/auth.js';
+import { attachSignaturePad } from './lib/signaturePad.js';
+import { startLoreSequence, stopLore } from './lib/lorePlayer.js';
+import CLOSET_LINES from './lib/closetLines.json';
 import { roomLayer, section, slideTo } from './views/room.js';
 import { initSwing, syncRailFocus } from './lib/swing.js';
 import { heroPhoto, heroPhotoAvif } from './lib/media.js';
@@ -42,12 +49,12 @@ import { clearShot, openMirror, snapMirror, syncMirror } from './lib/liveMirror.
 import { e, I, sparkle, avatar, levelOf, atTop } from './lib/ui.js';
 import { wardrobePage, wardrobeFloatingCloset } from './views/wardrobe.js';
 import { countdown } from './views/challenges.js';
-import { battlePage, getMatchup } from './views/battle.js';
+import { battlePage, clashHubButton, getMatchup } from './views/battle.js';
 import { leaderboardPage, historyPage } from './views/ranked.js';
 import { profilePage, flipCard, unflipCards } from './views/profile.js';
 import { learnPage } from './views/school.js';
 import { closetCallButton, closetCalled, closetForm, closetPicker, closetStage, rackReady } from './views/closet.js';
-import { RACK_MAX, demoScan, rackPieces } from './lib/closet.js';
+import { RACK_MAX, closetBot, demoScan, rackPieces } from './lib/closet.js';
 import { initSchool, loadLessons, schoolAction, schoolInput, schoolKey } from './lib/school.js';
 import { fitReport, renderModal } from './views/modals.js';
 import { COPY, calibrationAction, calibrationKey, calibrationOpen, initCalibration, startCalibration } from './views/calibration.js';
@@ -215,28 +222,61 @@ function openPendingSheet() {
   const name = S.pendingSheet; S.pendingSheet = ''; openSheet(name, null);
 }
 
+function maybePromptMic() {
+  if (S.micPrompted || S.voiceListening || S.modal || S.lesson || S.exam || calibrationOpen() || !S.user || !S.store || !S.oathSigned) return;
+  if (!voiceSupported()) return;
+  if (S.tutorialFor !== S.user.id) { S.tutorial = readTutorial(); S.duelTutorial = readDuelTutorial(); S.duelOffered = false; S.tutorialFor = S.user.id; }
+  // Never prompt before the clash tutorial is finished (including brand-new players whose tutorial hasn't started yet).
+  if (!S.tutorial.mode && S.store.tutorial?.current) return;
+  if (tutorialOn()) {
+    const step = currentStep();
+    if (step && ['lesson', 'piece', 'vote', 'enter'].includes(step.key)) return;
+  }
+  S.micPrompted = true;
+  S.modal = 'mic-prompt';
+}
+
 async function boot() {
-  if (RECOVERING) S.pendingSheet = 'new-password';
+  if (RECOVERING) { S.pendingSheet = 'new-password'; S.authStage = 'form'; }
   applyLocation();
+  const authParam = new URLSearchParams(location.search).get('auth');
+  const seedParam = new URLSearchParams(location.search).get('seed');
   const preview = isDemo ? demoStore() : null; // reads ?seed before the URL is tidied
-  if (new URLSearchParams(location.search).get('auth') === 'login') S.authMode = 'login'; // the landing page's Sign in link
+  if (authParam === 'login') { S.authMode = 'login'; S.authStage = 'form'; } // the landing page's Sign in link
+  if (authParam === 'signup') { S.authMode = 'signup'; S.authStage = 'form'; }
+  if (authParam === 'gate') { S.authStage = 'gate'; }
   history.replaceState(history.state, '', urlFor(S.view, S.modal, S.sheetId));
-  if (isDemo) { S.user = { id: 'demo-user', created_at: '2025-01-05T00:00:00.000Z' }; S.store = preview; const win = unseenWin(); if (win) { S.win = win; S.modal = 'win'; } render(); return; }
+  if (isDemo) {
+    S.store = preview;
+    if (authParam === 'gate' || authParam === 'signup' || authParam === 'login') { S.user = null; S.oathSigned = false; renderAuth(); return; }
+    S.user = { id: 'demo-user', created_at: '2025-01-05T00:00:00.000Z' };
+    if (authParam === 'contract') { S.oathSigned = false; S.oathSealing = false; renderContract(); return; }
+    S.oathSigned = true;
+    const win = unseenWin();
+    if (seedParam === 'levelup') {
+      S.reward = { from: 0, to: 35, gain: 40, won: false, levelUp: true, level: { level: 2, rank: 'Curator', into: 60, cost: 800 }, sources: ['Lesson'], unlocked: null };
+      S.modal = 'reward';
+    } else if (win) { S.win = win; S.modal = 'win'; }
+    else maybePromptMic();
+    render(); return;
+  }
   if (!hasSupabaseConfig) { renderAuth(); return; }
   const { data: { session } } = await supabase.auth.getSession();
   S.user = session?.user || null;
+  S.oathSigned = hasSignedOath(S.user);
   supabase.auth.onAuthStateChange((event, nextSession) => {
     const hadUser = Boolean(S.user);
     S.user = nextSession?.user || null;
+    S.oathSigned = hasSignedOath(S.user);
     // Back from a reset email: signed in by the link, so ask for the new password once the app is up.
     if (event === 'PASSWORD_RECOVERY') S.pendingSheet = 'new-password';
-    if (S.user && !hadUser) refresh().then(() => { subscribe(); openPendingSheet(); }).catch(showError);
+    if (S.user && !hadUser) refresh().then(() => { subscribe(); openPendingSheet(); maybePromptMic(); render(); }).catch(showError);
     else if (event === 'PASSWORD_RECOVERY') openPendingSheet();
-    else if (!S.user && hadUser) { S.store = null; S.commentPick = null; S.lastPick = null; S.modal = ''; S.opener = null; shownModal = ''; renderAuth(); }
+    else if (!S.user && hadUser) { S.store = null; S.oathSigned = false; S.oathSealing = false; S.micPrompted = false; S.commentPick = null; S.lastPick = null; S.modal = ''; S.opener = null; shownModal = ''; S.authStage = 'form'; renderAuth(); }
   });
   if (S.user) {
     try { await refresh(); } catch (error) { if (await sessionLost(error)) return; throw error; }
-    subscribe(); openPendingSheet();
+    subscribe(); openPendingSheet(); maybePromptMic(); render();
   } else renderAuth();
 }
 
@@ -244,7 +284,7 @@ async function boot() {
 // forget it on this device and show the sign-in page instead of a dead end.
 async function sessionLost(error) {
   if (error?.status !== 401 || isDemo || !supabase) return false;
-  S.user = null; S.store = null; S.modal = ''; S.opener = null; shownModal = '';
+  S.user = null; S.store = null; S.modal = ''; S.opener = null; shownModal = ''; S.authStage = 'form';
   await supabase.auth.signOut({ scope: 'local' }).catch(() => { });
   renderAuth();
   return true;
@@ -394,18 +434,23 @@ function openCalibration() {
 // After the quiz the tutorial starts: a player who finished it before, or has nothing left to learn, skips it.
 function startTutorialAfterQuiz() {
   if (S.tutorial.mode === 'on' || S.tutorial.mode === 'done' || !S.store.tutorial) return;
-  saveTutorial(S.store.tutorial.current ? { mode: 'on', skip: [], clash: 0, star: false } : { ...S.tutorial, mode: 'done' });
+  saveTutorial(S.store.tutorial.current ? { mode: 'on', skip: [], clash: 0, closet: false, star: false } : { ...S.tutorial, mode: 'done' });
 }
 
 function render() {
   if (!S.user || !S.store) { renderAuth(); return; }
-  if (S.tutorialFor !== S.user.id) { S.tutorial = readTutorial(); S.duelTutorial = readDuelTutorial(); S.duelOffered = false; S.tutorialFor = S.user.id; openCalibration(); }
+  if (!S.oathSigned) { renderContract(); return; }
+  if (S.tutorialFor !== S.user.id) { S.tutorial = readTutorial(); S.duelTutorial = readDuelTutorial(); S.duelOffered = false; S.tutorialFor = S.user.id; }
   // Locked pages wait for the unlock; a stale /battle or /wardrobe link lands on Learn without a Back bounce.
   if (!viewOpen(S.view)) { S.view = 'Learn'; history.replaceState(null, '', urlFor('Learn')); }
   if (S.modal || (S.view === 'Learn' && (S.lesson || S.exam))) S.closetCalled = false; // a sheet or a lesson takes over
   const firstPaint = !S.countersShown;
+  const verifying = S.modal === 'enter-challenge';
+  const verifyChallenge = verifying && S.challengeId
+    ? (S.store.challenges || []).find((row) => row.id === S.challengeId) || null
+    : null;
   // A new id per page means the page's nodes are new, so its entrance plays once; re-renders morph in place.
-  paint(`<div class="app-shell" data-section="${section()}">
+  paint(`<div class="app-shell${verifying ? ' is-verifying' : ''}" data-section="${section()}">
     <a class="skip-link" href="#main-content">Skip to content</a>
     ${roomLayer()}
     ${isPhone() ? '' : sidebar(firstPaint)}
@@ -414,8 +459,8 @@ function render() {
       <span class="mobile-brand">AURA <i>Fit &amp; Clash</i></span><div class="topbar-spacer"></div>
       <button class="spark-button" aria-label="Play a round" title="Play a round" data-view="Battle">${sparkle()}</button>
       <span class="avatar-wrap"><button class="avatar-button" data-action="profile" aria-label="Open profile, level ${levelOf(S.store).level}">${avatar(S.store.avatarPath, S.store.name)}</button><span class="level-pip" aria-hidden="true">${levelOf(S.store).level}</span></span>
-    </header><div class="content-wrap view-enter" id="page-${pageKey()}">${renderPage()}</div>${closetCallButton()}${closetCalled()}${S.view === 'Wardrobe' ? wardrobeFloatingCloset() : ''}${coachDock()}${mobileTabs()}</main>
-    ${fitNotices()}${S.modal ? renderModal() : ''}<div id="toast-region" aria-live="polite" data-keep></div>
+    </header><div class="content-wrap view-enter" id="page-${verifying ? 'verify' : pageKey()}">${verifying ? verifyPage(verifyChallenge) : renderPage()}</div>${!verifying && S.view === 'Battle' ? clashHubButton() : ''}${closetCallButton()}${closetCalled()}${!verifying && S.view === 'Wardrobe' ? wardrobeFloatingCloset() : ''}${coachDock()}${mobileTabs()}</main>
+    ${fitNotices()}${S.modal && !verifying ? renderModal() : ''}<div id="toast-region" aria-live="polite" data-keep></div>
   </div>`);
   afterRender();
   syncLamps();
@@ -508,6 +553,10 @@ function coachAfterRender() {
     setTimeout(() => { S.finishPending = false; if (!S.modal && S.store) openSheet('duel-done', null); }, 400);
     return;
   }
+  if (tutorialOn() && step?.key === 'closet' && !S.micPrompted && !S.modal) {
+    maybePromptMic();
+    if (S.modal === 'mic-prompt') { render(); return; }
+  }
   offerDuelTutorial();
   const plan = coachPlan(step);
   const holes = plan?.holes ? [...root.querySelectorAll(plan.holes)] : [];
@@ -585,22 +634,120 @@ function renderPage() {
   }
 }
 
+const STORY_ACTS = [
+  {
+    act: 'Act I — The Golden Age',
+    line: 'I am C.L.O.S.E.T., Patron of The Order of the Golden Eye. Before the world lost its eye for a silhouette, every icon you adored knelt here—wearing the Star Aura I poured into their seams.',
+  },
+  {
+    act: 'Act II — The Fall',
+    line: 'Then came the grey tide: algorithm clones, disposable rags, and careless haste. The world moved on—even my own worshippers forgot the altar that built them, leaving my Star Aura in embers.',
+  },
+  {
+    act: 'Act III — The Comeback',
+    line: 'A forgotten deity does not fade quietly. Four powers wake—Sight, Vault, Trial, Ascension. Every daily streak feeds my pulse; every Aura level you climb returns what was stolen. I train many. I crown one.',
+  },
+];
+
 function renderAuth() {
   hideVeil();
   clearShot(); // a snapshot never outlives its player
+  stopLore();
   if (!hasSupabaseConfig && !isDemo) {
     paint(`<main class="auth-shell"><section class="auth-screen setup-screen"><div class="auth-card"><h2>Connect Supabase to start.</h2><p>Copy <code>.env.example</code> to <code>.env.local</code>, add your project URL and publishable key, then restart the dev server.</p><div class="auth-demo-note">Previewing the interface only? Run with <code>VITE_DEMO=1</code>.</div></div></section></main>`);
     return;
   }
-  const login = S.authMode === 'login';
-  const field = (name, label, type, complete, hint) => `<label class="auth-field">${label}${type === 'password' ? '<span class="pw-wrap">' : ''}<input name="${name}" type="${type}" required autocomplete="${complete}" placeholder="${hint}" aria-describedby="err-${name}">${type === 'password' ? `<button type="button" class="pw-toggle" data-action="toggle-password" aria-pressed="false" aria-label="Show password">${I('Eye', 18)}</button></span>` : ''}<small class="field-error" id="err-${name}"></small></label>`;
-  const tab = (mode, label) => `<button type="button" role="tab" id="tab-${mode}" aria-controls="auth-panel" aria-selected="${S.authMode === mode}" tabindex="${S.authMode === mode ? 0 : -1}" class="${S.authMode === mode ? 'active' : ''}" data-auth-mode="${mode}">${label}</button>`;
-  const genderField = !login
-    ? `<fieldset class="length-chips auth-gender"><legend>Gender</legend>${[['female', 'Female'], ['male', 'Male'], ['unspecified', "Don't want to say"]].map(([val, label]) => `<label><input type="radio" name="gender" value="${val}" ${val === 'unspecified' ? 'checked' : ''}><span>${label}</span></label>`).join('')}</fieldset>`
-    : '';
-  paint(`<main class="auth-shell"><section class="auth-screen"><div class="auth-art"><div class="auth-portrait-placeholder" aria-hidden="true"><picture><source srcset="${heroPhotoAvif}" type="image/avif"><img class="auth-photo editorial" src="${heroPhoto}" alt="" width="1000" height="1400" fetchpriority="high" decoding="async"></picture><span>${sparkle()}</span></div><div class="auth-art-copy"><p role="heading" aria-level="1">BUILD A LOOK FROM CLOTHES YOU OWN.<br>ENTER A STYLE CHALLENGE. WIN THE VOTE.</p></div></div><div class="auth-card"><h2>${login ? 'Welcome back.' : 'Start your wardrobe.'}</h2><div class="auth-tabs" role="tablist" aria-label="Account">${tab('signup', 'Create account')}${tab('login', 'Sign in')}<span class="tab-ink" aria-hidden="true"></span></div><div id="auth-panel" role="tabpanel" aria-labelledby="tab-${S.authMode}"><form id="auth-form" class="form-stack" novalidate>${!login ? field('display_name', 'Your name', 'text', 'name', 'How should we call you?') : ''}${field('email', 'Email', 'email', 'email', 'you@example.com')}${field('password', 'Password', 'password', login ? 'current-password' : 'new-password', 'At least 8 characters')}${genderField}${login && SHOW_PASSWORD_RESET ? '<button type="button" class="link-button auth-forgot" data-action="auth-forgot">Forgot password?</button>' : ''}<div class="auth-error" id="auth-error" role="alert" hidden></div><button class="button primary auth-submit" type="submit">${login ? 'Sign in to AURA' : 'Create my AURA account'} ${I('Arrow', 15)}</button></form>${SHOW_LANDING ? '<a class="link-button auth-about" href="/about">What\'s AURA?</a>' : ''}</div></div></section></main>`);
-  placeTabInk();
+  if (S.authStage === 'gate') {
+    paint(authGateView());
+    return;
+  }
+  if (S.authStage === 'lore') {
+    paint(authLoreView());
+    startLoreSequence(root, {
+      onComplete: () => {
+        S.authStage = 'form';
+        S.authMode = 'signup';
+        renderAuth();
+      },
+    });
+    return;
+  }
+  paint(authFormView({ showPasswordReset: SHOW_PASSWORD_RESET, showLanding: SHOW_LANDING }));
 }
+
+const oathKey = (uid) => `aura-oath-signed:${uid}`;
+function hasSignedOath(user) {
+  if (!user) return false;
+  if (user.user_metadata?.oath_signed_at) return true;
+  try { return Boolean(localStorage.getItem(oathKey(user.id))); } catch { return false; }
+}
+function markOathSigned(user) {
+  if (!user) return;
+  const stamp = new Date().toISOString();
+  try { localStorage.setItem(oathKey(user.id), stamp); } catch { /* private mode */ }
+  if (!isDemo && supabase) supabase.auth.updateUser({ data: { oath_signed_at: stamp } }).catch(() => {});
+}
+
+function renderContract() {
+  hideVeil();
+  clearShot();
+  paint(authContractView());
+  const canvas = root.querySelector('#oath-signature-pad');
+  const area = root.querySelector('[data-sig-area]');
+  const clearBtn = root.querySelector('[data-action="clear-signature"]');
+  attachSignaturePad(canvas, {
+    onChange(signed) {
+      area?.classList.toggle('is-signed', signed);
+      if (clearBtn) clearBtn.hidden = !signed;
+    },
+    onDrawStart() {
+      if (!S.oathSealing) root.querySelector('[data-auth-bot] closet-3d')?.setAttribute('mood', 'ready');
+    },
+  });
+}
+
+function sealOath() {
+  if (S.oathSealing) return;
+  const canvas = root.querySelector('#oath-signature-pad');
+  if (!canvas?._sigPad?.isSigned()) {
+    shake(root.querySelector('[data-sig-area]'));
+    showAuthClosetLine(root, CLOSET_LINES.auth?.contract?.[0] || "Put your name on the parchment, darling. Ink doesn't bite.");
+    return;
+  }
+  S.oathSealing = true;
+  root.querySelector('[data-action="seal-oath"]')?.setAttribute('disabled', '');
+  const clearBtn = root.querySelector('[data-action="clear-signature"]');
+  if (clearBtn) clearBtn.hidden = true;
+  root.querySelector('.contract-frame')?.classList.add('is-stamping');
+  const ring = root.querySelector('[data-oath-ring]');
+  const seal = root.querySelector('[data-oath-seal]');
+  if (ring) { ring.hidden = false; ring.classList.add('is-stamped'); }
+  if (seal) { seal.hidden = false; seal.classList.add('is-stamped'); }
+  const bot = root.querySelector('[data-auth-bot] closet-3d');
+  if (bot) {
+    bot.setAttribute('mood', 'verified');
+    bot.performHabit?.('seal');
+  }
+  showAuthClosetLine(root, CLOSET_LINES.auth?.sealed?.[0] || 'Signed in ink, sealed in velvet. Welcome to the Order, darling.', { persist: true });
+  markOathSigned(S.user);
+  setTimeout(() => {
+    S.oathSigned = true;
+    S.oathSealing = false;
+    S.authClosetLine = '';
+    render();
+  }, reduced() ? 220 : 2100);
+}
+
+root.addEventListener('pointerdown', (event) => {
+  if (S.oathSealing || !event.target.closest?.('[data-auth-bot] closet-3d')) return;
+  const screen = root.querySelector('[data-auth-screen]')?.dataset.authScreen || 'login';
+  showAuthClosetLine(root, nextAuthClosetLine(screen));
+}, true);
+root.addEventListener('closet-offended', (event) => {
+  if (S.oathSealing || !event.target.closest?.('[data-auth-bot]')) return;
+  const lines = CLOSET_LINES.day?.offended || ['Unhand me. This velvet bruises.'];
+  showAuthClosetLine(root, lines[Math.floor(Math.random() * lines.length)]);
+});
 
 // One highlight slides to the chosen tab or chip, instead of each one switching on and off.
 function placeInk(group, active) {
@@ -679,17 +826,26 @@ async function authSubmit(event) {
   if (invalid.length) { invalid[0].focus(); shake(root.querySelector('.auth-card')); return; }
   root.querySelector('#auth-error').hidden = true;
   const form = new FormData(formNode); const button = formNode.querySelector('button[type=submit]');
-  button.disabled = true; button.textContent = 'One moment…';
+  button.disabled = true;
+  if (isDemo) {
+    S.user = { id: 'demo-user', created_at: new Date().toISOString() };
+    S.oathSigned = false; S.oathSealing = false;
+    renderContract();
+    return;
+  }
   try {
     const email = String(form.get('email')); const password = String(form.get('password'));
+    const rawAge = String(form.get('age') || '').trim();
+    const age = rawAge && Number.isFinite(Number(rawAge)) ? Math.max(13, Math.min(120, Math.round(Number(rawAge)))) : undefined;
+    const meta = { display_name: String(form.get('display_name') || '').trim(), gender: String(form.get('gender') || 'unspecified'), ...(age != null ? { age } : {}) };
     const result = S.authMode === 'login'
       ? await supabase.auth.signInWithPassword({ email, password })
-      : await supabase.auth.signUp({ email, password, options: { data: { display_name: String(form.get('display_name') || '').trim(), gender: String(form.get('gender') || 'unspecified') } } });
+      : await supabase.auth.signUp({ email, password, options: { data: meta } });
     if (result.error) throw result.error;
     if (S.authMode === 'signup' && !result.data.session) {
-      authMessage('Check your email to verify your account, then sign in.', 'note'); button.disabled = false; button.innerHTML = `Create my AURA account ${I('Arrow', 15)}`;
+      authMessage('Check your email to verify your account, then sign in.', 'note'); button.disabled = false;
     }
-  } catch (error) { authMessage(error.message || 'Could not sign in.'); button.disabled = false; button.innerHTML = `${S.authMode === 'login' ? 'Sign in to AURA' : 'Create my AURA account'} ${I('Arrow', 15)}`; }
+  } catch (error) { authMessage(error.message || 'Could not sign in.'); button.disabled = false; }
 }
 
 // Events are delegated from #root once, so morphing never needs to rebind.
@@ -725,6 +881,11 @@ root.addEventListener('click', (event) => {
     input.type = show ? 'text' : 'password'; node.setAttribute('aria-pressed', String(show)); node.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
   }
   else if (node.dataset.action === 'auth-forgot' && SHOW_PASSWORD_RESET) sendPasswordReset();
+  else if (node.dataset.action === 'gate-yes') { S.authStage = 'form'; S.authMode = 'login'; renderAuth(); }
+  else if (node.dataset.action === 'gate-no') { S.authStage = 'lore'; renderAuth(); }
+  else if (node.dataset.action === 'lore-skip') { stopLore(); S.authStage = 'form'; S.authMode = 'signup'; renderAuth(); }
+  else if (node.dataset.action === 'clear-signature') { root.querySelector('#oath-signature-pad')?._sigPad?.clear(); }
+  else if (node.dataset.action === 'seal-oath') { sealOath(); }
   else if (node.dataset.view) go(node.dataset.view);
   else if (node.dataset.modal) openSheet(node.dataset.modal, node, node.dataset.id || '');
   else if (node.dataset.filter) {
@@ -809,6 +970,26 @@ async function actionClick(event, node) {
     try { localStorage.setItem('aura-clash-gender', next); } catch { /* private mode */ }
     render(); return;
   }
+  if (action === 'wardrobe-search-toggle') {
+    S.wardrobeSearchOpen = !S.wardrobeSearchOpen;
+    if (!S.wardrobeSearchOpen) S.wardrobeQuery = '';
+    render();
+    if (S.wardrobeSearchOpen) root.querySelector('#wardrobe-search')?.focus();
+    return;
+  }
+  if (action === 'wardrobe-search-close') {
+    S.wardrobeSearchOpen = false;
+    S.wardrobeQuery = '';
+    render();
+    return;
+  }
+  if (action === 'mic-prompt-allow') {
+    S.micPrompted = true;
+    dismissSheet();
+    const on = toggleVoiceListening((msg) => toast(msg));
+    if (on) toast('Listening for "Hey CLOSET".');
+    return;
+  }
   if (action === 'mirror-open') { openMirror(render); return; }
   if (action === 'mirror-snap') { snapMirror(render); return; }
   if (action === 'mirror-retake') { clearShot(); openMirror(render); return; }
@@ -835,6 +1016,7 @@ async function actionClick(event, node) {
   }
   else if (action === 'tab-locked') toast(COPY.lockToast);
   else if (action === 'closet-call') {
+    if (tutorialOn() && currentStep()?.key === 'closet' && !S.tutorial.closet) saveTutorial({ ...S.tutorial, closet: true });
     S.closetMenuOpen = !S.closetMenuOpen;
     if (S.closetMenuOpen && !S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; arrive(); }
     render();
@@ -944,7 +1126,7 @@ async function actionClick(event, node) {
   else if (action === 'weather-refresh') loadWardrobeWeather(render, { force: true });
   else if (action === 'profile') go('Profile');
   else if (action === 'tutorial-start') {
-    saveTutorial({ mode: 'on', skip: [], clash: 0, star: false });
+    saveTutorial({ mode: 'on', skip: [], clash: 0, closet: false, star: false });
     const step = currentStep(); S.modal = '';
     if (location.search) history.replaceState(null, '', urlFor(S.view)); // a sheet opened from How to play
     if (step?.view) go(step.view); else render();
@@ -967,7 +1149,21 @@ async function actionClick(event, node) {
   }
   else if (action === 'vote-left') castVote(-1, node);
   else if (action === 'vote-right') castVote(1, node);
-  else if (action === 'enter-challenge') openSheet('enter-challenge', node, id);
+  else if (action === 'enter-challenge') { S.verifyPickOpen = false; openSheet('enter-challenge', node, id); }
+  else if (action === 'open-verify' || action === 'closet-menu-verify' || action === 'clash-hub-verify') { S.closetMenuOpen = false; S.clashHubOpen = false; S.verifyPickOpen = false; openSheet('enter-challenge', node, ''); }
+  else if (action === 'clash-hub-toggle') { S.closetMenuOpen = false; S.clashHubOpen = !S.clashHubOpen; render(); }
+  else if (action === 'clash-hub-leaderboard') { S.clashHubOpen = false; go('Leaderboard'); }
+  else if (action === 'verify-pick-clash') { S.verifyPickOpen = true; render(); }
+  else if (action === 'verify-picker-close') { S.verifyPickOpen = false; render(); }
+  else if (action === 'verify-select-clash') { S.challengeId = id; S.rackFor = id; S.verifyPickOpen = false; render(); }
+  else if (action === 'verify-close') { S.verifyPickOpen = false; closeSheet(); }
+  else if (action === 'verify-search-toggle') {
+    const box = node.closest('.verify-wardrobe');
+    if (box) {
+      box.classList.toggle('is-searching');
+      if (box.classList.contains('is-searching')) box.querySelector('#rack-search')?.focus();
+    }
+  }
   else if (action === 'share-challenge') shareChallenge(id);
   else if (action === 'watch-challenge') { S.focusChallenge = id; leaveTo('Battle'); }
   else if (action === 'fit-retry') { const job = S.fitJobs.find((row) => row.key === id); if (job) { if (S.modal) closeSheet(); runFitCheck(job); } }
@@ -1102,6 +1298,7 @@ let fitSeq = 0;
 function enterChallenge(event) {
   event.preventDefault();
   const formNode = event.target; const form = withoutEmptyFiles(new FormData(formNode));
+  if (!S.challengeId) { S.verifyPickOpen = true; render(); return; }
   if (!rackReady()) return; // the rack isn't a whole outfit yet: C.L.O.S.E.T. is already saying why
   const held = !form.get('worn_photo') && S.mirrorShot;
   if (held) form.set('worn_photo', held);
@@ -1173,21 +1370,14 @@ function paintCalled() {
   if (node) Idiomorph.morph(node, closetCalled(), { morphStyle: 'outerHTML' });
 }
 
-// Repaint only C.L.O.S.E.T.'s stage and the archive; the form is patched in place so the chosen selfie survives.
+// Repaint only the rack, wardrobe picker, and submit slot; the mirror file input stays untouched so the chosen selfie survives.
 function paintCloset() {
   const stage = root.querySelector('[data-closet]'); if (!stage) return;
-  Idiomorph.morph(stage, closetStage(), { morphStyle: 'outerHTML' });
+  Idiomorph.morph(stage, verifyRack(), { morphStyle: 'outerHTML' });
   const picker = root.querySelector('[data-closet-picker]');
-  if (picker) Idiomorph.morph(picker, closetPicker(), { morphStyle: 'outerHTML' });
-  const slot = root.querySelector('[data-closet-form-slot]'); if (!slot) return;
-  const form = slot.querySelector('form'); const verdict = S.closetScan?.verdict;
-  if (!form || verdict === 'verified' || verdict === 'entered') { slot.innerHTML = closetForm(S.challengeId); return; }
-  const ready = rackReady(); const busy = verdict === 'scanning';
-  form.querySelector('.closet-mirror')?.classList.toggle('is-locked', !ready);
-  form.querySelector('.closet-mirror')?.classList.toggle('is-bad', verdict === 'photo');
-  const input = form.querySelector('[name=worn_photo]'); if (input) input.disabled = !ready || busy;
-  const submit = form.querySelector('[type=submit]');
-  if (submit) { submit.disabled = !ready || busy; submit.innerHTML = busy ? 'Scanning…' : `Scan ${I('Arrow', 16)}`; }
+  if (picker) Idiomorph.morph(picker, verifyPicker(), { morphStyle: 'outerHTML' });
+  const slot = root.querySelector('[data-closet-form-slot]');
+  if (slot) slot.innerHTML = verifySubmitHtml(S.challengeId);
 }
 
 // A tap hangs a piece or takes it off; any change after a verdict clears the rouge so the player can try again.
@@ -1340,7 +1530,7 @@ async function castVote(direction) {
   const loser = direction < 0 ? pair.right : pair.left;
   const stage = root.querySelector('.duel-stage');
   root.querySelector(direction < 0 ? '.vote-no' : '.vote-yes')?.classList.add('is-firing');
-  if (stage) { stage.dataset.result = side; stage.dataset.drag = side; }
+  if (stage) { delete stage.dataset.armed; stage.dataset.result = side; }
   const origin = stage?.querySelector(side === 'left' ? '.duel-card-back' : '.duel-card-front')?.getBoundingClientRect();
   S.beat = crownBeat(stage, side);
   const stamp = S.beat.done;
@@ -1371,6 +1561,7 @@ async function castVote(direction) {
     const note = S.store.auraPoints > prevAura ? celebrate(S.store.auraPoints - prevAura, prevLevel, prevRefs) : '';
     await stamp;
     S.voteBusy = false; S.sessionPicks += 1; S.dealIn = true;
+    if (pair.practice && tutorialOn() && currentStep()?.key === 'vote') saveTutorial({ ...S.tutorial, clash: CLASH_ROUNDS });
     notePick(voteId, winner, demoSplit(forecast(winner.elo, loser.elo), S.sessionPicks));
     render(); focusComment();
     if (S.store.auraPoints > prevAura) flyAura(origin, auraTarget());
@@ -1382,10 +1573,11 @@ async function castVote(direction) {
   catch (error) {
     S.voteBusy = false;
     S.beat?.undo();
-    if (stage?.isConnected) { delete stage.dataset.result; stage.dataset.drag = 'none'; stage.style.removeProperty('--drag-x'); stage.style.removeProperty('--drag-n'); }
+    if (stage?.isConnected) { delete stage.dataset.result; delete stage.dataset.armed; }
     toast(error.message); return;
   }
   S.voteBusy = false; S.sessionPicks += 1; S.dealIn = true;
+  if (pair.practice && tutorialOn() && currentStep()?.key === 'vote') saveTutorial({ ...S.tutorial, clash: CLASH_ROUNDS });
   notePick(vote.id, winner, split);
   const before = S.store.auraPoints;
   // The pair is judged whatever happens next, so a failed or skipped reload can't offer it again.
@@ -1397,13 +1589,19 @@ async function castVote(direction) {
   if (S.store.auraPoints > before) flyAura(origin, auraTarget());
 }
 
-// Tap-only voting on the Clash mirrors; the enlarge icon opens the full-size zoom sheet instead.
+// Click-only voting on the Clash mirrors: 1st click glows, 2nd click on the same mirror chooses it.
 root.addEventListener('click', (event) => {
   const card = event.target.closest?.('.duel-stage .duel-card');
   if (!card || event.target.closest?.('button')) return;
   const stage = card.closest('.duel-stage');
   if (!stage || stage.classList.contains('waiting') || S.voteBusy) return;
-  castVote(card.dataset.side === 'back' ? -1 : 1);
+  const side = card.dataset.side === 'back' ? 'left' : 'right';
+  if (stage.dataset.armed !== side) {
+    stage.dataset.armed = side;
+    return;
+  }
+  delete stage.dataset.armed;
+  castVote(side === 'left' ? -1 : 1);
 });
 
 window.addEventListener('keydown', (event) => {
@@ -1505,12 +1703,13 @@ window.addEventListener('keydown', (event) => {
   if (S.modal) trapTab(event, root.querySelector('[role="dialog"]'));
   if (event.key !== 'Escape' || S.modal === 'calibrate') return; // the quiz has no way out but through
   if (S.modal) closeSheet();
-  else if (S.closetMenuOpen) { S.closetMenuOpen = false; render(); }
+  else if (S.closetMenuOpen || S.clashHubOpen) { S.closetMenuOpen = false; S.clashHubOpen = false; render(); }
   else if (S.closetCalled) dismissCloset();
   else unflipCards();
 });
 document.addEventListener('click', (event) => {
   if (S.closetMenuOpen && !event.target.closest?.('.closet-call-wrap')) { S.closetMenuOpen = false; render(); }
+  if (S.clashHubOpen && !event.target.closest?.('.clash-hub-wrap')) { S.clashHubOpen = false; render(); }
 });
 
 // Sending him away hands focus back to the button that called him.
@@ -1679,6 +1878,7 @@ function mirrorSecret(intent) {
 async function runVoiceCommand(cmd) {
   S.closetMenuOpen = false;
   if (!cmd) return;
+  if (tutorialOn() && currentStep()?.key === 'closet' && !S.tutorial.closet) saveTutorial({ ...S.tutorial, closet: true });
   if (cmd.intent === 'wake') {
     S.closetDay = null;
     S.closetGreet = lookGreeting() || { line: VOICE_REPLY.wake.line, face: VOICE_REPLY.wake.face };
@@ -1688,7 +1888,24 @@ async function runVoiceCommand(cmd) {
   }
   if (cmd.intent === 'dismiss') { if (S.closetCalled) sendAway(dismissCloset); return; }
   if ((cmd.intent === 'mirror' || cmd.intent === 'love') && mirrorSecretOpen()) { mirrorSecret(cmd.intent); return; }
-  if (cmd.intent === 'navigate' && cmd.view) { go(cmd.view); return; }
+  if (cmd.intent === 'navigate' && cmd.view) {
+    const NAV_GREET = {
+      Wardrobe: 'Your wardrobe, darling. What are we styling?',
+      Learn: 'Back to Style School, darling.',
+      Battle: 'Right to the Clash runway, darling.',
+      Leaderboard: 'Let’s see who’s leading the Hall of Mirrors.',
+      Profile: 'Your atelier profile, darling.',
+    };
+    const wasCalled = S.closetCalled;
+    S.closetCalled = true;
+    if (!wasCalled) S.closetTurn += 1;
+    await go(cmd.view);
+    S.closetCalled = true;
+    S.closetDay = null;
+    S.closetGreet = { line: NAV_GREET[cmd.view] || 'Right this way, darling.', face: 'ready' };
+    render();
+    return;
+  }
   if (cmd.intent === 'weather') {
     S.modal = 'weather-stylist';
     render();

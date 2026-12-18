@@ -1,0 +1,182 @@
+// Outfit Verification full-room view (Desktop Ref 1 & Phone Ref 2).
+// Preserves all existing rack, filter, selfie, and Gemini scan hooks ([data-closet], [data-closet-picker], [data-closet-form-slot]).
+import { S } from '../state.js';
+import { e, I } from '../lib/ui.js';
+import { RACK_MAX, rackBlocked, rackPieces } from '../lib/closet.js';
+import { FILTERS, found, matches } from './wardrobe.js';
+
+const CAMERA_HANGER_ICON = `<svg class="verify-mirror-icon" viewBox="0 0 48 36" width="44" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path d="M27 8.5a3.2 3.2 0 1 1 5.4 2.3l-1.8 1.5 9.8 6.8a1.4 1.4 0 0 1-.8 2.5H27"/>
+  <rect x="4" y="12" width="24" height="18" rx="3.2" fill="#efe6de"/>
+  <path d="M10 12l2-3.5h8L22 12"/>
+  <circle cx="16" cy="21" r="4.6"/>
+</svg>`;
+
+function openEnterableClashes() {
+  return (S.store?.challenges || []).filter((row) => row.status !== 'settled' && S.store?.lobby?.[row.id]?.canEnter !== false && !S.store?.lobby?.[row.id]?.entered);
+}
+
+function themeLabel(challenge) {
+  if (!challenge) return '';
+  const raw = String(challenge.theme || challenge.title || '').trim();
+  return raw ? raw[0].toUpperCase() + raw.slice(1) : '';
+}
+
+export function verifyRack(scan = S.closetScan) {
+  const pieces = rackPieces(S.rack, S.store.wardrobe || []);
+  const verdict = scan?.verdict || 'idle';
+  const locked = ['scanning', 'verified', 'entered'].includes(verdict);
+  const bad = new Set(verdict === 'mismatch' ? scan.slots || [] : []);
+  const totalSlots = Math.max(5, Math.min(RACK_MAX, pieces.length + 1));
+
+  const slots = Array.from({ length: totalSlots }, (_, index) => {
+    const piece = pieces[index];
+    const isNextAdd = !piece && index === pieces.length;
+    const state = piece
+      ? (bad.has(index) ? 'is-mismatch' : verdict === 'verified' ? 'is-ok' : 'is-filled')
+      : isNextAdd ? 'is-add' : 'is-empty';
+
+    const card = piece
+      ? `<button type="button" class="verify-card is-filled" data-action="rack-toggle" data-id="${e(piece.id)}" aria-label="Remove ${e(piece.name)} from rack" ${locked ? 'disabled' : ''}>
+          <span class="verify-card-img">${piece.image_url ? `<img src="${e(piece.image_url)}" alt="" loading="lazy" decoding="async">` : I('Wardrobe', 22)}</span>
+        </button>`
+      : isNextAdd
+        ? `<button type="button" class="verify-card is-add" data-action="closet-add" aria-label="Add piece to wardrobe" ${locked ? 'disabled' : ''}>
+            <span class="verify-plus" aria-hidden="true">+</span>
+            <span class="verify-add-label">Add piece</span>
+          </button>`
+        : `<button type="button" class="verify-card is-empty" data-action="closet-add" aria-label="Empty hanger slot" ${locked ? 'disabled' : ''}>
+            <span class="verify-plus" aria-hidden="true">+</span>
+          </button>`;
+
+    return `<li class="verify-slot ${state}">
+      <img class="verify-hanger" src="/room/hanger.webp" alt="" aria-hidden="true" draggable="false" data-no-develop>
+      ${card}
+    </li>`;
+  }).join('');
+
+  return `<div class="verify-rack-wrap" data-closet data-scan="${e(verdict)}">
+    <div class="verify-rail" aria-hidden="true"></div>
+    <ol class="verify-slots" aria-label="Outfit rack, ${pieces.length} of ${RACK_MAX} pieces">${slots}</ol>
+  </div>`;
+}
+
+export function verifyPicker() {
+  const wardrobe = S.store.wardrobe || [];
+  const full = S.rack.length >= RACK_MAX;
+  const query = S.rackQuery.trim().toLowerCase();
+  const shown = (item) => matches(item, S.rackCat) && found(item, query);
+
+  const cards = wardrobe.map((item) => {
+    const on = S.rack.includes(item.id);
+    const noPhoto = !item.image_url;
+    return `<button type="button" class="verify-w-card ${on ? 'is-on' : ''}" id="rack-${e(item.id)}" data-action="rack-toggle" data-id="${e(item.id)}" aria-pressed="${on}" aria-label="${e(item.name)}" ${noPhoto || (full && !on) ? 'disabled' : ''} ${shown(item) ? '' : 'hidden'}>
+      ${on ? `<span class="verify-check" aria-hidden="true">${I('Check', 11)}</span>` : ''}
+      <span class="verify-w-img">${item.image_url ? `<img src="${e(item.image_url)}" alt="" loading="lazy" decoding="async">` : I('Plus', 20)}</span>
+    </button>`;
+  }).join('');
+
+  const empty = !wardrobe.length
+    ? '<p class="verify-w-empty">No pieces yet. Tap + Add a piece.</p>'
+    : !wardrobe.some(shown)
+      ? '<p class="verify-w-empty" role="status">No matching pieces.</p>'
+      : '';
+
+  return `<div class="verify-w-grid" data-closet-picker>${cards}${empty}</div>`;
+}
+
+export function verifySubmitHtml(challengeId) {
+  const pieces = rackPieces(S.rack, S.store.wardrobe || []);
+  const ready = !rackBlocked(pieces.map((p) => p.category));
+  const verdict = S.closetScan?.verdict;
+  const busy = verdict === 'scanning';
+
+  if (verdict === 'verified' || verdict === 'entered') {
+    return `<button class="verify-cta" type="button" data-action="watch-challenge" data-id="${e(challengeId)}">Go to Battle ${I('Arrow', 16)}</button>`;
+  }
+  const note = S.closetScan?.line && verdict !== 'scanning'
+    ? `<p class="verify-status is-${e(verdict || 'note')}" role="status">${e(S.closetScan.line)}</p>`
+    : '';
+
+  return `<button class="verify-cta" type="submit" ${ready && !busy ? '' : 'disabled'}>${busy ? 'Scanning…' : `Run Fit-Check ${I('Arrow', 16)}`}</button>${note}`;
+}
+
+function verifyClashPickerModal() {
+  if (!S.verifyPickOpen) return '';
+  const clashes = openEnterableClashes();
+  const rows = clashes.map((c) => {
+    const active = c.id === S.challengeId;
+    const scope = c.gender_scope === 'male' ? 'Male' : c.gender_scope === 'female' ? 'Female' : 'All genders';
+    return `<button type="button" class="verify-clash-opt ${active ? 'is-active' : ''}" data-action="verify-select-clash" data-id="${e(c.id)}">
+      <strong>${e(themeLabel(c))}</strong>
+      <small>${e(scope)}${c.time ? ` · ${e(c.time)}` : ''}</small>
+    </button>`;
+  }).join('');
+  return `<div class="verify-picker-backdrop">
+    <div class="verify-picker-scrim" data-action="verify-picker-close" aria-hidden="true"></div>
+    <div class="verify-picker-dialog" role="dialog" aria-modal="true" aria-labelledby="verify-picker-h">
+      <div class="verify-picker-head">
+        <h2 id="verify-picker-h">Choose a Clash</h2>
+        <button type="button" class="verify-picker-x" data-action="verify-picker-close" aria-label="Close clash picker">${I('Close', 18)}</button>
+      </div>
+      <div class="verify-picker-list">${rows || '<p class="verify-picker-empty">No open clashes available right now.</p>'}</div>
+    </div>
+  </div>`;
+}
+
+export function verifyPage(challenge) {
+  const theme = themeLabel(challenge);
+  const heldShot = S.mirrorShot ? `<img src="${e(S.mirrorShotUrl)}" alt="">` : '';
+  const chips = FILTERS.map((name) => `<button type="button" class="verify-chip ${S.rackCat === name ? 'chosen' : ''}" data-action="rack-filter" data-id="${e(name)}" aria-pressed="${S.rackCat === name}">${e(name)}</button>`).join('');
+
+  return `<section class="verify-room" aria-label="Outfit Verification">
+    <header class="verify-header">
+      <button type="button" class="verify-plaque ${theme ? '' : 'is-empty'}" data-action="verify-pick-clash" aria-label="${theme ? `Theme: ${e(theme)}. Click to change clash` : 'Choose a clash to enter'}">
+        <span class="verify-plaque-title" id="verify-theme-title">${e(theme)}</span>
+      </button>
+      <button type="button" class="verify-close" data-action="verify-close" aria-label="Close outfit verification">${I('Close', 20)}</button>
+    </header>
+
+    <form class="verify-form" id="enter-challenge-form" data-closet-form>
+      <div class="verify-layout">
+        <div class="verify-rack-area">
+          ${verifyRack()}
+        </div>
+
+        <div class="verify-mirror-area">
+          <label class="verify-mirror closet-mirror" aria-label="Upload mirror selfie, head to toe">
+            <img class="verify-mirror-img" src="/room/verify-mirror.webp" alt="" aria-hidden="true" draggable="false" data-no-develop>
+            <span class="fit-shot" data-keep aria-hidden="true">${heldShot}</span>
+            <input type="file" name="worn_photo" ${S.mirrorShot ? '' : 'required'} accept="image/png,image/jpeg,image/webp">
+          </label>
+        </div>
+
+        <div class="verify-wardrobe-area">
+          <div class="verify-wardrobe">
+            <div class="verify-w-head">
+              <h2>My Wardrobe</h2>
+              <div class="verify-head-tools">
+                <label class="verify-search">
+                  ${I('Search', 14)}
+                  <span class="sr-only">Search your wardrobe</span>
+                  <input id="rack-search" type="search" placeholder="Search your wardrobe..." value="${e(S.rackQuery)}" autocomplete="off">
+                </label>
+                <button type="button" class="verify-search-toggle" data-action="verify-search-toggle" aria-label="Search wardrobe">${I('Search', 15)}</button>
+              </div>
+            </div>
+            <div class="verify-w-toolbar">
+              <div class="verify-chips" role="group" aria-label="Filter by category">${chips}</div>
+              <button type="button" class="verify-add-piece" data-action="closet-add">+ Add a piece</button>
+            </div>
+            ${verifyPicker()}
+          </div>
+
+          <div class="verify-cta-slot" data-closet-form-slot>
+            ${verifySubmitHtml(challenge?.id || S.challengeId)}
+          </div>
+        </div>
+      </div>
+    </form>
+    ${verifyClashPickerModal()}
+  </section>`;
+}

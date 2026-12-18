@@ -217,6 +217,9 @@ closet-3d { display: block; width: 100%; height: 100%; }
 }
 ::view-transition-group(closet-called), ::view-transition-old(closet-called), ::view-transition-new(closet-called) { animation: none; }
 .closet-called > * { pointer-events: auto; }
+.closet-called.is-placed { right: auto; bottom: auto; }
+.closet-called .closet-bot, .closet-called .closet-bubble { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.closet-called.is-dragging .closet-bot, .closet-called.is-dragging .closet-bubble { cursor: grabbing; }
 .closet-called .closet-bot { grid-area: bot; align-self: end; width: var(--bot); height: var(--bot); margin: 24px 0 0; transition: none; }
 .closet-called .closet-bot > closet-3d { filter: drop-shadow(0 12px 14px rgba(66, 24, 14, .35)); }
 .closet-called .closet-bubble { grid-area: bubble; align-self: end; background: var(--card); color: var(--wall-ink); box-shadow: 0 0 0 1px var(--card-edge), 0 12px 20px rgba(66, 24, 14, .22); }
@@ -244,6 +247,7 @@ closet-3d { display: block; width: 100%; height: 100%; }
 /* Phones: smaller, clear of the bottom bar, and the look he picks sits above him. */
 @media (max-width: 920px) {
   .closet-called { right: 6px; left: 6px; bottom: calc(var(--bar-h, 68px) + 14px); max-width: none; --bot: 140px; grid-template-columns: minmax(0, 1fr) 140px 44px; grid-template-areas: 'look look look' 'bubble bot close' 'dress bot mute'; grid-template-rows: auto 1fr auto; gap: 8px 6px; }
+  .closet-called.is-placed { right: auto; bottom: auto; width: calc(100vw - 12px); max-width: 378px; }
   .closet-day.is-look { width: auto; max-height: calc(100dvh - var(--bar-h, 68px) - 250px); }
 }
 /* On wide screens the top bar floats over the page, so he sits on a chip like the spark button. */

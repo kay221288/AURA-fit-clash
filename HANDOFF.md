@@ -1,3 +1,58 @@
+# HANDOFF: 2026-12-18, Sanctum Gate + Lore Cinema + Sign-In + Oath Contract + Outfit Verification UI Redesign
+
+*Overrides no older showcase-film boxes below (the 2026-12-14 showcase film handoff remains separate and untouched); supersedes prior auth/entry UI notes.*
+
+## 1. Goal
+Redesign the full onboarding and outfit verification flow using the owner's new Sanctum & gallery assets:
+1. **Minimal Black Gate → Lore Cinema → Sanctum Sign-In → Initiate Oath Contract** (interactive 3D `<closet-3d>`, fine-nib fountain-pen signature pad, red wax seal stamp animation, C.L.O.S.E.T. celebration animation, no post-login calibration questionnaire).
+2. **Full-room Outfit Verification page** (desktop `1400×791` & phone `390×844`) accessible via a **Verify Outfit** button on Clash, with clickable red leather theme plaque (empty when opened outside a clash, opens a Clash Picker dialog), swipeable wooden hanger rail, image-only wardrobe cards, desktop/phone search icon toggle, and floor-pinned standing brass arch mirror.
+
+## 2. Where we are right now
+- **All features implemented, built, and verified** (`npm test`: `813 passed, 1 xfailed`; `npm run build` clean; `graphify update .` current; headless Playwright checks passing on `1400×791` and `390×844` with zero horizontal overflow).
+- **Demo server** (`VITE_DEMO=1 npx vite --port 5250 --strictPort --host 127.0.0.1`) is running in the background for live preview:
+  - Gate + Lore: `http://127.0.0.1:5250/?auth=gate`
+  - Sign-In / Sign-Up: `http://127.0.0.1:5250/?auth=signup`
+  - Contract: `http://127.0.0.1:5250/?auth=contract`
+  - Clash + Verify Outfit: `http://127.0.0.1:5250/battle?seed&aura=600` (or `&sheet=enter-challenge`)
+- **Not yet tested against a live Supabase account, real phone, or physical camera** (verified in `VITE_DEMO=1` preview mode).
+- **Nothing committed or pushed** (per owner rule: commit only when asked).
+
+## 3. Files being worked on (including another session's uncommitted edits)
+- **This session's new files:**
+  - `scripts/prepare_auth_assets.py`
+  - `public/auth/` (`login-bg.webp`, `login-panel.webp`, `login-frame.webp`, `login-title.webp`, `login-button.webp`, `contract-paper.webp`, `wax-seal.webp`)
+  - `public/lore/` (`prelude.mp3`, `epilogue.mp3`, `lore.mp4`)
+  - `public/room/hanger.webp`, `public/room/verify-mirror.webp`
+  - `src/views/auth.js`, `src/auth.css`, `src/lib/signaturePad.js`, `src/lib/lorePlayer.js`
+  - `src/views/verify.js`, `src/verify.css`
+- **This session's modified files:**
+  - `src/app.js`, `src/state.js`, `src/views/battle.js`, `src/lib/closet3d.js`, `server/aura/stylist.py`, `src/lib/closetLines.json`, `HANDOFF.md`
+- **Other sessions' uncommitted edits (left untouched—do not include in our commits):**
+  - `server/aura/closet.py`, `server/aura/matchmaking.py`, `server/tests/test_closet.py`, `server/tests/test_practice.py`, `src/clash.css`, `src/game.css`, `src/lib/closetVoiceCmd.js`, `src/lib/coachGuide.js`, `src/lib/demoStore.js`, `src/moments.css`, `src/phone.css`, `src/room.css`, `src/styles.css`, `src/views/modals.js`, `src/views/school.js`, `src/views/tutorial.js`, `src/views/wardrobe.js`
+  - Untracked: `.rgignore`, `.vscode/`, `REPO_MAP.md`, `blender/`, `docs/archive/`, `graphify-out/`, `lessons/*PROMPTS.md`, `public/audio/music/*.m4a`
+
+## 4. What changed
+- **Gate & Lore Cinema (`src/lib/lorePlayer.js`, `src/views/auth.js`, `src/auth.css`):** Minimal pure-black gate asking *"Do you know The Order of the Golden Eye?"* (**Yes** → Sign-In; **No** → black-screen prelude audio + timed typewriter → 0.5s pause → auto-play `/lore/lore.mp4` → black-screen epilogue audio + timed typewriter → Sign-In; Skip button throughout).
+- **Sanctum Sign-In & Oath Contract (`src/views/auth.js`, `src/auth.css`, `src/lib/signaturePad.js`, `src/lib/closet3d.js`, `server/aura/stylist.py`):**
+  - Translucent dark-brown login box with hollow gold corner filigree (`login-frame.webp`), responsive 2-col desktop / 1-col phone fields (`NAME`, `GENDER`, `EMAIL`, `AGE`, `PASSWORD`), and unclipped interactive 3D `<closet-3d>` (`aspect-ratio: 1.15`) with camp speech bubbles (`AUTH_LINES` in `stylist.py`, marked `pendingVoice`).
+  - Post-sign-in parchment contract with expanded fine-nib fountain-pen canvas (`0.75–1.85px` strokes that cross box borders freely), hidden-until-clicked red wax seal with physical slam + impact ring, and `<closet-3d>` `seal` celebration animation (`verified` eye + applause + spin) before entering AURA directly (post-login calibration quiz auto-open removed in `src/app.js`).
+  - Oath completion persisted via Supabase `user_metadata.oath_signed_at` + `localStorage` fallback.
+- **Outfit Verification Page (`src/views/verify.js`, `src/verify.css`, `src/views/battle.js`, `src/app.js`):**
+  - Added **Verify Outfit** button on Clash (`data-action="open-verify"`).
+  - Full-room non-scrolling (`100dvh`, `overflow: hidden`) verification layout layered in front of `.room-front` (`z-index: 21`), with clickable leather theme plaque (`/room/board.webp`, theme name only; empty when opened outside a clash, opens Clash Picker dialog), single-row swipeable hanger rail (brass hooks in front of rail, image-only shorter cards), image-only `My Wardrobe` cards with click-to-open search toggle on both desktop & phone, Apple HIG `Run Fit-Check →` sizing (`44px` phone / `48px` desktop) strictly above the floor, and floor-pinned standing brass mirror (`/room/verify-mirror.webp`).
+
+## 5. What was tried but failed
+- `backdrop-filter: blur(4px)` on `.sanctum-panel::before` stalled Chromium SwiftShader WebGL compositing for 30s+; removed in favor of crisp `rgba(26, 14, 9, 0.62)`.
+- Calling `playStamp()` with no arguments in `sealOath()` threw a TypeError (it expects the sidebar `.streak-seal` DOM node); replaced with dedicated CSS `wax-stamp-slam` + `wax-stamp-ring` animations.
+- `onclick="event.stopPropagation()"` on `.verify-picker-dialog` blocked delegated `root` click events for Clash Picker options; replaced with a sibling `.verify-picker-scrim` backdrop.
+
+## 6. What comes next
+- Owner review of the final Outfit Verification layout (especially the clickable plaque Clash Picker and image-only wardrobe cards) in the live demo.
+- When the owner asks to commit/PR: commit only this session's explicit file paths (leaving other sessions' uncommitted files untouched) and check Python share stays >= 48%.
+- Optional future work: record Higgsfield voice clips for `AUTH_LINES` in `server/aura/stylist.py` and remove them from `pendingVoice`, and verify live Supabase signup + `user_metadata.oath_signed_at` on a real account/phone.
+
+---
+
 # HANDOFF: 2026-12-14, AURA showcase film v10 (built) + the voice-stylist rework (decided, NOT STARTED)
 
 ## Goal

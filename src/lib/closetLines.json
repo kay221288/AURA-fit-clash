@@ -185,6 +185,20 @@
       "Rude. I had more."
     ]
   },
+  "auth": {
+    "login": [
+      "Careful with the porcelain, darling. Sign in first.",
+      "The Order judges silhouettes, not shyness. Step up.",
+      "Yes, I am watching you type. Spell it with conviction."
+    ],
+    "contract": [
+      "Put your name on the parchment, darling. Ink doesn't bite.",
+      "Sign the oath. My rack is waiting."
+    ],
+    "sealed": [
+      "Signed in ink, sealed in velvet. Welcome to the Order, darling."
+    ]
+  },
   "pendingVoice": [
     "I am already right here, darling. Open your eyes.",
     "You called? I haven't moved an inch.",
@@ -196,6 +210,12 @@
     "Rain is coming and you're missing rain gear. Add a coat or shoes, darling.",
     "A downpour with no outerwear? Couture does not survive soggy.",
     "I checked the sky, darling, and your wardrobe has nothing to wear for it.",
-    "The forecast is ready. Your wardrobe is not. Add a piece."
+    "The forecast is ready. Your wardrobe is not. Add a piece.",
+    "Careful with the porcelain, darling. Sign in first.",
+    "The Order judges silhouettes, not shyness. Step up.",
+    "Yes, I am watching you type. Spell it with conviction.",
+    "Put your name on the parchment, darling. Ink doesn't bite.",
+    "Sign the oath. My rack is waiting.",
+    "Signed in ink, sealed in velvet. Welcome to the Order, darling."
   ]
 }

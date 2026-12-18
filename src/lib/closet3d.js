@@ -277,7 +277,7 @@ const targets = (name, reaching = false) => {
 };
 
 // ---- habits and reactions: what he does with himself (never under reduced motion) ----
-const ACTS = { polish: 2.6, tie: 1.8, twirl: 1.4, preen: 2.4, inspect: 2.2, swatch: 2.6, loupe: 2.4, tape: 2.5, rack: 3.8, gasp: 1, clap: 2.4, offended: 2.8 };
+const ACTS = { polish: 2.6, tie: 1.8, twirl: 1.4, preen: 2.4, inspect: 2.2, swatch: 2.6, loupe: 2.4, tape: 2.5, rack: 3.8, gasp: 1, clap: 2.4, seal: 2.2, offended: 2.8 };
 const HABITS = ['rack', 'swatch', 'loupe', 'tape', 'polish', 'tie', 'twirl', 'preen'];
 const NAP = 60; // quiet seconds before he dozes
 let stirred = 0; // when the player last tapped, typed or scrolled
@@ -301,7 +301,7 @@ function behave(s, mood, reach, time, dt) {
     if (!s.next) s.next = time + 5 + Math.random() * 12;
     else if (time > s.next) { const habits = model ? [...HABITS, 'preen'] : HABITS; s.next = 0; start(s, habits[Math.floor(Math.random() * habits.length)]); }
   }
-  return s.act === 'offended' ? 'mismatch' : dozing ? 'idle' : mood;
+  return s.act === 'offended' ? 'mismatch' : s.act === 'seal' ? 'verified' : dozing ? 'idle' : mood;
 }
 
 // Bends the target pose. His left hand's points start at 18 (0 shoulder, 1 elbow); the right's at 57.
@@ -338,13 +338,18 @@ function perform(goal, s, reach) {
     move(LEFT.chest.flat(), -0.32 + scan * 0.24, 0.06 + Math.sin(t * 10) * 0.03);
     goal[7] += 0.03 * ease; // focused brow while flipping through outfits
   }
-  if (s.act === 'clap') {
-    const near = ease * 0.19 * (0.5 - 0.5 * Math.cos(t * 8));
+  if (s.act === 'clap' || s.act === 'seal') {
+    const near = ease * 0.19 * (0.5 - 0.5 * Math.cos(t * (s.act === 'seal' ? 10 : 8)));
     for (let i = 6; i < 39; i += 3) { goal[18 + i] += near; goal[57 + i] -= near; }
+    if (s.act === 'seal') goal[7] += 0.045 * ease;
   }
 }
 
-const twirl = (s) => { if (s.act !== 'twirl') return 0; const p = s.t / ACTS.twirl; return p * p * (3 - 2 * p) * Math.PI * 4; };
+const twirl = (s) => {
+  if (s.act === 'twirl') { const p = s.t / ACTS.twirl; return p * p * (3 - 2 * p) * Math.PI * 4; }
+  if (s.act === 'seal') { const p = Math.min(1, s.t / (ACTS.seal * 0.62)); return p * p * (3 - 2 * p) * Math.PI * 2; }
+  return 0;
+};
 
 // ---- shared renderer ----
 let R = null;

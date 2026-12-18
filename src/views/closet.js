@@ -59,6 +59,7 @@ const MENU_ICONS = {
   diary: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',
   music: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
   dark: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
+  verify: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 7v6c0 5 3.4 7.7 8 9 4.6-1.3 8-4 8-9V7l-8-4Z"/><path d="m9 12 2 2 4-4"/></svg>',
   voice: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5 10.5a7 7 0 0 0 14 0M12 17.5v4M8.5 21.5h7"/></svg>',
 };
 
@@ -70,9 +71,9 @@ export const closetCallButton = () => {
   const awake = Boolean(S.voiceAwake);
   const playingMusic = S.musicTrack >= 0;
   const item = (key, label, pressed = null, i = 0) => `<button type="button" class="closet-menu-item${pressed ? ' is-on' : ''}" role="menuitem" style="--i:${i}" data-action="closet-menu-${key}"${pressed != null ? ` aria-pressed="${pressed}"` : ''}>${MENU_ICONS[key]}<span>${label}</span></button>`;
-  const voiceItem = voiceSupported() ? item('voice', listening ? 'Hey CLOSET: On' : 'Hey CLOSET', listening, 7) : '';
+  const voiceItem = voiceSupported() ? item('voice', listening ? 'Hey CLOSET: On' : 'Hey CLOSET', listening, 8) : '';
   const pill = S.voiceHeard ? `<span class="closet-voice-pill" role="status">“${e(S.voiceHeard)}”</span>` : awake ? '<span class="closet-voice-pill is-awake" role="status">Listening…</span>' : '';
-  return `<div class="closet-call-wrap${open ? ' is-open' : ''}${listening ? ' is-listening' : ''}${awake ? ' is-awake' : ''}${playingMusic ? ' is-playing-music' : ''}">${pill}<button type="button" class="closet-call" data-action="closet-call" aria-label="C.L.O.S.E.T. menu" title="C.L.O.S.E.T." aria-haspopup="menu" aria-expanded="${open}"><img src="/room/robot-button.webp" alt="" width="52" height="53" draggable="false" data-no-develop></button><div class="closet-menu" role="menu" aria-label="C.L.O.S.E.T. controls"${open ? '' : ' hidden'}>${item('weather', 'Weather', null, 0)}${item('dress', 'Dress me', null, 1)}${item('audit', 'Audit closet', null, 2)}${item('critic', 'Color critic', Boolean(S.criticMode), 3)}${item('diary', 'Style diary', null, 4)}${item('music', 'Music', playingMusic, 5)}${item('dark', 'Dark mode', Boolean(S.darkMode), 6)}${voiceItem}</div></div>`;
+  return `<div class="closet-call-wrap${open ? ' is-open' : ''}${listening ? ' is-listening' : ''}${awake ? ' is-awake' : ''}${playingMusic ? ' is-playing-music' : ''}">${pill}<button type="button" class="closet-call" data-action="closet-call" aria-label="C.L.O.S.E.T. menu" title="C.L.O.S.E.T." aria-haspopup="menu" aria-expanded="${open}"><img src="/room/robot-button.webp" alt="" width="52" height="53" draggable="false" data-no-develop></button><div class="closet-menu" role="menu" aria-label="C.L.O.S.E.T. controls"${open ? '' : ' hidden'}>${item('weather', 'Weather', null, 0)}${item('dress', 'Dress me', null, 1)}${item('audit', 'Audit closet', null, 2)}${item('critic', 'Color critic', Boolean(S.criticMode), 3)}${item('diary', 'Style diary', null, 4)}${item('music', 'Music', playingMusic, 5)}${item('dark', 'Dark mode', Boolean(S.darkMode), 6)}${item('verify', 'Verify outfit', null, 7)}${voiceItem}</div></div>`;
 };
 
 // C.L.O.S.E.T. when called, outside the entry sheet. The live region stays in the page while he
@@ -87,7 +88,9 @@ export function closetCalled() {
   const line = S.closetCalled ? S.closetDay?.line || S.closetGreet?.line || callLine(S.view, S.closetTurn) : '';
   const hop = S.closetHop ? ` is-hop-${S.closetHop}` : '';
   const home = S.view === 'Wardrobe' ? ' is-on-wardrobe' : '';
-  const panel = line ? `<div class="closet-called${hop}${home}" data-turn="${S.closetTurn}"><span class="closet-swoop-rail" aria-hidden="true"></span><div class="closet-bot">${bot(S.closetGreet?.face || 'idle', 'called')}</div><p class="closet-bubble"><span class="closet-name">C.L.O.S.E.T.</span><span class="closet-line" aria-hidden="true">${e(line)}</span></p><button type="button" class="closet-dismiss" data-action="closet-dismiss" aria-label="Send C.L.O.S.E.T. away">${I('Close', 16)}</button>${muteButton()}${dayPanel()}</div>` : '';
+  const placed = S.closetPos ? ' is-placed' : '';
+  const posStyle = S.closetPos ? ` style="left:${Math.round(S.closetPos.left)}px;top:${Math.round(S.closetPos.top)}px"` : '';
+  const panel = line ? `<div class="closet-called${hop}${home}${placed}" data-turn="${S.closetTurn}"${posStyle}><span class="closet-swoop-rail" aria-hidden="true"></span><div class="closet-bot">${bot(S.closetGreet?.face || 'idle', 'called')}</div><p class="closet-bubble"><span class="closet-name">C.L.O.S.E.T.</span><span class="closet-line" aria-hidden="true">${e(line)}</span></p><button type="button" class="closet-dismiss" data-action="closet-dismiss" aria-label="Send C.L.O.S.E.T. away">${I('Close', 16)}</button>${muteButton()}${dayPanel()}</div>` : '';
   return `<div class="closet-summon"><span class="closet-said" role="status">${e(line)}</span>${panel}</div>`;
 }
 
