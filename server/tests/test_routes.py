@@ -448,11 +448,12 @@ def test_nul_characters_never_reach_the_database(client, supabase):
 
 def test_duel_theme_falls_back_to_everyday(client, supabase):
     rpc = supabase.post(f"{REST}/rpc/aura_create_duel").mock(return_value=httpx.Response(200, json={"id": "c1"}))
-    assert client.post("/api/challenges", headers=AUTH, json={"title": "  Me   vs You ", "theme": "bogus"}).status_code == 200
+    assert client.post("/api/challenges", headers=AUTH, json={"title": "  Me   vs You ", "theme": "  vintage   denim "}).status_code == 200
     args = body_of(rpc)
-    assert args["p_title"] == "Everyday" and args["p_theme"] == "everyday"
+    assert args["p_title"] == "Vintage denim" and args["p_theme"] == "vintage denim"
     assert args["p_max_entries"] == 2  # a 1v1 unless the creator lets more in
     assert args["p_duration_hours"] == 24  # the clock starts once the duel is full
+    assert client.post("/api/challenges", headers=AUTH, json={"title": "Go", "theme": "   "}).status_code == 422
     client.post("/api/challenges", headers=AUTH, json={"title": "Go", "theme": "Night Out"})
     assert body_of(rpc)["p_theme"] == "night out"
 

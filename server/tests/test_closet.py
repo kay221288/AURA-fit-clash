@@ -168,6 +168,11 @@ def test_voice_parser_moods_audit_history_and_dj():
     assert closet.parse_voice_command("hey closet repeat offender") == {"intent": "history", "mode": "repeat"}
     assert closet.parse_voice_command("hey closet comeback look") == {"intent": "history", "mode": "comeback"}
     assert closet.parse_voice_command("hey closet critique my look") == {"intent": "critic"}
+    assert closet.parse_voice_command("hey closet tell me about the clash") == {"intent": "navigate", "view": "Battle"}
+    assert closet.parse_voice_command("hey closet i want to do a lesson") == {"intent": "navigate", "view": "Learn"}
+    assert closet.parse_voice_command("hey closet check my wardrobe") == {"intent": "navigate", "view": "Wardrobe"}
+    assert closet.parse_voice_command("hey closet what is my streak") == {"intent": "navigate", "view": "Profile"}
+    assert closet.parse_voice_command("hey closet leaderboard") == {"intent": "navigate", "view": "Leaderboard"}
 
 
 def test_style_for_mood_capsule_audit_and_history():

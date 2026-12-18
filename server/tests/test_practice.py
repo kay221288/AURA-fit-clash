@@ -83,9 +83,14 @@ def test_add_practice_only_below_two_real_duels():
     assert store["practice"] and set(store["practiceLooks"]) <= set(EVENT)
     look = store["practiceLooks"]["campus-001"]
     assert look["image"].endswith("/campus-001.webp") and look["title"] == "Campus #1" and look["event"] == "Campus"
-    busy = {"userId": "player-1", "matchups": [{}, {}], "practiceVotes": []}
+    # A returning player (already voted) does not get practice looks when 2+ real duels exist
+    busy = {"userId": "player-1", "matchups": [{}, {}], "votes": ["a:b"], "practiceVotes": []}
     add_practice(busy, LOOKS)
     assert busy["practice"] == [] and busy["practiceLooks"] == {}
+    # A brand-new player (0 votes, 0 practice votes) still gets practice looks for the tutorial
+    fresh = {"userId": "player-2", "matchups": [{}, {}], "votes": [], "practiceVotes": []}
+    add_practice(fresh, LOOKS)
+    assert fresh["practice"] and fresh["practiceLooks"]
 
 
 def test_image_url_uses_base_url_when_configured():
