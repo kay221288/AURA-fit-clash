@@ -449,7 +449,7 @@ function render() {
       <span class="mobile-brand">AURA <i>Fit &amp; Clash</i></span><div class="topbar-spacer"></div>
       <button class="spark-button" aria-label="Play a round" title="Play a round" data-view="Battle">${sparkle()}</button>
       <span class="avatar-wrap"><button class="avatar-button" data-action="profile" aria-label="Open profile, level ${levelOf(S.store).level}">${avatar(S.store.avatarPath, S.store.name)}</button><span class="level-pip" aria-hidden="true">${levelOf(S.store).level}</span></span>
-    </header><div class="content-wrap view-enter" id="page-${verifying ? 'verify' : pageKey()}">${verifying ? verifyPage(verifyChallenge) : renderPage()}</div>${!verifying && S.view === 'Battle' ? clashHubButton() : ''}${closetCallButton()}${closetCalled()}${!verifying && S.view === 'Wardrobe' ? wardrobeFloatingCloset() : ''}${coachDock()}${mobileTabs()}</main>
+    </header><div class="content-wrap view-enter" id="page-${verifying ? 'verify' : pageKey()}">${verifying ? verifyPage(verifyChallenge) : renderPage()}</div>${!verifying && S.view === 'Battle' ? clashHubButton() : ''}${closetCallButton()}${closetCalled()}${!verifying && S.view === 'Wardrobe' && !isPhone() ? wardrobeFloatingCloset() : ''}${coachDock()}${mobileTabs()}</main>
     ${fitNotices()}${S.modal && !verifying ? renderModal() : ''}<div id="toast-region" aria-live="polite" data-keep></div>
   </div>`);
   afterRender();
@@ -587,7 +587,7 @@ function sidebar(firstPaint = false) {
     if (locked) return `<button class="nav-item is-locked" data-action="tab-locked" aria-disabled="true" aria-label="${e(COPY.lockedLabel(name))}">${I(label, 23)}<span>${name}</span>${badge}</button>`;
     return `<button class="nav-item ${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 23)}<span>${name}</span></button>`;
   }).join('');
-  return `<aside id="side-menu" class="sidebar ${firstPaint ? 'is-first' : ''}"><button class="brand-mark" data-view="Learn"><span>AURA:</span><em>Fit &amp; Clash</em></button>${streakSeal(S.store.streak || 0)}<nav class="side-nav" aria-label="Main navigation">${nav}</nav>${auraMeter()}<div class="sidebar-bottom"><button data-modal="how-to">${I('Help', 17)} How to play</button><button data-modal="sign-out">${I('Profile', 17)} Sign out</button></div></aside>`;
+  return `<aside id="side-menu" class="sidebar ${firstPaint ? 'is-first' : ''}">${streakSeal(S.store.streak || 0)}<nav class="side-nav" aria-label="Main navigation">${nav}</nav>${auraMeter()}<div class="sidebar-bottom"><button data-modal="how-to">${I('Help', 17)} How to play</button><button data-modal="sign-out">${I('Profile', 17)} Sign out</button></div></aside>`;
 }
 
 // The Wardrobe is a locked slot below level 1: it keeps its place, muted, and only says why.
