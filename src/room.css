@@ -61,7 +61,7 @@ html { scroll-padding-bottom: calc(var(--floor-h) + 16px); }
 .chapter { box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; min-height: 100dvh; padding-top: clamp(32px, 6vh, 64px); padding-bottom: calc(var(--floor-h) + 28px); margin: 0; scroll-margin-top: 0; }
 @media (max-width: 920px) { .chapter { min-height: 100dvh; padding-top: calc(env(safe-area-inset-top) + 44px); padding-bottom: calc(var(--bar-h, 68px) + var(--floor-h) + 24px); scroll-margin-top: 0; } }
 .chapter-skipped { display: flex; justify-content: center; align-items: center; gap: 5px; margin: 8px 0 0; font-size: 12px; color: var(--muted); }
-.rail-dots { display: none; }
+.rail-nav, .rail-dots { display: none; }
 .tag-rail { position: relative; padding-top: 38px; margin-top: clamp(18px, 3vh, 32px); }
 .tag-rail::before { content: ''; position: absolute; inset: 0 0 auto; height: 44px; border-style: solid; border-width: 0 46px; border-image: url(/room/rail.webp) 0 160 fill stretch; filter: drop-shadow(0 8px 6px rgba(66, 38, 20, .28)); }
 .tags { list-style: none; margin: 0; padding: 0 18px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 126px); justify-content: center; gap: 14px; }

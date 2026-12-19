@@ -463,6 +463,32 @@
   display: none;
 }
 
+.verify-w-cap {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 6px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: rgba(26, 12, 12, 0.78);
+  color: #fff6ee;
+  font: 500 11px/1.2 var(--font-ui);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  transform: translateY(3px);
+  pointer-events: none;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.verify-w-card:hover .verify-w-cap,
+.verify-w-card:focus-visible .verify-w-cap {
+  opacity: 1;
+  transform: translateY(0);
+}
+
 .verify-check {
   position: absolute;
   top: 6px;

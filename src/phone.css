@@ -5,18 +5,30 @@
   :root { --floor-h: 46px; --bar-h: calc(68px + env(safe-area-inset-bottom)); }
   .app-shell:has(.is-playing) { --floor-h: 0px; --bar-h: 0px; }
   .app-shell:has(.is-playing) .mobile-tabbar, .app-shell:has(.is-playing) .room-floor, .app-shell:has(.is-playing) .room-drape { display: none; }
-  html { scroll-padding-bottom: calc(var(--floor-h) + var(--bar-h) + 16px); }
+  html { scroll-padding-bottom: calc(var(--floor-h) + var(--bar-h) + 16px); background: #000; }
+  body:has(.app-shell) { background: transparent; }
   body { overflow-x: clip; }
+  /* Solid black safe-area masks at the top (Dynamic Island / status bar) and bottom (below the tab bar / Safari URL pill) so no content peeks through */
+  body::before {
+    content: ''; position: fixed; z-index: 80; left: 0; right: 0; top: -120px;
+    height: calc(120px + env(safe-area-inset-top));
+    background: #000; pointer-events: none;
+  }
+  body::after {
+    content: ''; position: fixed; z-index: 80; left: 0; right: 0; bottom: -160px;
+    height: calc(160px + env(safe-area-inset-bottom));
+    background: #000; pointer-events: none;
+  }
 
   /* the room: curtain top left, two lamps, the floor above the bar */
-  .room { inset: 0 0 var(--bar-h) 0; }
+  .room { inset: env(safe-area-inset-top) 0 var(--bar-h) 0; }
   .room-front { bottom: var(--bar-h); }
   .room-lamps { inset: 0 25.5% auto 29%; }
   .room-lamps i { width: 40px; height: 62px; margin-top: -43px; }
   .room-lamps i::after { width: 150px; height: 180px; top: calc(100% - 92px); }
   .room-lamps i:nth-child(n + 3) { display: none; }
   .room-curtain { width: 104px; }
-  .room-drape { inset: 0 0 var(--bar-h) 0; }
+  .room-drape { inset: env(safe-area-inset-top) 0 var(--bar-h) 0; }
   [data-section="learn"] .room-drape .room-curtain.curtain-start { opacity: 1; }
   .room-drape .room-curtain.curtain-end { display: none; }
 
@@ -90,7 +102,16 @@
   .learn-page .tag-state { min-width: 28px; height: 28px; font-size: 11px; }
   .learn-page .is-now .tag-state { padding: 0 15px; }
 
-  .learn-page .rail-dots { position: relative; z-index: 25; display: flex; justify-content: center; align-items: center; gap: 7px; list-style: none; margin: 2px 0 0; padding: 4px 0; }
+  .learn-page .rail-nav { position: relative; z-index: 25; display: flex; align-items: center; justify-content: center; gap: 12px; margin: 4px 0 0; }
+  .learn-page .rail-step {
+    width: 40px; height: 40px; padding: 0; border-radius: 50%;
+    border: 1px solid rgba(138, 102, 54, .42); background: rgba(252, 236, 222, .62);
+    color: #5c311a; font: 600 20px/1 var(--font-ui);
+    display: grid; place-items: center; cursor: pointer;
+    transition: background .16s ease, transform .14s ease;
+  }
+  .learn-page .rail-step:active { transform: scale(.93); background: rgba(252, 236, 222, .9); }
+  .learn-page .rail-dots { position: relative; z-index: 25; display: flex; justify-content: center; align-items: center; gap: 7px; list-style: none; margin: 0; padding: 4px 0; }
   .learn-page .rail-dot { width: 7px; height: 7px; border-radius: var(--r-pill); background: rgba(114, 54, 28, .28); cursor: pointer; transition: width 220ms var(--ease-expo), background-color 220ms var(--ease-out); }
   .learn-page .rail-dot.is-done { background: var(--leather); opacity: .65; }
   .learn-page .rail-dot.is-now { background: var(--gold-ink); }

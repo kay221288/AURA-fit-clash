@@ -3,7 +3,17 @@
 /* -- the player ------------------------------------------------------------ */
 .learn-page.is-playing { max-width: 640px; min-height: calc(100dvh - 140px); display: flex; flex-direction: column; padding-bottom: 0; }
 .lesson-top { display: flex; align-items: center; gap: 14px; margin: 4px 0 24px; }
-.lesson-quit { border: 0; background: none; color: var(--muted); min-width: 44px; min-height: 44px; display: grid; place-items: center; padding: 0; margin: -6px 0 -6px -10px; border-radius: var(--r-sm); cursor: pointer; }
+.lesson-quit {
+  border: 1px solid rgba(114, 54, 28, .22);
+  background: rgba(255, 248, 242, .88);
+  color: #3d2219;
+  min-width: 44px; min-height: 44px;
+  display: grid; place-items: center; padding: 0; margin: 0;
+  border-radius: 50%; cursor: pointer;
+  box-shadow: 0 4px 12px rgba(58, 22, 10, .12);
+  transition: background .16s ease, transform .16s ease;
+}
+.lesson-quit:hover { background: #fff; transform: scale(1.04); }
 .lesson-bar { flex: 1; height: 12px; border-radius: var(--r-pill); background: var(--tile); overflow: hidden; }
 .lesson-bar i { display: block; height: 100%; width: 100%; transform-origin: left; transform: scaleX(var(--fill)); background: linear-gradient(90deg, var(--crimson), var(--crimson-bright)); border-radius: inherit; transition: transform 420ms var(--ease-expo); }
 .lesson-run { display: inline-flex; align-items: center; gap: 2px; color: var(--crimson); font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }

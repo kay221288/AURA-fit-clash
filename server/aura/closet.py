@@ -311,15 +311,18 @@ def parse_voice_command(transcript: str) -> dict[str, Any]:
         return {"intent": "dark", "value": True}
     if any(phrase in text for phrase in ("light mode", "lights on", "day mode", "bright mode")):
         return {"intent": "dark", "value": False}
-    if any(word in text for word in ("music", "song", "track", "playlist", "soundtrack", "beat")):
+    if any(word in text for word in ("music", "song", "track", "playlist", "soundtrack", "beat", "audio")):
         padded_m = f" {text} "
-        if any(f" {w} " in padded_m for w in ("stop", "pause", "off", "mute", "quiet", "silence", "kill", "end")):
+        if any(f" {w} " in padded_m for w in ("stop", "close", "shut", "pause", "off", "mute", "quiet", "silence", "kill", "end")):
             return {"intent": "music", "action": "stop"}
         if any(f" {w} " in padded_m for w in ("previous", "prev", "back", "last")):
             return {"intent": "music", "action": "prev"}
         if any(f" {w} " in padded_m for w in ("next", "skip", "another", "change")):
             return {"intent": "music", "action": "next"}
         return {"intent": "music"}
+    bare_text = text.removeprefix("please ").removesuffix(" please").strip()
+    if bare_text in ("stop", "stop it", "stop playing", "pause", "mute", "silence", "turn it off", "shut it off"):
+        return {"intent": "music", "action": "stop"}
     if any(phrase in text for phrase in ("audit my closet", "audit closet", "audit wardrobe", "capsule audit", "what am i missing", "closet gap", "audit")):
         return {"intent": "audit"}
     if any(phrase in text for phrase in ("repeat offender", "overworn", "overwearing", "wear too much")):

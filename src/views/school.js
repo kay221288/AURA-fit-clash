@@ -76,7 +76,7 @@ function streakPanel(newLeft, practice, capped) {
 function railDots(unit, current) {
   const items = [...unit.lessons.map((lesson) => ({ state: !lesson.ready ? 'soon' : lesson.done ? 'done' : lesson.id === current ? 'now' : 'locked', exam: false })),
     ...(unit.exam ? [{ state: unit.exam.passed ? 'done' : !unit.exam.ready ? 'soon' : unit.exam.unlocked ? 'now' : 'locked', exam: true }] : [])];
-  return `<ol class="rail-dots" aria-hidden="true">${items.map((item, index) => `<li class="rail-dot is-${item.state}${item.exam ? ' is-exam' : ''}" data-dot="${index}"></li>`).join('')}</ol>`;
+  return `<div class="rail-nav"><button type="button" class="rail-step" data-step="-1" aria-label="Previous lesson">‹</button><ol class="rail-dots" aria-hidden="true">${items.map((item, index) => `<li class="rail-dot is-${item.state}${item.exam ? ' is-exam' : ''}" data-dot="${index}"></li>`).join('')}</ol><button type="button" class="rail-step" data-step="1" aria-label="Next lesson">›</button></div>`;
 }
 
 function chapter(unit, current, newLeft, extra = '') {
