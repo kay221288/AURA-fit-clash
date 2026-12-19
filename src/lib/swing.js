@@ -195,9 +195,21 @@ export function initSwing(root = document) {
   };
   window.addEventListener('pointerup', endDrag, { passive: true });
   window.addEventListener('pointercancel', endDrag, { passive: true });
-  // Tap a non-centered tag or a dot on phone to spin it to front-center
+  // Tap a non-centered tag, a dot, or a chevron on phone to spin it to front-center
   root.addEventListener('click', (event) => {
     if (!narrow()) return;
+    const stepBtn = event.target?.closest?.('.rail-step');
+    if (stepBtn) {
+      const list = stepBtn.closest('.chapter')?.querySelector('.tags');
+      const st = list && carousels.get(list);
+      if (st && st.count) {
+        const stepAngle = TWO_PI / st.count;
+        const cur = ((Math.round((st.target ?? st.angle) / stepAngle) % st.count) + st.count) % st.count;
+        const delta = Number(stepBtn.dataset.step) || 0;
+        spinTo(list, (cur + delta + st.count) % st.count);
+      }
+      return;
+    }
     const dot = event.target?.closest?.('.rail-dot');
     if (dot) {
       const list = dot.closest('.chapter')?.querySelector('.tags');

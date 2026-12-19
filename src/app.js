@@ -34,6 +34,7 @@ import './clash.css';
 import './moments.css';
 import './auth.css';
 import './verify.css';
+import './leaderboard.css';
 import { verifyPage, verifyPicker, verifyRack, verifySubmitHtml } from './views/verify.js';
 import { authContractView, authFormView, authGateView, authLoreView, nextAuthClosetLine, showAuthClosetLine } from './views/auth.js';
 import { attachSignaturePad } from './lib/signaturePad.js';
@@ -298,7 +299,7 @@ const URL_SHEETS = new Set(['add-item', 'new-challenge', 'enter-challenge', 'edi
 const growSource = (kind, id) => (kind && id ? root.querySelector(`#${kind}-${CSS.escape(id)} [data-grow]`) : null);
 
 // Each page with chips starts on its "all" chip.
-const DEFAULT_FILTER = { Wardrobe: 'All pieces', Leaderboard: 'All themes', Profile: 'Vote history' };
+const DEFAULT_FILTER = { Wardrobe: 'All pieces', Leaderboard: 'All themes', Profile: 'My looks' };
 
 function applyLocation() {
   const where = readLocation();
@@ -579,15 +580,23 @@ function offerDuelTutorial() {
   setTimeout(() => { S.finishPending = false; if (!S.modal && S.store) openSheet('duel-unlock', null); }, 600);
 }
 
+const SIDEBAR_ICONS = {
+  Learn: '<svg class="icon sidebar-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6.5" cy="18" r="2.6"/><circle cx="17.5" cy="18" r="2.6"/><path d="M8.4 16 17 4.2M15.6 16 7 4.2"/></svg>',
+  Battle: '<svg class="icon sidebar-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v17M7.5 20h9M4 7.5h16"/><path d="M6.5 7.5 4 13.5h5L6.5 7.5Zm11 0L15 13.5h5l-2.5-6Z"/></svg>',
+  Wardrobe: '<svg class="icon sidebar-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.5a2 2 0 1 0-2-2"/><path d="M12 6.5v2.3l8.2 5.4a1.4 1.4 0 0 1-.8 2.6H4.6a1.4 1.4 0 0 1-.8-2.6L12 8.8Z"/></svg>',
+  Profile: '<svg class="icon sidebar-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 17.5 5 9l4.2 3.2L12 6.5l2.8 5.7L19 9l1.5 8.5Z"/><path d="M4.5 19.5h15"/><circle cx="12" cy="5" r=".9" fill="currentColor"/><circle cx="4.5" cy="7.8" r=".8" fill="currentColor"/><circle cx="19.5" cy="7.8" r=".8" fill="currentColor"/></svg>',
+};
+
 function sidebar(firstPaint = false) {
   const nav = views().map((label) => {
     const locked = tabLocked(label); const name = NAV_LABELS[label] || label;
+    const icon = SIDEBAR_ICONS[label] || I(label, 22);
     const badge = locked ? `<i class="nav-lock" aria-hidden="true">${I('Lock', 11)}<b>${e(COPY.lockBadge)}</b></i>` : '';
     // a locked tab only says why
-    if (locked) return `<button class="nav-item is-locked" data-action="tab-locked" aria-disabled="true" aria-label="${e(COPY.lockedLabel(name))}">${I(label, 23)}<span>${name}</span>${badge}</button>`;
-    return `<button class="nav-item ${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 23)}<span>${name}</span></button>`;
+    if (locked) return `<button class="nav-item is-locked" data-action="tab-locked" aria-disabled="true" aria-label="${e(COPY.lockedLabel(name))}">${icon}<span>${name}</span>${badge}</button>`;
+    return `<button class="nav-item ${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${icon}<span>${name}</span></button>`;
   }).join('');
-  return `<aside id="side-menu" class="sidebar ${firstPaint ? 'is-first' : ''}">${streakSeal(S.store.streak || 0)}<nav class="side-nav" aria-label="Main navigation">${nav}</nav>${auraMeter()}<div class="sidebar-bottom"><button data-modal="how-to">${I('Help', 17)} How to play</button><button data-modal="sign-out">${I('Profile', 17)} Sign out</button></div></aside>`;
+  return `<aside id="side-menu" class="sidebar ${firstPaint ? 'is-first' : ''}"><div class="sidebar-brand"><span class="sidebar-wordmark">AURA</span><span class="sidebar-rule" aria-hidden="true"></span></div><nav class="side-nav" aria-label="Main navigation">${nav}</nav><div class="sidebar-plaque">${auraMeter()}${streakSeal(S.store.streak || 0)}</div><div class="sidebar-bottom"><button data-modal="how-to">${I('Help', 16)} How to play</button><button data-modal="sign-out">${I('Arrow', 16)} Sign out</button></div></aside>`;
 }
 
 // The Wardrobe is a locked slot below level 1: it keeps its place, muted, and only says why.
@@ -596,7 +605,7 @@ const tabLocked = (label) => Boolean(TAB_FEATURE[label]) && !featureOpen(TAB_FEA
 // Lifetime AURA as a level: the ring fills toward the next level (full, with no "x / y", at the top level).
 function auraMeter() {
   const level = levelOf(S.store);
-  return `<button class="aura-meter-side" data-modal="ranks" aria-label="AURA level ${level.level}, ${e(level.rank)}. See all AURA levels"><span class="meter-label">AURA</span><div class="meter-ring" role="img" aria-label="${atTop(level) ? `Level ${level.level}, top level` : `Level ${level.level}, ${level.into} of ${level.cost} AURA to the next level`}" data-aura="${S.store.aura || 0}" data-level="${level.level}" style="--aura-pct:${S.auraShown ?? 0}"><em class="meter-level" aria-hidden="true">Level</em><span data-count="${level.level}">${S.countersShown ? level.level : 0}</span></div>${atTop(level) ? '' : `<small>${level.into} / ${level.cost}</small>`}<p>${e(level.rank)}</p></button>`;
+  return `<button class="aura-meter-side" data-modal="ranks" aria-label="AURA level ${level.level}, ${e(level.rank)}. See all AURA levels"><div class="meter-ring" role="img" aria-label="${atTop(level) ? `Level ${level.level}, top level` : `Level ${level.level}, ${level.into} of ${level.cost} AURA to the next level`}" data-aura="${S.store.aura || 0}" data-level="${level.level}" style="--aura-pct:${S.auraShown ?? 0}"><em class="meter-level" aria-hidden="true">Level</em><span data-count="${level.level}">${S.countersShown ? level.level : 0}</span></div>${atTop(level) ? '' : `<small>${level.into} / ${level.cost}</small>`}<p>${e(level.rank)}</p></button>`;
 }
 
 // Phones: Learn · Clash · seal · Wardrobe · Me. Locked tabs hold their slot, so the seal stays centred.

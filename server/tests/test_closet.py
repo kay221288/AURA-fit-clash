@@ -165,6 +165,10 @@ def test_voice_parser_moods_audit_history_and_dj():
     assert closet.parse_voice_command("hey closet audit my closet") == {"intent": "audit"}
     assert closet.parse_voice_command("hey closet next song") == {"intent": "music", "action": "next"}
     assert closet.parse_voice_command("hey closet previous track") == {"intent": "music", "action": "prev"}
+    assert closet.parse_voice_command("hey closet close music") == {"intent": "music", "action": "stop"}
+    assert closet.parse_voice_command("hey closet close the music") == {"intent": "music", "action": "stop"}
+    assert closet.parse_voice_command("hey closet stop") == {"intent": "music", "action": "stop"}
+    assert closet.parse_voice_command("stop") == {"intent": "music", "action": "stop"}
     assert closet.parse_voice_command("hey closet repeat offender") == {"intent": "history", "mode": "repeat"}
     assert closet.parse_voice_command("hey closet comeback look") == {"intent": "history", "mode": "comeback"}
     assert closet.parse_voice_command("hey closet critique my look") == {"intent": "critic"}

@@ -60,11 +60,14 @@ export function parseVoiceCommand(transcript) {
   if (/\b(bye|go away|dismiss|leave|shoo|close closet|shut up)\b/.test(text)) return { intent: 'dismiss' };
   if (/(dark mode|lights off|dim the lights|night mode)/.test(text)) return { intent: 'dark', value: true };
   if (/(light mode|lights on|day mode|bright mode)/.test(text)) return { intent: 'dark', value: false };
-  if (/\b(music|song|track|playlist|soundtrack|beat)\b/.test(text)) {
-    if (/\b(stop|pause|off|mute|quiet|silence|kill|end)\b/.test(text)) return { intent: 'music', action: 'stop' };
+  if (/\b(music|song|track|playlist|soundtrack|beat|audio)\b/.test(text)) {
+    if (/\b(stop|close|shut|pause|off|mute|quiet|silence|kill|end)\b/.test(text)) return { intent: 'music', action: 'stop' };
     if (/\b(previous|prev|back|last)\b/.test(text)) return { intent: 'music', action: 'prev' };
     if (/\b(next|skip|another|change)\b/.test(text)) return { intent: 'music', action: 'next' };
     return { intent: 'music', action: 'next' };
+  }
+  if (/^(?:please\s+)?(?:stop|stop it|stop playing|pause|mute|silence|turn it off|shut it off)(?:\s+please)?$/.test(text)) {
+    return { intent: 'music', action: 'stop', bare: true };
   }
   if (/(audit my closet|audit closet|audit wardrobe|capsule audit|what am i missing|closet gap|\baudit\b)/.test(text)) return { intent: 'audit' };
   if (/(repeat offender|overworn|overwearing|wear too much)/.test(text)) return { intent: 'history', mode: 'repeat' };
@@ -225,7 +228,7 @@ function handleTranscript(transcript) {
   if (!clean) return;
   const hasWake = WAKE_RE.test(clean);
   const cmd = parseVoiceCommand(clean);
-  const directCmd = cmd.intent === 'music' || cmd.intent === 'dark' || cmd.intent === 'dismiss';
+  const directCmd = (cmd.intent === 'music' && (!cmd.bare || S.musicTrack >= 0)) || cmd.intent === 'dark' || cmd.intent === 'dismiss';
   // Accept if wake word spoken, already awake, C.L.O.S.E.T. is open on screen (with a known command), or an unambiguous direct command.
   if (!hasWake && !S.voiceAwake && !(S.closetCalled && cmd.intent !== 'unknown' && cmd.intent !== 'wake') && !directCmd) return;
 

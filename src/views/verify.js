@@ -70,9 +70,10 @@ export function verifyPicker() {
   const cards = wardrobe.map((item) => {
     const on = S.rack.includes(item.id);
     const noPhoto = !item.image_url;
-    return `<button type="button" class="verify-w-card ${on ? 'is-on' : ''}" id="rack-${e(item.id)}" data-action="rack-toggle" data-id="${e(item.id)}" aria-pressed="${on}" aria-label="${e(item.name)}" ${noPhoto || (full && !on) ? 'disabled' : ''} ${shown(item) ? '' : 'hidden'}>
+    return `<button type="button" class="verify-w-card ${on ? 'is-on' : ''}" id="rack-${e(item.id)}" data-action="rack-toggle" data-id="${e(item.id)}" aria-pressed="${on}" aria-label="${e(item.name)}" title="${e(item.name)}" ${noPhoto || (full && !on) ? 'disabled' : ''} ${shown(item) ? '' : 'hidden'}>
       ${on ? `<span class="verify-check" aria-hidden="true">${I('Check', 11)}</span>` : ''}
       <span class="verify-w-img">${item.image_url ? `<img src="${e(item.image_url)}" alt="" loading="lazy" decoding="async">` : I('Plus', 20)}</span>
+      <span class="verify-w-cap" aria-hidden="true">${e(item.name)}</span>
     </button>`;
   }).join('');
 

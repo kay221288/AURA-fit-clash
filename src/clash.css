@@ -41,7 +41,7 @@ html:has(.battle-page), body:has(.battle-page) { overflow: hidden; height: 100dv
 .mirror-art { inset: 0; border-style: solid; border-color: transparent; border-width: 48cqw 0 6cqw; border-image: url(/room/mirror-frame.webp) 384 0 48 0 fill / 48cqw 0 6cqw 0 stretch; filter: drop-shadow(0 12px 12px rgba(66, 24, 14, .32)); }
 .mirror-knobs { left: 0; right: 0; top: calc(50.06% - 4.2cqw); height: 8.4cqw; background: url(/room/mirror-knobs.webp) center / 100% 100% no-repeat; }
 .battle-page .duel-stage[data-armed="left"] .duel-card-back .mirror-art, .battle-page .duel-stage[data-armed="right"] .duel-card-front .mirror-art, .battle-page .duel-stage[data-result="left"] .duel-card-back .mirror-art, .battle-page .duel-stage[data-result="right"] .duel-card-front .mirror-art { filter: drop-shadow(0 0 18px rgba(255, 198, 84, .98)); }
-.battle-page :is(.duel-stage, .is-comment) .duel-zoom { position: absolute; top: 3cqw; right: 5cqw; bottom: auto; z-index: 7; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; display: grid; place-items: center; }
+.battle-page :is(.duel-stage, .is-comment) .duel-zoom { position: absolute; top: calc(3cqw - 7px); right: calc(5cqw - 7px); bottom: auto; z-index: 7; width: 44px; height: 44px; padding: 7px; border: 0; border-radius: 50%; background: none; box-shadow: none; display: grid; place-items: center; }
 .battle-page :is(.duel-stage, .is-comment) .duel-zoom::after { content: ''; position: absolute; inset: -7px; border-radius: 50%; }
 .battle-page :is(.duel-stage, .is-comment) .duel-zoom img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 3px 8px rgba(18, 4, 6, .52)); transition: transform 160ms var(--ease-out); }
 .battle-page :is(.duel-stage, .is-comment) .duel-zoom:hover img { transform: scale(1.08); }
@@ -99,12 +99,12 @@ html:has(.battle-page), body:has(.battle-page) { overflow: hidden; height: 100dv
 @media (max-width: 920px) {
   .battle-page .duel-head, .battle-page .room-board { width: min(100%, 320px); min-height: 84px; margin-bottom: 16px; padding: 10px 30px; }
   /* bigger mirrors on phone without Vote buttons underneath */
-  .app-shell .battle-page .arena.is-live .duel-stage { --vs-gap: 18px; --card-w: calc((100cqw + 8px - var(--vs-gap)) / 2); --card-h: clamp(300px, calc(var(--card-w) * 1.72), max(300px, calc(100svh - 270px))); margin-inline: -4px; }
+  .app-shell .battle-page .arena.is-live .duel-stage { --vs-gap: 18px; --card-w: calc((100cqw + 8px - var(--vs-gap)) / 2); --card-h: clamp(340px, calc(var(--card-w) * 1.98), max(340px, calc(100svh - 245px))); margin-inline: -4px; }
   .app-shell .battle-page .duel-stage .vs-burst { --medal-w: 90px; }
   .battle-page .duel-head, .battle-page .room-board { margin-top: clamp(0px, calc((100svh - 690px) * .2), 30px); }
   .battle-page .duel-head strong, .battle-page .room-board h1 { font-size: 32px; }
   .battle-page .duel-stage .vote-pick { --vote-h: 50px; font-size: 22px; }
-  .battle-page .duel-stage .duel-zoom { top: 2cqw; right: 4cqw; bottom: auto; width: 26px; height: 26px; }
+  .battle-page .duel-stage .duel-zoom { top: calc(2cqw - 9px); right: calc(4cqw - 9px); bottom: auto; width: 44px; height: 44px; padding: 9px; }
   .battle-page .duel-stage .practice-name small { font-size: 12px; padding: 3px 10px; }
   .app-shell .battle-page .arena.is-live .arena-hint { margin-top: 10px; }
   .app-shell .battle-page .arena.is-live .hint-keys { display: none; }
@@ -223,7 +223,7 @@ html:has(.battle-page), body:has(.battle-page) { overflow: hidden; height: 100dv
 .clash-hub-item:hover, .clash-hub-item:focus-visible { background: rgba(127, 34, 56, .1); color: var(--crimson); }
 .clash-hub-item .icon { color: var(--crimson); flex: none; }
 @media (max-width: 920px) {
-  .clash-hub-wrap { top: calc(env(safe-area-inset-top) + 8px); left: 12px; }
+  .clash-hub-wrap { top: calc(env(safe-area-inset-top) + 22px); left: 12px; }
   .clash-hub-btn { width: 48px; height: 48px; }
 }
 

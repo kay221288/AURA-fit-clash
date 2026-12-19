@@ -3,7 +3,7 @@ import { e, I, avatar, sparkle, plural, levelOf } from '../lib/ui.js';
 import { settledCard } from './challenges.js';
 import { EXPRESSIONS, closet2dTag } from '../lib/closet2d.js';
 
-const TABS = ['Vote history', 'My looks'];
+const TABS = ['My looks', 'Vote history'];
 const ago = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
 function when(ms) {
   const days = Math.round((ms - Date.now()) / 86400000);
@@ -30,8 +30,8 @@ function profilePage() {
   <p class="sr-only" id="flip-status" role="status"></p>
   ${winnersCabinet()}
   ${thenVsNow(S.store.mirrors || [])}
-  <div class="filter-pills profile-tabs" role="group" aria-label="Profile sections">${TABS.map((name) => `<button class="${tab === name ? 'chosen' : ''}" data-filter="${name}" aria-pressed="${tab === name}">${name === TABS[0] ? I('Arrow', 15) : I('Trophy', 15)} ${name === TABS[0] ? '7-day vote history' : 'My looks &amp; results'}</button>`).join('')}<span class="chip-ink" aria-hidden="true"></span></div>
-  ${tab === TABS[0] ? historyPanel(votes) : looksPanel(mine)}
+  <div class="filter-pills profile-tabs" role="group" aria-label="Profile sections">${TABS.map((name) => `<button class="${tab === name ? 'chosen' : ''}" data-filter="${name}" aria-pressed="${tab === name}">${name === 'My looks' ? I('Trophy', 15) : I('Arrow', 15)} ${name === 'My looks' ? 'My looks &amp; results' : '7-day vote history'}</button>`).join('')}<span class="chip-ink" aria-hidden="true"></span></div>
+  ${tab === 'My looks' ? looksPanel(mine) : historyPanel(votes)}
   ${earn.length ? `<div class="subsection-head profile-subhead"><h2>How to earn AURA</h2></div><ul class="earn-list">${earn.map((row) => `<li><strong>${e(row.amount)}</strong><span>${e(row.label)}<small>${e(row.note)}</small></span></li>`).join('')}</ul>` : ''}
   <div class="profile-signout"><button class="link-button" data-modal="how-to">${I('Help', 15)} How to play</button><button class="link-button" data-modal="ranks">${sparkle()} AURA levels</button><button class="button outline" data-modal="sign-out">${I('Profile', 16)} Sign out</button><button class="link-button erase-link" data-modal="erase-account">Erase account</button></div></div>`;
 }
@@ -93,7 +93,8 @@ function winnersCabinet() {
   const plates = NICHES.map((x, index) => plate(x, shown[index])).join('');
   // an upright phone has room for one niche: the latest win
   const one = `<div class="win-one"><div class="win-case">${slot(47.2, shown[0])}</div><div class="win-plates">${plate(50, shown[0])}</div></div>`;
-  return `<section class="win-cabinet" aria-labelledby="wins-title"><div class="subsection-head"><h2 id="wins-title">Winner’s Cabinet <span class="win-count" aria-label="${plural(wins.length, 'win')}">${wins.length}</span></h2>${wins.length ? '<button class="text-link" data-filter="My looks">All results ' + I('Arrow', 13) + '</button>' : ''}</div><div class="win-scroll"><div class="win-inner"><div class="win-case">${slots}</div><div class="win-plates">${plates}</div></div></div>${one}</section>`;
+  const emptyHint = !wins.length ? '<p class="win-empty-hint">Win a Clash to display your look here.</p>' : '';
+  return `<section class="win-cabinet" aria-labelledby="wins-title"><div class="subsection-head"><h2 id="wins-title">Winner’s Cabinet <span class="win-count" aria-label="${plural(wins.length, 'win')}">${wins.length}</span></h2>${wins.length ? '<button class="text-link" data-filter="My looks">All results ' + I('Arrow', 13) + '</button>' : ''}</div>${emptyHint}<div class="win-scroll"><div class="win-inner"><div class="win-case">${slots}</div><div class="win-plates">${plates}</div></div></div>${one}</section>`;
 }
 
 // Then vs Now: the first diary photo beside the latest, once a player has passed an exam.
