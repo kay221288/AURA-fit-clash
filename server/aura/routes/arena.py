@@ -26,6 +26,7 @@ from .common import (
     prepare,
     read_upload,
     require_clash,
+    require_create_clash,
     require_vote,
     store_image,
 )
@@ -51,8 +52,8 @@ class DuelIn(BaseModel):
 
 @router.post("/challenges")
 async def create_duel(body: DuelIn, player: Player = Depends(current_player), db: Supabase = Depends(get_db)) -> dict:
-    """Open a duel for 2 to 10 players (level 2, after Chapter I). Once full, its clock of ``hours`` starts."""
-    await require_clash(db, player, "create a clash")
+    """Open a duel for 2 to 10 players (level 2, after Chapter II). Once full, its clock of ``hours`` starts."""
+    await require_create_clash(db, player)
     raw_theme = clean_text(body.theme, 40)
     if not raw_theme:
         raise HTTPException(422, "Enter a theme name for your clash.")

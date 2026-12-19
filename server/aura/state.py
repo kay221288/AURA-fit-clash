@@ -447,8 +447,9 @@ def shape_store(
     )
     unlocks = {
         "closet": level["level"] >= rules.CLOSET_MIN_LEVEL,
-        "vote": rules.vote_open(profile, school_refs),    # live clash voting opens after Chapter I
-        "clash": rules.clash_open(profile, school_refs),  # entering and creating open after Chapter II
+        "vote": rules.vote_open(profile, school_refs),                # live clash voting opens after Chapter I
+        "clash": rules.clash_open(profile, school_refs),              # entering a clash opens after Chapter I
+        "createClash": rules.create_clash_open(profile, school_refs), # creating a clash opens after Chapter II
         "duel": level["level"] >= rules.DUEL_MIN_LEVEL,
         "layered": level["level"] >= rules.LAYERED_MIN_LEVEL,
     }
@@ -497,7 +498,7 @@ def shape_store(
         "mirrorToday": any(row.get("taken_on") == today.isoformat() for row in raw.get("mirrors", [])),
         "school": school,
         "judge": school["judge"],
-        "canCreate": unlocks["duel"] and unlocks["clash"],  # level 2 (aura_create_duel), after Chapter I
+        "canCreate": unlocks["duel"] and unlocks["createClash"],  # level 2 (aura_create_duel), after Chapter II
         "avatarPath": _image(profile.get("avatar_path") or profile.get("avatar_url"), signed),
         "practiceVotes": practice_votes,
         "wardrobe": wardrobe,

@@ -223,7 +223,7 @@ def duel_tutorial(store: Mapping[str, Any]) -> dict[str, Any]:
     to_enter = next((row["id"] for row in made if (lobby.get(row.get("id")) or {}).get("canEnter")), None)
     steps = [{"key": "create", "done": bool(made)}, {"key": "own", "done": entered, "enter": to_enter}]
     current = next((step["key"] for step in steps if not step["done"]), None)
-    unlocked = _unlocked(store, "duel") and _unlocked(store, "clash")  # creating also needs Chapter I
+    unlocked = _unlocked(store, "duel") and _unlocked(store, "createClash")  # creating needs Level 2 + Chapter II
     return {"unlocked": unlocked, "steps": steps, "current": current}
 
 

@@ -193,7 +193,7 @@ function coachDialogue() {
       ? 'Welcome to Practice Clash, darling. Same-style looks go head-to-head — tap the one you’d wear to earn AURA.'
       : `Judge the look you’d wear — tap twice to choose. ${round} of ${CLASH_ROUNDS}.`;
   if (checking) return 'Checking your fit…';
-  if (locked) return 'Finish Chapter II to enter a clash, darling.';
+  if (locked) return 'Finish Chapter I to enter a clash, darling.';
   if (!here) return step.key === 'vote' ? 'Wardrobe done — tap Clash to try Practice Clash.' : `Tap ${{ lesson: 'Learn', piece: 'Wardrobe', enter: 'Clash', vote: 'Clash' }[step.key]} to go there.`;
   return step.key === 'vote' ? voteLine : step.key === 'closet' ? step.line : `${step.title} — ${step.line}`;
 }

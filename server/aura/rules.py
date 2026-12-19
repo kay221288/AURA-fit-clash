@@ -156,8 +156,14 @@ def vote_open(profile: Mapping[str, Any] | None, paid_refs: Iterable[str]) -> bo
 
 
 def clash_open(profile: Mapping[str, Any] | None, paid_refs: Iterable[str]) -> bool:
-    """May this player enter and create clashes? Chapter II's exam passed, or a grandfathered
-    player (owner, 2026-12-10)."""
+    """May this player enter a clash? Chapter I's exam passed, the placement check
+    passed (counts as Chapter I), or a grandfathered player (owner, 2026-12-19)."""
+    return vote_open(profile, paid_refs)
+
+
+def create_clash_open(profile: Mapping[str, Any] | None, paid_refs: Iterable[str]) -> bool:
+    """May this player create a clash? Chapter II's exam passed, or a grandfathered
+    player (owner, 2026-12-19)."""
     profile = profile or {}
     return bool(profile.get("clash_grandfathered") or "exam:c2" in set(paid_refs))
 
