@@ -157,10 +157,11 @@ function withGuide(store) {
   const open = (store.challenges || []).find((row) => store.lobby?.[row.id]?.canEnter);
   const step = (row, cta, target) => ({ key: `first-${row.key}`, title: row.label, body: row.note, cta, reward: `+${row.reward} AURA`, ...target });
   const level = store.level?.level ?? 0;
-  // server/aura/rules.py: live voting opens after Chapter I; entering & creating open after Chapter II
+  // server/aura/rules.py: live voting and entering open after Chapter I; creating opens after Chapter II
   const vote = Boolean(store.clashGrandfathered || store.placementPassed || (store.lessonRefs || []).includes('exam:c1'));
-  const clash = Boolean(store.clashGrandfathered || (store.lessonRefs || []).includes('exam:c2'));
-  const unlocks = { closet: level >= CLOSET_MIN_LEVEL, vote, clash, duel: level >= DUEL_MIN_LEVEL, layered: level >= LAYERED_MIN_LEVEL };
+  const clash = vote;
+  const createClash = Boolean(store.clashGrandfathered || (store.lessonRefs || []).includes('exam:c2'));
+  const unlocks = { closet: level >= CLOSET_MIN_LEVEL, vote, clash, createClash, duel: level >= DUEL_MIN_LEVEL, layered: level >= LAYERED_MIN_LEVEL };
   const canEnter = unlocks.closet && unlocks.clash;
   const lessonMove = { key: 'lesson', title: 'Take a lesson', body: 'Two minutes. Tap the glowing tag.', cta: 'Start', reward: store.lessonRefs?.length ? '+10 AURA' : `+${10 + FIRST_LESSON_BONUS} AURA`, view: 'Learn' };
   const judge = { key: 'judge', title: 'Judge clashes', body: `${duels} waiting for a judge. ${store.today.voteCap - store.today.votes} of your votes still pay today.`, cta: 'Judge now', reward: '+2 AURA each', view: 'Battle' };

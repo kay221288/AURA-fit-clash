@@ -34,7 +34,7 @@ def store(**over):
     return {**base, **over}
 
 
-DUEL_OPEN = {"closet": True, "clash": True, "duel": True, "layered": False}
+DUEL_OPEN = {"closet": True, "clash": True, "createClash": True, "duel": True, "layered": False}
 LOCKED = {"closet": False, "clash": False, "duel": False, "layered": False}
 TWO = [{"id": "w1"}, {"id": "w2"}]
 OPEN = {"challenges": [{"id": "c1", "title": "Denim after dark", "prize": "+40 AURA"}], "lobby": {"c1": {"canEnter": True}}}

@@ -21,8 +21,8 @@ function dailyFitBody() {
   return `<h2 id="daily-fit-title">Today’s fit</h2><form class="form-stack" id="daily-fit-form"><label class="fit-drop mirror-drop"><span class="fit-shot" data-keep aria-hidden="true">${heldShot()}</span><span class="fit-drop-copy"><strong>Mirror photo</strong><small>Head to toe</small></span><input type="file" name="worn_photo" ${S.mirrorShot ? '' : 'required'} accept="image/png,image/jpeg,image/webp"></label><p class="reward-gain daily-gain">${gain}</p><button class="button primary" type="submit">Post ${I('Arrow', 16)}</button></form>`;
 }
 
-// Creating a clash needs the duel level (level 2) and, like entering, Chapter I (the server refuses both).
-export const duelLocked = () => !(S.store.unlocks?.duel ?? S.store.canCreate) || !enterOpen();
+// Creating a clash needs the duel level (level 2) and Chapter II (the server refuses otherwise).
+export const duelLocked = () => !S.store.canCreate;
 
 const sheet = (kind, labelId, body, behind = '') => `<div class="modal-backdrop" data-action="close-modal">${behind}<section class="${kind}" data-stop role="dialog" aria-modal="true" aria-labelledby="${labelId}"><button class="modal-close" data-action="close-modal" aria-label="Close">${I('Close')}</button>${body}</section></div>`;
 

@@ -146,4 +146,5 @@ def _player_is_level_five(request, monkeypatch):
 
     monkeypatch.setattr(common_module, "player_level", top)
     monkeypatch.setattr(arena_module, "require_clash", past_chapter_one)
+    monkeypatch.setattr(arena_module, "require_create_clash", past_vote_gate)
     monkeypatch.setattr(arena_module, "require_vote", past_vote_gate)

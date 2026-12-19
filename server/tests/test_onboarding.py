@@ -88,16 +88,16 @@ def test_chapter_one_opens_live_voting(client, supabase):
 
 @pytest.mark.real_level
 @pytest.mark.parametrize(
-    "path, data, what",
+    "path, data, message",
     [
-        ("/api/entries", {"data": {"challenge_id": CLASH_ID}}, "enter a clash"),
-        ("/api/challenges", {"json": {"theme": "everyday"}}, "create a clash"),
+        ("/api/entries", {"data": {"challenge_id": CLASH_ID}}, "Finish Chapter I to enter a clash."),
+        ("/api/challenges", {"json": {"theme": "everyday"}}, "Finish Chapter II to create a clash."),
     ],
 )
-def test_entering_and_creating_need_chapter_two(client, supabase, path, data, what):
+def test_entering_needs_chapter_one_and_creating_needs_chapter_two(client, supabase, path, data, message):
     Db(supabase, profiles=at(5000))
     response = client.post(path, headers=AUTH, **data)
-    assert response.status_code == 403 and response.json()["detail"] == f"Finish Chapter II to {what}."
+    assert response.status_code == 403 and response.json()["detail"] == message
 
 
 @pytest.mark.real_level
@@ -105,7 +105,7 @@ def test_entering_and_creating_need_chapter_two(client, supabase, path, data, wh
     {"aura_rewards": [{"ref": "exam:c2"}]},
     {"profiles": [{"id": USER_ID, "clash_grandfathered": True}]},
 ])
-def test_chapter_two_or_grandfathering_passes_the_gate(client, supabase, tables):
+def test_chapter_two_or_grandfathering_passes_the_create_gate(client, supabase, tables):
     Db(supabase, **tables)
     duel = supabase.post(f"{REST}/rpc/aura_create_duel").mock(return_value=httpx.Response(200, json={"id": CLASH_ID}))
     assert client.post("/api/challenges", headers=AUTH, json={"theme": "everyday"}).status_code == 200
