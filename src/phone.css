@@ -153,6 +153,7 @@
   .app-shell .wardrobe-page .room-board { grid-column: 2; width: min(100%, 236px); min-width: 0; min-height: 48px; padding: 6px 16px; justify-self: center; }
   .app-shell .wardrobe-page .wardrobe-head h1 { font-size: 24px; }
   .app-shell .wardrobe-page .wardrobe-search { display: none; justify-self: center; width: min(100%, 308px); min-height: 40px; padding: 0 10px 0 14px; }
+  .app-shell .wardrobe-closet-host { display: none; }
   .app-shell .wardrobe-page .wardrobe-search.is-open { display: flex; }
   .app-shell .wardrobe-page .wardrobe-search-close { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
   .app-shell .wardrobe-page .weather-stylist { width: min(100%, 334px); margin: 0 auto 10px; padding: 8px 10px; gap: 6px 8px; grid-template-columns: 68px minmax(0, 1fr); }

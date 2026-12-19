@@ -114,7 +114,7 @@
 .verify-layout {
   height: 100%;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(245px, 25vw, 330px);
+  grid-template-columns: minmax(0, 1fr) min(clamp(210px, 25vw, 330px), calc(74dvh * 500 / 966));
   grid-template-rows: auto minmax(0, 1fr);
   grid-template-areas:
     'rack .'
@@ -142,15 +142,15 @@
   padding-bottom: 6px;
 }
 
-/* Standing Mirror pinned strictly onto the wood floor so it NEVER floats */
+/* Standing Mirror pinned strictly onto the wood floor so it NEVER floats or clips on short viewports */
 .verify-mirror-area {
   position: fixed;
   right: max(clamp(18px, 3vw, 48px), calc((100vw - var(--sidebar-width, 220px) - 1120px) / 2));
   bottom: calc(var(--floor-h, 52px) - 36px);
-  width: clamp(245px, 24vw, 325px);
-  max-height: 76dvh;
+  width: min(clamp(210px, 24vw, 325px), calc(74dvh * 500 / 966));
   z-index: 22;
   display: flex;
+  align-items: flex-end;
   justify-content: center;
   pointer-events: auto;
 }

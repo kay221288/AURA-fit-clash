@@ -39,8 +39,9 @@ body { font-size: 14px; }
 .stat-label { display: block; font-size: 11px; font-weight: 700; letter-spacing: var(--track-caps); text-transform: uppercase; color: #85404d; }
 
 /* ---------- sidebar: lacquered ink, one foil accent ---------- */
+.sidebar { padding: 14px 14px 10px; }
 .side-nav { gap: 4px; }
-.nav-item { position: relative; min-height: 46px; border-radius: var(--r-md); font-size: 14px; gap: 14px; color: #cdbdb6; transition: background .2s, color .2s, border-color .2s; }
+.nav-item { position: relative; min-height: 44px; border-radius: var(--r-md); font-size: 14px; gap: 14px; color: #cdbdb6; transition: background .2s, color .2s, border-color .2s; }
 .nav-item::after { display: none; }
 .nav-item:hover { color: #fff; background: rgba(255, 255, 255, .05); border-color: transparent; box-shadow: none; }
 .nav-item.active {
@@ -53,14 +54,14 @@ body { font-size: 14px; }
 
 /* Day Streak: a wax seal that opens Today's fit. At rest it is still; lib/seal.js stamps and shines it. */
 .streak-orbit {
-  position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); width: calc(100% - 12px);
-  margin: 0 6px var(--space-2); padding: 12px var(--space-2) var(--space-2); background: none; border: 0; border-top: 1px solid #3d2c29; border-bottom: 1px solid #3d2c29;
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; width: calc(100% - 12px);
+  margin: 0 6px 10px; padding: 6px var(--space-2) 10px; background: none; border: 0; border-bottom: 1px solid #3d2c29;
   color: #f9eeea; font: inherit; cursor: pointer;
 }
-.streak-seal { --seal-size: 84px; position: relative; display: grid; place-items: center; width: var(--seal-size); height: var(--seal-size); transition: transform 160ms var(--ease-out); }
+.streak-seal { --seal-size: 76px; position: relative; display: grid; place-items: center; width: var(--seal-size); height: var(--seal-size); transition: transform 160ms var(--ease-out); }
 .streak-orbit:hover .streak-seal { transform: scale(1.04); }
 .streak-orbit:active .streak-seal { transform: scale(.96); }
-.seal-pip { position: absolute; right: calc(50% - var(--seal-size, 84px) * .46); top: calc(12px + var(--seal-size, 84px) * .68); z-index: 2; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--gold-light); background: var(--leather); color: var(--bone); font: 800 15px/1 var(--font-ui); font-style: normal; box-shadow: 0 3px 8px rgba(18, 4, 6, .55); pointer-events: none; }
+.seal-pip { position: absolute; right: calc(50% - var(--seal-size, 76px) * .46); top: calc(6px + var(--seal-size, 76px) * .68); z-index: 2; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--gold-light); background: var(--leather); color: var(--bone); font: 800 15px/1 var(--font-ui); font-style: normal; box-shadow: 0 3px 8px rgba(18, 4, 6, .55); pointer-events: none; }
 .streak-orbit.is-kept .seal-pip { display: none; }
 .seal-bar-label { display: none; }
 .seal-wax, .seal-gleam { position: absolute; inset: 0; }
@@ -82,22 +83,24 @@ body { font-size: 14px; }
 /* a milestone day wears a thin ring of light */
 .streak-orbit.is-milestone .streak-seal::after { content: ''; position: absolute; inset: -5px; border: 1.5px solid #fff1c4; border-radius: 50%; box-shadow: 0 0 8px #ffd67899; }
 
-.aura-meter-side { margin: auto auto 0; padding-top: 14px; display: flex; align-items: center; flex-direction: column; }
-.meter-label { font: 600 26px/1 var(--font-display); letter-spacing: var(--track-display); color: var(--gold-light); margin-bottom: 10px; text-shadow: 0 0 18px #e8708f40; }
+.aura-meter-side { margin: auto auto 0; padding-top: 10px; display: flex; align-items: center; flex-direction: column; }
+.meter-label { font: 600 22px/1 var(--font-display); letter-spacing: var(--track-display); color: var(--gold-light); margin-bottom: 6px; text-shadow: 0 0 18px #e8708f40; }
 .meter-ring {
   --aura-pct: 0;
-  position: relative; width: 112px; height: 112px; margin: 12px 0 6px; border-radius: 50%; display: grid; place-items: center;
+  position: relative; width: 100px; height: 100px; margin: 8px 0 4px; border-radius: 50%; display: grid; place-items: center;
   background: conic-gradient(from -90deg, var(--gold-light) 0, var(--crimson-bright) calc(var(--aura-pct) * 1%), rgba(255, 255, 255, .08) calc(var(--aura-pct) * 1%));
 }
 .meter-ring::before { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: radial-gradient(circle at 50% 30%, #241817, #140e0e 70%); }
 .meter-ring::after { content: ""; position: absolute; inset: -7px; border-radius: 50%; border: 1px solid rgba(236, 211, 162, .16); }
 /* Trim the line box to the cap height so the figure's ink, not its em box, sits on the ring's centre. */
 .meter-ring { flex-direction: column; align-content: center; }
-.meter-level { position: relative; margin-bottom: 4px; font: 700 11px/1 var(--font-ui); font-style: normal; letter-spacing: var(--track-caps); text-transform: uppercase; color: var(--gold-light); }
-.meter-ring span { position: relative; font: 500 36px/1 var(--font-display); font-variant-numeric: lining-nums tabular-nums; text-box: trim-both cap alphabetic; color: #fbf1ec; }
+.meter-level { position: relative; margin-bottom: 3px; font: 700 10.5px/1 var(--font-ui); font-style: normal; letter-spacing: var(--track-caps); text-transform: uppercase; color: var(--gold-light); }
+.meter-ring span { position: relative; font: 500 32px/1 var(--font-display); font-variant-numeric: lining-nums tabular-nums; text-box: trim-both cap alphabetic; color: #fbf1ec; }
 @supports not (text-box: trim-both cap alphabetic) { .meter-ring span { translate: 0 -2px; } }
 .aura-meter-side > small { font-size: 12px; color: #bfaea6; }
-.aura-meter-side p { font-size: 11px; letter-spacing: var(--track-caps); color: #bfaea6; margin: 10px 0 8px; }
+.aura-meter-side p { font-size: 11px; letter-spacing: var(--track-caps); color: #bfaea6; margin: 4px 0 4px; }
+.sidebar-bottom { margin-top: 6px; padding-top: 6px; }
+.sidebar-bottom button { min-height: 36px; padding: 5px 15px; }
 
 .mobile-tabbar button.active .icon { color: var(--gold-light); filter: none; }
 .mobile-tabbar button { position: relative; }
