@@ -2,6 +2,7 @@ import { S } from '../state.js';
 import { api } from './api.js';
 import { demoLearn, isDemo } from './demoStore.js';
 import { loadDemoLessons } from './demoLessons.js';
+import { playSfx } from './sfx.js';
 
 // The Style Academy controller: loads the lessons once, runs a lesson (a concept plate, then
 // stages; a wrong answer comes back at the end), a practice round of missed stages, and a chapter
@@ -81,10 +82,12 @@ function check() {
   run.correct = stageCorrect(stage, run.picked);
   run.checked = true;
   if (run.correct) {
+    playSfx('right');
     run.final[stage.id] = run.picked; run.cleared += 1; run.streakRun += 1;
     if (firstTry) run.firstRight += 1;
     if (run.practice) forgetMiss(stage.id);
   } else {
+    playSfx('wrong');
     run.streakRun = 0;
     if (firstTry && !run.practice) rememberMiss(stage.id, run.lesson.id);
   }
