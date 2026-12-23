@@ -17,6 +17,7 @@ import { keptToday, playStamp, sealArt, sealFace } from './lib/seal.js';
 import { coachLesson } from './lib/coachGuide.js';
 import { EXPRESSIONS, closet2dTag } from './lib/closet2d.js';
 import { toggleMute } from './lib/closetVoice.js';
+import { initSfx, playSfx } from './lib/sfx.js';
 import './styles.css';
 import './motion.css';
 import './explore.css';
@@ -190,6 +191,7 @@ function celebrate(gain, prevLevel, prevRefs) {
     const sources = [...new Set(fresh.map((reward) => REWARD_LABELS[reward.kind] || 'AURA'))];
     S.reward = { from: levelUp ? 0 : S.auraShown ?? 0, to: S.store.aura || 0, gain, won, levelUp, level, sources, unlocked };
     S.modal = 'reward';
+    playSfx('fanfare');
     return '';
   }
   const kinds = [...new Set(fresh.map((reward) => REWARD_LABELS[reward.kind] || 'AURA'))];
@@ -722,6 +724,7 @@ function sealOath() {
   const seal = root.querySelector('[data-oath-seal]');
   if (ring) { ring.hidden = false; ring.classList.add('is-stamped'); }
   if (seal) { seal.hidden = false; seal.classList.add('is-stamped'); }
+  playSfx('stamp');
   const bot = root.querySelector('[data-auth-bot] closet-3d');
   if (bot) {
     bot.setAttribute('mood', 'verified');
@@ -907,6 +910,7 @@ const aiTidy = async (file) => {
 };
 root.addEventListener('change', (event) => {
   if (event.target.name !== 'worn_photo') return;
+  if (event.target.files?.[0]) playSfx('shutter');
   if (event.target.closest('[data-closet-form]') && S.closetScan && S.closetScan.verdict !== 'scanning') { S.closetScan = null; paintCloset(); }
   const shot = event.target.closest('.fit-drop')?.querySelector('.fit-shot'); const file = event.target.files?.[0];
   if (!shot) return;
@@ -1313,6 +1317,7 @@ function enterChallenge(event) {
   const job = { key: `fit-${fitSeq += 1}`, challengeId: S.challengeId, title: challenge?.title || 'the challenge', form, labels, pieces, inSheet: true, photo: URL.createObjectURL(form.get('worn_photo')), usedShot: Boolean(held), status: 'checking' };
   S.fitJobs = [...S.fitJobs, job];
   S.closetScan = { verdict: 'scanning' }; paintCloset();
+  playSfx('scan');
   runFitCheck(job);
   // Asked during the tap, so the browser allows the prompt. Older Safari returns no promise.
   try { if (window.Notification?.permission === 'default') Notification.requestPermission()?.catch?.(() => { }); } catch { /* no prompt: the in-app notice still shows */ }
@@ -1361,6 +1366,7 @@ function closetVerdict(job) {
     error: () => (c?.verdict === 'photo' ? { verdict: 'photo', line: c.line } : { verdict: 'error', line: c?.line || job.message }),
   }[job.status]();
   URL.revokeObjectURL(job.photo); S.fitJobs = S.fitJobs.filter((row) => row !== job);
+  playSfx(S.closetScan.verdict === 'verified' || S.closetScan.verdict === 'entered' ? 'verified' : 'mismatch');
   paintCloset();
 }
 
@@ -1382,6 +1388,7 @@ function paintCloset() {
 // A tap hangs a piece or takes it off; any change after a verdict clears the rouge so the player can try again.
 function toggleRack(id) {
   if (S.closetScan?.verdict === 'scanning' || S.closetScan?.verdict === 'verified' || S.closetScan?.verdict === 'entered') return;
+  playSfx('hanger');
   S.rack = S.rack.includes(id) ? S.rack.filter((row) => row !== id) : S.rack.length < RACK_MAX ? [...S.rack, id] : S.rack;
   S.closetScan = null; paintCloset();
 }
@@ -1967,5 +1974,6 @@ async function runVoiceCommand(cmd) {
 }
 
 initTheme();
+initSfx();
 initVoiceCommands(runVoiceCommand, render);
 boot().catch((error) => { root.innerHTML = `<div class="auth-loading"><span class="loading-mark">AURA</span><span>${e(error.message || 'Could not open AURA.')}</span></div>`; });

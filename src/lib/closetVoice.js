@@ -6,6 +6,10 @@ import CLOSET from './closetLines.json';
 const strings = (node) => (typeof node === 'string' ? [node] : Object.entries(node).filter(([k]) => k !== 'pendingVoice').flatMap(([, v]) => strings(v)));
 const PENDING = new Set(CLOSET.pendingVoice || []);
 const RECORDED = new Set(strings(CLOSET).filter((line) => !line.includes('{') && !PENDING.has(line)));
+const EXTRA_CLIPS = {
+  "It's 清華 Fashion Week. I have eleven minutes for you. Use them.": '/audio/closet/menu/look_fashion_nthu_1.mp3',
+  "清華 Fashion Week. I've seen better. Today, even.": '/audio/closet/menu/look_fashion_nthu_2.mp3',
+};
 const KEY = 'aura.closet.muted';
 let muted = false; let said = ''; let clip = null;
 try { muted = localStorage.getItem(KEY) === '1'; } catch { /* private mode */ }
@@ -25,12 +29,13 @@ export function toggleMute() {
 }
 
 function listen() {
-  const line = (document.querySelector('.coach-guide.is-saying .closet-line') || document.querySelector('.closet-stage .closet-line') || document.querySelector('.closet-called .closet-line'))?.textContent || '';
+  const line = (document.querySelector('.coach-guide.is-saying .closet-line') || document.querySelector('.closet-stage .closet-line') || document.querySelector('.closet-called .closet-line') || document.querySelector('.sanctum-speech.is-visible'))?.textContent || '';
   if (line === said) return;
   said = line; clip?.pause();
+  const src = EXTRA_CLIPS[line] || (RECORDED.has(line) ? file(line) : '');
   // Browsers only allow sound after the player has tapped or typed.
-  if (!RECORDED.has(line) || muted || navigator.userActivation?.hasBeenActive === false) return;
-  clip = new Audio(file(line));
+  if (!src || muted || navigator.userActivation?.hasBeenActive === false) return;
+  clip = new Audio(src);
   clip.play().catch(() => { /* blocked or offline: the line is on screen anyway */ });
 }
 

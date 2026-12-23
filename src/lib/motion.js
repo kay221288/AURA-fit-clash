@@ -1,5 +1,6 @@
 // Motion helpers. See the guide at the top of src/motion.css.
 // State lives in data-js-* attributes, which the morph leaves alone (see MORPH in app.js).
+import { playSfx } from './sfx.js';
 
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const finePointer = () => window.matchMedia('(hover: hover) and (pointer: fine)').matches;
@@ -147,6 +148,7 @@ function crownBeat(stage, side) {
   const chosen = stage?.querySelector(side === 'left' ? '.duel-card-back' : '.duel-card-front');
   const other = stage?.querySelector(side === 'left' ? '.duel-card-front' : '.duel-card-back');
   if (!stage || !chosen) return { done: Promise.resolve(), skip() {}, undo() {} };
+  playSfx('stamp');
 
   let finish;
   const done = new Promise((resolve) => { finish = resolve; });

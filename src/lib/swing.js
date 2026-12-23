@@ -1,6 +1,7 @@
 // The hanging tags are pendulums: a mouse sweep, a swipe along the rail, a tap or keyboard focus
 // pushes one, and a damped spring settles it in about 1.5s. Only `rotate` changes (room.css).
 import { reduced } from './motion.js';
+import { playSfx } from './sfx.js';
 
 const STIFF = 55; const DAMP = 4.5; const MAX = 12;
 const bodies = new Map(); // swinging tag -> { angle, speed }
@@ -115,6 +116,7 @@ function animateCarousel(list, st) {
 function spinTo(list, index) {
   const st = carousels.get(list);
   if (!st || !st.count) return;
+  playSfx('hanger');
   const stepAngle = TWO_PI / st.count;
   const desired = index * stepAngle;
   const diff = wrapPi(desired - st.angle);

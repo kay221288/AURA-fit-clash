@@ -2,6 +2,7 @@
 // today's streak is earned, and a gold shine crosses it on mouse or pen hover and on keyboard focus.
 import { S } from '../state.js';
 import { reduced } from './motion.js';
+import { playSfx } from './sfx.js';
 
 // A new lesson or a mirror photo keeps the day.
 export const keptToday = () => Boolean(S.store.today?.streakPaid || S.store.mirrorToday);
@@ -68,7 +69,7 @@ export function playStamp(root) {
   const figure = orbit?.querySelector('strong');
   if (figure && figure.textContent !== String(drawn)) figure.textContent = String(drawn);
   if (!pending) return;
-  if (orbit && !S.modal && inSight(orbit)) { stamp(orbit); return; }
+  if (orbit && !S.modal && inSight(orbit)) { playSfx('stamp'); stamp(orbit); return; }
   retry = setTimeout(() => playStamp(root), 400);
 }
 
