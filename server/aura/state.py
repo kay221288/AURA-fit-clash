@@ -18,7 +18,7 @@ from collections.abc import Iterable, Mapping
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from . import closet, guide, lessons, onboarding, rules
+from . import closet, coins, guide, lessons, onboarding, rules
 from .jobs import week_prefix
 from .supabase import Supabase, SupabaseError, is_storage_path
 
@@ -48,6 +48,8 @@ SUBMISSION_COLUMNS = (
 )
 REWARD_COLUMNS = "kind,amount,ref,created_at"
 MIRROR_GALLERY_SIZE = 60  # newest mirror photos on the profile
+CLASH_FETCH_LIMIT = 200  # cap global clash scan on /api/state
+SUBMISSION_FETCH_LIMIT = 400  # cap global submission scan on /api/state
 VOTE_COLUMNS = "id,pair_key,winner_submission_id,loser_submission_id,history_visible_until,created_at"
 
 
@@ -253,6 +255,9 @@ def shape_store(
     user: Mapping[str, Any],
     signed: Mapping[str, str],
     now: datetime,
+    *,
+    checkout_enabled: bool = False,
+    ai_enabled: bool = False,
 ) -> dict[str, Any]:
     """Turn raw rows into the store object the views read.
 
@@ -512,6 +517,12 @@ def shape_store(
         # This week's strip: one mirror photo a day, the latest of each day.
         "weekActivity": list(week.values()),
         "mirrors": mirrors,
+        "coins": coins.wallet_snapshot(
+            raw.get("coin_wallet"),
+            now,
+            checkout_enabled=checkout_enabled,
+            ai_enabled=ai_enabled,
+        ),
         # C.L.O.S.E.T.'s greeting: dramatic after days away, smug on a streak.
         "closet": closet.mood(
             rules.streak_now(last_mirror, profile.get("daily_streak"), today),
@@ -549,12 +560,13 @@ async def fetch_raw(db: Supabase, token: str, user_id: str, today: date) -> dict
         starter,
         school,
         practice_votes,
+        coin_wallets,
     ) = await asyncio.gather(
         db.select("profiles", token, PROFILE_COLUMNS, {"id": user_id}),
         db.select("items", token, filters={"user_id": user_id}, order="created_at.desc"),
         db.select("outfits", token, filters={"user_id": user_id}, order="created_at.desc"),
-        db.select("clashes", token, order="ends_at.asc.nullslast"),
-        db.select("submissions", token, SUBMISSION_COLUMNS, order="created_at.desc"),
+        db.select("clashes", token, order="ends_at.asc.nullslast", extra={"limit": str(CLASH_FETCH_LIMIT)}),
+        db.select("submissions", token, SUBMISSION_COLUMNS, order="created_at.desc", extra={"limit": str(SUBMISSION_FETCH_LIMIT)}),
         db.rpc("aura_public_vote_totals", token),
         db.select("aura_duel_votes", token, VOTE_COLUMNS, {"voter_id": user_id}),
         db.select("aura_vote_critiques", token, "vote_id,tags,body", {"user_id": user_id}),
@@ -572,6 +584,13 @@ async def fetch_raw(db: Supabase, token: str, user_id: str, today: date) -> dict
         db.select("aura_rewards", token, "ref", {"user_id": user_id, "kind": "starter"}),
         db.select("aura_rewards", token, "ref", {"user_id": user_id, "kind": ["lesson", "exam"]}),
         optional_select(db, "aura_practice_votes", token, "pair_key", {"voter_id": user_id}),
+        optional_select(
+            db,
+            "aura_coin_wallets",
+            token,
+            "user_id,paid_coins,last_free_used_on",
+            {"user_id": user_id},
+        ),
     )
     author_ids = sorted({row.get("user_id") for row in submissions if row.get("user_id")})
     authors = await db.select("profiles", token, "id,username,gender", {"id": author_ids}) if author_ids else []
@@ -590,6 +609,7 @@ async def fetch_raw(db: Supabase, token: str, user_id: str, today: date) -> dict
         "starter": starter,
         "school": school,
         "practice_votes": practice_votes,
+        "coin_wallet": coin_wallets[0] if coin_wallets else None,
         "usernames": {row["id"]: row.get("username") for row in authors},
         "genders": {row["id"]: row.get("gender") or "unspecified" for row in authors},
     }
@@ -599,4 +619,11 @@ async def load_store(db: Supabase, token: str, user: Mapping[str, Any], now: dat
     now = now or datetime.now(timezone.utc)
     raw = await fetch_raw(db, token, user["id"], now.date())
     signed = await db.sign_many(collect_image_paths(raw), token)
-    return shape_store(raw, user, signed, now)
+    return shape_store(
+        raw,
+        user,
+        signed,
+        now,
+        checkout_enabled=db.settings.has_coin_checkout,
+        ai_enabled=db.settings.has_tidy_ai,
+    )

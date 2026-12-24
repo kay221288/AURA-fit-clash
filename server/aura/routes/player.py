@@ -5,17 +5,18 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import uuid
 from datetime import datetime, timezone
 
 import httpx
-from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel, Field
 
 from ..ai.gemini import CATEGORIES, Gemini, GeminiUnavailable
 from ..ai.removebg import CutoutUnavailable, RemoveBg
-from ..ai.tidy_image import TidyImageError, generate as generate_tidy_image
+from ..ai.tidy_image import TidyImageError, generate_with_server_key
 from ..config import Settings
-from .. import closet, guide, rules, stylist, tts
+from .. import closet, coins, guide, rules, stylist, tts
 from ..colors import evaluate_outfit_harmony, extract_garment_color
 from ..deps import Player, current_player, get_db, get_gemini, get_http, get_removebg, get_settings, get_weather, service_db
 from ..images import for_ai
@@ -92,28 +93,137 @@ async def cutout_item(
 @router.post("/items/tidy-image")
 async def tidy_image(
     image: UploadFile = File(...),
-    x_ai_provider: str = Header(""),
-    x_ai_key: str = Header(""),
     player: Player = Depends(current_player),
     db: Supabase = Depends(get_db),
     settings: Settings = Depends(get_settings),
     http: httpx.AsyncClient = Depends(get_http),
 ) -> Response:
-    """An AI product photo of one piece, made with the player's own key. Nothing is stored.
+    """Regenerate one uploaded garment into a clean studio photo for 1 Clean Fit coin.
 
-    The key is used for this one call only: never saved, logged or echoed back.
+    Spends 1 coin atomically before calling Gemini and refunds it automatically if
+    generation fails or times out. Uses the server's Gemini credit (``GEMINI_TIDY_API_KEY``
+    or ``GEMINI_API_KEY``).
     """
     await require_level(db, player, rules.CLOSET_MIN_LEVEL, "add pieces")
     data = await read_upload(image, settings)
     if data is None:
         raise HTTPException(422, "Choose a photo first.")
     prepared = await prepare(data, settings)
+    if not settings.has_tidy_ai:
+        raise HTTPException(503, "Clean Fit AI is not connected yet. Your original cut-out is kept.")
+
+    ref = f"tidy:{uuid.uuid4()}"
     try:
-        made = await generate_tidy_image(http, x_ai_provider.lower(), x_ai_key, await asyncio.to_thread(for_ai, prepared.data))
+        spent = await coins.spend_tidy_coin(db, settings, player.id, ref)
+    except coins.CoinError as exc:
+        raise HTTPException(exc.status, str(exc)) from None
+
+    try:
+        made = await generate_with_server_key(http, settings, await asyncio.to_thread(for_ai, prepared.data))
+        result = await prepare(made, settings)  # the provider's bytes are checked like any upload
     except TidyImageError as exc:
-        raise HTTPException(exc.status, str(exc)) from None  # from None: the provider's reply stays out of logs
-    result = await prepare(made, settings)  # the provider's bytes are checked like any upload
-    return Response(result.data, media_type=result.content_type, headers={"Cache-Control": "no-store"})
+        await coins.refund_tidy_coin(db, settings, player.id, ref)
+        raise HTTPException(exc.status, str(exc)) from None
+    except HTTPException:
+        await coins.refund_tidy_coin(db, settings, player.id, ref)
+        raise
+    except Exception:
+        await coins.refund_tidy_coin(db, settings, player.id, ref)
+        raise
+
+    headers = {
+        "Cache-Control": "no-store",
+        "X-Coins-Total": str(spent.get("total", "")),
+        "X-Coins-Free-Today": str(spent.get("free_today", "")),
+        "X-Coins-Paid": str(spent.get("paid", "")),
+    }
+    return Response(result.data, media_type=result.content_type, headers=headers)
+
+
+@router.post("/items/{item_id}/tidy")
+async def tidy_existing_item(
+    item_id: str,
+    player: Player = Depends(current_player),
+    db: Supabase = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    http: httpx.AsyncClient = Depends(get_http),
+) -> dict:
+    """Regenerate an existing wardrobe piece into a clean studio photo for 1 Clean Fit coin.
+
+    Preserves the piece's original real photo in ``photo_url`` for Fit Authenticator checks.
+    """
+    await require_level(db, player, rules.CLOSET_MIN_LEVEL, "tidy pieces")
+    item_id = parse_uuid(item_id, "piece")
+    rows = await db.select("items", player.token, "id,name,category,color,image_url,photo_url", {"id": item_id, "user_id": player.id})
+    if not rows:
+        raise HTTPException(404, "That piece is not in your wardrobe.")
+    item = rows[0]
+    source_path = item.get("photo_url") or item.get("image_url")
+    if not source_path or not is_storage_path(source_path):
+        raise HTTPException(422, "This piece has no photo to tidy.")
+    if not settings.has_tidy_ai:
+        raise HTTPException(503, "Clean Fit AI is not connected yet.")
+
+    raw_bytes = await db.download(source_path, player.token)
+    prepared = await prepare(raw_bytes, settings)
+
+    ref = f"tidy-item:{item_id}:{uuid.uuid4()}"
+    try:
+        spent = await coins.spend_tidy_coin(db, settings, player.id, ref)
+    except coins.CoinError as exc:
+        raise HTTPException(exc.status, str(exc)) from None
+
+    uploaded: str | None = None
+    try:
+        made = await generate_with_server_key(http, settings, await asyncio.to_thread(for_ai, prepared.data))
+        result = await prepare(made, settings)
+        uploaded = await store_image(db, result, player.id, "wardrobe", player.token)
+        await db.update(
+            "items",
+            player.token,
+            {"image_url": uploaded, "photo_url": source_path},
+            {"id": item_id, "user_id": player.id},
+        )
+    except TidyImageError as exc:
+        await discard_image(db, uploaded, player.token)
+        await coins.refund_tidy_coin(db, settings, player.id, ref)
+        raise HTTPException(exc.status, str(exc)) from None
+    except (HTTPException, SupabaseError):
+        await discard_image(db, uploaded, player.token)
+        await coins.refund_tidy_coin(db, settings, player.id, ref)
+        raise
+    except Exception:
+        await discard_image(db, uploaded, player.token)
+        await coins.refund_tidy_coin(db, settings, player.id, ref)
+        raise
+
+    # Clean up a replaced prior AI photo if it is no longer shown in any clash entry.
+    old_image = item.get("image_url")
+    if old_image and old_image != source_path and is_storage_path(old_image):
+        in_use = await db.select(
+            "submissions",
+            player.token,
+            "id",
+            {"user_id": player.id},
+            extra={"entry_items": "cs." + json.dumps([{"image_path": old_image}]), "limit": "1"},
+        )
+        if not in_use:
+            await discard_image(db, old_image, player.token)
+
+    signed = await db.sign_many([uploaded], player.token)
+    return {
+        "item": {
+            "id": item_id,
+            "image_url": signed.get(uploaded, ""),
+            "ai_tidy": True,
+        },
+        "coins": coins.wallet_snapshot(
+            spent,
+            datetime.now(timezone.utc),
+            checkout_enabled=settings.has_coin_checkout,
+            ai_enabled=settings.has_tidy_ai,
+        ),
+    }
 
 
 @router.get("/weather")

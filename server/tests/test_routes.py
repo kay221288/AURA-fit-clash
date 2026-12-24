@@ -72,16 +72,17 @@ def test_health_flags(client):
     data = client.get("/api/health").json()
     assert data["ok"] is True
     assert data["features"] == {
-        "supabase": True, "tidyCheck": True, "cloudCutout": False, "catalog": False, "catalogSwap": False,
+        "supabase": True, "tidyCheck": True, "tidyImage": True, "coinCheckout": False,
+        "cloudCutout": False, "catalog": False, "catalogSwap": False,
         "fitVerification": True, "entries": True, "themedChallenges": True,
     }
 
 
 def test_health_flags_without_keys(settings, supabase):
-    bare = replace(settings, service_role_key="", gemini_api_key="")
+    bare = replace(settings, service_role_key="", gemini_api_key="", gemini_tidy_api_key="", polar_access_token="", polar_product_ids=())
     with TestClient(create_app(bare, start_jobs=False)) as client:
         features = client.get("/api/health").json()["features"]
-    assert not any(features[k] for k in ("tidyCheck", "fitVerification", "entries", "themedChallenges"))
+    assert not any(features[k] for k in ("tidyCheck", "tidyImage", "coinCheckout", "fitVerification", "entries", "themedChallenges"))
 
 
 def test_requires_bearer_token(client):
@@ -905,45 +906,48 @@ def test_catalog_not_mounted_without_images(client):
     assert client.get("/catalog/tee.png").status_code == 404
 
 
-# -- AI tidy photos (the player's own key) ---------------------------------------------
+# -- Clean Fit AI tidy photos (1 coin per garment, server Gemini key) ------------------
 
 
-def test_tidy_image_uses_the_players_key_and_returns_a_checked_image(client, supabase, jpeg):
+def test_tidy_image_spends_one_coin_and_returns_a_checked_image(client, supabase, jpeg):
     import base64
 
+    spend = supabase.post(f"{SUPABASE}/rest/v1/rpc/aura_spend_tidy_coin").mock(
+        return_value=httpx.Response(200, json={"source": "daily", "free_today": 0, "paid": 2, "total": 2})
+    )
     route = supabase.post(url__regex=GEMINI_ANY).mock(return_value=httpx.Response(200, json={
         "candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(jpeg).decode()}}]}}]
     }))
-    response = client.post(
-        "/api/items/tidy-image", headers={**AUTH, "X-AI-Provider": "gemini", "X-AI-Key": "player-key-123"},
-        files={"image": photo(jpeg)},
-    )
+    response = client.post("/api/items/tidy-image", headers=AUTH, files={"image": photo(jpeg)})
     assert response.status_code == 200 and response.headers["content-type"] == "image/webp"
-    assert route.calls.last.request.headers["x-goog-api-key"] == "player-key-123"
-    assert "player-key-123" not in str(route.calls.last.request.url)
+    assert response.headers["x-coins-total"] == "2"
+    assert response.headers["x-coins-free-today"] == "0"
+    assert response.headers["x-coins-paid"] == "2"
+    assert spend.call_count == 1
+    assert route.calls.last.request.headers["x-goog-api-key"] == "g"
 
 
-@pytest.mark.parametrize("status, ours", [(401, 400), (403, 400), (429, 429), (500, 503)])
-def test_tidy_image_provider_errors_never_echo_the_key(client, supabase, jpeg, status, ours):
-    supabase.post(url__regex=GEMINI_ANY).mock(return_value=httpx.Response(status, text="secret player-key-123"))
-    response = client.post(
-        "/api/items/tidy-image", headers={**AUTH, "X-AI-Provider": "gemini", "X-AI-Key": "player-key-123"},
-        files={"image": photo(jpeg)},
+@pytest.mark.parametrize("status", [401, 403, 429, 500])
+def test_tidy_image_provider_errors_refund_coin_and_never_echo_key(client, supabase, jpeg, status):
+    supabase.post(f"{SUPABASE}/rest/v1/rpc/aura_spend_tidy_coin").mock(
+        return_value=httpx.Response(200, json={"source": "daily", "free_today": 0, "paid": 0, "total": 0})
     )
-    assert response.status_code == ours and "player-key-123" not in response.text
-
-
-def test_tidy_image_openai_and_missing_key(client, supabase, jpeg):
-    import base64
-
-    route = supabase.post("https://api.openai.com/v1/images/edits").mock(
-        return_value=httpx.Response(200, json={"data": [{"b64_json": base64.b64encode(jpeg).decode()}]})
+    refund = supabase.post(f"{SUPABASE}/rest/v1/rpc/aura_refund_tidy_coin").mock(
+        return_value=httpx.Response(200, json={"refunded": True, "free_today": 1, "paid": 0, "total": 1})
     )
-    ok = client.post("/api/items/tidy-image", headers={**AUTH, "X-AI-Provider": "openai", "X-AI-Key": "sk-x"},
-                     files={"image": photo(jpeg)})
-    assert ok.status_code == 200 and route.calls.last.request.headers["authorization"] == "Bearer sk-x"
-    missing = client.post("/api/items/tidy-image", headers={**AUTH, "X-AI-Provider": "gemini"}, files={"image": photo(jpeg)})
-    assert missing.status_code == 400
+    supabase.post(url__regex=GEMINI_ANY).mock(return_value=httpx.Response(status, text="secret server-key-g"))
+    response = client.post("/api/items/tidy-image", headers=AUTH, files={"image": photo(jpeg)})
+    assert response.status_code == 503 and "server-key-g" not in response.text
+    assert refund.call_count == 1
+
+
+def test_tidy_image_returns_402_when_out_of_coins(client, supabase, jpeg):
+    supabase.post(f"{SUPABASE}/rest/v1/rpc/aura_spend_tidy_coin").mock(
+        return_value=httpx.Response(400, json={"message": "No Clean Fit coins left. Buy a pack or come back tomorrow."})
+    )
+    response = client.post("/api/items/tidy-image", headers=AUTH, files={"image": photo(jpeg)})
+    assert response.status_code == 402
+    assert "coin" in response.json()["detail"].lower()
 
 
 def test_add_item_with_ai_image_keeps_the_real_photo(no_gemini_client, add_item_rpc, upload, jpeg):

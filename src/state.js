@@ -51,6 +51,8 @@ export const S = {
 
   // async work in flight
   voteBusy: false,
+  tidyingPieceId: '',
+  coinBusyPack: '',
   searchTimer: null,
   subscription: null,
   refreshTimer: null,

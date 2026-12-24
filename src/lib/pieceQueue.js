@@ -7,8 +7,10 @@ import { cropPhoto } from './photo.js';
 export const MAX_PHOTOS = 10;
 export const CATEGORIES = ['top', 'bottom', 'dress', 'shoes', 'outerwear', 'accessory'];
 const FIRST_RUN = 'Removing background… the first time, the cut-out tool downloads once (about 60 MB).';
+const COIN_ART = '/room/tidy-coin.webp';
 
-const pieces = new Map(); // row id -> { crop, cut, ai, pending, urls, detected }
+const pieces = new Map(); // row id -> { crop, cut, ai, pending, urls, detected, tidying }
+let activeTidy = null; // per-piece Clean Fit coin tidy handler from app.js
 let batch = 0;
 let nextId = 0;
 let filling = Promise.resolve(); // the photos still being split into rows
@@ -60,6 +62,11 @@ function rowHtml(id, url, guess, fallbackCategory) {
   </li>`;
 }
 
+function tidyButtonHtml(done = false) {
+  const label = done ? 'Regenerate' : 'Tidy photo';
+  return `<button type="button" class="queue-tidy-btn${done ? ' is-done' : ''}" data-queue-tidy><span>${label}</span><span class="coin-cost-chip"><img class="coin-art" src="${COIN_ART}" alt="" width="16" height="16">1</span></button>`;
+}
+
 function cutRow(id, row, remote, aiTidy) {
   const piece = pieces.get(id);
   const status = row.querySelector('.queue-status'); const thumb = row.querySelector('.queue-thumb');
@@ -73,32 +80,67 @@ function cutRow(id, row, remote, aiTidy) {
       thumb.disabled = false;
       // A worn piece is cut out with the body around it; a flat-lay photo is the clean fix.
       status.textContent = piece.fromOutfit
-        ? 'Cut from your outfit photo. For a cleaner piece, photograph it laid flat later.'
-        : 'Background removed. Tap the photo to compare with the original.';
+        ? 'Cut from your outfit photo. Use 1 Clean Fit coin for a studio shot.'
+        : 'Background removed. Tap the photo to compare, or tidy with 1 coin.';
     } catch {
       status.textContent = "Couldn't remove the background, so the original photo will be saved.";
-    } finally { if (!aiTidy) thumb.classList.remove('is-working'); }
-  }).finally(freeSlot).then(() => aiTidy && pieces.has(id) && tidyRow(piece, status, thumb, aiTidy));
+    } finally {
+      thumb.classList.remove('is-working');
+      if (aiTidy && pieces.has(id) && !row.querySelector('[data-queue-tidy]')) {
+        status.insertAdjacentHTML('beforebegin', tidyButtonHtml(false));
+      }
+    }
+  }).finally(freeSlot);
 }
 
-// AI tidy photo (the player's own key): shown by default; the real cut-out is one tap away and is always saved too.
-async function tidyRow(piece, status, thumb, aiTidy) {
+// Explicit per-piece Clean Fit tidy photo (spends 1 coin per garment).
+async function tidyRow(id, row, aiTidy) {
+  const piece = pieces.get(id);
+  if (!piece || piece.tidying || !aiTidy) return;
+  const status = row.querySelector('.queue-status');
+  const thumb = row.querySelector('.queue-thumb');
+  const btn = row.querySelector('[data-queue-tidy]');
   const before = status.textContent;
-  status.textContent = 'Making the AI product photo… this can take up to a minute.';
-  try {
-    piece.ai = await aiTidy(piece.cut || piece.crop);
-    const url = URL.createObjectURL(piece.ai); piece.urls.push(url);
-    thumb.dataset.original = thumb.dataset.cut || thumb.dataset.original; // "original" is now the real cut-out
-    thumb.dataset.cut = url; thumb.querySelector('img').src = url;
-    thumb.disabled = false; thumb.classList.add('is-ai');
-    // AI can invent details (an exposed button fly, a new pocket), so the player picks with both in view.
-    const pick = `<div class="queue-pick" role="group" aria-label="Photo to show">${[['ai', url, 'AI photo', true], ['mine', thumb.dataset.original, 'My photo', false]]
-      .map(([choice, src, label, on]) => `<button type="button" class="queue-choice" data-choice="${choice}" aria-pressed="${on}"><img src="${src}" alt="">${label}</button>`).join('')}</div>`;
-    status.insertAdjacentHTML('beforebegin', pick);
-    status.textContent = 'Same piece? Pick one. Your real photo is kept for checks.';
-  } catch (error) {
-    status.textContent = `${before} (No AI photo: ${error.message || 'it failed'}.)`;
-  } finally { thumb.classList.remove('is-working'); }
+  piece.tidying = true;
+  if (btn) { btn.disabled = true; btn.querySelector('span').textContent = 'Tidying…'; }
+  thumb.classList.add('is-working');
+  status.textContent = 'Making the Clean Fit studio photo… this can take up to a minute.';
+  const work = (async () => {
+    try {
+      const realSource = piece.cut || piece.crop;
+      piece.ai = await aiTidy(realSource);
+      if (!pieces.has(id)) return;
+      const url = URL.createObjectURL(piece.ai); piece.urls.push(url);
+      if (!thumb.dataset.realCut) thumb.dataset.realCut = thumb.dataset.cut || thumb.dataset.original;
+      thumb.dataset.original = thumb.dataset.realCut;
+      thumb.dataset.cut = url;
+      thumb.querySelector('img').src = url;
+      thumb.setAttribute('aria-pressed', 'false');
+      thumb.classList.remove('is-original');
+      thumb.disabled = false; thumb.classList.add('is-ai');
+      row.querySelector('.queue-pick')?.remove();
+      // AI can invent details (an exposed button fly, a new pocket), so the player picks with both in view.
+      const pick = `<div class="queue-pick" role="group" aria-label="Photo to show">${[['ai', url, 'AI photo', true], ['mine', thumb.dataset.original, 'My photo', false]]
+        .map(([choice, src, label, on]) => `<button type="button" class="queue-choice" data-choice="${choice}" aria-pressed="${on}"><img src="${src}" alt="">${label}</button>`).join('')}</div>`;
+      status.insertAdjacentHTML('beforebegin', pick);
+      if (btn) {
+        btn.classList.add('is-done');
+        btn.querySelector('span').textContent = 'Regenerate';
+      }
+      status.textContent = 'Same piece? Pick one. Your real photo is kept for checks.';
+    } catch (error) {
+      status.textContent = error?.status === 402
+        ? 'No Clean Fit coins left. Top up to tidy this piece.'
+        : `${before} (${error.message || 'Could not tidy right now.'})`;
+      if (btn) btn.querySelector('span').textContent = piece.ai ? 'Regenerate' : 'Tidy photo';
+    } finally {
+      piece.tidying = false;
+      thumb.classList.remove('is-working');
+      if (btn) btn.disabled = false;
+    }
+  })();
+  piece.pending = piece.pending ? piece.pending.then(() => work) : work;
+  await work;
 }
 
 export const NOT_A_PHOTO = "This file isn't a photo AURA can read. Use a JPEG, PNG or WebP.";
@@ -147,6 +189,7 @@ export function fillQueue(files, list, options) {
 
 async function fill(files, list, { detect, remote, aiTidy = null, fallbackCategory = 'top' }) {
   resetQueue(list);
+  activeTidy = aiTidy;
   const mine = batch;
   if (!list.dataset.bound) { // the list node is data-keep, so these survive re-renders
     list.dataset.bound = '1';
@@ -161,6 +204,12 @@ async function fill(files, list, { detect, remote, aiTidy = null, fallbackCatego
       });
     };
     list.addEventListener('click', (event) => {
+      const tidyBtn = event.target.closest('button[data-queue-tidy]');
+      if (tidyBtn) {
+        const row = tidyBtn.closest('.queue-row[data-piece]');
+        if (row && activeTidy) tidyRow(row.dataset.piece, row, activeTidy);
+        return;
+      }
       const choice = event.target.closest('button.queue-choice');
       if (choice) { showOriginal(choice.closest('.queue-row').querySelector('.queue-thumb'), choice.dataset.choice === 'mine'); return; }
       const thumb = event.target.closest('button.queue-thumb');

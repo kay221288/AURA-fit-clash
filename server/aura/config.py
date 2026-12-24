@@ -77,10 +77,17 @@ class Settings:
     anon_key: str
     service_role_key: str = ""
     gemini_api_key: str = ""
+    gemini_tidy_api_key: str = ""
+    gemini_tidy_model: str = "gemini-2.5-flash-image"
     gemini_model: str = "gemini-flash-latest"
     groq_api_key: str = ""
     groq_model: str = "meta-llama/llama-4-scout-17b-16e-instruct"
     removebg_api_key: str = ""
+    polar_access_token: str = ""
+    polar_webhook_secret: str = ""
+    polar_server: str = "production"
+    polar_product_ids: tuple[tuple[str, str], ...] = ()
+    public_app_url: str = ""
     bucket: str = "aura-media"
     max_upload_bytes: int = 8 * 1024 * 1024
     signed_url_seconds: int = 3600
@@ -111,6 +118,35 @@ class Settings:
     def has_gemini(self) -> bool:
         return bool(self.gemini_api_key)
 
+    @property
+    def tidy_gemini_key(self) -> str:
+        """Server-side Gemini key used for Clean Fit tidy photos (friend's API hook)."""
+        return self.gemini_tidy_api_key or self.gemini_api_key
+
+    @property
+    def has_tidy_ai(self) -> bool:
+        return bool(self.tidy_gemini_key)
+
+    @property
+    def has_coin_checkout(self) -> bool:
+        return bool(self.polar_access_token and self.polar_product_ids)
+
+    @property
+    def polar_api_base(self) -> str:
+        if self.polar_server.strip().lower() == "sandbox":
+            return "https://sandbox-api.polar.sh"
+        return "https://api.polar.sh"
+
+    def polar_product_for(self, pack_id: str) -> str:
+        mapping = dict(self.polar_product_ids)
+        return mapping.get(pack_id, "")
+
+    def pack_for_polar_product(self, product_id: str) -> str:
+        for pack_id, prod_id in self.polar_product_ids:
+            if prod_id == product_id:
+                return pack_id
+        return ""
+
 
 def settings_from_env() -> Settings:
     origins = tuple(
@@ -127,10 +163,26 @@ def settings_from_env() -> Settings:
         anon_key=_first("SUPABASE_ANON_KEY", "VITE_SUPABASE_ANON_KEY"),
         service_role_key=_first("SUPABASE_SERVICE_ROLE_KEY"),
         gemini_api_key=_first("GEMINI_API_KEY", "GOOGLE_API_KEY"),
+        gemini_tidy_api_key=_first("GEMINI_TIDY_API_KEY"),
+        gemini_tidy_model=_first("GEMINI_TIDY_MODEL") or "gemini-2.5-flash-image",
         gemini_model=_first("GEMINI_MODEL") or "gemini-flash-latest",
         groq_api_key=_first("GROQ_API_KEY"),
         groq_model=_first("GROQ_MODEL") or "meta-llama/llama-4-scout-17b-16e-instruct",
         removebg_api_key=_first("REMOVEBG_API_KEY"),
+        polar_access_token=_first("POLAR_ACCESS_TOKEN"),
+        polar_webhook_secret=_first("POLAR_WEBHOOK_SECRET"),
+        polar_server=_first("POLAR_SERVER").lower() or "production",
+        polar_product_ids=tuple(
+            (pack_id, value)
+            for pack_id, env_name in (
+                ("coin-5", "POLAR_PRODUCT_COIN_5"),
+                ("coin-15", "POLAR_PRODUCT_COIN_15"),
+                ("coin-40", "POLAR_PRODUCT_COIN_40"),
+                ("coin-100", "POLAR_PRODUCT_COIN_100"),
+            )
+            if (value := _first(env_name))
+        ),
+        public_app_url=_first("PUBLIC_APP_URL").rstrip("/"),
         catalog_dir=Path(catalog) if catalog else REPO_ROOT / "catalog",
         practice_dir=Path(practice) if practice else REPO_ROOT / "practice",
         practice_base_url=_first("AURA_PRACTICE_BASE_URL").rstrip("/"),
