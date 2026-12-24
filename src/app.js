@@ -8,7 +8,8 @@ import { hasSupabaseConfig, supabase } from './lib/supabase.js';
 import { api, apiBlob, apiBlobMeta, loadAuraState, subscribeToAura } from './lib/api.js';
 import { demoGrant, demoSplit, demoStore, isDemo } from './lib/demoStore.js';
 import { alreadyHere, arrive, dayAction, sendAway, wearLine } from './lib/closetDay.js';
-import { initTheme, menuAudio, nextMusic, playMenuVoice, prevMusic, speakClosetLine, stopMusic, toggleDarkMode, toggleMusic } from './lib/closetMenu.js';
+import { initTheme, nextMusic, playMenuVoice, prevMusic, speakClosetLine, stopMusic, toggleDarkMode, toggleMusic } from './lib/closetMenu.js';
+const menuAudio = (key) => `/audio/closet/menu/${key}.mp3`;
 import { lookGreeting } from './lib/closetLooks.js';
 import { VOICE_REPLY, initVoiceCommands, pickStyledLook, showPill, toggleVoiceListening, voiceSupported } from './lib/closetVoiceCmd.js';
 import { loadWardrobeWeather, playWeatherAudio, toggleWeatherMute } from './lib/wardrobeWeather.js';
@@ -40,7 +41,7 @@ import './coins.css';
 import { verifyPage, verifyPicker, verifyRack, verifySubmitHtml } from './views/verify.js';
 import { authContractView, authFormView, authGateView, authLoreView, nextAuthClosetLine, showAuthClosetLine } from './views/auth.js';
 import { attachSignaturePad } from './lib/signaturePad.js';
-import { startLoreSequence, stopLore, unmuteLore } from './lib/lorePlayer.js';
+import { startLoreSequence, stopLore } from './lib/lorePlayer.js';
 import CLOSET_LINES from './lib/closetLines.json';
 import { roomLayer, section, slideTo } from './views/room.js';
 import { initSwing, syncRailFocus } from './lib/swing.js';
@@ -914,7 +915,6 @@ root.addEventListener('click', (event) => {
   else if (node.dataset.action === 'gate-yes') { S.authStage = 'form'; S.authMode = 'login'; renderAuth(); }
   else if (node.dataset.action === 'gate-no') { S.authStage = 'lore'; renderAuth(); }
   else if (node.dataset.action === 'lore-skip') { stopLore(); S.authStage = 'form'; S.authMode = 'signup'; renderAuth(); }
-  else if (node.dataset.action === 'lore-unmute') { unmuteLore(root); }
   else if (node.dataset.action === 'clear-signature') { root.querySelector('#oath-signature-pad')?._sigPad?.clear(); }
   else if (node.dataset.action === 'seal-oath') { sealOath(); }
   else if (node.dataset.view) go(node.dataset.view);
