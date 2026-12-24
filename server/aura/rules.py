@@ -131,6 +131,37 @@ PLACEMENT_MIN_SKILL = 3
 PLACEMENT_REWARD = 100
 PLACEMENT_ITEMS = 3
 
+# -- Clean Fit Coins (AI tidy garment photos) ---------------------------------
+# Mirrored in 20261225120000_tidy_coins.sql and DEMO_COIN_PACKS in src/lib/demoStore.js.
+# Daily free coin does not stack across days; purchased coins never expire.
+DAILY_FREE_TIDY_COINS = 1
+TIDY_COIN_COST = 1
+COIN_LEDGER_KINDS = ("daily_spend", "paid_spend", "daily_refund", "paid_refund", "purchase", "admin_grant")
+COIN_PACKS: tuple[dict[str, Any], ...] = (
+    {"id": "coin-5", "name": "Capsule Pack", "coins": 5, "price_cents": 199, "currency": "usd", "badge": "Starter"},
+    {"id": "coin-15", "name": "Closet Refresh", "coins": 15, "price_cents": 499, "currency": "usd", "badge": "Most Popular"},
+    {"id": "coin-40", "name": "Full Atelier", "coins": 40, "price_cents": 999, "currency": "usd", "badge": "Best Value"},
+    {"id": "coin-100", "name": "Runway Vault", "coins": 100, "price_cents": 1999, "currency": "usd", "badge": ""},
+)
+
+
+def coin_pack(pack_id: str | None) -> dict[str, Any] | None:
+    """Look up a coin pack by id, or ``None`` if unknown."""
+    key = (pack_id or "").strip().lower()
+    for pack in COIN_PACKS:
+        if pack["id"] == key:
+            return dict(pack)
+    return None
+
+
+def coin_balance(wallet: Mapping[str, Any] | None, today: date) -> dict[str, int]:
+    """Pure Python mirror of ``aura_coin_balance`` (non-stacking daily free + permanent paid)."""
+    wallet = wallet or {}
+    paid = max(0, int(wallet.get("paid_coins") or 0))
+    last_used = str(wallet.get("last_free_used_on") or "")[:10]
+    free_today = DAILY_FREE_TIDY_COINS if last_used != today.isoformat() else 0
+    return {"free_today": free_today, "paid": paid, "total": free_today + paid}
+
 
 def win_reward(entry_count: int) -> int:
     """AURA for winning a challenge with ``entry_count`` looks in it."""
@@ -156,8 +187,14 @@ def vote_open(profile: Mapping[str, Any] | None, paid_refs: Iterable[str]) -> bo
 
 
 def clash_open(profile: Mapping[str, Any] | None, paid_refs: Iterable[str]) -> bool:
-    """May this player enter and create clashes? Chapter II's exam passed, or a grandfathered
-    player (owner, 2026-12-10)."""
+    """May this player enter a clash? Chapter I's exam passed, the placement check
+    passed (counts as Chapter I), or a grandfathered player (owner, 2026-12-19)."""
+    return vote_open(profile, paid_refs)
+
+
+def create_clash_open(profile: Mapping[str, Any] | None, paid_refs: Iterable[str]) -> bool:
+    """May this player create a clash? Chapter II's exam passed, or a grandfathered
+    player (owner, 2026-12-19)."""
     profile = profile or {}
     return bool(profile.get("clash_grandfathered") or "exam:c2" in set(paid_refs))
 

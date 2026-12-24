@@ -9,6 +9,13 @@ export const isDemo = import.meta.env.VITE_DEMO === '1';
 // Preview copy of rules.LEVELS in server/aura/rules.py: [floor Aura, rank], the level being the index.
 // (server/tests/test_parity.py parses this literal, so keep its exact shape.)
 export const DEMO_LEVELS = [[0, 'Observer'], [100, 'Stylist'], [500, 'Curator'], [1300, 'Contender'], [2500, 'Editorialist'], [4500, 'Style Icon']];
+// Preview copy of rules.COIN_PACKS in server/aura/rules.py (Polar.sh Merchant-of-Record packs).
+export const DEMO_COIN_PACKS = [
+  { id: 'coin-5', name: 'Capsule Pack', coins: 5, priceCents: 199, price: '$1.99', perCoin: '$0.40/coin', currency: 'usd', badge: 'Starter' },
+  { id: 'coin-15', name: 'Closet Refresh', coins: 15, priceCents: 499, price: '$4.99', perCoin: '$0.33/coin', currency: 'usd', badge: 'Most Popular' },
+  { id: 'coin-40', name: 'Full Atelier', coins: 40, priceCents: 999, price: '$9.99', perCoin: '$0.25/coin', currency: 'usd', badge: 'Best Value' },
+  { id: 'coin-100', name: 'Runway Vault', coins: 100, priceCents: 1999, price: '$19.99', perCoin: '$0.20/coin', currency: 'usd', badge: '' },
+];
 const CLOSET_MIN_LEVEL = 1; const DUEL_MIN_LEVEL = 2; const LAYERED_MIN_LEVEL = 3;
 const PLACEMENT_REWARD = 100;
 const FIRST_LESSON_BONUS = 90; // server/aura/rules.py FIRST_LESSON_BONUS
@@ -42,6 +49,17 @@ export function demoStore() {
     streak: 0,
     mirrorToday: false,
     mirrors: [],
+    coins: {
+      freeToday: 1,
+      dailyAllowance: 1,
+      costPerTidy: 1,
+      paid: 0,
+      total: 1,
+      resetsAt: new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate() + 1)).toISOString(),
+      packs: DEMO_COIN_PACKS,
+      checkoutEnabled: true,
+      aiEnabled: true,
+    },
     duelMinLevel: DUEL_MIN_LEVEL,
     calibration: { done: false, skill: null, motivation: null, aesthetic: null, goal: null },
     minPieces: 2,
@@ -157,10 +175,11 @@ function withGuide(store) {
   const open = (store.challenges || []).find((row) => store.lobby?.[row.id]?.canEnter);
   const step = (row, cta, target) => ({ key: `first-${row.key}`, title: row.label, body: row.note, cta, reward: `+${row.reward} AURA`, ...target });
   const level = store.level?.level ?? 0;
-  // server/aura/rules.py: live voting opens after Chapter I; entering & creating open after Chapter II
+  // server/aura/rules.py: live voting and entering open after Chapter I; creating opens after Chapter II
   const vote = Boolean(store.clashGrandfathered || store.placementPassed || (store.lessonRefs || []).includes('exam:c1'));
-  const clash = Boolean(store.clashGrandfathered || (store.lessonRefs || []).includes('exam:c2'));
-  const unlocks = { closet: level >= CLOSET_MIN_LEVEL, vote, clash, duel: level >= DUEL_MIN_LEVEL, layered: level >= LAYERED_MIN_LEVEL };
+  const clash = vote;
+  const createClash = Boolean(store.clashGrandfathered || (store.lessonRefs || []).includes('exam:c2'));
+  const unlocks = { closet: level >= CLOSET_MIN_LEVEL, vote, clash, createClash, duel: level >= DUEL_MIN_LEVEL, layered: level >= LAYERED_MIN_LEVEL };
   const canEnter = unlocks.closet && unlocks.clash;
   const lessonMove = { key: 'lesson', title: 'Take a lesson', body: 'Two minutes. Tap the glowing tag.', cta: 'Start', reward: store.lessonRefs?.length ? '+10 AURA' : `+${10 + FIRST_LESSON_BONUS} AURA`, view: 'Learn' };
   const judge = { key: 'judge', title: 'Judge clashes', body: `${duels} waiting for a judge. ${store.today.voteCap - store.today.votes} of your votes still pay today.`, cta: 'Judge now', reward: '+2 AURA each', view: 'Battle' };
@@ -246,6 +265,13 @@ function sampleGame() {
     outfits: [{ id: 'o0', name: 'Burgundy after hours', pieces: ['w0', 'w3', 'w4'], savedAt: Date.now() }],
     entries,
     matchups: [['e0', 'e1'], ['e2', 'e3'], ['e4', 'e5']].map(([left, right]) => ({ left, right, pairKey: `${left}:${right}` })),
+    practiceLooks: Object.fromEntries([['campus-001', 'Campus #1', 'Campus'], ['campus-002', 'Campus #2', 'Campus'], ['date-001', 'Date #1', 'Date'], ['date-002', 'Date #2', 'Date']]
+      .map(([id, title, event], index) => [id, { image: photo[index % 2], title, event }])),
+    practice: [
+      { left: 'campus-001', right: 'campus-002', pairKey: 'campus-001:campus-002', theme: 'Quad Walk' },
+      { left: 'date-001', right: 'date-002', pairKey: 'date-001:date-002', theme: 'Candlelight Table' },
+    ],
+    practiceVotes: [],
     leaderboard: entries.map((entry) => entry.id),
     leaderboardThemes: ['Night out', 'Office', 'Color story', 'Street style'],
     topPicks: ['e0', 'e2', 'e4'],

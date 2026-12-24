@@ -2,7 +2,7 @@ import { S, enterOpen } from '../state.js';
 import { e, I, sparkle, plural } from '../lib/ui.js';
 import { challengeSheetBody, ranksPanel } from './challenges.js';
 import { CATEGORIES, MAX_PHOTOS } from '../lib/pieceQueue.js';
-import { AI_PROVIDERS, aiKey } from '../lib/aiKey.js';
+import { coinIcon, coinShopBody, coinState, coinStrip } from './coins.js';
 import { confetti, howToBody } from './guide.js';
 import { duelDoneBody, duelUnlockBody, tutorialDoneBody, tutorialOn, tutorialPair } from './tutorial.js';
 import { COPY, calibrationBody } from './calibration.js';
@@ -21,8 +21,8 @@ function dailyFitBody() {
   return `<h2 id="daily-fit-title">Today’s fit</h2><form class="form-stack" id="daily-fit-form"><label class="fit-drop mirror-drop"><span class="fit-shot" data-keep aria-hidden="true">${heldShot()}</span><span class="fit-drop-copy"><strong>Mirror photo</strong><small>Head to toe</small></span><input type="file" name="worn_photo" ${S.mirrorShot ? '' : 'required'} accept="image/png,image/jpeg,image/webp"></label><p class="reward-gain daily-gain">${gain}</p><button class="button primary" type="submit">Post ${I('Arrow', 16)}</button></form>`;
 }
 
-// Creating a clash needs the duel level (level 2) and, like entering, Chapter I (the server refuses both).
-export const duelLocked = () => !(S.store.unlocks?.duel ?? S.store.canCreate) || !enterOpen();
+// Creating a clash needs the duel level (level 2) and Chapter II (the server refuses otherwise).
+export const duelLocked = () => !S.store.canCreate;
 
 const sheet = (kind, labelId, body, behind = '') => `<div class="modal-backdrop" data-action="close-modal">${behind}<section class="${kind}" data-stop role="dialog" aria-modal="true" aria-labelledby="${labelId}"><button class="modal-close" data-action="close-modal" aria-label="Close">${I('Close')}</button>${body}</section></div>`;
 
@@ -104,9 +104,23 @@ function renderModal() {
   if (S.modal === 'piece') {
     const item = S.store.wardrobe.find((piece) => piece.id === S.sheetId);
     if (!item) return sheet('detail-sheet', 'piece-title', `<div class="detail-body"><h2 id="piece-title">That piece is no longer in your wardrobe.</h2></div>`);
-    return sheet('detail-sheet', 'piece-title', `<div class="detail-photo grow-target ${e(item.icon)}">${item.image_url ? `<img src="${e(item.image_url)}" alt="${e(item.name)}, ${e(item.category)}" loading="lazy" decoding="async">` : ''}</div><div class="detail-body"><span class="detail-eyebrow">${e(item.category)}${item.ai_tidy ? ' · AI tidy photo' : ''}</span><h2 id="piece-title">${e(item.name)}</h2><dl class="detail-facts"><div><dt>Color</dt><dd>${e(item.color || 'Not set')}</dd></div><div><dt>Worn in</dt><dd>${plural(item.count || 0, 'look')}</dd></div></dl></div>`);
+    const coins = coinState();
+    const busy = S.tidyingPieceId === item.id;
+    const tidyBar = item.image_url
+      ? `<div class="piece-tidy-bar">
+          <button type="button" class="button ${item.ai_tidy ? 'outline' : 'primary'} piece-tidy-btn" data-action="tidy-piece" data-id="${e(item.id)}" ${busy ? 'disabled' : ''}>
+            <span>${busy ? 'Tidying photo…' : item.ai_tidy ? 'Regenerate tidy photo' : 'Tidy photo'}</span>
+            <span class="coin-cost-chip">${coinIcon(16)}1</span>
+          </button>
+          <div class="piece-tidy-hint">
+            <span>${coins.total} Clean Fit ${coins.total === 1 ? 'coin' : 'coins'} available</span>
+            <button type="button" class="link-button" data-modal="coin-shop">Get coins</button>
+          </div>
+        </div>`
+      : '';
+    return sheet('detail-sheet', 'piece-title', `<div class="detail-photo grow-target ${e(item.icon)}">${item.image_url ? `<img src="${e(item.image_url)}" alt="${e(item.name)}, ${e(item.category)}" loading="lazy" decoding="async">` : ''}</div><div class="detail-body"><span class="detail-eyebrow">${e(item.category)}${item.ai_tidy ? ' · AI tidy photo' : ''}</span><h2 id="piece-title">${e(item.name)}</h2><dl class="detail-facts"><div><dt>Color</dt><dd>${e(item.color || 'Not set')}</dd></div><div><dt>Worn in</dt><dd>${plural(item.count || 0, 'look')}</dd></div></dl>${tidyBar}</div>`);
   }
-  if (S.modal === 'add-item') return sheet('form-modal', 'add-item-title', `<h2 id="add-item-title">Add to your wardrobe</h2><form class="form-stack ${S.addQueue ? 'has-queue' : ''}" id="add-item-form" ><label class="file-field">Photos<small>One piece per photo, or an outfit selfie: AURA finds each piece. Up to ${MAX_PHOTOS} at a time.</small><input type="file" name="image" multiple accept="image/png,image/jpeg,image/webp"></label><ul class="piece-queue" data-keep aria-label="Pieces to add"></ul><div class="manual-fields"><label>Piece name<input name="name" required maxlength="80" placeholder="e.g. Vintage leather jacket" ${S.addQueue ? 'disabled' : ''}></label><div class="form-row"><label>Category<select name="category" required ${S.addQueue ? 'disabled' : ''}>${CATEGORIES.map((x) => `<option value="${x}" ${S.sheetId === x ? 'selected' : ''}>${x[0].toUpperCase() + x.slice(1)}</option>`).join('')}</select></label><label>Color<input name="color" maxlength="50" placeholder="e.g. Burgundy" ${S.addQueue ? 'disabled' : ''}></label></div></div><div class="tidy-note">${sparkle()}<span>Background cut by remove.bg, names by Google Gemini. Nothing saves until you tap Save.</span></div>${aiLine()}<button class="button primary" type="submit">Save ${I('Arrow', 16)}</button></form>`);
+  if (S.modal === 'add-item') return sheet('form-modal', 'add-item-title', `<h2 id="add-item-title">Add to your wardrobe</h2><form class="form-stack ${S.addQueue ? 'has-queue' : ''}" id="add-item-form" ><label class="file-field">Photos<small>One piece per photo, or an outfit selfie: AURA finds each piece. Up to ${MAX_PHOTOS} at a time.</small><input type="file" name="image" multiple accept="image/png,image/jpeg,image/webp"></label><ul class="piece-queue" data-keep aria-label="Pieces to add"></ul><div class="manual-fields"><label>Piece name<input name="name" required maxlength="80" placeholder="e.g. Vintage leather jacket" ${S.addQueue ? 'disabled' : ''}></label><div class="form-row"><label>Category<select name="category" required ${S.addQueue ? 'disabled' : ''}>${CATEGORIES.map((x) => `<option value="${x}" ${S.sheetId === x ? 'selected' : ''}>${x[0].toUpperCase() + x.slice(1)}</option>`).join('')}</select></label><label>Color<input name="color" maxlength="50" placeholder="e.g. Burgundy" ${S.addQueue ? 'disabled' : ''}></label></div></div><div class="tidy-note">${sparkle()}<span>Background cut by remove.bg, names by Google Gemini. Nothing saves until you tap Save.</span></div>${coinStrip()}<button class="button primary" type="submit">Save ${I('Arrow', 16)}</button></form>`);
   if (S.modal === 'new-challenge') {
     const mine = S.store.gender === 'male' || S.store.gender === 'female' ? S.store.gender : '';
     const divisions = mine ? [[mine, `${mine[0].toUpperCase()}${mine.slice(1)} only`], ['all', 'All genders']] : [['all', 'All genders']];
@@ -123,13 +137,12 @@ function renderModal() {
     if (!job || job.status === 'checking') return sheet('form-modal entry-modal', 'fit-result-title', `<span class="fit-eyebrow">AI VERIFICATION</span><h2 id="fit-result-title">${job ? 'Still checking your fit…' : 'That check has been cleared.'}</h2>`);
     return sheet('form-modal entry-modal', 'fit-result-title', `<span class="fit-eyebrow">AI VERIFICATION</span><h2 id="fit-result-title">Fit Authenticator</h2><p class="modal-intro">For <strong>${e(job.title)}</strong>.</p><div class="fit-report" data-stage="${e(job.status)}">${fitReport(job.status, job)}</div>`);
   }
-  if (S.modal === 'ai-tidy') {
-    const saved = aiKey();
-    return sheet('form-modal', 'ai-tidy-title', `<h2 id="ai-tidy-title">AI tidy photos</h2><p class="modal-intro">Your Gemini or OpenAI key turns each new piece into a clean product shot. Your real photo stays for checks.</p><form class="form-stack" id="ai-tidy-form"><label>Provider<select name="provider">${Object.entries(AI_PROVIDERS).map(([id, label]) => `<option value="${id}" ${saved?.provider === id ? 'selected' : ''}>${label}</option>`).join('')}</select></label><label>API key<input name="key" type="password" required autocomplete="off" spellcheck="false" maxlength="300" placeholder="${saved ? `Saved: …${e(saved.key.slice(-4))}` : 'Paste your key'}"></label><div class="tidy-note">${I('Check', 16)}<span>Image models are paid: free Gemini keys can't make images. Expect about $0.04 per piece, billed by your provider; a spending cap on the key is a good idea. The key stays on this device and is sent only when a photo is made. AURA never stores it.</span></div><button class="button primary" type="submit">Save key ${I('Arrow', 16)}</button>${saved ? '<button class="button outline" type="button" data-action="ai-tidy-clear">Remove key</button>' : ''}</form>`);
+  if (S.modal === 'coin-shop') {
+    return sheet('form-modal coin-shop-modal', 'coin-shop-title', coinShopBody());
   }
   if (S.modal === 'edit-profile') {
     const g = S.store.gender || 'unspecified';
-    return sheet('form-modal', 'profile-title', `<h2 id="profile-title">Edit profile</h2><form class="form-stack" id="profile-form"><label>Display name<input name="username" required maxlength="40" value="${e(S.store.name)}"></label><label>Gender<select name="gender"><option value="female" ${g === 'female' ? 'selected' : ''}>Female</option><option value="male" ${g === 'male' ? 'selected' : ''}>Male</option><option value="unspecified" ${g === 'unspecified' ? 'selected' : ''}>Don't want to say</option></select></label><label>Avatar photo<input type="file" name="avatar" accept="image/png,image/jpeg,image/webp"></label><button class="button primary" type="submit">Save profile ${I('Arrow', 16)}</button></form>${aiLine()}`);
+    return sheet('form-modal', 'profile-title', `<h2 id="profile-title">Edit profile</h2><form class="form-stack" id="profile-form"><label>Display name<input name="username" required maxlength="40" value="${e(S.store.name)}"></label><label>Gender<select name="gender"><option value="female" ${g === 'female' ? 'selected' : ''}>Female</option><option value="male" ${g === 'male' ? 'selected' : ''}>Male</option><option value="unspecified" ${g === 'unspecified' ? 'selected' : ''}>Don't want to say</option></select></label><label>Avatar photo<input type="file" name="avatar" accept="image/png,image/jpeg,image/webp"></label><button class="button primary" type="submit">Save profile ${I('Arrow', 16)}</button></form>`);
   }
   return '';
 }
@@ -164,8 +177,3 @@ function fitReport(stage, { photo = '', labels = [], v = null, message = '', dem
 }
 
 export { fitReport, renderModal };
-
-function aiLine() {
-  const saved = aiKey();
-  return `<p class="ai-line">${sparkle()}<span>AI tidy photos: <strong>${saved ? `on (${AI_PROVIDERS[saved.provider]})` : 'off'}</strong></span><button type="button" class="link-button" data-modal="ai-tidy">${saved ? 'Change' : 'Set up'}</button></p>`;
-}

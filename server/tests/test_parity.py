@@ -108,3 +108,24 @@ def test_sql_creating_a_clash_needs_chapter_two():
     assert "clash_grandfathered" in body and "ref = 'exam:c2'" in body
     assert "Finish Chapter II to create a clash." in body
 
+
+def test_sql_tidy_coin_constants_and_ledger_kinds_match_rules():
+    sql = newest_defining(r"function public\.aura_spend_tidy_coin")
+    body = function_body(sql, "aura_spend_tidy_coin")
+    assert f"daily_allowance constant integer := {rules.DAILY_FREE_TIDY_COINS};" in body
+    assert f"cost constant integer := {rules.TIDY_COIN_COST};" in body
+    block = sql[sql.index("aura_coin_ledger_kind_check") :]
+    kinds = re.findall(r"'(\w+)'", block[: block.index(")") + 1])
+    assert tuple(kinds) == rules.COIN_LEDGER_KINDS
+
+
+def test_frontend_coin_packs_match_rules():
+    expected = [(p["id"], p["coins"], p["price_cents"]) for p in rules.COIN_PACKS]
+    for rel in ("src/lib/demoStore.js", "src/views/coins.js"):
+        text = (ROOT / rel).read_text()
+        found = [
+            (m.group(1), int(m.group(2)), int(m.group(3)))
+            for m in re.finditer(r"id:\s*'([^']+)',[^}]*?coins:\s*(\d+),[^}]*?priceCents:\s*(\d+)", text)
+        ]
+        assert found == expected, rel
+

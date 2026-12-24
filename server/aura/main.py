@@ -18,6 +18,7 @@ import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
@@ -27,9 +28,10 @@ from .ai.groq import Groq
 from .ai.removebg import RemoveBg
 from .config import Settings, get_settings
 from .decoy import DecoyTrap
+from .deps import AuthCache
 from .jobs import job_loop
 from .landing import find_challenge, load_assets, render_page
-from .routes import arena, onboarding, player, school, system
+from .routes import arena, coins, onboarding, player, school, system
 from .security import BodySizeLimit, CatchErrors, RateLimit, RateLimiter, SecurityHeaders
 from .weather import WeatherService
 from .supabase import Supabase, SupabaseError
@@ -42,7 +44,22 @@ NO_CACHE = {"Cache-Control": "no-cache"}
 mimetypes.add_type("image/webp", ".webp")
 
 IMMUTABLE = {"Cache-Control": "public, max-age=31536000, immutable"}
+MEDIA_CACHE = {"Cache-Control": "public, max-age=604800, stale-while-revalidate=86400"}
+MEDIA_EXTS = frozenset({
+    ".webp", ".png", ".jpg", ".jpeg", ".avif", ".svg", ".ico",
+    ".woff2", ".glb", ".mp3", ".m4a", ".mp4", ".webm", ".mov",
+})
 API_PREFIXES = ("api/", "internal/")
+
+
+class CachedStaticFiles(StaticFiles):
+    """StaticFiles mount that attaches long-lived Cache-Control headers on successful reads."""
+
+    async def get_response(self, path: str, scope) -> Response:
+        response = await super().get_response(path, scope)
+        if response.status_code == 200 and "cache-control" not in response.headers:
+            response.headers["Cache-Control"] = MEDIA_CACHE["Cache-Control"]
+        return response
 
 
 def _validation_message(exc: RequestValidationError) -> str:
@@ -89,13 +106,13 @@ def install_site(
     """Serve catalog, practice and lesson images and the built website, after the API routes."""
     catalog_images = catalog_dir / "images"
     if catalog_images.is_dir():
-        app.mount("/catalog", StaticFiles(directory=catalog_images), name="catalog")
+        app.mount("/catalog", CachedStaticFiles(directory=catalog_images), name="catalog")
     practice_images = practice_dir / "images" if practice_dir else None
     if practice_images and practice_images.is_dir():
-        app.mount("/practice", StaticFiles(directory=practice_images), name="practice")
+        app.mount("/practice", CachedStaticFiles(directory=practice_images), name="practice")
     lesson_images = lessons_dir / "images" if lessons_dir else None
     if lesson_images and lesson_images.is_dir():
-        app.mount("/lessons", StaticFiles(directory=lesson_images), name="lessons")
+        app.mount("/lessons", CachedStaticFiles(directory=lesson_images), name="lessons")
 
     index = static_dir / "index.html"
     root = static_dir.resolve()
@@ -126,7 +143,12 @@ def install_site(
         if path:
             candidate = (static_dir / path).resolve()
             if root in candidate.parents and candidate.is_file():
-                headers = IMMUTABLE if path.startswith("assets/") else NO_CACHE
+                if path.startswith("assets/"):
+                    headers = IMMUTABLE
+                elif candidate.suffix.lower() in MEDIA_EXTS:
+                    headers = MEDIA_CACHE
+                else:
+                    headers = NO_CACHE
                 return FileResponse(candidate, headers=headers)
         # A missing file (robots.txt, /.well-known/...) is a real 404, not the app page in disguise.
         if path.startswith(".well-known/") or "." in path.rsplit("/", 1)[-1]:
@@ -168,8 +190,9 @@ def create_app(settings: Settings | None = None, *, start_jobs: bool | None = No
     app = FastAPI(title="AURA Fit & Clash API", version=__version__, lifespan=lifespan, **docs)
     app.state.settings = settings
     app.state.rate_limiter = RateLimiter()
+    app.state.auth_cache = AuthCache()
     # Each add_middleware wraps the app, so the last one added runs first:
-    # CORS (when set), then security headers, the decoy trap, the body cap, rate limits and CatchErrors.
+    # CORS (when set), then security headers, GZip, the decoy trap, the body cap, rate limits and CatchErrors.
     app.add_middleware(CatchErrors)  # innermost, so a 500 still passes through the headers below
     app.add_middleware(RateLimit, limiter=app.state.rate_limiter)
     app.add_middleware(
@@ -178,6 +201,7 @@ def create_app(settings: Settings | None = None, *, start_jobs: bool | None = No
         message=f"Images must be smaller than {settings.max_upload_bytes // (1024 * 1024)} MB.",
     )
     app.add_middleware(DecoyTrap)  # AI scrapers that ignore robots.txt get fake build notes (decoy.py)
+    app.add_middleware(GZipMiddleware, minimum_size=1000)
     app.add_middleware(SecurityHeaders, supabase_url=settings.supabase_url)
     if settings.cors_origins:
         app.add_middleware(
@@ -189,6 +213,7 @@ def create_app(settings: Settings | None = None, *, start_jobs: bool | None = No
     install_error_handlers(app)
     app.include_router(system.router)
     app.include_router(player.router)
+    app.include_router(coins.router)
     app.include_router(arena.router)
     app.include_router(school.router)
     app.include_router(onboarding.router)
