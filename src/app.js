@@ -5,10 +5,10 @@ import { hideVeil, showVeil } from './lib/coachVeil.js';
 import { CLASH_ROUNDS, coachDialogue, coachDock, coachPlan, currentStep, duelStep, duelTutorialOn, readDuelTutorial, readTutorial, saveDuelTutorial, saveTutorial, tutorialOn } from './views/tutorial.js';
 import { crownBeat, develop, flip, fly, flyAura, forecast, pointerEffects, reduced, touchTilt } from './lib/motion.js';
 import { hasSupabaseConfig, supabase } from './lib/supabase.js';
-import { api, apiBlob, loadAuraState, subscribeToAura } from './lib/api.js';
+import { api, apiBlob, apiBlobMeta, loadAuraState, subscribeToAura } from './lib/api.js';
 import { demoGrant, demoSplit, demoStore, isDemo } from './lib/demoStore.js';
 import { alreadyHere, arrive, dayAction, sendAway, wearLine } from './lib/closetDay.js';
-import { initTheme, nextMusic, playMenuVoice, prevMusic, speakClosetLine, stopMusic, toggleDarkMode, toggleMusic } from './lib/closetMenu.js';
+import { initTheme, menuAudio, nextMusic, playMenuVoice, prevMusic, speakClosetLine, stopMusic, toggleDarkMode, toggleMusic } from './lib/closetMenu.js';
 import { lookGreeting } from './lib/closetLooks.js';
 import { VOICE_REPLY, initVoiceCommands, pickStyledLook, showPill, toggleVoiceListening, voiceSupported } from './lib/closetVoiceCmd.js';
 import { loadWardrobeWeather, playWeatherAudio, toggleWeatherMute } from './lib/wardrobeWeather.js';
@@ -36,16 +36,17 @@ import './moments.css';
 import './auth.css';
 import './verify.css';
 import './leaderboard.css';
+import './coins.css';
 import { verifyPage, verifyPicker, verifyRack, verifySubmitHtml } from './views/verify.js';
 import { authContractView, authFormView, authGateView, authLoreView, nextAuthClosetLine, showAuthClosetLine } from './views/auth.js';
 import { attachSignaturePad } from './lib/signaturePad.js';
-import { startLoreSequence, stopLore } from './lib/lorePlayer.js';
+import { startLoreSequence, stopLore, unmuteLore } from './lib/lorePlayer.js';
 import CLOSET_LINES from './lib/closetLines.json';
 import { roomLayer, section, slideTo } from './views/room.js';
 import { initSwing, syncRailFocus } from './lib/swing.js';
 import { heroPhoto, heroPhotoAvif } from './lib/media.js';
 import { CATEGORIES, MAX_PHOTOS, NOT_A_PHOTO, fillQueue, queuedForms, releasePiece, resetQueue, withRetry } from './lib/pieceQueue.js';
-import { AI_PROVIDERS, aiKey, clearAiKey, saveAiKey } from './lib/aiKey.js';
+import { coinPill, coinState } from './views/coins.js';
 import { NAV_LABELS, S, TAB_FEATURE, closetOpen, enterOpen, featureOpen, viewOpen, views } from './state.js';
 import { clearShot, openMirror, snapMirror, syncMirror } from './lib/liveMirror.js';
 import { e, I, sparkle, avatar, levelOf, atTop } from './lib/ui.js';
@@ -63,12 +64,20 @@ import { COPY, calibrationAction, calibrationKey, calibrationOpen, initCalibrati
 
 const root = document.querySelector('#root');
 // Pages without a tab of their own light the tab they belong to.
-const TAB_OF = { Leaderboard: 'Battle', 'Vote History': 'Battle' };
+const TAB_OF = { Leaderboard: 'Battle', 'Vote History': 'Profile' };
 const isActiveView = (label) => S.view === label || TAB_OF[S.view] === label;
 // Phones get the bottom bar only (no sidebar); the streak star sits in its middle. One star in the DOM at a time.
 const PHONE = window.matchMedia('(max-width: 920px)');
 const isPhone = () => PHONE.matches;
 PHONE.addEventListener('change', () => { if (S.user && S.store) render(); });
+const PORTRAIT_LOCK = window.matchMedia('(orientation: landscape) and (max-height: 520px) and (max-width: 960px)');
+const syncPortraitLockAria = () => {
+  const active = PORTRAIT_LOCK.matches && document.documentElement.dataset.loreLandscape !== '1';
+  document.querySelector('.portrait-lock')?.setAttribute('aria-hidden', String(!active));
+};
+syncPortraitLockAria();
+PORTRAIT_LOCK.addEventListener('change', syncPortraitLockAria);
+window.addEventListener('lore-landscape-change', syncPortraitLockAria);
 let refreshInFlight = false;
 let realtimeTimer = null;
 
@@ -130,7 +139,7 @@ async function refresh(isBackground = false) {
       skippedPairs: sameUser ? S.store.skippedPairs || [] : [],
     };
 
-    const prevSnapshot = S.store ? JSON.stringify(S.store) : '';
+    const prevSnapshot = isBackground && S.store ? JSON.stringify(S.store) : '';
     const prevAura = S.store?.auraPoints;
     const prevLevel = S.store?.level?.level;
     const prevRefs = new Set((S.store?.recentRewards || []).map((reward) => reward.ref));
@@ -200,9 +209,9 @@ function celebrate(gain, prevLevel, prevRefs) {
 
 function subscribe() {
   if (S.subscription && supabase) supabase.removeChannel(S.subscription);
-  S.subscription = subscribeToAura(() => {
+  S.subscription = subscribeToAura(S.user?.id, (personal) => {
     clearTimeout(realtimeTimer);
-    realtimeTimer = setTimeout(() => refresh(true).catch(showError), 800);
+    realtimeTimer = setTimeout(() => refresh(true).catch(showError), personal ? 800 : 2500);
   });
   if (S.refreshTimer) clearInterval(S.refreshTimer);
   S.refreshTimer = setInterval(() => {
@@ -244,6 +253,7 @@ async function boot() {
   applyLocation();
   const authParam = new URLSearchParams(location.search).get('auth');
   const seedParam = new URLSearchParams(location.search).get('seed');
+  const coinsParam = new URLSearchParams(location.search).get('coins');
   const preview = isDemo ? demoStore() : null; // reads ?seed before the URL is tidied
   if (authParam === 'login') { S.authMode = 'login'; S.authStage = 'form'; } // the landing page's Sign in link
   if (authParam === 'signup') { S.authMode = 'signup'; S.authStage = 'form'; }
@@ -280,6 +290,8 @@ async function boot() {
   if (S.user) {
     try { await refresh(); } catch (error) { if (await sessionLost(error)) return; throw error; }
     subscribe(); openPendingSheet(); maybePromptMic(); render();
+    if (coinsParam === 'success') toast('Clean Fit coins added to your wallet.');
+    else if (coinsParam === 'cancel') toast('Coin checkout canceled.');
   } else renderAuth();
 }
 
@@ -296,7 +308,7 @@ async function sessionLost(error) {
 // -- routing ------------------------------------------------------------------
 
 // Sheets a person opens get a URL, so back closes them and refresh reopens them.
-const URL_SHEETS = new Set(['add-item', 'new-challenge', 'enter-challenge', 'edit-profile', 'piece', 'look', 'challenge']);
+const URL_SHEETS = new Set(['add-item', 'new-challenge', 'enter-challenge', 'edit-profile', 'piece', 'look', 'challenge', 'coin-shop']);
 // Detail sheets grow out of the card that opened them (a shared-element View Transition).
 const growSource = (kind, id) => (kind && id ? root.querySelector(`#${kind}-${CSS.escape(id)} [data-grow]`) : null);
 
@@ -430,6 +442,13 @@ function startTutorialAfterQuiz() {
   saveTutorial(S.store.tutorial.current ? { mode: 'on', skip: [], clash: 0, closet: false, star: false } : { ...S.tutorial, mode: 'done' });
 }
 
+let rackIdleLoaded = false;
+function ensureRackIdle() {
+  if (rackIdleLoaded) return;
+  rackIdleLoaded = true;
+  import('./lib/closetRackIdle.js').catch(() => { rackIdleLoaded = false; });
+}
+
 function render() {
   if (!S.user || !S.store) { renderAuth(); return; }
   if (!S.oathSigned) { renderContract(); return; }
@@ -439,6 +458,7 @@ function render() {
   if (S.modal || (S.view === 'Learn' && (S.lesson || S.exam))) S.closetCalled = false; // a sheet or a lesson takes over
   const firstPaint = !S.countersShown;
   const verifying = S.modal === 'enter-challenge';
+  if (!verifying && S.view === 'Wardrobe' && !isPhone()) ensureRackIdle();
   const verifyChallenge = verifying && S.challengeId
     ? (S.store.challenges || []).find((row) => row.id === S.challengeId) || null
     : null;
@@ -598,7 +618,7 @@ function sidebar(firstPaint = false) {
     if (locked) return `<button class="nav-item is-locked" data-action="tab-locked" aria-disabled="true" aria-label="${e(COPY.lockedLabel(name))}">${icon}<span>${name}</span>${badge}</button>`;
     return `<button class="nav-item ${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${icon}<span>${name}</span></button>`;
   }).join('');
-  return `<aside id="side-menu" class="sidebar ${firstPaint ? 'is-first' : ''}"><div class="sidebar-brand"><span class="sidebar-wordmark">AURA</span><span class="sidebar-rule" aria-hidden="true"></span></div><nav class="side-nav" aria-label="Main navigation">${nav}</nav><div class="sidebar-plaque">${auraMeter()}${streakSeal(S.store.streak || 0)}</div><div class="sidebar-bottom"><button data-modal="how-to">${I('Help', 16)} How to play</button></div></aside>`;
+  return `<aside id="side-menu" class="sidebar ${firstPaint ? 'is-first' : ''}"><div class="sidebar-brand"><span class="sidebar-wordmark">AURA</span><span class="sidebar-rule" aria-hidden="true"></span></div><nav class="side-nav" aria-label="Main navigation">${nav}</nav><div class="sidebar-plaque">${auraMeter()}${streakSeal(S.store.streak || 0)}</div><div class="sidebar-bottom sidebar-coin-section">${coinPill({ variant: 'sidebar' })}</div></aside>`;
 }
 
 // The Wardrobe is a locked slot below level 1: it keeps its place, muted, and only says why.
@@ -617,8 +637,9 @@ function mobileTabs() {
     const locked = tabLocked(label); const name = NAV_LABELS[label] || label;
     const badge = locked ? `<i class="tab-lock" aria-hidden="true">${I('Lock', 10)}<b>${e(COPY.lockBadge)}</b></i>` : '';
     // a locked tab only says why
-    if (locked) return `<button class="is-locked" data-action="tab-locked" aria-disabled="true" aria-label="${e(COPY.lockedLabel(name))}">${I(label, 21)}${badge}<span>${name}</span></button>`;
-    return `<button class="${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${I(label, 21)}<span>${name}</span></button>`;
+    const icon = SIDEBAR_ICONS[label] || I(label, 21);
+    if (locked) return `<button class="is-locked" data-action="tab-locked" aria-disabled="true" title="Reach Level 1 (finish 1 lesson) to unlock ${e(name)}" aria-label="${e(COPY.lockedLabel(name))}">${icon}${badge}<span>${name}</span></button>`;
+    return `<button class="${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${icon}<span>${name}</span></button>`;
   };
   return `<nav class="mobile-tabbar" aria-label="Main navigation">${tab('Learn')}${tab('Battle')}<div class="tab-seal">${streakSeal(S.store.streak || 0)}</div>${tab('Wardrobe')}${tab('Profile')}</nav>`;
 }
@@ -767,6 +788,12 @@ const placeTabInk = () => {
 const AUTH_RULES = {
   display_name: (value) => (value.trim() ? '' : 'Tell us what to call you.'),
   email: (value) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()) ? '' : 'Enter an email like you@example.com.'),
+  age: (value) => {
+    const raw = String(value || '').trim();
+    if (!raw) return '';
+    const num = Number(raw);
+    return Number.isInteger(num) && num >= 13 && num <= 120 ? '' : 'Enter an age between 13 and 120.';
+  },
   password: (value) => (value.length >= 8 ? '' : 'Use at least 8 characters.'),
 };
 
@@ -838,7 +865,8 @@ async function authSubmit(event) {
   try {
     const email = String(form.get('email')); const password = String(form.get('password'));
     const rawAge = String(form.get('age') || '').trim();
-    const age = rawAge && Number.isFinite(Number(rawAge)) ? Math.max(13, Math.min(120, Math.round(Number(rawAge)))) : undefined;
+    const parsedAge = rawAge ? Number(rawAge) : NaN;
+    const age = Number.isInteger(parsedAge) && parsedAge >= 13 && parsedAge <= 120 ? parsedAge : undefined;
     const meta = { display_name: String(form.get('display_name') || '').trim(), gender: String(form.get('gender') || 'unspecified'), ...(age != null ? { age } : {}) };
     const result = S.authMode === 'login'
       ? await supabase.auth.signInWithPassword({ email, password })
@@ -851,7 +879,7 @@ async function authSubmit(event) {
 }
 
 // Events are delegated from #root once, so morphing never needs to rebind.
-const SUBMITS = { 'auth-form': (event) => authSubmit(event), 'add-item-form': (event) => addWardrobeItem(event), 'new-challenge-form': (event) => createChallenge(event), 'enter-challenge-form': (event) => enterChallenge(event), 'profile-form': (event) => updateProfile(event), 'ai-tidy-form': (event) => saveAiTidy(event), 'tutorial-comment-form': (event) => sendTutorialComment(event), 'vote-comment-form': (event) => sendVoteComment(event), 'erase-form': (event) => eraseAccount(event), 'daily-fit-form': (event) => postMirror(event), 'new-password-form': (event) => setNewPassword(event) };
+const SUBMITS = { 'auth-form': (event) => authSubmit(event), 'add-item-form': (event) => addWardrobeItem(event), 'new-challenge-form': (event) => createChallenge(event), 'enter-challenge-form': (event) => enterChallenge(event), 'profile-form': (event) => updateProfile(event), 'tutorial-comment-form': (event) => sendTutorialComment(event), 'vote-comment-form': (event) => sendVoteComment(event), 'erase-form': (event) => eraseAccount(event), 'daily-fit-form': (event) => postMirror(event), 'new-password-form': (event) => setNewPassword(event) };
 
 // Erasing deletes the account on the server, then drops the local session (the old token no longer works).
 async function eraseAccount(event) {
@@ -886,6 +914,7 @@ root.addEventListener('click', (event) => {
   else if (node.dataset.action === 'gate-yes') { S.authStage = 'form'; S.authMode = 'login'; renderAuth(); }
   else if (node.dataset.action === 'gate-no') { S.authStage = 'lore'; renderAuth(); }
   else if (node.dataset.action === 'lore-skip') { stopLore(); S.authStage = 'form'; S.authMode = 'signup'; renderAuth(); }
+  else if (node.dataset.action === 'lore-unmute') { unmuteLore(root); }
   else if (node.dataset.action === 'clear-signature') { root.querySelector('#oath-signature-pad')?._sigPad?.clear(); }
   else if (node.dataset.action === 'seal-oath') { sealOath(); }
   else if (node.dataset.view) go(node.dataset.view);
@@ -898,15 +927,57 @@ root.addEventListener('click', (event) => {
   else actionClick(event, node);
 });
 
-// Step 2 shows the chosen mirror shot right away.
-// AI tidy photos with the player's own key. A rejected key or empty quota turns it off for this session.
-let aiTidyOff = false;
+// Sync live coin counts into S.store and repaint pills/strips without disrupting open upload queues.
+function applyCoinUpdate(next) {
+  if (!S.store) return;
+  const prev = coinState(S.store);
+  const freeToday = next.freeToday != null ? Math.max(0, Number(next.freeToday)) : prev.freeToday;
+  const paid = next.paid != null ? Math.max(0, Number(next.paid)) : prev.paid;
+  const total = next.total != null ? Math.max(0, Number(next.total)) : freeToday + paid;
+  S.store = { ...S.store, coins: { ...prev, ...next, freeToday, paid, total } };
+  render();
+}
+
+function demoSpendCoin() {
+  const c = coinState(S.store);
+  if (c.total <= 0) {
+    openSheet('coin-shop', null);
+    throw Object.assign(new Error('No Clean Fit coins left. Buy a pack or come back tomorrow.'), { status: 402 });
+  }
+  const useFree = c.freeToday > 0;
+  applyCoinUpdate({
+    freeToday: useFree ? c.freeToday - 1 : c.freeToday,
+    paid: useFree ? c.paid : Math.max(0, c.paid - 1),
+    total: Math.max(0, c.total - 1),
+  });
+}
+
+// Clean Fit tidy photo for one newly uploaded garment (spends 1 coin via server Gemini key).
 const aiTidy = async (file) => {
-  const saved = aiKey();
-  if (!saved || aiTidyOff) throw new Error('AI tidy photos are off');
+  const c = coinState(S.store);
+  if (c.total <= 0) {
+    openSheet('coin-shop', null);
+    throw Object.assign(new Error('No Clean Fit coins left. Buy a pack or come back tomorrow.'), { status: 402 });
+  }
+  if (isDemo) {
+    await new Promise((done) => setTimeout(done, 450));
+    demoSpendCoin();
+    toast('Tidy preview ready (-1 Clean Fit coin).');
+    return file;
+  }
   const form = new FormData(); form.set('image', file, file.type === 'image/webp' ? 'piece.webp' : file.type === 'image/png' ? 'piece.png' : 'piece.jpg');
-  try { return await apiBlob('/items/tidy-image', form, { 'X-AI-Provider': saved.provider, 'X-AI-Key': saved.key }); }
-  catch (error) { if (error.status === 400 || error.status === 429) { aiTidyOff = true; toast(error.message); } throw error; }
+  try {
+    const { blob, headers } = await apiBlobMeta('/items/tidy-image', form);
+    const total = headers.get('X-Coins-Total');
+    const freeToday = headers.get('X-Coins-Free-Today');
+    const paid = headers.get('X-Coins-Paid');
+    if (total !== null && total !== '') applyCoinUpdate({ total: Number(total), freeToday: Number(freeToday || 0), paid: Number(paid || 0) });
+    else applyCoinUpdate({ freeToday: c.freeToday > 0 ? 0 : 0, paid: c.freeToday > 0 ? c.paid : Math.max(0, c.paid - 1) });
+    return blob;
+  } catch (error) {
+    if (error.status === 402) { openSheet('coin-shop', null); toast(error.message); }
+    throw error;
+  }
 };
 root.addEventListener('change', (event) => {
   if (event.target.name !== 'worn_photo') return;
@@ -942,7 +1013,7 @@ root.addEventListener('change', (event) => {
   form.classList.toggle('has-queue', S.addQueue);
   form.querySelectorAll('.manual-fields input, .manual-fields select').forEach((field) => { field.disabled = S.addQueue; });
   if (files.length > MAX_PHOTOS) toast(`Adding the first ${MAX_PHOTOS} photos. Add the rest in another go.`);
-  fillQueue(files, form.querySelector('.piece-queue'), { detect: detectPieces, remote: cloudCutout, aiTidy: !isDemo && aiKey() ? aiTidy : null, fallbackCategory: CATEGORIES.includes(S.sheetId) ? S.sheetId : 'top' });
+  fillQueue(files, form.querySelector('.piece-queue'), { detect: detectPieces, remote: cloudCutout, aiTidy, fallbackCategory: CATEGORIES.includes(S.sheetId) ? S.sheetId : 'top' });
 });
 root.addEventListener('submit', (event) => { const handler = SUBMITS[event.target.id]; if (handler) handler(event); });
 
@@ -1042,6 +1113,7 @@ async function actionClick(event, node) {
     if (S.criticMode) {
       S.closetDay = null;
       S.closetGreet = { line: 'Tap 2–3 pieces in your wardrobe for a CIELAB color verdict, darling.', face: 'ready' };
+      playMenuVoice(menuAudio('critic_prompt'));
       if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; }
       if (S.view !== 'Wardrobe') go('Wardrobe');
       else render();
@@ -1061,6 +1133,7 @@ async function actionClick(event, node) {
         line: S.criticPick.length === 1 ? '1 selected—tap one more piece for the verdict.' : 'Tap 2–3 pieces in your wardrobe for a CIELAB color verdict, darling.',
         face: 'ready',
       };
+      playMenuVoice(menuAudio(S.criticPick.length === 1 ? 'critic_one_more' : 'critic_prompt'));
       if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; }
       render();
     } else {
@@ -1118,11 +1191,10 @@ async function actionClick(event, node) {
   else if (action.startsWith('closet-day-')) dayAction(action, paintCalled);
   else if (action === 'closet-wear-rack') wearLine(S.rack).then(toast, showError);
   else if (action === 'weather-audio-play') {
-    const line = node.dataset.line;
-    if (line && !isDemo && S.session?.access_token) {
-      speakClosetLine(line, node.dataset.audio, S.session.access_token);
-    } else {
+    if (node.dataset.audio) {
       playWeatherAudio(node.dataset.audio, render);
+    } else if (node.dataset.line && !isDemo && S.session?.access_token) {
+      speakClosetLine(node.dataset.line, null, S.session.access_token);
     }
   }
   else if (action === 'weather-audio-mute') toggleWeatherMute(node.dataset.audio, render);
@@ -1158,6 +1230,14 @@ async function actionClick(event, node) {
   else if (action === 'clash-hub-leaderboard') { S.clashHubOpen = false; go('Leaderboard'); }
   else if (action === 'verify-pick-clash') { S.verifyPickOpen = true; render(); }
   else if (action === 'verify-picker-close') { S.verifyPickOpen = false; render(); }
+  else if (action === 'verify-focus-wardrobe') {
+    const box = root.querySelector('.verify-wardrobe');
+    if (box) {
+      box.classList.remove('is-spotlight'); void box.offsetWidth; box.classList.add('is-spotlight');
+      setTimeout(() => box.classList.remove('is-spotlight'), 900);
+      box.querySelector('[data-action="rack-toggle"]:not([disabled])')?.focus({ preventScroll: true });
+    }
+  }
   else if (action === 'verify-select-clash') { S.challengeId = id; S.rackFor = id; S.verifyPickOpen = false; render(); }
   else if (action === 'verify-close') { S.verifyPickOpen = false; closeSheet(); }
   else if (action === 'verify-search-toggle') {
@@ -1181,9 +1261,11 @@ async function actionClick(event, node) {
   }
   else if (action === 'comment-skip') { S.commentPick = null; S.dealIn = true; render(); }
   else if (action === 'remove-item') removeItem(id);
+  else if (action === 'undo-remove-item') undoRemoveItem(id);
   else if (action === 'retry-save') retrySave(id);
   else if (action === 'dismiss-save') dismissSave(id);
-  else if (action === 'ai-tidy-clear') { clearAiKey(); dismissSheet(); toast('AI tidy photos are off. Your key is removed from this device.'); }
+  else if (action === 'buy-coins') buyCoinPack(id);
+  else if (action === 'tidy-piece') tidyExistingPiece(id);
 }
 
 // Leaving an open sheet goes back one history entry; navigate only once that has landed.
@@ -1305,7 +1387,7 @@ function enterChallenge(event) {
   if (!rackReady()) return; // the rack isn't a whole outfit yet: C.L.O.S.E.T. is already saying why
   const held = !form.get('worn_photo') && S.mirrorShot;
   if (held) form.set('worn_photo', held);
-  if (!form.get('worn_photo')) { toast('Add a mirror selfie.'); return; }
+  if (!form.get('worn_photo')) { shake(root.querySelector('.verify-mirror')); toast('Add a mirror selfie.'); return; }
   form.set('challenge_id', S.challengeId);
   // The rack's hanging order is the order the server reports unseen slots in.
   const pieces = rackPieces(S.rack, S.store.wardrobe || []);
@@ -1431,12 +1513,70 @@ function fitNotices() {
   return `<div class="fit-notices" role="status" aria-live="polite">${jobs.map((job) => { const [title, line] = FIT_NOTE[job.status](job); return `<article class="fit-notice is-${job.status}" id="${e(job.key)}"><span class="fit-notice-shot"><img src="${e(job.photo)}" alt="">${job.status === 'checking' ? '<i class="scan-line" aria-hidden="true"></i>' : ''}</span>${FIT_FACE[job.status] ? closet2dTag(FIT_FACE[job.status], { kind: 'c2-toast' }) : ''}<div class="fit-notice-copy"><strong>${e(title)}</strong><small>${e(line)}</small><span class="fit-notice-actions">${actions(job)}</span></div>${close(job)}</article>`; }).join('')}</div>`;
 }
 
-function saveAiTidy(event) {
-  event.preventDefault();
-  const form = new FormData(event.target); const provider = String(form.get('provider')); const key = String(form.get('key') || '').trim();
-  if (!AI_PROVIDERS[provider] || !key) { toast('Paste your API key first.'); return; }
-  if (!saveAiKey(provider, key)) { toast("This browser won't keep the key (private mode?)."); return; }
-  aiTidyOff = false; dismissSheet(); toast(`AI tidy photos are on with ${AI_PROVIDERS[provider]}. New pieces get one.`);
+async function buyCoinPack(packId) {
+  if (!packId || S.coinBusyPack) return;
+  const c = coinState(S.store);
+  const pack = c.packs.find((row) => row.id === packId);
+  if (!pack) return;
+  if (isDemo) {
+    playSfx('confirm');
+    applyCoinUpdate({ paid: c.paid + pack.coins, total: c.total + pack.coins });
+    toast(`+${pack.coins} Clean Fit ${pack.coins === 1 ? 'coin' : 'coins'} added (demo preview).`);
+    return;
+  }
+  S.coinBusyPack = packId;
+  render();
+  try {
+    const res = await api('/coins/checkout', { method: 'POST', json: { pack_id: packId } });
+    if (res?.checkoutUrl) { location.href = res.checkoutUrl; return; }
+    toast('Could not open checkout right now.');
+  } catch (error) {
+    toast(error.message || 'Could not start coin checkout.');
+  } finally {
+    S.coinBusyPack = '';
+    render();
+  }
+}
+
+async function tidyExistingPiece(itemId) {
+  if (!itemId || S.tidyingPieceId) return;
+  const c = coinState(S.store);
+  if (c.total <= 0) {
+    openSheet('coin-shop', null);
+    toast('No Clean Fit coins left. Buy a pack or come back tomorrow.');
+    return;
+  }
+  S.tidyingPieceId = itemId;
+  render();
+  try {
+    if (isDemo) {
+      await new Promise((done) => setTimeout(done, 500));
+      demoSpendCoin();
+      S.store = {
+        ...S.store,
+        wardrobe: (S.store.wardrobe || []).map((row) => (row.id === itemId ? { ...row, ai_tidy: true } : row)),
+      };
+      playSfx('confirm');
+      toast('Clean Fit photo ready (-1 coin, demo preview).');
+      return;
+    }
+    const res = await api(`/items/${encodeURIComponent(itemId)}/tidy`, { method: 'POST' });
+    if (res?.item) {
+      S.store = {
+        ...S.store,
+        wardrobe: (S.store.wardrobe || []).map((row) => (row.id === itemId ? { ...row, image_url: res.item.image_url || row.image_url, ai_tidy: true } : row)),
+      };
+    }
+    if (res?.coins) applyCoinUpdate(res.coins);
+    playSfx('confirm');
+    toast('Clean Fit studio photo saved.');
+  } catch (error) {
+    if (error.status === 402) openSheet('coin-shop', null);
+    toast(error.message || 'Could not tidy this piece right now.');
+  } finally {
+    S.tidyingPieceId = '';
+    render();
+  }
 }
 
 // Today's fit: a mirror photo keeps the streak and joins the profile gallery. The preview fakes it locally.
@@ -1511,14 +1651,43 @@ function auraTarget() {
 }
 
 // Optimistic: the card goes at once and the request runs behind it; a failure puts it back.
-async function removeItem(id) {
-  const item = S.store.wardrobe.find((row) => row.id === id); if (!item || removing.has(id)) return;
-  removing.add(id); S.store = withoutRemoving(S.store); render(); toast(`Removed ${item.name}.`);
-  if (isDemo) { removing.delete(id); return; }
-  try { await api(`/items/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
-  catch (error) { if (error.status !== 404) { toast(`${item.name} could not be removed: ${error.message}`); removing.delete(id); S.store = { ...S.store, wardrobe: [...S.store.wardrobe, item] }; render(); refresh().catch(showError); return; } }
+const pendingDeletes = new Map();
+function undoRemoveItem(id) {
+  const entry = pendingDeletes.get(id);
+  if (!entry) return;
+  clearTimeout(entry.timer);
+  pendingDeletes.delete(id);
   removing.delete(id);
-  if (!removing.size) refresh(true).catch(showError); // looks counts and catch up quietly
+  if (S.store && !S.store.wardrobe.some((row) => row.id === id)) {
+    const next = [...S.store.wardrobe];
+    next.splice(Math.min(entry.index, next.length), 0, entry.item);
+    S.store = { ...S.store, wardrobe: next };
+  }
+  render();
+  toast(`Kept ${entry.item.name}.`);
+}
+function removeItem(id) {
+  const index = S.store.wardrobe.findIndex((row) => row.id === id);
+  const item = index >= 0 ? S.store.wardrobe[index] : null;
+  if (!item || removing.has(id)) return;
+  removing.add(id); S.store = withoutRemoving(S.store); render();
+  const timer = setTimeout(async () => {
+    pendingDeletes.delete(id);
+    if (isDemo) { removing.delete(id); return; }
+    try { await api(`/items/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
+    catch (error) {
+      if (error.status !== 404) {
+        toast(`${item.name} could not be removed: ${error.message}`);
+        removing.delete(id);
+        S.store = { ...S.store, wardrobe: [...S.store.wardrobe, item] };
+        render(); refresh().catch(showError); return;
+      }
+    }
+    removing.delete(id);
+    if (!removing.size) refresh(true).catch(showError); // looks counts and catch up quietly
+  }, 5000);
+  pendingDeletes.set(id, { item, index, timer });
+  toast(`Removed ${item.name}.`, '', { action: 'undo-remove-item', id, label: 'Undo', ms: 5000 });
 }
 
 
@@ -1639,11 +1808,12 @@ function rewardToast(message) {
 
 // A toast fired as a sheet closes can lose its region to the closing render, so afterRender puts it back.
 let liveToast = null;
-function toast(message, mascot = '') {
+function toast(message, mascot = '', undo = null) {
   const region = root.querySelector('#toast-region'); if (!region) return;
-  const shown = { html: `<div class="toast" role="status">${mascot ? closet2dTag(mascot, { kind: 'c2-toast' }) : I('Check', 17)}${e(message)}<i class="toast-timer" aria-hidden="true"></i></div>` };
+  const btn = undo ? `<button type="button" class="toast-undo" data-action="${e(undo.action)}" data-id="${e(undo.id)}">${e(undo.label || 'Undo')}</button>` : '';
+  const shown = { html: `<div class="toast" role="status">${mascot ? closet2dTag(mascot, { kind: 'c2-toast' }) : I('Check', 17)}<span>${e(message)}</span>${btn}<i class="toast-timer" aria-hidden="true"></i></div>` };
   liveToast = shown; region.innerHTML = shown.html;
-  setTimeout(() => { if (liveToast !== shown) return; liveToast = null; const now = root.querySelector('#toast-region'); if (now) now.innerHTML = ''; }, 3000);
+  setTimeout(() => { if (liveToast !== shown) return; liveToast = null; const now = root.querySelector('#toast-region'); if (now) now.innerHTML = ''; }, undo?.ms || 3000);
 }
 function keepToast() {
   const region = root.querySelector('#toast-region');
@@ -1708,6 +1878,7 @@ function animateDashboard() {
 window.addEventListener('keydown', (event) => {
   if (S.modal) trapTab(event, root.querySelector('[role="dialog"]'));
   if (event.key !== 'Escape' || S.modal === 'calibrate') return; // the quiz has no way out but through
+  if (S.verifyPickOpen) { S.verifyPickOpen = false; render(); return; }
   if (S.modal) closeSheet();
   else if (S.closetMenuOpen || S.clashHubOpen) { S.closetMenuOpen = false; S.clashHubOpen = false; render(); }
   else if (S.closetCalled) dismissCloset();
@@ -1867,7 +2038,7 @@ function mirrorSecret(intent) {
   if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; }
   if (intent === 'love') {
     S.closetGreet = { line: 'Of course you do.', face: 'verified' };
-    sayWithVoice(S.closetGreet.line); render();
+    playMenuVoice(menuAudio('mirror_love')); render();
     return;
   }
   // the mirror ponders: a long dramatic pause, then the only possible answer
@@ -1877,7 +2048,7 @@ function mirrorSecret(intent) {
     S.mirrorPondering = false;
     if (!S.closetCalled) { render(); return; }
     S.closetGreet = { line: '…Me. Obviously. Next question.', face: 'verified' };
-    sayWithVoice(S.closetGreet.line); render();
+    playMenuVoice(menuAudio('mirror_fairest')); render();
   }, 3200);
 }
 
@@ -1896,11 +2067,11 @@ async function runVoiceCommand(cmd) {
   if ((cmd.intent === 'mirror' || cmd.intent === 'love') && mirrorSecretOpen()) { mirrorSecret(cmd.intent); return; }
   if (cmd.intent === 'navigate' && cmd.view) {
     const NAV_GREET = {
-      Wardrobe: 'Your wardrobe, darling. What are we styling?',
-      Learn: 'Back to Style School, darling.',
-      Battle: 'Right to the Clash runway, darling.',
-      Leaderboard: 'Let’s see who’s leading the Hall of Mirrors.',
-      Profile: 'Your atelier profile, darling.',
+      Wardrobe: ['Your wardrobe, darling. What are we styling?', 'nav_wardrobe'],
+      Learn: ['Back to Style School, darling.', 'nav_learn'],
+      Battle: ['Right to the Clash runway, darling.', 'nav_battle'],
+      Leaderboard: ['Let’s see who’s leading the Hall of Mirrors.', 'nav_leaderboard'],
+      Profile: ['Your atelier profile, darling.', 'nav_profile'],
     };
     const wasCalled = S.closetCalled;
     S.closetCalled = true;
@@ -1908,7 +2079,9 @@ async function runVoiceCommand(cmd) {
     await go(cmd.view);
     S.closetCalled = true;
     S.closetDay = null;
-    S.closetGreet = { line: NAV_GREET[cmd.view] || 'Right this way, darling.', face: 'ready' };
+    const [navLine, navClip] = NAV_GREET[cmd.view] || ['Right this way, darling.', ''];
+    S.closetGreet = { line: navLine, face: 'ready' };
+    if (navClip) playMenuVoice(menuAudio(navClip));
     render();
     return;
   }
@@ -1932,13 +2105,16 @@ async function runVoiceCommand(cmd) {
     S.criticMode = true; S.criticPick = []; S.criticResult = null;
     S.closetDay = null;
     S.closetGreet = { line: 'Tap 2–3 pieces in your wardrobe for a CIELAB color verdict, darling.', face: 'ready' };
+    playMenuVoice(menuAudio('critic_prompt'));
     if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; }
     if (S.view !== 'Wardrobe') await go('Wardrobe');
     else render();
     return;
   }
   if (cmd.intent === 'dark') {
-    const reply = cmd.value === S.darkMode ? { line: S.darkMode ? 'Already in dark mode, darling.' : 'Already in full gallery light, darling.', face: 'idle' } : toggleDarkMode();
+    const already = cmd.value === S.darkMode;
+    const reply = already ? { line: S.darkMode ? 'Already in dark mode, darling.' : 'Already in full gallery light, darling.', face: 'idle' } : toggleDarkMode();
+    if (already) playMenuVoice(menuAudio(S.darkMode ? 'dark_already_on' : 'dark_already_off'));
     S.closetDay = null; S.closetGreet = { line: reply.line, face: reply.face };
     if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; }
     render();

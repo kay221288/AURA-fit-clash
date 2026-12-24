@@ -369,6 +369,7 @@ async def test_load_store_end_to_end(settings):
         mirrors = rows("aura_mirror_photos", [])
         rewards = rows("aura_rewards", [])
         rows("aura_practice_votes", [{"pair_key": "met-01:met-02"}])
+        rows("aura_coin_wallets", [{"user_id": "u1", "paid_coins": 3, "last_free_used_on": None}])
         mock.post(f"{URL}/rest/v1/rpc/aura_public_vote_totals").mock(
             return_value=httpx.Response(200, json=[{"submission_id": "s1", "vote_count": 2}])
         )

@@ -9,6 +9,13 @@ export const isDemo = import.meta.env.VITE_DEMO === '1';
 // Preview copy of rules.LEVELS in server/aura/rules.py: [floor Aura, rank], the level being the index.
 // (server/tests/test_parity.py parses this literal, so keep its exact shape.)
 export const DEMO_LEVELS = [[0, 'Observer'], [100, 'Stylist'], [500, 'Curator'], [1300, 'Contender'], [2500, 'Editorialist'], [4500, 'Style Icon']];
+// Preview copy of rules.COIN_PACKS in server/aura/rules.py (Polar.sh Merchant-of-Record packs).
+export const DEMO_COIN_PACKS = [
+  { id: 'coin-5', name: 'Capsule Pack', coins: 5, priceCents: 199, price: '$1.99', perCoin: '$0.40/coin', currency: 'usd', badge: 'Starter' },
+  { id: 'coin-15', name: 'Closet Refresh', coins: 15, priceCents: 499, price: '$4.99', perCoin: '$0.33/coin', currency: 'usd', badge: 'Most Popular' },
+  { id: 'coin-40', name: 'Full Atelier', coins: 40, priceCents: 999, price: '$9.99', perCoin: '$0.25/coin', currency: 'usd', badge: 'Best Value' },
+  { id: 'coin-100', name: 'Runway Vault', coins: 100, priceCents: 1999, price: '$19.99', perCoin: '$0.20/coin', currency: 'usd', badge: '' },
+];
 const CLOSET_MIN_LEVEL = 1; const DUEL_MIN_LEVEL = 2; const LAYERED_MIN_LEVEL = 3;
 const PLACEMENT_REWARD = 100;
 const FIRST_LESSON_BONUS = 90; // server/aura/rules.py FIRST_LESSON_BONUS
@@ -42,6 +49,17 @@ export function demoStore() {
     streak: 0,
     mirrorToday: false,
     mirrors: [],
+    coins: {
+      freeToday: 1,
+      dailyAllowance: 1,
+      costPerTidy: 1,
+      paid: 0,
+      total: 1,
+      resetsAt: new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate() + 1)).toISOString(),
+      packs: DEMO_COIN_PACKS,
+      checkoutEnabled: true,
+      aiEnabled: true,
+    },
     duelMinLevel: DUEL_MIN_LEVEL,
     calibration: { done: false, skill: null, motivation: null, aesthetic: null, goal: null },
     minPieces: 2,

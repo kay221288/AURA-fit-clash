@@ -196,8 +196,10 @@ DEFAULT_RULES: dict[str, RateRule] = {
     "detect": RateRule(20),
     # POST /api/items/cutout: one remove.bg call per piece (the browser falls back to its own remover).
     "cutout": RateRule(30),
-    # POST /api/items/tidy-image: one paid image call on the player's own key; this guards our CPU.
+    # POST /api/items/tidy-image & /api/items/{id}/tidy: 1 Clean Fit coin per garment.
     "tidyimage": RateRule(20),
+    # Stripe webhooks do not carry a user bearer token.
+    "webhook": RateRule(120),
     # GET /api/weather: cached per ~1 km, so this only stops someone sweeping coordinates.
     "weather": RateRule(20),
     "vote": RateRule(90),
@@ -226,8 +228,10 @@ def bucket_for(method: str, path: str) -> str | None:
         return "detect"
     if method == "POST" and path == "/api/items/cutout":
         return "cutout"
-    if method == "POST" and path == "/api/items/tidy-image":
+    if method == "POST" and (path == "/api/items/tidy-image" or (path.startswith("/api/items/") and path.endswith("/tidy"))):
         return "tidyimage"
+    if method == "POST" and path == "/api/coins/webhook":
+        return "webhook"
     if method == "POST" and path in UPLOAD_PATHS:
         return "upload"
     if path in VOTE_PATHS:

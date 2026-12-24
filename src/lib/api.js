@@ -31,19 +31,36 @@ export async function api(path, { method = 'GET', json, form } = {}) {
 
 // POST a form and get an image back (cut-outs, AI tidy photos). Any non-2xx is an error with its status.
 export async function apiBlob(path, form, headers = {}) {
+  const { blob } = await apiBlobMeta(path, form, headers);
+  return blob;
+}
+
+export async function apiBlobMeta(path, form, headers = {}) {
   const response = await fetch(`/api${path}`, { method: 'POST', headers: { Authorization: `Bearer ${await accessToken()}`, ...headers }, body: form });
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
-    throw Object.assign(new Error(typeof data.detail === 'string' ? data.detail : `HTTP ${response.status}`), { status: response.status });
+    throw Object.assign(new Error(typeof data.detail === 'string' ? data.detail : `HTTP ${response.status}`), { status: response.status, data });
   }
-  return response.blob();
+  return { blob: await response.blob(), headers: response.headers };
 }
 
 export const loadAuraState = () => api('/state');
 
-export function subscribeToAura(onChange) {
+export function subscribeToAura(userId, onChange) {
+  if (typeof userId === 'function') { onChange = userId; userId = ''; }
   const channel = supabase.channel(`aura-live-${crypto.randomUUID()}`);
-  ['profiles', 'items', 'outfits', 'clashes', 'submissions', 'aura_duel_votes', 'aura_vote_critiques', 'aura_daily_activity']
-    .forEach((table) => channel.on('postgres_changes', { event: '*', schema: 'public', table }, onChange));
+  const personal = [
+    ['profiles', userId ? `id=eq.${userId}` : undefined],
+    ['items', userId ? `user_id=eq.${userId}` : undefined],
+    ['outfits', userId ? `user_id=eq.${userId}` : undefined],
+    ['aura_daily_activity', userId ? `user_id=eq.${userId}` : undefined],
+  ];
+  personal.forEach(([table, filter]) => channel.on(
+    'postgres_changes',
+    filter ? { event: '*', schema: 'public', table, filter } : { event: '*', schema: 'public', table },
+    () => onChange(true),
+  ));
+  ['clashes', 'submissions', 'aura_duel_votes', 'aura_vote_critiques']
+    .forEach((table) => channel.on('postgres_changes', { event: '*', schema: 'public', table }, () => onChange(false)));
   return channel.subscribe();
 }
