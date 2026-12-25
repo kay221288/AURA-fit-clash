@@ -41,11 +41,11 @@ export function verifyRack(scan = S.closetScan) {
           <span class="verify-card-img">${piece.image_url ? `<img src="${e(piece.image_url)}" alt="" loading="lazy" decoding="async">` : I('Wardrobe', 22)}</span>
         </button>`
       : isNextAdd
-        ? `<button type="button" class="verify-card is-add" data-action="closet-add" aria-label="Add piece to wardrobe" ${locked ? 'disabled' : ''}>
+        ? `<button type="button" class="verify-card is-add" data-action="verify-focus-wardrobe" aria-label="Pick a piece from your wardrobe" ${locked ? 'disabled' : ''}>
             <span class="verify-plus" aria-hidden="true">+</span>
-            <span class="verify-add-label">Add piece</span>
+            <span class="verify-add-label">Pick piece</span>
           </button>`
-        : `<button type="button" class="verify-card is-empty" data-action="closet-add" aria-label="Empty hanger slot" ${locked ? 'disabled' : ''}>
+        : `<button type="button" class="verify-card is-empty" data-action="verify-focus-wardrobe" aria-label="Empty hanger slot, pick from wardrobe" ${locked ? 'disabled' : ''}>
             <span class="verify-plus" aria-hidden="true">+</span>
           </button>`;
 
@@ -98,8 +98,17 @@ export function verifySubmitHtml(challengeId) {
   const note = S.closetScan?.line && verdict !== 'scanning'
     ? `<p class="verify-status is-${e(verdict || 'note')}" role="status">${e(S.closetScan.line)}</p>`
     : '';
+  const hasPhoto = Boolean(S.mirrorShot || document.querySelector?.('#enter-challenge-form input[name="worn_photo"]')?.files?.length);
+  const missing = [
+    !challengeId ? 'Pick a clash' : '',
+    !ready ? 'Add 2+ pieces' : '',
+    !hasPhoto ? 'Add mirror photo' : '',
+  ].filter(Boolean);
+  const checklist = !busy && !note && missing.length
+    ? `<p class="verify-checklist" role="status">${e(missing.join(' · '))}</p>`
+    : '';
 
-  return `<button class="verify-cta" type="submit" ${ready && !busy ? '' : 'disabled'}>${busy ? 'Scanning…' : `Run Fit-Check ${I('Arrow', 16)}`}</button>${note}`;
+  return `<button class="verify-cta" type="submit" ${ready && !busy ? '' : 'disabled'}>${busy ? 'Scanning…' : `Run Fit-Check ${I('Arrow', 16)}`}</button>${note || checklist}`;
 }
 
 function verifyClashPickerModal() {
@@ -133,12 +142,12 @@ export function verifyPage(challenge) {
   return `<section class="verify-room" aria-label="Outfit Verification">
     <header class="verify-header">
       <button type="button" class="verify-plaque ${theme ? '' : 'is-empty'}" data-action="verify-pick-clash" aria-label="${theme ? `Theme: ${e(theme)}. Click to change clash` : 'Choose a clash to enter'}">
-        <span class="verify-plaque-title" id="verify-theme-title">${e(theme)}</span>
+        <span class="verify-plaque-title" id="verify-theme-title">${e(theme || 'Choose a Clash ▾')}</span>
       </button>
       <button type="button" class="verify-close" data-action="verify-close" aria-label="Close outfit verification">${I('Close', 20)}</button>
     </header>
 
-    <form class="verify-form" id="enter-challenge-form" data-closet-form>
+    <form class="verify-form" id="enter-challenge-form" data-closet-form novalidate>
       <div class="verify-layout">
         <div class="verify-rack-area">
           ${verifyRack()}

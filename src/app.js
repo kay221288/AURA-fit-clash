@@ -8,8 +8,7 @@ import { hasSupabaseConfig, supabase } from './lib/supabase.js';
 import { api, apiBlob, apiBlobMeta, loadAuraState, subscribeToAura } from './lib/api.js';
 import { demoGrant, demoSplit, demoStore, isDemo } from './lib/demoStore.js';
 import { alreadyHere, arrive, dayAction, sendAway, wearLine } from './lib/closetDay.js';
-import { initTheme, nextMusic, playMenuVoice, prevMusic, speakClosetLine, stopMusic, toggleDarkMode, toggleMusic } from './lib/closetMenu.js';
-const menuAudio = (key) => `/audio/closet/menu/${key}.mp3`;
+import { initTheme, menuAudio, nextMusic, playMenuVoice, prevMusic, speakClosetLine, stopMusic, toggleDarkMode, toggleMusic } from './lib/closetMenu.js';
 import { lookGreeting } from './lib/closetLooks.js';
 import { VOICE_REPLY, initVoiceCommands, pickStyledLook, showPill, toggleVoiceListening, voiceSupported } from './lib/closetVoiceCmd.js';
 import { loadWardrobeWeather, playWeatherAudio, toggleWeatherMute } from './lib/wardrobeWeather.js';
@@ -41,7 +40,7 @@ import './coins.css';
 import { verifyPage, verifyPicker, verifyRack, verifySubmitHtml } from './views/verify.js';
 import { authContractView, authFormView, authGateView, authLoreView, nextAuthClosetLine, showAuthClosetLine } from './views/auth.js';
 import { attachSignaturePad } from './lib/signaturePad.js';
-import { startLoreSequence, stopLore } from './lib/lorePlayer.js';
+import { startLoreSequence, stopLore, unmuteLore } from './lib/lorePlayer.js';
 import CLOSET_LINES from './lib/closetLines.json';
 import { roomLayer, section, slideTo } from './views/room.js';
 import { initSwing, syncRailFocus } from './lib/swing.js';
@@ -57,7 +56,7 @@ import { battlePage, clashHubButton, getMatchup } from './views/battle.js';
 import { leaderboardPage, historyPage } from './views/ranked.js';
 import { profilePage, flipCard, unflipCards } from './views/profile.js';
 import { learnPage } from './views/school.js';
-import { closetCallButton, closetCalled, closetForm, closetPicker, closetStage, rackReady } from './views/closet.js';
+import { closetCallButton, closetCallPopover, closetCalled, closetForm, closetPicker, closetStage, rackReady } from './views/closet.js';
 import { RACK_MAX, closetBot, demoScan, rackPieces } from './lib/closet.js';
 import { initSchool, loadLessons, schoolAction, schoolInput, schoolKey } from './lib/school.js';
 import { fitReport, renderModal } from './views/modals.js';
@@ -473,7 +472,7 @@ function render() {
       <span class="mobile-brand">AURA <i>Fit &amp; Clash</i></span><div class="topbar-spacer"></div>
       <button class="spark-button" aria-label="Play a round" title="Play a round" data-view="Battle">${sparkle()}</button>
       <span class="avatar-wrap"><button class="avatar-button" data-action="profile" aria-label="Open profile, level ${levelOf(S.store).level}">${avatar(S.store.avatarPath, S.store.name)}</button><span class="level-pip" aria-hidden="true">${levelOf(S.store).level}</span></span>
-    </header><div class="content-wrap view-enter" id="page-${verifying ? 'verify' : pageKey()}">${verifying ? verifyPage(verifyChallenge) : renderPage()}</div>${!verifying && S.view === 'Battle' ? clashHubButton() : ''}${closetCallButton()}${closetCalled()}${!verifying && S.view === 'Wardrobe' && !isPhone() ? wardrobeFloatingCloset() : ''}${coachDock()}${mobileTabs()}</main>
+    </header><div class="content-wrap view-enter" id="page-${verifying ? 'verify' : pageKey()}">${verifying ? verifyPage(verifyChallenge) : renderPage()}</div>${!verifying && S.view === 'Battle' ? clashHubButton() : ''}${closetCallPopover()}${closetCalled()}${!verifying && S.view === 'Wardrobe' && !isPhone() ? wardrobeFloatingCloset() : ''}${coachDock()}${mobileTabs()}</main>
     ${fitNotices()}${S.modal && !verifying ? renderModal() : ''}<div id="toast-region" aria-live="polite" data-keep></div>
   </div>`);
   afterRender();
@@ -616,10 +615,11 @@ function sidebar(firstPaint = false) {
     const icon = SIDEBAR_ICONS[label] || I(label, 22);
     const badge = locked ? `<i class="nav-lock" aria-hidden="true">${I('Lock', 11)}<b>${e(COPY.lockBadge)}</b></i>` : '';
     // a locked tab only says why
-    if (locked) return `<button class="nav-item is-locked" data-action="tab-locked" aria-disabled="true" aria-label="${e(COPY.lockedLabel(name))}">${icon}<span>${name}</span>${badge}</button>`;
+    if (locked) return `<button class="nav-item is-locked" data-action="tab-locked" aria-disabled="true" title="Reach Level 1 (finish 1 lesson) to unlock ${e(name)}" aria-label="${e(COPY.lockedLabel(name))}">${icon}<span>${name}</span>${badge}</button>`;
     return `<button class="nav-item ${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${icon}<span>${name}</span></button>`;
   }).join('');
-  return `<aside id="side-menu" class="sidebar ${firstPaint ? 'is-first' : ''}"><div class="sidebar-brand"><span class="sidebar-wordmark">AURA</span><span class="sidebar-rule" aria-hidden="true"></span></div><nav class="side-nav" aria-label="Main navigation">${nav}</nav><div class="sidebar-plaque">${auraMeter()}${streakSeal(S.store.streak || 0)}</div></aside>`;
+  const closetDock = !isPhone() ? closetCallButton({ dock: 'sidebar' }) : '';
+  return `<aside id="side-menu" class="sidebar ${firstPaint ? 'is-first' : ''}"><div class="sidebar-brand"><span class="sidebar-wordmark">AURA</span><span class="sidebar-rule" aria-hidden="true"></span></div><nav class="side-nav" aria-label="Main navigation">${nav}</nav><div class="sidebar-plaque">${auraMeter()}${streakSeal(S.store.streak || 0)}</div>${closetDock ? `<div class="sidebar-bottom sidebar-closet-dock">${closetDock}</div>` : ''}</aside>`;
 }
 
 // The Wardrobe is a locked slot below level 1: it keeps its place, muted, and only says why.
@@ -631,7 +631,7 @@ function auraMeter() {
   return `<button class="aura-meter-side" data-modal="ranks" aria-label="AURA level ${level.level}, ${e(level.rank)}. See all AURA levels"><div class="meter-ring" role="img" aria-label="${atTop(level) ? `Level ${level.level}, top level` : `Level ${level.level}, ${level.into} of ${level.cost} AURA to the next level`}" data-aura="${S.store.aura || 0}" data-level="${level.level}" style="--aura-pct:${S.auraShown ?? 0}"><em class="meter-level" aria-hidden="true">Level</em><span data-count="${level.level}">${S.countersShown ? level.level : 0}</span></div>${atTop(level) ? '' : `<small>${level.into} / ${level.cost}</small>`}<p>${e(level.rank)}</p></button>`;
 }
 
-// Phones: Learn · Clash · seal · Wardrobe · Me. Locked tabs hold their slot, so the seal stays centred.
+// Phones: Learn · Clash · C.L.O.S.E.T. · Wardrobe · Me. Locked tabs hold their slot, so C.L.O.S.E.T. stays centred.
 function mobileTabs() {
   if (!isPhone()) return '';
   const tab = (label) => {
@@ -642,7 +642,7 @@ function mobileTabs() {
     if (locked) return `<button class="is-locked" data-action="tab-locked" aria-disabled="true" title="Reach Level 1 (finish 1 lesson) to unlock ${e(name)}" aria-label="${e(COPY.lockedLabel(name))}">${icon}${badge}<span>${name}</span></button>`;
     return `<button class="${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${icon}<span>${name}</span></button>`;
   };
-  return `<nav class="mobile-tabbar" aria-label="Main navigation">${tab('Learn')}${tab('Battle')}<div class="tab-seal">${streakSeal(S.store.streak || 0)}</div>${tab('Wardrobe')}${tab('Profile')}</nav>`;
+  return `<nav class="mobile-tabbar" aria-label="Main navigation">${tab('Learn')}${tab('Battle')}<div class="tab-closet">${closetCallButton({ dock: 'tabbar' })}</div>${tab('Wardrobe')}${tab('Profile')}</nav>`;
 }
 
 function renderPage() {
@@ -915,6 +915,7 @@ root.addEventListener('click', (event) => {
   else if (node.dataset.action === 'gate-yes') { S.authStage = 'form'; S.authMode = 'login'; renderAuth(); }
   else if (node.dataset.action === 'gate-no') { S.authStage = 'lore'; renderAuth(); }
   else if (node.dataset.action === 'lore-skip') { stopLore(); S.authStage = 'form'; S.authMode = 'signup'; renderAuth(); }
+  else if (node.dataset.action === 'lore-unmute') { unmuteLore(root); }
   else if (node.dataset.action === 'clear-signature') { root.querySelector('#oath-signature-pad')?._sigPad?.clear(); }
   else if (node.dataset.action === 'seal-oath') { sealOath(); }
   else if (node.dataset.view) go(node.dataset.view);
@@ -1885,7 +1886,7 @@ window.addEventListener('keydown', (event) => {
   else unflipCards();
 });
 document.addEventListener('click', (event) => {
-  if (S.closetMenuOpen && !event.target.closest?.('.closet-call-wrap')) { S.closetMenuOpen = false; render(); }
+  if (S.closetMenuOpen && !event.target.closest?.('.closet-call-wrap, .closet-popover-host')) { S.closetMenuOpen = false; render(); }
   if (S.clashHubOpen && !event.target.closest?.('.clash-hub-wrap')) { S.clashHubOpen = false; render(); }
 });
 

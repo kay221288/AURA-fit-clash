@@ -19,8 +19,13 @@ const EPILOGUE_CUES = [
 let activeSession = null;
 
 export function stopLore() {
+  if (typeof document !== 'undefined' && document.documentElement.dataset.loreLandscape) {
+    delete document.documentElement.dataset.loreLandscape;
+    window.dispatchEvent(new Event('lore-landscape-change'));
+  }
   if (!activeSession) return;
   activeSession.stopped = true;
+  activeSession.cleanupOrient?.();
   clearTimeout(activeSession.timer);
   cancelAnimationFrame(activeSession.raf);
   if (activeSession.audio) {
@@ -29,7 +34,8 @@ export function stopLore() {
   }
   if (activeSession.video) {
     activeSession.video.pause();
-    activeSession.video.src = '';
+    activeSession.video.removeAttribute('src');
+    activeSession.video.load();
   }
   activeSession = null;
 }
@@ -42,6 +48,8 @@ function playTypedAudio(session, stage, { src, cues, fallbackMs, afterMs, onDone
     textBox.hidden = false;
     textBox.innerHTML = cues.map((_, i) => `<p class="lore-line" data-cue="${i}"></p>`).join('');
   }
+  const cueEls = cues.map((_, i) => textBox?.querySelector(`[data-cue="${i}"]`) || null);
+  const cueShown = cues.map(() => '');
 
   const audio = new Audio(src);
   audio.preload = 'auto';
@@ -57,7 +65,7 @@ function playTypedAudio(session, stage, { src, cues, fallbackMs, afterMs, onDone
     cancelAnimationFrame(session.raf);
     // Ensure every line is fully visible before the pause
     cues.forEach((cue, i) => {
-      const el = textBox?.querySelector(`[data-cue="${i}"]`);
+      const el = cueEls[i];
       if (el) { el.textContent = cue.text; el.classList.remove('is-typing'); }
     });
     session.timer = setTimeout(() => {
@@ -79,10 +87,10 @@ function playTypedAudio(session, stage, { src, cues, fallbackMs, afterMs, onDone
 
     let activeIndex = -1;
     cues.forEach((cue, i) => {
-      const el = textBox?.querySelector(`[data-cue="${i}"]`);
+      const el = cueEls[i];
       if (!el) return;
       if (now < cue.at) {
-        el.textContent = '';
+        if (cueShown[i]) { cueShown[i] = ''; el.textContent = ''; }
         el.classList.remove('is-typing');
         return;
       }
@@ -90,12 +98,12 @@ function playTypedAudio(session, stage, { src, cues, fallbackMs, afterMs, onDone
       const span = Math.max(0.8, nextAt - cue.at);
       const progress = Math.min(1, (now - cue.at) / span);
       const count = Math.ceil(cue.text.length * progress);
-      el.textContent = cue.text.slice(0, count);
+      const nextText = cue.text.slice(0, count);
+      if (cueShown[i] !== nextText) { cueShown[i] = nextText; el.textContent = nextText; }
       if (progress < 1) activeIndex = i;
     });
 
-    cues.forEach((_, i) => {
-      const el = textBox?.querySelector(`[data-cue="${i}"]`);
+    cueEls.forEach((el, i) => {
       if (el) el.classList.toggle('is-typing', i === activeIndex);
     });
 
@@ -138,10 +146,22 @@ function playLoreVideo(session, stage, { onDone }) {
   video.addEventListener('error', done, { once: true });
 
   video.play().catch(() => {
-    // If unmuted autoplay is blocked, retry muted so video still plays automatically
+    // If unmuted autoplay is blocked, retry muted and offer a minimal tap-to-unmute pill
     video.muted = true;
+    const unmute = stage.querySelector('[data-action="lore-unmute"]');
+    if (unmute) unmute.hidden = false;
     video.play().catch(done);
   });
+}
+
+export function unmuteLore(root) {
+  const video = activeSession?.video || root?.querySelector('[data-lore-video]');
+  if (video) {
+    video.muted = false;
+    video.play().catch(() => {});
+  }
+  const btn = root?.querySelector('[data-action="lore-unmute"]');
+  if (btn) btn.hidden = true;
 }
 
 export function startLoreSequence(root, { onComplete }) {
@@ -149,32 +169,77 @@ export function startLoreSequence(root, { onComplete }) {
   const stage = root?.querySelector('[data-lore-stage]');
   if (!stage) { onComplete?.(); return; }
 
-  const session = { stopped: false, timer: 0, raf: 0, audio: null, video: null };
+  const session = { stopped: false, started: false, pausedForPortrait: false, timer: 0, raf: 0, audio: null, video: null, cleanupOrient: null };
   activeSession = session;
 
-  // 1. Prelude audio + black screen typewriter -> wait 0.5s
-  playTypedAudio(session, stage, {
-    src: '/lore/prelude.mp3',
-    cues: PRELUDE_CUES,
-    fallbackMs: 11200,
-    afterMs: 500,
-    onDone: () => {
-      // 2. Automatically start lore video
-      playLoreVideo(session, stage, {
-        onDone: () => {
-          // 3. Epilogue audio + black screen typewriter -> enter sign-in screen
-          playTypedAudio(session, stage, {
-            src: '/lore/epilogue.mp3',
-            cues: EPILOGUE_CUES,
-            fallbackMs: 11800,
-            afterMs: 500,
-            onDone: () => {
-              stopLore();
-              onComplete?.();
-            },
-          });
-        },
-      });
-    },
-  });
+  // Allow landscape on phones for the cinematic lore act (suppressed portrait-lock until lore ends).
+  if (typeof document !== 'undefined') {
+    document.documentElement.dataset.loreLandscape = '1';
+    window.dispatchEvent(new Event('lore-landscape-change'));
+  }
+
+  const begin = () => {
+    if (session.started || session.stopped) return;
+    session.started = true;
+    // 1. Prelude audio + black screen typewriter -> wait 0.5s
+    playTypedAudio(session, stage, {
+      src: '/lore/prelude.mp3',
+      cues: PRELUDE_CUES,
+      fallbackMs: 11200,
+      afterMs: 500,
+      onDone: () => {
+        // 2. Automatically start lore video
+        playLoreVideo(session, stage, {
+          onDone: () => {
+            // 3. Epilogue audio + black screen typewriter -> enter sign-in screen
+            playTypedAudio(session, stage, {
+              src: '/lore/epilogue.mp3',
+              cues: EPILOGUE_CUES,
+              fallbackMs: 11800,
+              afterMs: 500,
+              onDone: () => {
+                stopLore();
+                onComplete?.();
+              },
+            });
+          },
+        });
+      },
+    });
+  };
+
+  const portraitMq = typeof window !== 'undefined' && window.matchMedia
+    ? window.matchMedia('(max-width: 920px) and (orientation: portrait)')
+    : null;
+  const promptEl = stage.querySelector('[data-lore-rotate]');
+
+  const syncOrientation = () => {
+    if (session.stopped) return;
+    const isPhonePortrait = Boolean(portraitMq?.matches);
+    if (promptEl) promptEl.setAttribute('aria-hidden', String(!isPhonePortrait));
+    if (isPhonePortrait) {
+      if (session.started) {
+        session.pausedForPortrait = true;
+        session.audio?.pause();
+        session.video?.pause();
+      }
+      return;
+    }
+    if (!session.started) {
+      begin();
+    } else if (session.pausedForPortrait) {
+      session.pausedForPortrait = false;
+      if (session.video && !session.video.ended && !stage.querySelector('[data-lore-video-wrap]')?.hidden) {
+        session.video.play().catch(() => {});
+      } else if (session.audio && !session.audio.ended) {
+        session.audio.play().catch(() => {});
+      }
+    }
+  };
+
+  if (portraitMq) {
+    portraitMq.addEventListener('change', syncOrientation);
+    session.cleanupOrient = () => portraitMq.removeEventListener('change', syncOrientation);
+  }
+  syncOrientation();
 }

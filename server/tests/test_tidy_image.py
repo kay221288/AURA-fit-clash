@@ -47,7 +47,10 @@ async def test_server_tidy_uses_ga_model_and_3_by_4_aspect_ratio(jpeg):
     req = route.calls.last.request
     assert req.headers["x-goog-api-key"] == "tidy-secret-key"
     body = json.loads(req.content)
+    parts = body["contents"][0]["parts"]
+    assert "inline_data" in parts[0] and "text" in parts[1]
     assert body["generationConfig"]["responseModalities"] == ["IMAGE"]
+    assert body["generationConfig"]["temperature"] == pytest.approx(0.15)
     assert body["generationConfig"]["imageConfig"] == {"aspectRatio": "3:4"}
 
 

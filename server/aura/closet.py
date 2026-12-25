@@ -239,6 +239,14 @@ MENU_COPY: dict[str, tuple[str, str]] = {
         "dark_mode_off.mp3",
         "Back to full gallery lighting, darling. Nowhere to hide a bad seam now.",
     ),
+    "dark_already_on": (
+        "dark_already_on.mp3",
+        "Already in dark mode, darling.",
+    ),
+    "dark_already_off": (
+        "dark_already_off.mp3",
+        "Already in full gallery light, darling.",
+    ),
     "voice_wake": (
         "voice_wake.mp3",
         "You rang? What's the fashion emergency?",
@@ -250,6 +258,42 @@ MENU_COPY: dict[str, tuple[str, str]] = {
     "voice_unknown": (
         "voice_unknown.mp3",
         "Speak clearly, darling—ask me for weather, an outfit, music, or dark mode.",
+    ),
+    "nav_wardrobe": (
+        "nav_wardrobe.mp3",
+        "Your wardrobe, darling. What are we styling?",
+    ),
+    "nav_learn": (
+        "nav_learn.mp3",
+        "Back to Style School, darling.",
+    ),
+    "nav_battle": (
+        "nav_battle.mp3",
+        "Right to the Clash runway, darling.",
+    ),
+    "nav_leaderboard": (
+        "nav_leaderboard.mp3",
+        "Let’s see who’s leading the Hall of Mirrors.",
+    ),
+    "nav_profile": (
+        "nav_profile.mp3",
+        "Your atelier profile, darling.",
+    ),
+    "critic_prompt": (
+        "critic_prompt.mp3",
+        "Tap 2–3 pieces in your wardrobe for a CIELAB color verdict, darling.",
+    ),
+    "critic_one_more": (
+        "critic_one_more.mp3",
+        "1 selected—tap one more piece for the verdict.",
+    ),
+    "mirror_love": (
+        "mirror_love.mp3",
+        "Of course you do.",
+    ),
+    "mirror_fairest": (
+        "mirror_fairest.mp3",
+        "…Me. Obviously. Next question.",
     ),
 }
 

@@ -34,20 +34,27 @@ OPENAI_MODEL = "gpt-image-2.5-flare"
 OPENAI_URL = "https://api.openai.com/v1/images/edits"
 TIMEOUT_S = 60.0
 MAX_KEY_LENGTH = 300
+TIDY_AI_MAX_SIDE = 1536
+TIDY_TEMPERATURE = 0.15
 
-# v2 (owner-tested on Higgsfield, 2026-12-03): v1-style prompts kept mud on boots and invented an
-# exposed button fly on jeans, so the permanent design is pinned, only temporary mess is cleaned,
-# and the framing matches the 3:4 wardrobe cards.
+# v3 (strict 1:1 preservation): anchor on the uploaded photo first, use low temperature, and
+# forbid any redesign/recoloring/simplification so only wrinkles, temporary dirt, and background change.
 PROMPT = (
-    "Turn the garment in this photo into a clean e-commerce product photo of the same single item. "
-    "Keep its permanent design exactly: colour and shade, fabric, pattern, print, logos, distressing, "
-    "buttons, zips, stitching, pockets, hems and cut. Do not add, remove or move any design detail. "
+    "Retouch and straighten the exact physical garment shown in the reference photo into a clean front-view "
+    "product cutout of that exact same single item. Do NOT redesign, restyle, modernize, simplify, or reinterpret it. "
+    "Preserve every permanent design feature 1:1 with maximum accuracy: exact silhouette, cut, fit, proportions, "
+    "length, neckline, collar, hood, lapels, sleeve length, cuffs, hem, pockets, pleats, darts, seams, topstitching, "
+    "colour hue and shade, fabric weave or knit, denim wash, fading, intentional distressing, prints, graphics, "
+    "logos, text, embroidery, stripes, plaid scale and alignment, tags, buttons, zips, buckles, and drawstrings "
+    "in their exact count, shape, colour, and position. "
+    "Do not add, remove or move any design detail. "
     "Show fastenings exactly as they exist on the garment; never invent visible buttons, zips or pockets. "
-    "Clean away temporary mess only: dirt, mud, stains, lint, fluff and creases. "
-    "Remove the person, hands, hanger, furniture, floor, room and any other clothing. "
-    "Front view, laid flat or on an invisible mannequin, centred, filling about 85% of a portrait 3:4 frame, "
-    "on a plain seamless pure white background (#FFFFFF) with soft even studio light and no drop shadow. "
-    "True-to-life colour. No text, no watermark, no props."
+    "Change ONLY physical presentation and temporary mess only: unfold, straighten symmetrically, steam out "
+    "creases and wrinkles, and clean away dirt, mud, stains, lint, and fluff. "
+    "Remove the person, hands, hanger, bed, furniture, floor, room and any other clothing. "
+    "Show the garment front view, neatly laid flat or on an invisible mannequin, centred, filling about 85% of a "
+    "portrait 3:4 frame, on a plain seamless pure white background (#FFFFFF) with neutral true-to-life studio light "
+    "and no drop shadow. No added text, no watermark, no props."
 )
 
 
@@ -115,11 +122,12 @@ async def _call_gemini(
 ) -> bytes:
     payload = {
         "contents": [{"parts": [
-            {"text": PROMPT},
             {"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(photo).decode()}},
+            {"text": PROMPT},
         ]}],
         "generationConfig": {
             "responseModalities": ["IMAGE"],
+            "temperature": TIDY_TEMPERATURE,
             "imageConfig": {"aspectRatio": "3:4"},
         },
     }

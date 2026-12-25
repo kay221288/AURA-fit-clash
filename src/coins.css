@@ -104,9 +104,23 @@
 .wardrobe-head-row .coin-pill.is-wardrobe {
   grid-column: 3;
   justify-self: start;
-  min-height: 44px;
-  padding: 5px 10px 5px 7px;
-  gap: 8px;
+  min-height: clamp(38px, 3.2vw, 46px);
+  padding: 4px clamp(7px, 0.8vw, 11px) 4px clamp(5px, 0.6vw, 8px);
+  gap: clamp(5px, 0.6vw, 8px);
+}
+
+.wardrobe-head-row .coin-pill.is-wardrobe .coin-count {
+  font-size: clamp(12.5px, 1.05vw, 14.5px);
+}
+
+.wardrobe-head-row .coin-pill.is-wardrobe .coin-pill-label {
+  font-size: clamp(10px, 0.85vw, 11.5px);
+}
+
+@media (max-width: 1060px) {
+  .wardrobe-head-row .coin-pill.is-wardrobe .coin-pill-label {
+    display: none;
+  }
 }
 
 /* ---------- Inline Coin Strip (Add a piece modal) ---------- */
@@ -471,14 +485,18 @@
 
 @media (max-width: 920px) {
   .app-shell .wardrobe-page .wardrobe-head-row {
-    grid-template-columns: 40px minmax(0, 1fr) auto;
-    width: min(100%, 358px);
+    grid-template-columns: 1fr auto 1fr;
+    gap: 8px;
+    width: 100%;
+    max-width: none;
   }
 
   .wardrobe-head-row .coin-pill.is-wardrobe {
+    grid-column: 3;
+    justify-self: end;
     position: static;
     transform: none;
-    min-height: 40px;
+    min-height: 38px;
     padding: 4px 7px 4px 5px;
     gap: 5px;
   }

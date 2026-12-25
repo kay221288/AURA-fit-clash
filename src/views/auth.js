@@ -44,10 +44,11 @@ export function nextAuthClosetLine(screen = 'login') {
 export function authGateView() {
   return `<main class="lore-gate" data-auth-screen="gate">
     <section class="lore-gate-inner">
-      <h1 class="lore-gate-question">Do you know The Order of the Golden Eye?</h1>
+      <p class="lore-gate-brand">AURA <span>Fit &amp; Clash</span></p>
+      <h1 class="lore-gate-question">Have you heard about The Order of the Golden Eye?</h1>
       <div class="sanctum-gate-actions">
-        <button type="button" class="sanctum-gate-btn sanctum-gate-yes" data-action="gate-yes">Yes</button>
-        <button type="button" class="sanctum-gate-btn sanctum-gate-no" data-action="gate-no">No</button>
+        <button type="button" class="sanctum-gate-btn sanctum-gate-yes" data-action="gate-yes">Yes (Log in)</button>
+        <button type="button" class="sanctum-gate-btn sanctum-gate-no" data-action="gate-no">No (Sign in)</button>
       </div>
     </section>
   </main>`;
@@ -56,9 +57,19 @@ export function authGateView() {
 export function authLoreView() {
   return `<main class="lore-cinema" data-lore-stage>
     <button type="button" class="lore-skip" data-action="lore-skip">Skip</button>
+    <button type="button" class="lore-unmute" data-action="lore-unmute" hidden>Tap for sound</button>
+    <div class="lore-rotate-prompt" role="alert" aria-live="polite" data-lore-rotate>
+      <div class="lore-rotate-card">
+        <svg class="lore-rotate-icon" viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="14" y="6" width="20" height="36" rx="4" />
+          <line x1="21" y1="36" x2="27" y2="36" />
+        </svg>
+        <p>Please rotate your phone to landscape</p>
+      </div>
+    </div>
     <div class="lore-lines" data-lore-lines role="status" aria-live="polite"></div>
     <div class="lore-video-wrap" data-lore-video-wrap hidden>
-      <video class="lore-video" data-lore-video src="/lore/lore.mp4" playsinline preload="auto"></video>
+      <video class="lore-video" data-lore-video src="/lore/lore.mp4" playsinline preload="metadata"></video>
     </div>
   </main>`;
 }
@@ -74,10 +85,10 @@ export function authFormView({ showPasswordReset = false, showLanding = false } 
         <small class="sanctum-err" id="err-display_name"></small>
       </label>
       <label class="sanctum-field">
-        <span class="sanctum-label">GENDER</span>
+        <span class="sanctum-label">GENDER <em class="sanctum-opt">(optional)</em></span>
         <span class="sanctum-select-wrap">
-          <select name="gender" aria-label="Gender">
-            <option value="unspecified" selected></option>
+          <select name="gender" aria-label="Gender (optional)">
+            <option value="" selected>Select (optional)</option>
             <option value="female">Female</option>
             <option value="male">Male</option>
             <option value="unspecified">Prefer not to say</option>
@@ -91,7 +102,7 @@ export function authFormView({ showPasswordReset = false, showLanding = false } 
         <small class="sanctum-err" id="err-email"></small>
       </label>
       <label class="sanctum-field">
-        <span class="sanctum-label">AGE</span>
+        <span class="sanctum-label">AGE <em class="sanctum-opt">(optional)</em></span>
         <input name="age" type="number" min="13" max="120" inputmode="numeric" placeholder="Years in the mortal realm" aria-describedby="err-age">
         <small class="sanctum-err" id="err-age"></small>
       </label>

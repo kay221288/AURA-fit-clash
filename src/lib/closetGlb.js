@@ -276,9 +276,11 @@ export async function loadCloset(url = '/closet3d/closet.glb') {
   const face = (rot) => turn.quaternion.setFromRotationMatrix(new THREE.Matrix4().set(
     rot[0], rot[1], rot[2], 0, rot[3], rot[4], rot[5], 0, rot[6], rot[7], rot[8], 0, 0, 0, 0, 1));
 
-  function draw(p, w, h) {
+  function draw(p, w, h, exact = false) {
     stage.scale.set(1, 1, 1); face(p.rot); dress3d(p);
-    if (canvas.width < w || canvas.height < h) renderer.setSize(Math.max(canvas.width, w), Math.max(canvas.height, h), false);
+    if (exact ? (canvas.width !== w || canvas.height !== h) : (canvas.width < w || canvas.height < h)) {
+      renderer.setSize(exact ? w : Math.max(canvas.width, w), exact ? h : Math.max(canvas.height, h), false);
+    }
     renderer.setViewport(0, 0, w, h); renderer.setScissor(0, 0, w, h);
     camera.clearViewOffset(); camera.aspect = w / h; camera.updateProjectionMatrix();
     renderer.render(scene, camera);

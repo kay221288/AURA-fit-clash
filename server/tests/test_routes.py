@@ -733,6 +733,46 @@ def test_no_gemini_key_accepts_entry_unverified(settings, supabase, entry_env, j
     assert response.status_code == 200 and response.json()["verification"]["status"] == "skipped"
 
 
+def test_entry_blurs_detected_head_into_separate_display_photo(client, supabase, entry_env, jpeg):
+    supabase.post(url__regex=GEMINI_ANY).mock(
+        side_effect=[
+            gemini_reply({"verdict": "pass", "reason": "Matches.", "matched_pieces": [1, 2], "unlisted_items": []}),
+            gemini_reply([{"box_2d": [100, 200, 300, 400]}]),
+        ]
+    )
+    response = enter(client, jpeg)
+    assert response.status_code == 200
+    worn, display = uploaded_paths(entry_env.upload)
+    assert worn != display and worn.startswith(f"{USER_ID}/worn/") and display.startswith(f"{USER_ID}/worn/")
+    args = body_of(entry_env.submit)
+    assert args["p_worn_photo_path"] == worn and args["p_display_photo_path"] == display
+
+
+def test_entry_blurs_via_opencv_when_gemini_is_off(settings, supabase, entry_env, jpeg, monkeypatch):
+    from aura import blur_heads
+
+    monkeypatch.setattr(blur_heads, "detect_heads_opencv", lambda data: [(0.1, 0.1, 0.4, 0.4)])
+    with TestClient(create_app(replace(settings, gemini_api_key=""), start_jobs=False)) as client:
+        response = enter(client, jpeg)
+    assert response.status_code == 200
+    worn, display = uploaded_paths(entry_env.upload)
+    assert worn != display and body_of(entry_env.submit)["p_display_photo_path"] == display
+
+
+def test_entry_database_error_removes_both_worn_and_display_photos(client, supabase, entry_env, jpeg):
+    supabase.post(url__regex=GEMINI_ANY).mock(
+        side_effect=[
+            gemini_reply({"verdict": "pass", "reason": "Matches.", "matched_pieces": [1, 2], "unlisted_items": []}),
+            gemini_reply([{"box_2d": [100, 200, 300, 400]}]),
+        ]
+    )
+    entry_env.submit.mock(return_value=httpx.Response(400, json={"message": "This challenge is full.", "code": "P0001"}))
+    response = enter(client, jpeg)
+    assert response.status_code == 400
+    removed = [json.loads(call.request.content)["prefixes"][0] for call in entry_env.remove.calls]
+    assert set(removed) == set(uploaded_paths(entry_env.upload)) and len(removed) == 2
+
+
 @pytest.mark.parametrize(
     "clash, existing, message",
     [

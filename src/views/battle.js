@@ -74,7 +74,10 @@ function mirrorStage() {
 function liveStage(pair) {
   const lane = (entry, side) => `<div class="duel-lane lane-${side}">${outfitBoard(entry, side === 'left' ? 'back' : 'front')}</div>`;
   const practice = duelHead(pair);
-  return `${practice}<div class="duel-stage ${S.dealIn ? 'deal-in' : ''}" id="duel-${e(pair.pairKey)}">${lane(pair.left, 'left')}<div class="vs-burst" aria-hidden="true"><i class="vs-glow"></i><span>VS</span></div>${lane(pair.right, 'right')}</div>`;
+  const firstVoteHint = S.sessionPicks === 0 && !(S.store?.votes?.length)
+    ? '<p class="clash-vote-hint">Tap the better fit</p>'
+    : '';
+  return `${practice}<div class="duel-stage ${S.dealIn ? 'deal-in' : ''}" id="duel-${e(pair.pairKey)}">${lane(pair.left, 'left')}<div class="vs-burst" aria-hidden="true"><i class="vs-glow"></i><span>VS</span></div>${lane(pair.right, 'right')}</div>${firstVoteHint}`;
 }
 
 // The theme the two looks answer, centred above the stage.
@@ -144,7 +147,7 @@ function lockedTutorialWall() {
 
 function clashHubButton() {
   const open = Boolean(S.clashHubOpen);
-  return `<div class="clash-hub-wrap${open ? ' is-open' : ''}"><button type="button" class="clash-hub-btn" data-action="clash-hub-toggle" aria-label="Leaderboard and Outfit builder" title="Leaderboard & Outfit builder" aria-haspopup="menu" aria-expanded="${open}">${I('Trophy', 20)}</button><div class="clash-hub-menu" role="menu" aria-label="Clash tools"${open ? '' : ' hidden'}><button type="button" class="clash-hub-item" role="menuitem" data-action="clash-hub-leaderboard">${I('Trophy', 16)}<span>Leaderboard</span></button><button type="button" class="clash-hub-item" role="menuitem" data-action="clash-hub-verify">${I('Wardrobe', 16)}<span>Outfit builder</span></button></div></div>`;
+  return `<div class="clash-hub-wrap${open ? ' is-open' : ''}"><button type="button" class="clash-hub-btn" data-action="clash-hub-toggle" aria-label="Leaderboard and Verify outfit" title="Leaderboard & Verify outfit" aria-haspopup="menu" aria-expanded="${open}">${I('Trophy', 20)}</button><button type="button" class="clash-verify-pill" data-action="open-verify">${I('Check', 14)}<span>Verify outfit</span></button><div class="clash-hub-menu" role="menu" aria-label="Clash tools"${open ? '' : ' hidden'}><button type="button" class="clash-hub-item" role="menuitem" data-action="clash-hub-leaderboard">${I('Trophy', 16)}<span>Leaderboard</span></button><button type="button" class="clash-hub-item" role="menuitem" data-action="clash-hub-verify">${I('Check', 16)}<span>Verify outfit</span></button></div></div>`;
 }
 
 function battlePage() {

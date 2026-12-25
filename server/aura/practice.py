@@ -33,7 +33,7 @@ from typing import Any, Sequence
 import httpx
 from PIL import Image, ImageOps
 
-from . import matchmaking
+from . import blur_heads, matchmaking
 
 ID_RE = re.compile(r"^[a-z]+-[0-9]{2,4}$")
 SOURCE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
@@ -333,15 +333,8 @@ def parse_source_name(path: Path) -> dict[str, str] | None:
     return {"id": parts[0], "title": title, "event": event} if title and event else None
 
 
-def encode_look(path: Path) -> bytes:
-    """Auto-rotate EXIF, centre-crop to 3:4, resize to 900x1200 and save a webp under ``MAX_BYTES``."""
-    with Image.open(path) as source:
-        image = ImageOps.exif_transpose(source).convert("RGB")
-    width, height = image.size
-    crop_w = min(width, height * 3 // 4)
-    crop_h = crop_w * 4 // 3
-    left, top = (width - crop_w) // 2, (height - crop_h) // 2
-    image = image.crop((left, top, left + crop_w, top + crop_h)).resize(SIZE, Image.LANCZOS)
+def _save_webp(image: Image.Image) -> bytes:
+    """Encode an RGB Pillow image as WebP under ``MAX_BYTES``."""
     quality = START_QUALITY
     while True:
         buffer = io.BytesIO()
@@ -349,6 +342,51 @@ def encode_look(path: Path) -> bytes:
         if buffer.tell() <= MAX_BYTES or quality <= MIN_QUALITY:
             return buffer.getvalue()
         quality -= 6
+
+
+def _blur_pil(image: Image.Image) -> tuple[Image.Image, int]:
+    """Detect and blur any faces on an RGB image using local OpenCV (YuNet + Haar fallback)."""
+    buf = io.BytesIO()
+    image.save(buf, "PNG")
+    boxes = blur_heads.detect_heads_opencv(buf.getvalue())
+    if not boxes:
+        return image, 0
+    return blur_heads.blur_boxes(image, boxes), len(boxes)
+
+
+def encode_look(path: Path, *, blur_faces: bool = True) -> bytes:
+    """Auto-rotate EXIF, centre-crop to 3:4, resize to 900x1200, blur faces, and save under ``MAX_BYTES``."""
+    with Image.open(path) as source:
+        image = ImageOps.exif_transpose(source).convert("RGB")
+    width, height = image.size
+    crop_w = min(width, height * 3 // 4)
+    crop_h = crop_w * 4 // 3
+    left, top = (width - crop_w) // 2, (height - crop_h) // 2
+    image = image.crop((left, top, left + crop_w, top + crop_h)).resize(SIZE, Image.LANCZOS)
+    if blur_faces:
+        image, _ = _blur_pil(image)
+    return _save_webp(image)
+
+
+def blur_directory(images_dir: Path, *, dry_run: bool = False) -> tuple[int, int]:
+    """Blur detected faces in-place on every ``.webp`` in ``images_dir``.
+
+    Returns ``(blurred_count, total_count)``. Images with no detected face are left untouched.
+    """
+    files = sorted(p for p in images_dir.iterdir() if p.is_file() and p.suffix.lower() == ".webp")
+    blurred = 0
+    for path in files:
+        raw = path.read_bytes()
+        boxes = blur_heads.detect_heads_opencv(raw)
+        if not boxes:
+            continue
+        blurred += 1
+        if dry_run:
+            continue
+        with Image.open(io.BytesIO(raw)) as source:
+            image = ImageOps.exif_transpose(source).convert("RGB")
+        path.write_bytes(_save_webp(blur_heads.blur_boxes(image, boxes)))
+    return blurred, len(files)
 
 
 def _folder_prefix(name: str) -> tuple[str, str]:
@@ -359,7 +397,7 @@ def _folder_prefix(name: str) -> tuple[str, str]:
     return slug[:12], name.strip()
 
 
-def build(src: Path, out: Path, images_dir: Path | None = None) -> list[dict[str, str]]:
+def build(src: Path, out: Path, images_dir: Path | None = None, *, blur_faces: bool = True) -> list[dict[str, str]]:
     """Convert images in ``src`` into ``images_dir`` (default ``out/images``) and write ``out/manifest.json``.
 
     Supports both a flat folder of ``<id>__<Title>__<Event>.<ext>`` files and
@@ -383,7 +421,7 @@ def build(src: Path, out: Path, images_dir: Path | None = None) -> list[dict[str
                 look_id = f"{prefix}-{index:0{width}d}"
                 filename = f"{look_id}.webp"
                 try:
-                    data = encode_look(path)
+                    data = encode_look(path, blur_faces=blur_faces)
                 except Exception as exc:
                     print(f"skipped {folder.name}/{path.name}: {exc}", file=sys.stderr)
                     continue
@@ -395,7 +433,7 @@ def build(src: Path, out: Path, images_dir: Path | None = None) -> list[dict[str
             if meta is None:
                 print(f"skipped {path.name}: expected <id>__<Title>__<Event>.png|jpg|webp", file=sys.stderr)
                 continue
-            (images / f"{meta['id']}.webp").write_bytes(encode_look(path))
+            (images / f"{meta['id']}.webp").write_bytes(encode_look(path, blur_faces=blur_faces))
             looks.append({"id": meta["id"], "file": f"{meta['id']}.webp", "title": meta["title"], "event": meta["event"]})
 
     (out / "manifest.json").write_text(json.dumps({"looks": looks}, indent=2) + "\n")
@@ -467,6 +505,11 @@ def main(argv: list[str] | None = None) -> int:
     cmd.add_argument("src", help="folder of style subfolders or <id>__<Title>__<Event>.png|jpg|webp files")
     cmd.add_argument("--out", help="practice directory for manifest.json (default: AURA_PRACTICE_DIR)")
     cmd.add_argument("--images-dir", help="output directory for converted .webp files (default: <out>/images)")
+    cmd.add_argument("--no-blur", action="store_true", help="skip automatic face blurring during build")
+
+    bl = sub.add_parser("blur", help="blur faces in-place on converted .webp practice looks")
+    bl.add_argument("images_dir", help="folder containing .webp files to blur")
+    bl.add_argument("--dry-run", action="store_true", help="count faces without overwriting files")
 
     up = sub.add_parser("upload", help="upload converted .webp files to a Supabase Storage bucket")
     up.add_argument("images_dir", help="folder containing .webp files to upload")
@@ -482,8 +525,14 @@ def main(argv: list[str] | None = None) -> int:
 
             out = get_settings().practice_dir
         images_dir = Path(args.images_dir) if args.images_dir else None
-        looks = build(Path(args.src), out, images_dir=images_dir)
+        looks = build(Path(args.src), out, images_dir=images_dir, blur_faces=not args.no_blur)
         print(f"wrote {len(looks)} looks to {out}")
+        return 0
+
+    if args.command == "blur":
+        blurred, total = blur_directory(Path(args.images_dir), dry_run=args.dry_run)
+        tag = " (dry run)" if args.dry_run else ""
+        print(f"blurred {blurred} of {total} looks in {args.images_dir}{tag}")
         return 0
 
     if args.command == "upload":

@@ -13,7 +13,11 @@ const asked = (() => {
   try { return new URLSearchParams(location.search).get('look'); } catch { return null; }
 })();
 
+// One-day promotion: all day on 2026-12-27 (local time), C.L.O.S.E.T. wears the Anna Wintour look.
+const isPromoDay = (date) => date.getFullYear() === 2026 && date.getMonth() === 11 && date.getDate() === 27;
+
 export function fashionWeek(date = new Date()) {
+  if (isPromoDay(date)) return '清華';
   const day = (date.getMonth() + 1) * 100 + date.getDate();
   const hit = FASHION_WEEKS.find(([, from, to]) => day >= from[0] * 100 + from[1] && day <= to[0] * 100 + to[1]);
   return hit ? hit[0] : null;
@@ -22,6 +26,7 @@ export function fashionWeek(date = new Date()) {
 export function closetLook(date = new Date()) {
   if (asked === 'midnight' || asked === 'fashion') return asked;
   if (asked === 'none') return null;
+  if (isPromoDay(date)) return 'fashion';
   if (date.getHours() < 4) return 'midnight';
   return fashionWeek(date) ? 'fashion' : null;
 }
