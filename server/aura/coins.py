@@ -20,6 +20,7 @@ import binascii
 import hashlib
 import hmac
 import json
+import logging
 import time
 from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
@@ -33,6 +34,7 @@ from .supabase import Supabase, SupabaseError
 
 POLAR_TIMEOUT_S = 15.0
 WEBHOOK_TOLERANCE_S = 300
+logger = logging.getLogger(__name__)
 
 
 class CoinError(Exception):
@@ -181,11 +183,13 @@ async def create_polar_checkout(
         raise CoinError(422, "Choose a valid Clean Fit coin pack.")
     if not settings.polar_access_token:
         raise CoinError(503, "Coin checkout is not connected yet. Add POLAR_ACCESS_TOKEN to enable payments.")
-    product_id = settings.polar_product_for(pack["id"])
+    product_id = settings.polar_product_for(pack["id"]).strip().strip('"').strip("'")
     if not product_id:
         raise CoinError(503, f"This coin pack is not linked to Polar yet ({pack['id']}).")
 
-    base_url = (settings.public_app_url or origin).rstrip("/")
+    base_url = (settings.public_app_url or origin).strip().strip('"').strip("'").rstrip("/")
+    if base_url and "://" not in base_url:
+        base_url = f"https://{base_url}"
     payload: dict[str, Any] = {
         "products": [product_id],
         "success_url": f"{base_url}/wardrobe?coins=success&pack={pack['id']}&checkout_id={{CHECKOUT_ID}}",
@@ -199,10 +203,14 @@ async def create_polar_checkout(
     if email:
         payload["customer_email"] = email
 
+    token = settings.polar_access_token.strip().strip('"').strip("'")
+    if token.lower().startswith("bearer "):
+        token = token[7:].strip()
+
     try:
         response = await http.post(
             f"{settings.polar_api_base}/v1/checkouts/",
-            headers={"Authorization": f"Bearer {settings.polar_access_token}"},
+            headers={"Authorization": f"Bearer {token}"},
             json=payload,
             timeout=POLAR_TIMEOUT_S,
         )
@@ -212,7 +220,15 @@ async def create_polar_checkout(
         raise CoinError(503, "Could not reach Polar right now.") from exc
 
     if response.status_code not in (200, 201):
-        raise CoinError(503, "Could not start checkout right now.")
+        detail = _polar_error_detail(response)
+        logger.warning(
+            "Polar checkout failed: status=%s base=%s pack=%s detail=%s",
+            response.status_code,
+            settings.polar_api_base,
+            pack["id"],
+            detail or response.text[:300],
+        )
+        raise CoinError(503, _polar_checkout_error_message(response.status_code, detail))
 
     try:
         body = response.json()
@@ -223,6 +239,51 @@ async def create_polar_checkout(
     if not url:
         raise CoinError(503, "Polar did not return a checkout link.")
     return {"checkoutUrl": url, "sessionId": body.get("id", ""), "pack": pack["id"]}
+
+
+def _polar_error_detail(response: httpx.Response) -> str:
+    """Extract a short, safe error summary from a non-2xx Polar API response."""
+    try:
+        body = response.json()
+    except ValueError:
+        return ""
+    if not isinstance(body, dict):
+        return ""
+    detail = body.get("detail")
+    if isinstance(detail, str) and detail.strip():
+        return detail.strip()[:180]
+    if isinstance(detail, list):
+        parts: list[str] = []
+        for entry in detail[:3]:
+            if isinstance(entry, dict):
+                loc = ".".join(str(x) for x in (entry.get("loc") or []) if x != "body")
+                msg = str(entry.get("msg") or "").strip()
+                if loc and msg:
+                    parts.append(f"{loc}: {msg}")
+                elif msg:
+                    parts.append(msg)
+            elif isinstance(entry, str) and entry.strip():
+                parts.append(entry.strip())
+        if parts:
+            return "; ".join(parts)[:180]
+    for key in ("error_description", "message", "error"):
+        val = body.get(key)
+        if isinstance(val, str) and val.strip():
+            return val.strip()[:180]
+    return ""
+
+
+def _polar_checkout_error_message(status: int, detail: str) -> str:
+    """Turn a Polar checkout HTTP failure into an actionable error message."""
+    if status == 401:
+        return "Checkout auth failed (Polar 401). Check POLAR_ACCESS_TOKEN and POLAR_SERVER (sandbox vs production)."
+    if status == 403:
+        reason = detail or "token needs checkouts:write scope or Polar account payments are not approved yet"
+        return f"Checkout blocked by Polar (403): {reason}."
+    if status in (400, 404, 422):
+        reason = detail or "check Polar product IDs and POLAR_SERVER"
+        return f"Checkout rejected by Polar ({status}): {reason}."
+    return f"Could not start checkout right now (Polar {status})."
 
 
 def _polar_secret_candidates(secret: str) -> list[bytes]:

@@ -3,13 +3,22 @@
 from __future__ import annotations
 
 import base64
+import io
 import json
 
 import httpx
 import pytest
 import respx
+from PIL import Image
 
-from aura.ai.tidy_image import GEMINI_FALLBACK_MODELS, GEMINI_MODEL, PROMPT, TidyImageError, generate_with_server_key
+from aura.ai.tidy_image import (
+    GEMINI_FALLBACK_MODELS,
+    GEMINI_MODEL,
+    PROMPT,
+    TidyImageError,
+    generate_with_server_key,
+    strip_studio_background,
+)
 from aura.config import Settings
 
 
@@ -67,3 +76,32 @@ async def test_server_tidy_missing_key_raises_503_with_refund_message(jpeg):
             await generate_with_server_key(http, settings, jpeg)
     assert exc.value.status == 503
     assert "not connected" in str(exc.value).lower()
+
+
+def test_strip_studio_background_removes_white_backdrop_but_keeps_interior_white_logo():
+    # White studio canvas with a burgundy garment and a white logo inside the garment.
+    img = Image.new("RGB", (120, 160), (255, 255, 255))
+    for x in range(25, 95):
+        for y in range(25, 135):
+            img.putpixel((x, y), (130, 20, 45))
+    for x in range(50, 70):
+        for y in range(60, 80):
+            img.putpixel((x, y), (255, 255, 255))
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+
+    out = Image.open(io.BytesIO(strip_studio_background(buf.getvalue()))).convert("RGBA")
+    # Outer studio corners become fully transparent.
+    assert out.getpixel((2, 2))[3] == 0
+    assert out.getpixel((117, 157))[3] == 0
+    # Garment body and interior white logo stay fully opaque.
+    assert out.getpixel((40, 40))[3] == 255
+    assert out.getpixel((60, 70))[3] == 255
+
+
+def test_strip_studio_background_preserves_image_when_border_is_not_white():
+    img = Image.new("RGB", (80, 80), (40, 50, 60))
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    raw = buf.getvalue()
+    assert strip_studio_background(raw) == raw

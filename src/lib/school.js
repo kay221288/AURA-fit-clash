@@ -59,8 +59,9 @@ async function startLesson(id) {
   const lesson = findLesson(id);
   if (!lesson?.stages?.length) { ctx.showError(new Error('That lesson isn’t ready yet.')); return; }
   S.lesson = newRun(lesson);
-  window.scrollTo(0, 0);
-  ctx.render(); ctx.focus('.focus-title');
+  ctx.render();
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  ctx.focus('.focus-title');
 }
 
 async function startPractice() {
@@ -68,8 +69,9 @@ async function startPractice() {
   const stages = practiceStages().slice(0, 8);
   if (!stages.length) return;
   S.lesson = newRun({ id: 'practice', title: 'Practice', stages }, true);
-  window.scrollTo(0, 0);
-  ctx.render(); ctx.focus('.focus-title');
+  ctx.render();
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  ctx.focus('.focus-title');
 }
 
 const currentStage = (run) => run.lesson.stages.find((stage) => stage.id === run.queue[0]);
@@ -96,11 +98,12 @@ function check() {
 
 function advance() {
   const run = S.lesson; if (!run) return;
-  window.scrollTo(0, 0);
-  if (!run.queue.length) { run.stage = 'end'; saveLesson(); return; }
+  if (!run.queue.length) { run.stage = 'end'; saveLesson(); window.scrollTo({ top: 0, behavior: 'instant' }); return; }
   const stage = currentStage(run);
   if (stage.mechanic === 'slider') run.slider = stage.params.start; // the ruler starts where the author put it
-  ctx.render(); ctx.focus('.focus-title');
+  ctx.render();
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  ctx.focus('.focus-title');
 }
 
 // The concept plate: read it, then on to the puzzle.
