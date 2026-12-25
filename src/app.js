@@ -47,7 +47,7 @@ import { roomLayer, section, slideTo } from './views/room.js';
 import { initSwing, syncRailFocus } from './lib/swing.js';
 import { heroPhoto, heroPhotoAvif } from './lib/media.js';
 import { CATEGORIES, MAX_PHOTOS, NOT_A_PHOTO, fillQueue, queuedForms, releasePiece, resetQueue, withRetry } from './lib/pieceQueue.js';
-import { coinPill, coinState } from './views/coins.js';
+import { coinState } from './views/coins.js';
 import { NAV_LABELS, S, TAB_FEATURE, closetOpen, enterOpen, featureOpen, viewOpen, views } from './state.js';
 import { clearShot, openMirror, snapMirror, syncMirror } from './lib/liveMirror.js';
 import { e, I, sparkle, avatar, levelOf, atTop } from './lib/ui.js';
@@ -619,7 +619,7 @@ function sidebar(firstPaint = false) {
     if (locked) return `<button class="nav-item is-locked" data-action="tab-locked" aria-disabled="true" aria-label="${e(COPY.lockedLabel(name))}">${icon}<span>${name}</span>${badge}</button>`;
     return `<button class="nav-item ${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${icon}<span>${name}</span></button>`;
   }).join('');
-  return `<aside id="side-menu" class="sidebar ${firstPaint ? 'is-first' : ''}"><div class="sidebar-brand"><span class="sidebar-wordmark">AURA</span><span class="sidebar-rule" aria-hidden="true"></span></div><nav class="side-nav" aria-label="Main navigation">${nav}</nav><div class="sidebar-plaque">${auraMeter()}${streakSeal(S.store.streak || 0)}</div><div class="sidebar-bottom sidebar-coin-section">${coinPill({ variant: 'sidebar' })}</div></aside>`;
+  return `<aside id="side-menu" class="sidebar ${firstPaint ? 'is-first' : ''}"><div class="sidebar-brand"><span class="sidebar-wordmark">AURA</span><span class="sidebar-rule" aria-hidden="true"></span></div><nav class="side-nav" aria-label="Main navigation">${nav}</nav><div class="sidebar-plaque">${auraMeter()}${streakSeal(S.store.streak || 0)}</div></aside>`;
 }
 
 // The Wardrobe is a locked slot below level 1: it keeps its place, muted, and only says why.

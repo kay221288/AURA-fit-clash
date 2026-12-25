@@ -39,7 +39,7 @@ function lessonTag(lesson, index, current, newLeft) {
   const seal = { done: I('Check', 18), now: 'Start', locked: I('Lock', 15), soon: '<b>…</b>', rest: I('Lock', 15) }[state];
   const label = `${lesson.title}: ${{ done: 'done, play again', now: 'start', locked: 'locked', soon: 'coming soon', rest: 'opens tomorrow' }[state]}`;
   const playable = state === 'done' || state === 'now';
-  return `<li class="tag is-${state}" style="--i:${index}"><button class="tag-card" ${playable ? `data-action="lesson-start" data-id="${e(lesson.id)}"` : 'disabled'} aria-label="${e(label)}"><b class="tag-no">${String(index + 1).padStart(2, '0')}</b><span class="tag-title">${e(lesson.title)}</span>${state === 'rest' ? '<small class="tag-note">Tomorrow</small>' : ''}<span class="tag-state">${seal}</span></button></li>`;
+  return `<li class="tag is-${state}" style="--i:${index}"><button type="button" class="tag-card" ${playable ? `data-action="lesson-start" data-id="${e(lesson.id)}"` : 'aria-disabled="true"'} aria-label="${e(label)}"><b class="tag-no">${String(index + 1).padStart(2, '0')}</b><span class="tag-title">${e(lesson.title)}</span>${state === 'rest' ? '<small class="tag-note">Tomorrow</small>' : ''}<span class="tag-state">${seal}</span></button></li>`;
 }
 
 function examTag(unit, current, newLeft) {
@@ -49,9 +49,9 @@ function examTag(unit, current, newLeft) {
   const playable = exam.ready && ((exam.unlocked && newLeft) || exam.passed);
   const title = exam.title || 'Exam';
   const label = `${/\bexam$/i.test(title) ? title : `${title} exam`}: ${{ done: 'passed, take again', now: 'start', locked: 'finish the lessons first', soon: 'coming soon', rest: 'opens tomorrow' }[state]}`;
-  const note = exam.passed ? 'Judge' : state === 'rest' ? 'Tomorrow' : '';
+  const note = state === 'rest' ? 'Tomorrow' : '';
   const seal = { done: I('Check', 18), now: 'Start', locked: I('Lock', 15), soon: '<b>…</b>', rest: I('Lock', 15) }[state];
-  return `<li class="tag is-exam is-${state}${exam.id === current ? ' is-current' : ''}"><button class="tag-card" ${playable ? `data-action="exam-start" data-id="${e(unit.id)}"` : 'disabled'} aria-label="${e(label)}"><span class="tag-crown">${I('Crown', 28)}</span><span class="tag-title">${e(title)}</span>${note ? `<small class="tag-note">${note}</small>` : ''}<span class="tag-state">${seal}</span></button></li>`;
+  return `<li class="tag is-exam is-${state}${exam.id === current ? ' is-current' : ''}"><button type="button" class="tag-card" ${playable ? `data-action="exam-start" data-id="${e(unit.id)}"` : 'aria-disabled="true"'} aria-label="${e(label)}"><span class="tag-crown">${I('Crown', 28)}</span><span class="tag-title">${e(title)}</span>${note ? `<small class="tag-note">${note}</small>` : ''}<span class="tag-state">${seal}</span></button></li>`;
 }
 
 // This week, Monday first, as sewing buttons. The game day is UTC (aura/state.py). There is no
@@ -93,7 +93,7 @@ function learnPage() {
   const units = school.units || [];
   const newLeft = school.newLeft ?? 2;
   const practice = S.lessons ? practiceStages().length : 0;
-  const head = `<h1 class="sr-only">Style Academy</h1>${S.store.judge ? `<p class="learn-judge"><span class="judge-badge">${I('Crown', 15)} Judge</span></p>` : ''}`;
+  const head = '<h1 class="sr-only">Style Academy</h1>';
   if (!units.length) return `<div class="page learn-page">${head}<p class="learn-empty">${closet2dTag(EXPRESSIONS.empty, { kind: 'c2-spot' })}Lessons are on the way.</p></div>`;
   // A later chapter stays off the wall until the exam before it is passed (anything already done
   // stays up); the streak panel hangs under the chapter being studied.
@@ -123,7 +123,7 @@ function conceptPlate(stage, lesson) {
     ${stage.params.art ? `<div class="plate-art">${art(stage.params.art, stage.title)}</div>` : ''}
     ${stage.params.panels ? `<div class="plate-art">${platePanels(stage.params.panels, stage.title)}</div>` : ''}
     <p>${e(stage.params.caption)}</p>
-    <button class="button primary" data-action="lesson-begin" autofocus>Got it ${I('Arrow', 16)}</button></section>`;
+    <button class="button primary" data-action="lesson-begin">Got it ${I('Arrow', 16)}</button></section>`;
 }
 
 // Pick questions: the images are the options. Their order is fixed per stage id (authors tend
@@ -162,7 +162,7 @@ function sliderStage(stage, run) {
   const index = Math.max(0, Math.min(frames.length - 1, Math.round((value - min) / step)));
   const verdict = run.checked ? (run.correct ? 'is-right' : 'is-wrong') : '';
   return `<div class="slider-stage ${verdict}"><div class="slider-frame">${frames[index]?.svg || ''}</div>
-    <label class="slider-ruler"><span class="sr-only">${e(stage.prompt)}</span><input class="slider-range" type="range" min="${min}" max="${max}" step="${step}" value="${value}" ${run.checked ? 'disabled' : ''} autofocus></label></div>`;
+    <label class="slider-ruler"><span class="sr-only">${e(stage.prompt)}</span><input class="slider-range" type="range" min="${min}" max="${max}" step="${step}" value="${value}" ${run.checked ? 'disabled' : ''}></label></div>`;
 }
 
 // The Fit Autopsy: a look that lost, its critique chip, and a rack of three swaps.
@@ -177,7 +177,7 @@ const MECHANICS = { choice: choiceStage, loupe: loupeStage, slider: sliderStage,
 
 function feedback(stage, run) {
   if (!run.checked) return `<div class="lesson-foot"><button class="button primary" id="lesson-check-${run.round}" data-action="lesson-check" ${run.picked != null ? '' : 'disabled'}>Check</button></div>`;
-  return `<div class="lesson-foot is-${run.correct ? 'right' : 'wrong'}" role="status">${run.correct ? closet2dTag(EXPRESSIONS.correct, { play: true, who: `right-${run.round}`, kind: 'c2-verdict' }) : ''}<div class="lesson-verdict"><strong>${run.correct ? `${I('Check', 18)} Right` : 'Not quite'}</strong><p><span class="rule-chip">${e(RULE_NAMES[stage.rule] || stage.rule)}</span>${e(stage.why)}</p></div><button class="button primary" id="lesson-next-${run.round}" data-action="lesson-next" autofocus>${run.correct ? 'Continue' : 'Got it'} ${I('Arrow', 16)}</button></div>`;
+  return `<div class="lesson-foot is-${run.correct ? 'right' : 'wrong'}" role="status">${run.correct ? closet2dTag(EXPRESSIONS.correct, { play: true, who: `right-${run.round}`, kind: 'c2-verdict' }) : ''}<div class="lesson-verdict"><strong>${run.correct ? `${I('Check', 18)} Right` : 'Not quite'}</strong><p><span class="rule-chip">${e(RULE_NAMES[stage.rule] || stage.rule)}</span>${e(stage.why)}</p></div><button class="button primary" id="lesson-next-${run.round}" data-action="lesson-next">${run.correct ? 'Continue' : 'Got it'} ${I('Arrow', 16)}</button></div>`;
 }
 
 function lessonEnd(run) {
@@ -190,7 +190,7 @@ function lessonEnd(run) {
     <h2 id="end-title" class="focus-title" tabindex="-1">${run.practice ? 'Practice done' : first === 100 ? 'Perfect' : 'Lesson done'}</h2>
     <dl class="end-stats"><div><dt>AURA</dt><dd>${result.paid ? `+${result.paid}` : '—'}</dd></div><div><dt>First try</dt><dd>${first}%</dd></div><div><dt>Streak</dt><dd>${I('Flame', 16)}${result.streak ?? S.store.streak ?? 0}</dd></div></dl>
     ${run.saving ? '<p class="end-note">Saving…</p>' : run.error ? `<p class="end-note is-error">${e(run.error)} <button class="link-button" data-action="lesson-save">Try again</button></p>` : ''}
-    <button class="button primary" data-action="lesson-quit" ${run.saving ? 'disabled' : ''} autofocus>Continue ${I('Arrow', 16)}</button></section>`;
+    <button class="button primary" data-action="lesson-quit" ${run.saving ? 'disabled' : ''}>Continue ${I('Arrow', 16)}</button></section>`;
 }
 
 function lessonPlayer() {

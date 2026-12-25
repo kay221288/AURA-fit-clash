@@ -62,9 +62,9 @@ export function coinPill({ variant = 'sidebar' } = {}) {
   const label = `${c.total} Clean Fit ${c.total === 1 ? 'coin' : 'coins'}. Open Clean Fit coin shop`;
   const freeDot = c.freeToday > 0 ? '<span class="coin-free-dot" title="Daily free coin ready" aria-hidden="true"></span>' : '';
   return `<button type="button" class="coin-pill is-${e(variant)}" data-modal="coin-shop" aria-label="${e(label)}" title="Clean Fit Coins (${c.freeToday} daily free · ${c.paid} paid)">
-    <span class="coin-art-wrap" aria-hidden="true">${coinIcon(variant === 'sidebar' ? 24 : 22)}${freeDot}</span>
+    <span class="coin-art-wrap" aria-hidden="true">${coinIcon(variant === 'sidebar' ? 24 : 24)}${freeDot}</span>
     <strong class="coin-count">${c.total}</strong>
-    ${variant === 'sidebar' ? '<span class="coin-pill-label">Clean Fit</span>' : ''}
+    <span class="coin-pill-label">Clean Fit</span>
     <span class="coin-plus" aria-hidden="true">+</span>
   </button>`;
 }

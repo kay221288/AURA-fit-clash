@@ -12,10 +12,13 @@ from __future__ import annotations
 
 import base64
 import binascii
+import io
 import logging
 from typing import TYPE_CHECKING, Any
 
 import httpx
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
 
 from .gemini import API_ROOT, FALLBACK_STATUSES
 
@@ -43,7 +46,7 @@ PROMPT = (
     "Clean away temporary mess only: dirt, mud, stains, lint, fluff and creases. "
     "Remove the person, hands, hanger, furniture, floor, room and any other clothing. "
     "Front view, laid flat or on an invisible mannequin, centred, filling about 85% of a portrait 3:4 frame, "
-    "on a plain seamless white background with soft even studio light and a faint shadow. "
+    "on a plain seamless pure white background (#FFFFFF) with soft even studio light and no drop shadow. "
     "True-to-life colour. No text, no watermark, no props."
 )
 
@@ -193,6 +196,78 @@ async def generate(
     except ValueError as exc:
         raise TidyImageError(503, "The AI service sent an unreadable reply.") from exc
     return openai_image(body)
+
+
+def strip_studio_background(image_bytes: bytes) -> bytes:
+    """Turn Gemini's seamless white studio backdrop into true alpha transparency (PNG bytes).
+
+    Flood-fills strictly from the 4 outer edges so interior white logos, stripes, or buttons
+    stay solid. Returns the original bytes untouched if the image is already transparent,
+    doesn't have a bright uniform studio border, or would erase >94% of the garment.
+    """
+    try:
+        rgba = Image.open(io.BytesIO(image_bytes)).convert("RGBA")
+    except Exception:
+        return image_bytes
+
+    arr = np.array(rgba)
+    h, w = arr.shape[:2]
+    if h < 16 or w < 16:
+        return image_bytes
+    if float((arr[:, :, 3] < 16).mean()) > 0.10:
+        return image_bytes
+
+    rim = min(4, h // 4, w // 4)
+    border_rgb = np.concatenate(
+        [
+            arr[:rim, :, :3].reshape(-1, 3),
+            arr[-rim:, :, :3].reshape(-1, 3),
+            arr[:, :rim, :3].reshape(-1, 3),
+            arr[:, -rim:, :3].reshape(-1, 3),
+        ],
+        axis=0,
+    ).astype(np.float32)
+    bg_rgb = np.median(border_rgb, axis=0)
+    if float(bg_rgb.mean()) < 210.0 or float(border_rgb.std()) > 28.0:
+        return image_bytes
+
+    rgb = arr[:, :, :3].astype(np.float32)
+    dist = np.linalg.norm(rgb - bg_rgb, axis=2)
+
+    # White (255,255,255) = candidate background, black = garment. Flood-fill from border seeds marks exterior (128,0,0).
+    mask_img = Image.fromarray(np.where(dist <= 28.0, 255, 0).astype(np.uint8), mode="L").convert("RGB")
+    px = mask_img.load()
+    for x in range(w):
+        if px[x, 0] == (255, 255, 255):
+            ImageDraw.floodfill(mask_img, (x, 0), (128, 0, 0))
+        if px[x, h - 1] == (255, 255, 255):
+            ImageDraw.floodfill(mask_img, (x, h - 1), (128, 0, 0))
+    for y in range(h):
+        if px[0, y] == (255, 255, 255):
+            ImageDraw.floodfill(mask_img, (0, y), (128, 0, 0))
+        if px[w - 1, y] == (255, 255, 255):
+            ImageDraw.floodfill(mask_img, (w - 1, y), (128, 0, 0))
+
+    exterior = np.array(mask_img)[:, :, 0] == 128
+    fg_ratio = float((~exterior).mean())
+    if fg_ratio < 0.06 or fg_ratio > 0.99:
+        return image_bytes
+
+    # Soft anti-aliased transition only on the 2px rim adjacent to the exterior background.
+    dilated_ext = np.array(Image.fromarray((exterior * 255).astype(np.uint8), mode="L").filter(ImageFilter.MaxFilter(5))) > 0
+    fringe = dilated_ext & (~exterior)
+
+    alpha = np.where(exterior, 0.0, 255.0).astype(np.float32)
+    if fringe.any():
+        ramp = np.clip((dist[fringe] - 12.0) / 30.0, 0.0, 1.0) * 255.0
+        alpha[fringe] = ramp
+
+    alpha_img = Image.fromarray(alpha.astype(np.uint8), mode="L").filter(ImageFilter.GaussianBlur(radius=0.6))
+    arr[:, :, 3] = np.where(exterior, 0, np.array(alpha_img))
+
+    out = io.BytesIO()
+    Image.fromarray(arr, mode="RGBA").save(out, format="PNG")
+    return out.getvalue()
 
 
 async def generate_with_server_key(http: httpx.AsyncClient, settings: Settings, photo: bytes) -> bytes:

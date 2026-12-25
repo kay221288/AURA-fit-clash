@@ -158,6 +158,47 @@ def test_checkout_without_polar_token_returns_503(client, supabase):
     assert res.status_code == 503
 
 
+def test_polar_checkout_surfaces_polar_error_reason(tmp_path, supabase):
+    polar_settings = Settings(
+        supabase_url=SUPABASE,
+        anon_key="anon",
+        service_role_key="service",
+        gemini_api_key="g",
+        polar_access_token='"Bearer polar_oat_test"',
+        polar_server="production",
+        polar_product_ids=(("coin-5", '"prod_5_abc"'),),
+        public_app_url="aura.example",
+        catalog_dir=tmp_path / "catalog",
+        static_dir=tmp_path / "dist",
+        run_jobs=False,
+    )
+    route = supabase.post("https://api.polar.sh/v1/checkouts/").mock(
+        side_effect=[
+            httpx.Response(401, json={"error": "invalid_token"}),
+            httpx.Response(403, json={"detail": "Organization payments are not enabled yet"}),
+            httpx.Response(422, json={"detail": [{"loc": ["body", "products"], "msg": "Product does not exist"}]}),
+        ]
+    )
+    with TestClient(create_app(polar_settings, start_jobs=False)) as c:
+        r401 = c.post("/api/coins/checkout", headers=AUTH, json={"pack_id": "coin-5"})
+        assert r401.status_code == 503
+        assert "Polar 401" in r401.json()["detail"]
+        assert route.calls.last.request.headers["authorization"] == "Bearer polar_oat_test"
+        sent = json.loads(route.calls.last.request.content)
+        assert sent["products"] == ["prod_5_abc"]
+        assert sent["success_url"].startswith("https://aura.example/wardrobe?")
+
+        r403 = c.post("/api/coins/checkout", headers=AUTH, json={"pack_id": "coin-5"})
+        assert r403.status_code == 503
+        assert "403" in r403.json()["detail"]
+        assert "Organization payments are not enabled yet" in r403.json()["detail"]
+
+        r422 = c.post("/api/coins/checkout", headers=AUTH, json={"pack_id": "coin-5"})
+        assert r422.status_code == 503
+        assert "422" in r422.json()["detail"]
+        assert "products: Product does not exist" in r422.json()["detail"]
+
+
 def test_polar_webhook_credits_coins_and_rejects_bad_signature(tmp_path, supabase):
     secret = "whsec_" + base64.b64encode(b"live-polar-webhook-secret").decode("utf-8")
     polar_settings = Settings(

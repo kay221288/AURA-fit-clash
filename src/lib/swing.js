@@ -88,27 +88,16 @@ function animateCarousel(list, st) {
     const dt = Math.min(0.032, Math.max(0.004, (now - last) / 1000));
     last = now;
     if (!list.isConnected || !narrow()) { st.raf = 0; return; }
-    if (!st.dragging) {
-      if (st.target != null) {
-        const diff = st.target - st.angle;
-        st.vel = (st.vel + diff * 130 * dt) * Math.exp(-15 * dt);
-        st.angle += st.vel * dt;
-        if (Math.abs(diff) < 0.002 && Math.abs(st.vel) < 0.02) {
-          st.angle = st.target; st.vel = 0; st.target = null;
-        }
-      } else if (Math.abs(st.vel) > 0.04) {
-        st.angle += st.vel * dt;
-        st.vel *= Math.exp(-5.5 * dt);
-        if (Math.abs(st.vel) < 0.35 && st.count) {
-          const stepAngle = TWO_PI / st.count;
-          st.target = Math.round((st.angle + st.vel * 0.14) / stepAngle) * stepAngle;
-        }
-      } else {
-        st.vel = 0;
+    if (!st.dragging && st.target != null) {
+      const diff = st.target - st.angle;
+      st.vel = (st.vel + diff * 210 * dt) * Math.exp(-24 * dt);
+      st.angle += st.vel * dt;
+      if (Math.abs(diff) < 0.003 && Math.abs(st.vel) < 0.03) {
+        st.angle = st.target; st.vel = 0; st.target = null;
       }
     }
     layoutCarousel(list, st);
-    st.raf = (st.dragging || st.target != null || Math.abs(st.vel) > 0.04) ? requestAnimationFrame(tick) : 0;
+    st.raf = (st.dragging || st.target != null) ? requestAnimationFrame(tick) : 0;
   };
   st.raf = requestAnimationFrame(tick);
 }
@@ -138,14 +127,14 @@ export function syncRailFocus(rail) {
     const items = [...list.children];
     const currentIdx = Math.max(0, items.findIndex((t) => t.matches('.is-now, .is-rest, .is-current')));
     const stepAngle = items.length ? TWO_PI / items.length : 0;
-    st = { angle: currentIdx * stepAngle, target: null, vel: 0, raf: 0, dragging: false, moved: false, startX: 0, lastX: 0, lastT: 0, count: items.length };
+    st = { angle: currentIdx * stepAngle, target: null, vel: 0, raf: 0, dragging: false, moved: false, startX: 0, lastX: 0, lastT: 0, lastMoveT: 0, count: items.length };
     carousels.set(list, st);
   }
   layoutCarousel(list, st);
 }
 
 export function initSwing(root = document) {
-  let mouse = null; const rails = new WeakMap();
+  let mouse = null; let activeList = null; const rails = new WeakMap();
   const tagOf = (node) => node.closest?.('.tag');
   root.addEventListener('pointermove', (event) => {
     if (event.pointerType !== 'mouse') return;
@@ -162,37 +151,48 @@ export function initSwing(root = document) {
     if (!list) return;
     syncRailFocus(list);
     const st = carousels.get(list);
+    activeList = list;
     st.dragging = true; st.moved = false; st.target = null; st.vel = 0;
-    st.startX = st.lastX = event.clientX; st.lastT = event.timeStamp;
+    st.startX = st.lastX = event.clientX; st.lastT = event.timeStamp; st.lastMoveT = performance.now();
   }, { passive: true });
   window.addEventListener('pointermove', (event) => {
     if (!narrow()) return;
-    const list = root.querySelector('.learn-page .tags');
+    const list = activeList;
     const st = list && carousels.get(list);
     if (!st?.dragging) return;
     const dx = event.clientX - st.lastX;
-    if (Math.abs(event.clientX - st.startX) > 7) st.moved = true;
+    if (Math.abs(event.clientX - st.startX) > 6) st.moved = true;
     if (!st.moved) return;
     const dt = Math.max(0.008, (event.timeStamp - st.lastT) / 1000);
-    const dAngle = -dx * 0.0095;
+    const dAngle = -dx * 0.0105;
     st.angle += dAngle;
-    st.vel = within(dAngle / dt, 10);
+    const instantVel = within(dAngle / dt, 10);
+    st.vel = st.vel * 0.4 + instantVel * 0.6;
     st.lastX = event.clientX; st.lastT = event.timeStamp;
+    if (Math.abs(dx) > 0.5) st.lastMoveT = performance.now();
     layoutCarousel(list, st);
   }, { passive: true });
   const endDrag = () => {
-    const list = root.querySelector('.learn-page .tags');
+    const list = activeList;
+    activeList = null;
     const st = list && carousels.get(list);
     if (!st?.dragging) return;
     st.dragging = false;
-    if (st.moved && st.count) {
-      if (reduced() || Math.abs(st.vel) < 0.4) {
-        const stepAngle = TWO_PI / st.count;
-        st.target = Math.round(st.angle / stepAngle) * stepAngle;
-        if (reduced()) { st.angle = st.target; st.target = null; st.vel = 0; layoutCarousel(list, st); return; }
+    if (st.count) {
+      const stepAngle = TWO_PI / st.count;
+      const fresh = (performance.now() - st.lastMoveT) < 90;
+      const recentVel = fresh ? st.vel : 0;
+      const lead = st.moved ? within(recentVel * 0.12, stepAngle * 0.8) : 0;
+      const target = Math.round((st.angle + lead) / stepAngle) * stepAngle;
+      if (reduced()) {
+        st.angle = target; st.target = null; st.vel = 0;
+        layoutCarousel(list, st);
+      } else if (Math.abs(target - st.angle) > 0.002 || Math.abs(recentVel) > 0.05) {
+        st.target = target;
+        st.vel = within(recentVel, 6);
+        animateCarousel(list, st);
       }
-      animateCarousel(list, st);
-      setTimeout(() => { st.moved = false; }, 60);
+      if (st.moved) setTimeout(() => { st.moved = false; }, 60);
     }
   };
   window.addEventListener('pointerup', endDrag, { passive: true });

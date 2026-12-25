@@ -101,17 +101,12 @@
   color: #fffaf2;
 }
 
-.coin-pill.is-wardrobe {
-  min-height: 40px;
-  padding: 5px 9px 5px 7px;
-  gap: 6px;
-}
-
-/* Desktop already shows the Clean Fit coin pill in the always-visible walnut sidebar */
-@media (min-width: 921px) {
-  .wardrobe-head-row .coin-pill.is-wardrobe {
-    display: none;
-  }
+.wardrobe-head-row .coin-pill.is-wardrobe {
+  grid-column: 3;
+  justify-self: start;
+  min-height: 44px;
+  padding: 5px 10px 5px 7px;
+  gap: 8px;
 }
 
 /* ---------- Inline Coin Strip (Add a piece modal) ---------- */
@@ -486,6 +481,10 @@
     min-height: 40px;
     padding: 4px 7px 4px 5px;
     gap: 5px;
+  }
+
+  .wardrobe-head-row .coin-pill.is-wardrobe .coin-pill-label {
+    display: none;
   }
 
   .wardrobe-head-row .coin-pill.is-wardrobe:hover,
