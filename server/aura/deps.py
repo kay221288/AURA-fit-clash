@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import json
 import math
+import time
+from collections import OrderedDict
 from dataclasses import dataclass
 from typing import Any
 
@@ -67,17 +72,84 @@ def bearer_token(authorization: str | None) -> str:
     return token.strip()
 
 
+AUTH_CACHE_TTL_S = 30.0
+AUTH_CACHE_MAX = 512
+
+
+def _jwt_exp(token: str) -> float | None:
+    """Best-effort decode of a JWT's ``exp`` claim (without trusting its signature)."""
+    parts = token.split(".")
+    if len(parts) != 3:
+        return None
+    try:
+        padded = parts[1] + "=" * (-len(parts[1]) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(padded))
+        exp = payload.get("exp")
+        return float(exp) if isinstance(exp, (int, float)) else None
+    except Exception:
+        return None
+
+
+class AuthCache:
+    """Short-TTL in-memory cache of Supabase-validated bearer tokens.
+
+    Avoids an 80-250ms round-trip to ``/auth/v1/user`` on every burst request while
+    capping staleness to 30 seconds and never outliving the JWT's ``exp`` claim.
+    """
+
+    def __init__(self, ttl_seconds: float = AUTH_CACHE_TTL_S, max_entries: int = AUTH_CACHE_MAX) -> None:
+        self.ttl_seconds = ttl_seconds
+        self.max_entries = max_entries
+        self._entries: OrderedDict[str, tuple[float, dict[str, Any]]] = OrderedDict()
+
+    @staticmethod
+    def _key(token: str) -> str:
+        return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+    def get(self, token: str) -> dict[str, Any] | None:
+        key = self._key(token)
+        item = self._entries.get(key)
+        if item is None:
+            return None
+        expires_at, user = item
+        if time.monotonic() >= expires_at:
+            self._entries.pop(key, None)
+            return None
+        self._entries.move_to_end(key)
+        return user
+
+    def set(self, token: str, user: dict[str, Any]) -> None:
+        now_mono = time.monotonic()
+        ttl = self.ttl_seconds
+        exp = _jwt_exp(token)
+        if exp is not None:
+            remaining = exp - time.time()
+            if remaining <= 0:
+                return
+            ttl = min(ttl, remaining)
+        key = self._key(token)
+        self._entries[key] = (now_mono + ttl, user)
+        self._entries.move_to_end(key)
+        while len(self._entries) > self.max_entries:
+            self._entries.popitem(last=False)
+
+
 async def current_player(
     request: Request,
     authorization: str | None = Header(default=None),
     db: Supabase = Depends(get_db),
 ) -> Player:
-    """Validate the access token with Supabase Auth on every request.
+    """Validate the access token with Supabase Auth (cached briefly per process).
 
     The user id always comes from Supabase, never from the request body, so a
     player cannot act as someone else even on server-only functions.
     """
     token = bearer_token(authorization)
+    cache: AuthCache | None = getattr(request.app.state, "auth_cache", None)
+    if cache is not None:
+        cached = cache.get(token)
+        if cached is not None:
+            return Player(id=cached["id"], token=token, user=cached)
     limiter = getattr(request.app.state, "rate_limiter", None)
     address = f"ip:{client_ip(request.scope)}"
     # An address that keeps sending rejected tokens is stopped before another Auth round trip.
@@ -90,6 +162,8 @@ async def current_player(
         if limiter and exc.status in (401, 403):
             limiter.check(address, "authfail")
         raise HTTPException(401 if exc.status in (401, 403) else exc.status, "Sign in again to continue.") from exc
+    if cache is not None:
+        cache.set(token, user)
     return Player(id=user["id"], token=token, user=user)
 
 

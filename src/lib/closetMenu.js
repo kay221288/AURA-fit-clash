@@ -55,6 +55,8 @@ const MENU_COPY = {
   },
 };
 
+export const menuAudio = (key) => `${AUDIO_BASE}${key}.mp3`;
+
 let voiceClip = null;
 let bgMusic = null;
 
@@ -85,7 +87,22 @@ export function preloadMenuVoice(...sources) {
 }
 
 let ttsAbort = null;
+const TTS_CACHE_MAX = 20;
 const ttsBlobCache = new Map();
+
+function rememberTtsUrl(key, url) {
+  if (ttsBlobCache.has(key)) {
+    const existing = ttsBlobCache.get(key);
+    ttsBlobCache.delete(key);
+    if (existing !== url) URL.revokeObjectURL(existing);
+  }
+  ttsBlobCache.set(key, url);
+  while (ttsBlobCache.size > TTS_CACHE_MAX) {
+    const [oldestKey, oldestUrl] = ttsBlobCache.entries().next().value;
+    ttsBlobCache.delete(oldestKey);
+    URL.revokeObjectURL(oldestUrl);
+  }
+}
 
 // Speak dynamic C.L.O.S.E.T. lines via Python edge-tts endpoint, falling back silently to static audio or text.
 export async function speakClosetLine(text, fallbackAudio = null, token = null) {
@@ -117,7 +134,7 @@ export async function speakClosetLine(text, fallbackAudio = null, token = null) 
       return false;
     }
     const url = URL.createObjectURL(blob);
-    ttsBlobCache.set(clean, url);
+    rememberTtsUrl(clean, url);
     playMenuVoice(url);
     return true;
   } catch {
@@ -146,8 +163,8 @@ export function stopMusic() {
     bgMusic.currentTime = 0;
   }
   const { clip, face, line } = MENU_COPY.music_off;
-  const audio = `${AUDIO_BASE}${clip}`;
-  playMenuVoice(audio);
+  const audio = clip ? `${AUDIO_BASE}${clip}` : '';
+  if (audio) playMenuVoice(audio);
   return { key: 'music_off', face, line, audio };
 }
 
@@ -162,8 +179,8 @@ function playTrackAt(index) {
   }
   const key = S.musicTrack >= 0 ? 'music_switch' : 'music_off';
   const { clip, face, line } = MENU_COPY[key];
-  const audio = `${AUDIO_BASE}${clip}`;
-  playMenuVoice(audio);
+  const audio = clip ? `${AUDIO_BASE}${clip}` : '';
+  if (audio) playMenuVoice(audio);
   const title = S.musicTrack >= 0 ? trackTitle(S.musicTrack) : '';
   return { key, face, line, audio, title };
 }
@@ -196,7 +213,7 @@ export function toggleDarkMode() {
   try { localStorage.setItem(THEME_KEY, S.darkMode ? 'dark' : 'light'); } catch { /* private mode */ }
   const key = S.darkMode ? 'dark_mode_on' : 'dark_mode_off';
   const { clip, face, line } = MENU_COPY[key];
-  const audio = `${AUDIO_BASE}${clip}`;
-  playMenuVoice(audio);
+  const audio = clip ? `${AUDIO_BASE}${clip}` : '';
+  if (audio) playMenuVoice(audio);
   return { key, face, line, audio };
 }

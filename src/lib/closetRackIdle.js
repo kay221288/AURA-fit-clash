@@ -338,13 +338,16 @@ class ClosetRackIdle extends HTMLElement {
         return;
       }
 
-      const clock = new THREE.Clock();
+      let lastTick = performance.now();
       const HOIST_DURATION = 0.52; // seconds to hoist rack up / lower back down
-      const loop = () => {
+      const loop = (now = performance.now()) => {
         if (!live()) return;
         this._raf = requestAnimationFrame(loop);
-        if (document.hidden) return;
-        const dt = Math.min(clock.getDelta(), 0.05);
+        if (document.hidden) { lastTick = now; return; }
+        const elapsed = now - lastTick;
+        if (elapsed < 32 && this._hoist === ((this._called || this.parentElement?.classList.contains('is-called')) ? 1 : 0)) return;
+        const dt = Math.min(elapsed / 1000, 0.05);
+        lastTick = now;
 
         const target = (this._called || this.parentElement?.classList.contains('is-called')) ? 1 : 0;
         if (this._hoist !== target) {

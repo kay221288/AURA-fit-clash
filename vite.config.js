@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { defineConfig } from 'vite';
 
 // In development the Python server runs on :8000 (`npm run dev:api`) and Vite
@@ -12,7 +14,25 @@ const about = '^/about/?(\\?.*)?$';
 // Only lesson photos go to the API: the demo imports lessons/*.json as modules from Vite.
 const lessonPhotos = '^/lessons/[^/?]+\\.webp';
 
+const lessonImagesDir = path.resolve('lessons/images');
+const localLessonImagesPlugin = {
+  name: 'local-lesson-images',
+  configureServer(server) {
+    server.middlewares.use((req, res, next) => {
+      const urlPath = (req.url || '').split('?')[0];
+      const match = /^\/lessons\/([^/]+\.webp)$/.exec(urlPath);
+      if (!match) return next();
+      const file = path.resolve(lessonImagesDir, match[1]);
+      if (!file.startsWith(lessonImagesDir + path.sep) || !fs.existsSync(file)) return next();
+      res.setHeader('Content-Type', 'image/webp');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      fs.createReadStream(file).pipe(res);
+    });
+  },
+};
+
 export default defineConfig({
+  plugins: [localLessonImagesPlugin],
   build: {
     manifest: true,
     rollupOptions: { input: { main: 'index.html', landing: 'src/landing/landing.js' } },

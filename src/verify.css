@@ -81,21 +81,36 @@
   color: #fff6ee;
   text-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
 }
+.verify-plaque.is-empty .verify-plaque-title {
+  font-size: clamp(18px, 2.2vw, 24px);
+  color: rgba(255, 242, 224, 0.88);
+}
+.verify-checklist {
+  margin: 6px 0 0;
+  text-align: center;
+  font: 500 12px/1.3 var(--font-ui);
+  color: rgba(74, 30, 20, 0.82);
+}
+.verify-wardrobe.is-spotlight {
+  box-shadow: 0 0 0 2.5px #f0cb82, 0 14px 28px rgba(42, 12, 10, 0.35);
+  transition: box-shadow 0.25s ease;
+}
 
 .verify-close {
-  display: none;
+  display: grid;
   position: absolute;
   right: 0;
   top: 50%;
   transform: translateY(-50%);
-  width: 40px;
-  height: 40px;
-  border: 0;
+  width: 44px;
+  height: 44px;
+  border: 1px solid rgba(90, 42, 30, 0.22);
   border-radius: 50%;
-  background: rgba(74, 28, 22, 0.12);
+  background: rgba(255, 246, 238, 0.72);
   color: #5a2a1e;
   place-items: center;
   cursor: pointer;
+  transition: background 0.16s ease, transform 0.16s ease;
 }
 .verify-close:hover {
   background: rgba(74, 28, 22, 0.22);
@@ -949,14 +964,19 @@
   }
 
   .verify-add-piece {
-    display: none;
+    height: 28px;
+    padding: 0 10px;
+    font-size: 11px;
   }
 
   .verify-chips {
     flex-wrap: nowrap;
     overflow-x: auto;
     width: 100%;
+    padding-right: 24px;
     scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(to right, #000 84%, transparent 100%);
+    mask-image: linear-gradient(to right, #000 84%, transparent 100%);
   }
   .verify-chips::-webkit-scrollbar { display: none; }
 

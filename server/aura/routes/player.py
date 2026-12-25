@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from ..ai.gemini import CATEGORIES, Gemini, GeminiUnavailable
 from ..ai.removebg import CutoutUnavailable, RemoveBg
-from ..ai.tidy_image import TidyImageError, generate_with_server_key, strip_studio_background
+from ..ai.tidy_image import TIDY_AI_MAX_SIDE, TidyImageError, generate_with_server_key, strip_studio_background
 from ..config import Settings
 from .. import closet, coins, guide, rules, stylist, tts
 from ..colors import evaluate_outfit_harmony, extract_garment_color
@@ -119,7 +119,7 @@ async def tidy_image(
         raise HTTPException(exc.status, str(exc)) from None
 
     try:
-        made = await generate_with_server_key(http, settings, await asyncio.to_thread(for_ai, prepared.data))
+        made = await generate_with_server_key(http, settings, await asyncio.to_thread(for_ai, prepared.data, TIDY_AI_MAX_SIDE))
         cut = await asyncio.to_thread(strip_studio_background, made)
         result = await prepare(cut, settings)  # transparent studio WebP, checked like any upload
     except TidyImageError as exc:
@@ -176,7 +176,7 @@ async def tidy_existing_item(
 
     uploaded: str | None = None
     try:
-        made = await generate_with_server_key(http, settings, await asyncio.to_thread(for_ai, prepared.data))
+        made = await generate_with_server_key(http, settings, await asyncio.to_thread(for_ai, prepared.data, TIDY_AI_MAX_SIDE))
         cut = await asyncio.to_thread(strip_studio_background, made)
         result = await prepare(cut, settings)
         uploaded = await store_image(db, result, player.id, "wardrobe", player.token)

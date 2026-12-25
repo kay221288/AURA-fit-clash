@@ -125,7 +125,7 @@ CALL_LINES: dict[str, tuple[str, ...]] = {
 # What he says when he dresses you, remembers, or changes mood (closet.py picks the bank).
 # New on 2026-12-04: awaiting owner approval. "offended" and "sulk" are about being poked or dismissed.
 # Banks awaiting Higgsfield voice recordings (removed once clips are saved in public/voice/).
-PENDING_VOICE_BANKS = frozenset({"cold_missing", "hot", "rain_missing", "weather_missing", "already_here"})
+PENDING_VOICE_BANKS: frozenset[str] = frozenset()
 
 DAY_LINES: dict[str, tuple[str, ...]] = {
     "today": ("Today's look, darling. Don't argue.", "I pulled this. You're welcome.", "Wear this. Walk like you meant it."),
@@ -249,8 +249,7 @@ def client_payload() -> dict[str, Any]:
         "day": {key: list(bank) for key, bank in DAY_LINES.items()},
         "auth": {key: list(bank) for key, bank in AUTH_LINES.items()},
         "pendingVoice": [
-            *[line for bank in sorted(PENDING_VOICE_BANKS) for line in DAY_LINES[bank]],
-            *[line for bank in AUTH_LINES.values() for line in bank],
+            line for bank in sorted(PENDING_VOICE_BANKS) for line in DAY_LINES[bank]
         ],
     }
 

@@ -383,6 +383,8 @@ function renderer() {
 // Defaults to the 3D Blender model (closet.glb + 3D tentacle arm); ?closet=shader switches back.
 // Until it loads, or if it can't, the shader draws him as before.
 let model = null;
+let modelLoading = false;
+let directHost = null;
 function wantsModel() {
   if (typeof location === 'undefined') return false;
   const asked = new URLSearchParams(location.search).get('closet');
@@ -391,12 +393,21 @@ function wantsModel() {
     return (asked || localStorage.getItem('aura.closet')) !== 'shader';
   } catch { return asked !== 'shader'; }
 }
-if (wantsModel()) {
+function detachDirectHost() {
+  if (!directHost) return;
+  if (model?.canvas && model.canvas.parentNode === directHost.shadowRoot) model.canvas.remove();
+  if (directHost.canvas) directHost.canvas.style.display = '';
+  directHost = null;
+}
+function ensureModel() {
+  if (model || modelLoading || !wantsModel()) return;
+  modelLoading = true;
   import('./closetGlb.js').then((glb) => glb.loadCloset()).then((loaded) => {
     model = loaded;
-    loaded.canvas.addEventListener('webglcontextlost', () => { model = null; });
+    modelLoading = false;
+    loaded.canvas.addEventListener('webglcontextlost', () => { detachDirectHost(); model = null; });
     live.forEach((el) => el.draw(performance.now() / 1000, 0));
-  }).catch((error) => console.warn('closet-3d: the model did not load.', error));
+  }).catch((error) => { modelLoading = false; console.warn('closet-3d: the model did not load.', error); });
 }
 
 const live = new Set();
@@ -409,9 +420,15 @@ export const canCloset3D = () => Boolean(renderer());
 // Whether the guide can draw him as one 3D body, arm and all (?closet=glb, once it has loaded).
 export const modelReady = () => Boolean(model);
 
+function visibleDirectCount() {
+  let count = 0;
+  for (const el of live) { if (el.visible && !el.guided) count += 1; }
+  return count;
+}
+
 function loop(now) {
   frame = 0;
-  if (now - last >= (model ? 0 : 30)) { // about 30 frames a second is plenty for the shader, and easy on a phone
+  if (now - last >= 32) { // ~30fps avoids burning battery and GPU on idle animations
     const dt = Math.min((now - last) / 1000, 0.1); last = now;
     live.forEach((el) => { if (el.visible && !(el.guided && model)) el.draw(now / 1000, dt); });
   }
@@ -432,13 +449,14 @@ class Closet3D extends Base {
   }
 
   connectedCallback() {
+    ensureModel();
     if (!renderer()) return;
     if (!this.canvas) {
       const root = this.shadowRoot || this.attachShadow({ mode: 'open' });
       root.innerHTML = '<style>:host{display:block;width:100%;height:100%}canvas{display:block;width:100%;height:100%;cursor:pointer;touch-action:pan-y}</style><canvas></canvas>';
       this.canvas = root.querySelector('canvas');
       this.ctx = this.canvas.getContext('2d');
-      this.canvas.addEventListener('pointerdown', (event) => this.touch(event));
+      root.addEventListener('pointerdown', (event) => { if (event.target?.tagName === 'CANVAS') this.touch(event); });
     }
     const key = this.getAttribute('data-who') || 'main';
     const kept = memory.get(key);
@@ -456,7 +474,7 @@ class Closet3D extends Base {
     this.draw(performance.now() / 1000, 0); schedule();
   }
 
-  disconnectedCallback() { live.delete(this); this.io?.disconnect(); this.ro?.disconnect(); if (this.state) this.state.gone = performance.now(); }
+  disconnectedCallback() { if (directHost === this) detachDirectHost(); live.delete(this); this.io?.disconnect(); this.ro?.disconnect(); if (this.state) this.state.gone = performance.now(); }
 
   // A poke tips him; three in three seconds offend him; a drag lets him drift a little and glide home.
   // Under reduced motion only the offended line is left.
@@ -466,7 +484,7 @@ class Closet3D extends Base {
     const now = performance.now(); this.pokes = [...(this.pokes || []).filter((at) => now - at < 3000), now];
     if (this.pokes.length > 2) { this.pokes = []; if (!still.matches) start(this.state, 'offended'); this.dispatchEvent(new CustomEvent('closet-offended', { bubbles: true })); }
     if (still.matches) return; // reduced motion keeps what he says, not the movement
-    const canvas = this.canvas; const from = event.clientX;
+    const canvas = event.target?.tagName === 'CANVAS' ? event.target : this.canvas; const from = event.clientX;
     const top = event.clientY; const near = (v, most) => Math.max(-most, Math.min(most, v));
     const move = (ev) => { this.style.transform = `translate(${near(ev.clientX - from, 70)}px, ${near(ev.clientY - top, 36)}px)`; };
     const drop = () => {
@@ -519,12 +537,12 @@ class Closet3D extends Base {
 
   get mood() { const m = this.getAttribute('mood'); return MOODS[m] ? m : 'idle'; }
 
-  fallback() { live.delete(this); if (this.shadowRoot) this.shadowRoot.innerHTML = '<slot></slot>'; this.canvas = null; }
+  fallback() { if (directHost === this) detachDirectHost(); live.delete(this); if (this.shadowRoot) this.shadowRoot.innerHTML = '<slot></slot>'; this.canvas = null; }
 
   draw(time, dt) {
     const r = renderer(); if (!r || !this.canvas) return;
     const box = this.getBoundingClientRect(); if (!box.width || !box.height) return;
-    const scale = Math.min((window.devicePixelRatio || 1) * 1.15, 2);
+    const scale = Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.round(box.width * scale); const h = Math.round(box.height * scale);
     const s = this.state; const calm = still.matches; const reach = this.hasAttribute('reach');
     const face = calm ? this.mood : behave(s, this.mood, reach, time, dt);
@@ -574,7 +592,19 @@ class Closet3D extends Base {
       const chin = s.act === 'preen' ? Math.sin(Math.PI * Math.min(1, s.t / ACTS.preen)) : 0;
       const swing = calm ? 0 : -s.swing * 1.6 + Math.sin(time * 1.7) * 0.07 + twirl(s);
       const pose = { rot, time: calm ? 1 : time, dt, calm, rig: (s.rig ||= {}), look: s.look, dart: (!calm && s.dart) || s.look, chin, swing, shake: 0, lid, tilt: v[1], beam: v[2], mode: s.mode, brow, left, right, restLeft: LEFT.chest.flat(), restRight: HOLD.flat(), reach: this.hasAttribute('reach'), wear: closetLook() };
-      if (this.guided) { if (this.reaching) this.shot = model.guide({ ...pose, shake: calm ? 0 : this.reaching.reach.shake }, this.reaching.reach, this.reaching.scale); return; }
+      if (this.guided) { detachDirectHost(); if (this.reaching) this.shot = model.guide({ ...pose, shake: calm ? 0 : this.reaching.reach.shake }, this.reaching.reach, this.reaching.scale); return; }
+      // Mount the WebGL canvas directly when only one <closet-3d> is visible to avoid 2D drawImage ReadPixels GPU stalls.
+      if (this.shadowRoot && visibleDirectCount() === 1) {
+        if (directHost !== this) {
+          detachDirectHost();
+          this.canvas.style.display = 'none';
+          this.shadowRoot.appendChild(model.canvas);
+          directHost = this;
+        }
+        model.draw(pose, w, h, true);
+        return;
+      }
+      detachDirectHost();
       const source = model.draw(pose, w, h);
       if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
       this.ctx.clearRect(0, 0, w, h);

@@ -10,10 +10,11 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from .. import guide, photo_check, practice, rules, stylist
+from .. import blur_heads, guide, photo_check, practice, rules, stylist
 from ..ai.gemini import Gemini
 from ..config import Settings
 from ..deps import Player, current_player, get_db, get_gemini, get_settings, service_db
+from ..images import PreparedImage
 from ..state import parse_time
 from ..supabase import Supabase, SupabaseError
 from ..verify import load_reference_images, rejection_message, verify_entry
@@ -253,23 +254,33 @@ async def enter_challenge(
             },
         )
 
-    service_client, service_key = service
+    display_path: str | None = None
     try:
-        entry = await service_client.rpc(
-            "aura_submit_verified_entry",
-            service_key,
-            {
-                "p_user_id": player.id,
-                "p_clash_id": challenge_id,
-                "p_outfit_id": outfit_id,
-                "p_item_ids": None if outfit_id else [item["id"] for item in items],
-                "p_outfit_name": clean_text(outfit_name, 60) or "Mirror fit",
-                "p_worn_photo_path": worn_path,
-                "p_verification": {**result.to_json(), "photo_check": selfie.to_json()},
-            },
-        )
+        blurred_data, blurred_heads = await blur_heads.blur_entry_photo(gemini, prepared.data)
+        if blurred_heads:
+            blurred_img = PreparedImage(blurred_data, "image/webp", prepared.width, prepared.height)
+            display_path = await store_image(db, blurred_img, player.id, "worn", player.token)
+    except Exception:
+        log.warning("Face blur skipped on entry; keeping original photo", exc_info=True)
+        display_path = None
+
+    service_client, service_key = service
+    rpc_args = {
+        "p_user_id": player.id,
+        "p_clash_id": challenge_id,
+        "p_outfit_id": outfit_id,
+        "p_item_ids": None if outfit_id else [item["id"] for item in items],
+        "p_outfit_name": clean_text(outfit_name, 60) or "Mirror fit",
+        "p_worn_photo_path": worn_path,
+        "p_verification": {**result.to_json(), "photo_check": selfie.to_json()},
+    }
+    if display_path:
+        rpc_args["p_display_photo_path"] = display_path
+    try:
+        entry = await service_client.rpc("aura_submit_verified_entry", service_key, rpc_args)
     except SupabaseError:
         await discard_image(db, worn_path, player.token)
+        await discard_image(db, display_path, player.token)
         raise
     return {
         "entry": entry,

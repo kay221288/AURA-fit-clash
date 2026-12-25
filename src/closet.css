@@ -158,6 +158,59 @@ closet-3d { display: block; width: 100%; height: 100%; }
 .closet-call-wrap.is-listening .closet-call { box-shadow: 0 0 0 2.5px var(--gold-light), 0 0 14px rgba(236, 211, 162, .7); }
 .closet-call-wrap.is-awake .closet-call { box-shadow: 0 0 0 3px var(--crimson), 0 0 18px rgba(184, 48, 79, .85); }
 .closet-call-wrap.is-playing-music .closet-call { box-shadow: 0 0 0 2.5px var(--gold-light), 0 0 18px rgba(217, 173, 82, .65); animation: closet-runway-pulse 2.4s ease-in-out infinite; }
+
+/* Docked inside the desktop walnut left sidebar (bottom slot); popover escapes overflow:hidden via fixed positioning */
+.sidebar-bottom.sidebar-closet-dock {
+  padding: 10px 4px 2px;
+  align-items: center;
+}
+.closet-call-wrap.is-dock-sidebar {
+  position: static; top: auto; right: auto; width: 100%;
+  align-items: center; view-transition-name: none;
+}
+.closet-call-wrap.is-dock-sidebar .closet-call {
+  width: 100%; max-width: 164px; height: auto; min-height: 40px;
+  padding: 4px 12px 4px 6px; border-radius: 999px;
+  border: 1.25px solid rgba(232, 194, 118, .62);
+  background: linear-gradient(180deg, rgba(72, 16, 28, .92) 0%, rgba(38, 12, 16, .95) 100%);
+  color: #fff6ea; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  box-shadow: 0 4px 12px rgba(20, 6, 8, .38), inset 0 1px 0 rgba(255, 232, 178, .28);
+  transition: transform 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+.closet-call-wrap.is-dock-sidebar .closet-call:hover {
+  transform: translateY(-1px); border-color: #f6d591;
+  box-shadow: 0 6px 16px rgba(94, 11, 36, .45), inset 0 1px 0 rgba(255, 236, 190, .42);
+}
+.closet-call-wrap.is-dock-sidebar .closet-call img { width: 28px; height: 28px; filter: drop-shadow(0 2px 4px rgba(20, 6, 8, .45)); }
+.closet-call-wrap.is-dock-sidebar .closet-call-label { font: 700 11.5px/1 var(--font-ui); letter-spacing: .12em; color: #f6e1bc; }
+
+/* Docked inside the center of the phone walnut bottom bar */
+.closet-call-wrap.is-dock-tabbar {
+  position: static; top: auto; right: auto; width: 100%;
+  align-items: center; justify-content: center; view-transition-name: none;
+}
+
+/* Top-level popover host: never clipped by .sidebar or .mobile-tabbar contain/overflow */
+.closet-popover-host { position: fixed; z-index: 45; pointer-events: none; inset: 0; }
+.closet-popover-host .closet-menu {
+  pointer-events: auto;
+  position: fixed; left: calc(var(--sidebar-width) + 14px); bottom: 18px; top: auto; right: auto;
+  transform-origin: bottom left;
+}
+.closet-popover-host .closet-voice-pill {
+  position: fixed; left: calc(var(--sidebar-width) + 14px); bottom: 26px; top: auto; right: auto;
+  transform: none;
+}
+@media (max-width: 920px) {
+  .closet-popover-host .closet-menu {
+    left: 50%; bottom: calc(var(--bar-h, 68px) + 14px); right: auto; top: auto;
+    transform: translateX(-50%); transform-origin: bottom center;
+  }
+  .closet-popover-host .closet-voice-pill {
+    left: 50%; bottom: calc(var(--bar-h, 68px) + 18px); right: auto; top: auto;
+    transform: translateX(-50%);
+  }
+}
 @keyframes closet-runway-pulse {
   0%, 100% { box-shadow: 0 0 0 2px rgba(236, 211, 162, .75), 0 0 12px rgba(217, 173, 82, .45); }
   50% { box-shadow: 0 0 0 4px rgba(236, 211, 162, .95), 0 0 24px rgba(217, 173, 82, .85); }
@@ -178,22 +231,35 @@ closet-3d { display: block; width: 100%; height: 100%; }
 }
 .closet-voice-pill.is-awake { background: var(--leather); color: var(--gold-light); border-color: var(--gold-light); }
 .closet-menu {
-  position: absolute; top: calc(100% + 10px); right: 0; display: grid; gap: 7px; min-width: 152px;
+  position: absolute; top: calc(100% + 10px); right: 0; display: grid; gap: 10px;
+  width: min(304px, calc(100vw - 24px)); padding: 12px;
+  border: 1.5px solid #d9ad52; border-radius: 18px;
+  background: rgba(247, 232, 220, 0.96); color: var(--wall-ink);
+  box-shadow: 0 18px 36px rgba(42, 12, 10, .34);
   transform-origin: top right;
 }
 .closet-menu[hidden] { display: none; }
-.closet-menu-item {
-  display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 8px 14px 8px 12px;
-  border: 1px solid #d9ad52; border-radius: var(--r-pill); background: var(--card); color: var(--wall-ink);
-  font: 700 12.5px/1 var(--font-ui); letter-spacing: var(--track-caps); white-space: nowrap;
-  box-shadow: 0 8px 18px rgba(66, 24, 14, .22);
+.closet-menu-group { display: grid; gap: 6px; }
+.closet-menu-group + .closet-menu-group { padding-top: 8px; border-top: 1px solid rgba(122, 54, 42, .16); }
+.closet-menu-label { font: 700 10px/1 var(--font-ui); letter-spacing: .14em; text-transform: uppercase; color: rgba(74, 30, 20, .68); padding-left: 4px; }
+.closet-menu-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.closet-menu-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.closet-menu-row .closet-menu-item { flex: 1 1 auto; justify-content: center; padding: 8px 10px; }
+.closet-menu .closet-menu-item {
+  display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 7px;
+  flex: 0 1 auto; min-height: 44px; padding: 8px 11px;
+  border: 1px solid rgba(181, 124, 46, .45); border-radius: 12px; background: var(--card); color: var(--wall-ink);
+  font: 700 12px/1.1 var(--font-ui); white-space: nowrap;
+  box-shadow: 0 3px 8px rgba(66, 24, 14, .1);
   transition: transform 160ms var(--ease-expo), background 160ms ease, color 160ms ease;
 }
-.closet-menu-item svg { flex: none; color: var(--leather); }
-.closet-menu-item:hover { transform: translateX(-3px); background: var(--paper); }
-.closet-menu-item.is-on { background: var(--leather); color: var(--bone); border-color: var(--gold-light); }
-.closet-menu-item.is-on svg { color: var(--gold-light); }
+.closet-menu .closet-menu-row .closet-menu-item { flex: 1 1 auto; justify-content: center; padding: 8px 10px; }
+.closet-menu .closet-menu-item svg { flex: none; color: var(--leather); }
+.closet-menu .closet-menu-item:hover { transform: translateY(-1px); background: var(--paper); }
+.closet-menu .closet-menu-item.is-on { background: var(--leather); color: var(--bone); border-color: var(--gold-light); }
+.closet-menu .closet-menu-item.is-on svg { color: var(--gold-light); }
 @media (prefers-reduced-motion: no-preference) {
+  .closet-popover-host.is-open .closet-menu-item,
   .closet-call-wrap.is-open .closet-menu-item { animation: closet-menu-drop .34s var(--ease-expo) both; animation-delay: calc(var(--i) * 48ms); }
 }
 @keyframes closet-menu-drop {

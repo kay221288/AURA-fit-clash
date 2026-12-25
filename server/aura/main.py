@@ -28,6 +28,7 @@ from .ai.groq import Groq
 from .ai.removebg import RemoveBg
 from .config import Settings, get_settings
 from .decoy import DecoyTrap
+from .deps import AuthCache
 from .jobs import job_loop
 from .landing import find_challenge, load_assets, render_page
 from .routes import arena, coins, onboarding, player, school, system
@@ -189,6 +190,7 @@ def create_app(settings: Settings | None = None, *, start_jobs: bool | None = No
     app = FastAPI(title="AURA Fit & Clash API", version=__version__, lifespan=lifespan, **docs)
     app.state.settings = settings
     app.state.rate_limiter = RateLimiter()
+    app.state.auth_cache = AuthCache()
     # Each add_middleware wraps the app, so the last one added runs first:
     # CORS (when set), then security headers, GZip, the decoy trap, the body cap, rate limits and CatchErrors.
     app.add_middleware(CatchErrors)  # innermost, so a 500 still passes through the headers below

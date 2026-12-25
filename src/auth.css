@@ -412,22 +412,26 @@
 }
 
 .sanctum-gate-actions {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
   gap: 16px;
   width: 100%;
-  max-width: 340px;
+  max-width: 400px;
 }
 
 .sanctum-gate-btn {
-  flex: 1;
-  min-height: 46px;
-  padding: 10px 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 48px;
+  padding: 0 14px;
   border-radius: 7px;
-  font: 600 14px/1 var(--font-display);
-  letter-spacing: 0.14em;
+  font: 600 13px/1 var(--font-display);
+  letter-spacing: 0.1em;
   text-transform: uppercase;
+  white-space: nowrap;
   cursor: pointer;
   transition: transform 0.16s ease, filter 0.18s ease, border-color 0.18s ease, background 0.18s ease;
 }
@@ -818,25 +822,106 @@
   pointer-events: none;
 }
 
+.lore-gate-brand {
+  margin: 0 0 14px;
+  font: 600 14px/1 var(--font-display);
+  letter-spacing: 0.28em;
+  color: #e6c47f;
+  text-transform: uppercase;
+}
+.lore-gate-brand span {
+  display: inline-block;
+  margin-left: 6px;
+  font: 500 11px/1 var(--font-ui);
+  letter-spacing: 0.16em;
+  color: rgba(232, 211, 174, 0.62);
+}
+.lore-unmute {
+  position: fixed;
+  left: 50%;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 12;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid rgba(236, 202, 130, 0.55);
+  border-radius: 999px;
+  background: rgba(18, 10, 8, 0.78);
+  color: #f7e4bc;
+  font: 600 13px/1 var(--font-ui);
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.lore-unmute[hidden] {
+  display: none;
+}
+.lore-rotate-prompt {
+  display: none;
+}
+@media (max-width: 920px) and (orientation: portrait) {
+  .lore-rotate-prompt {
+    position: fixed;
+    inset: 0;
+    z-index: 8;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: #000;
+    color: #f3e2bc;
+    text-align: center;
+  }
+  .lore-rotate-card {
+    display: grid;
+    justify-items: center;
+    gap: 14px;
+  }
+  .lore-rotate-icon {
+    color: #d8b26a;
+    animation: lore-rotate-nudge 2.2s ease-in-out infinite;
+  }
+  .lore-rotate-prompt p {
+    margin: 0;
+    font: italic 600 20px/1.3 var(--font-display, Georgia, serif);
+    letter-spacing: 0.01em;
+  }
+  @keyframes lore-rotate-nudge {
+    0%, 20% { transform: rotate(0deg); opacity: 0.75; }
+    55%, 85% { transform: rotate(-90deg); opacity: 1; }
+    100% { transform: rotate(0deg); opacity: 0.75; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lore-rotate-icon { animation: none; transform: rotate(-90deg); }
+  }
+}
+.sanctum-opt {
+  font-style: normal;
+  font-weight: 400;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  color: rgba(230, 206, 170, 0.58);
+}
+
 /* ---------------- Responsive Phone Portrait (390x844) ---------------- */
 
 @media (max-width: 920px) {
   .sanctum-shell {
     justify-content: flex-start;
-    padding: 12px 10px 36px;
+    padding: 8px 10px max(24px, env(safe-area-inset-bottom));
+    overflow-y: auto;
   }
 
   .sanctum-stage {
     flex-direction: column;
     align-items: center;
-    gap: 4px;
+    gap: 2px;
     width: 100%;
   }
 
   .sanctum-bot-wrap {
     flex: none;
-    width: 172px;
-    margin-bottom: -10px;
+    width: 138px;
+    margin-bottom: -14px;
     z-index: 5;
   }
 
@@ -853,23 +938,23 @@
   }
 
   .sanctum-panel-inner {
-    padding: 28px 26px 26px;
-    gap: 10px;
+    padding: 20px 22px 20px;
+    gap: 8px;
   }
 
   .sanctum-title-wrap {
-    width: 72%;
+    width: 64%;
   }
 
   .sanctum-grid {
     grid-template-columns: 1fr;
-    gap: 9px;
+    gap: 7px;
   }
 
   .sanctum-field input,
   .sanctum-field select {
     height: 40px;
-    font-size: 13px;
+    font-size: 16px;
   }
 
   .contract-frame {

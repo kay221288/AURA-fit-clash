@@ -64,7 +64,22 @@ const MENU_ICONS = {
 };
 
 // A lesson or exam keeps its own top bar clear: he isn't offered while one is playing.
-export const closetCallButton = () => {
+export const closetCallButton = ({ dock = 'floating' } = {}) => {
+  if (S.view === 'Learn' && (S.lesson || S.exam)) return '';
+  const open = Boolean(S.closetMenuOpen);
+  const listening = Boolean(S.voiceListening);
+  const awake = Boolean(S.voiceAwake);
+  const playingMusic = S.musicTrack >= 0;
+  const inner = dock === 'sidebar'
+    ? '<img src="/room/robot-button.webp" alt="" width="28" height="28" draggable="false" data-no-develop><span class="closet-call-label">C.L.O.S.E.T.</span>'
+    : dock === 'tabbar'
+      ? '<span class="closet-tab-orb"><img src="/room/robot-button.webp" alt="" width="48" height="48" draggable="false" data-no-develop></span><span class="closet-call-caption">C.L.O.S.E.T.</span>'
+      : '<img src="/room/robot-button.webp" alt="" width="52" height="53" draggable="false" data-no-develop>';
+  return `<div class="closet-call-wrap is-dock-${e(dock)}${open ? ' is-open' : ''}${listening ? ' is-listening' : ''}${awake ? ' is-awake' : ''}${playingMusic ? ' is-playing-music' : ''}"><button type="button" class="closet-call" data-action="closet-call" aria-label="C.L.O.S.E.T. menu" title="C.L.O.S.E.T." aria-haspopup="menu" aria-expanded="${open}">${inner}</button></div>`;
+};
+
+// Rendered outside .sidebar / .mobile-tabbar so contain:layout + overflow:hidden can never clip it.
+export const closetCallPopover = () => {
   if (S.view === 'Learn' && (S.lesson || S.exam)) return '';
   const open = Boolean(S.closetMenuOpen);
   const listening = Boolean(S.voiceListening);
@@ -73,7 +88,7 @@ export const closetCallButton = () => {
   const item = (key, label, pressed = null, i = 0) => `<button type="button" class="closet-menu-item${pressed ? ' is-on' : ''}" role="menuitem" style="--i:${i}" data-action="closet-menu-${key}"${pressed != null ? ` aria-pressed="${pressed}"` : ''}>${MENU_ICONS[key]}<span>${label}</span></button>`;
   const voiceItem = voiceSupported() ? item('voice', listening ? 'Voice: On' : 'Voice', listening, 6) : '';
   const pill = S.voiceHeard ? `<span class="closet-voice-pill" role="status">“${e(S.voiceHeard)}”</span>` : awake ? '<span class="closet-voice-pill is-awake" role="status">Listening…</span>' : '';
-  return `<div class="closet-call-wrap${open ? ' is-open' : ''}${listening ? ' is-listening' : ''}${awake ? ' is-awake' : ''}${playingMusic ? ' is-playing-music' : ''}">${pill}<button type="button" class="closet-call" data-action="closet-call" aria-label="C.L.O.S.E.T. menu" title="C.L.O.S.E.T." aria-haspopup="menu" aria-expanded="${open}"><img src="/room/robot-button.webp" alt="" width="52" height="53" draggable="false" data-no-develop></button><div class="closet-menu" role="menu" aria-label="C.L.O.S.E.T. controls"${open ? '' : ' hidden'}><div class="closet-menu-group"><span class="closet-menu-label">Stylist</span><div class="closet-menu-grid">${item('dress', 'Dress me', null, 0)}${item('weather', 'Weather', null, 1)}${item('audit', 'Audit closet', null, 2)}${item('critic', 'Color critic', Boolean(S.criticMode), 3)}${item('diary', 'Style diary', null, 4)}</div></div><div class="closet-menu-group"><span class="closet-menu-label">Atelier</span><div class="closet-menu-row">${item('music', 'Music', playingMusic, 5)}${voiceItem}</div></div></div></div>`;
+  return `<div class="closet-popover-host${open ? ' is-open' : ''}">${pill}<div class="closet-menu" role="menu" aria-label="C.L.O.S.E.T. controls"${open ? '' : ' hidden'}><div class="closet-menu-group"><span class="closet-menu-label">Stylist</span><div class="closet-menu-grid">${item('dress', 'Dress me', null, 0)}${item('weather', 'Weather', null, 1)}${item('audit', 'Audit closet', null, 2)}${item('critic', 'Color critic', Boolean(S.criticMode), 3)}${item('diary', 'Style diary', null, 4)}</div></div><div class="closet-menu-group"><span class="closet-menu-label">Atelier</span><div class="closet-menu-row">${item('music', 'Music', playingMusic, 5)}${voiceItem}</div></div></div></div>`;
 };
 
 // C.L.O.S.E.T. when called, outside the entry sheet. The live region stays in the page while he

@@ -1,8 +1,11 @@
 """C.L.O.S.E.T.'s wardrobe rules (closet.py): pure functions, no database."""
 
 from datetime import date, timedelta
+from pathlib import Path
 
 from aura import closet, rules, stylist
+
+ROOT = Path(__file__).resolve().parents[2]
 
 TODAY = date(2026, 12, 4)
 
@@ -122,9 +125,17 @@ def test_weather_stylist_classification_and_matching():
 
 
 def test_menu_reactions_cover_music_and_dark_mode():
-    for kind in ("music_switch", "music_off", "dark_mode_on", "dark_mode_off", "voice_wake", "voice_color_missing", "voice_unknown"):
+    menu_dir = ROOT / "public" / "audio" / "closet" / "menu"
+    for kind, (clip, _) in closet.MENU_COPY.items():
         out = closet.menu_reaction(kind)
-        assert out["line"] and out["audio"] == f"/audio/closet/menu/{kind}.mp3"
+        assert out["line"] and out["audio"] == f"/audio/closet/menu/{clip}"
+        assert (menu_dir / clip).exists(), f"missing menu clip: {clip}"
+
+
+def test_every_weather_clip_exists():
+    weather_dir = ROOT / "public" / "audio" / "closet" / "weather"
+    for kind, (clip, _) in closet.WEATHER_COPY.items():
+        assert (weather_dir / clip).exists(), f"missing weather clip for {kind}: {clip}"
 
 
 def test_parse_voice_command_handles_natural_phrasing_and_color():
