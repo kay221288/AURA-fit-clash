@@ -89,6 +89,54 @@
     "title": "Color exam",
     "ready": true
    }
+  },
+  {
+   "id": "c3",
+   "no": 3,
+   "title": "The Textile Mill",
+   "lessons": [
+    {
+     "id": "c3-l1",
+     "title": "Stiff vs. Fluid",
+     "ready": true,
+     "plate": "III.1"
+    },
+    {
+     "id": "c3-l2",
+     "title": "Weave & Shine",
+     "ready": true,
+     "plate": "III.2"
+    },
+    {
+     "id": "c3-l3",
+     "title": "Knit Gauge",
+     "ready": true,
+     "plate": "III.3"
+    },
+    {
+     "id": "c3-l4",
+     "title": "Season Weight",
+     "ready": true,
+     "plate": "III.4"
+    },
+    {
+     "id": "c3-l5",
+     "title": "Collars & Necklines",
+     "ready": true,
+     "plate": "III.5"
+    },
+    {
+     "id": "c3-l6",
+     "title": "Layered Hems",
+     "ready": true,
+     "plate": "III.6"
+    }
+   ],
+   "exam": {
+    "id": "c3-exam",
+    "title": "Textile Exam",
+    "ready": true
+   }
   }
  ]
 }

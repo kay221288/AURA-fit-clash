@@ -308,9 +308,9 @@ function activeMicroGuide(root) {
 
   // 1. Inside Verify Fit full-room overlay (Act IV — seamless handoff from Enter)
   if (S.modal === 'enter-challenge') {
-    if (actDone('verify')) return null;
+    if (actDone('verify') || (S.verifyDiary && !S.challengeId)) return null;
     const verdict = S.closetScan?.verdict;
-    if (['scanning', 'verified', 'entered'].includes(verdict)) return null;
+    if (['scanning', 'verified', 'entered', 'saving-diary', 'diary-saved'].includes(verdict)) return null;
     if (S.verifyPickOpen) return null; // don't crowd the Clash Picker dialog
     if (!S.challengeId && has('.verify-plaque')) {
       return { act: 'verify', point: '.verify-plaque', line: T('verify_plaque'), nextLabel: 'Got it', totalBeats: 1 };
@@ -337,6 +337,8 @@ function activeMicroGuide(root) {
 
   // Other modals (reward, win, add-item, edit-profile, etc.) stay clear of the guide.
   if (S.modal) return null;
+  // Yield passive micro-guides when the player explicitly launched Color Critic or Dress me.
+  if (S.criticMode || S.closetDay) return null;
 
   // 3a. Post-upload or core-tutorial Streak (phone) / Style Diary handoff takes priority inside/outside C.L.O.S.E.T. menu
   if (tutorialOn() && currentStep()?.key === 'streak' && !hasVisibleSeal(root) && S.closetMenuOpen && has('[data-action="closet-menu-streak"]')) {

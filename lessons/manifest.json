@@ -2090,6 +2090,585 @@
     ],
     "ready": true
    }
+  },
+  {
+   "id": "c3",
+   "no": 3,
+   "title": "The Textile Mill",
+   "lessons": [
+    {
+     "id": "c3-l1",
+     "title": "Stiff vs. Fluid",
+     "plate": {
+      "no": "III.1",
+      "title": "Stiff vs. Fluid",
+      "caption": "Stiff fabrics hold architectural shapes; fluid fabrics drape and follow the body."
+     },
+     "stages": [
+      {
+       "id": "c3-l1-s1",
+       "kind": "concept",
+       "mechanic": "concept",
+       "rule": "silhouette",
+       "title": "Stiff vs. Fluid",
+       "params": {
+        "caption": "Stiff fabrics hold architectural shapes; fluid fabrics drape and follow the body.",
+        "panels": [
+         {
+          "image": {
+           "file": "c3-l1-s1-p1.webp"
+          },
+          "label": "Stiff canvas · holds shape",
+          "mark": "yes"
+         },
+         {
+          "image": {
+           "file": "c3-l1-s1-p2.webp"
+          },
+          "label": "Fluid silk · drapes close",
+          "mark": "yes"
+         }
+        ]
+       }
+      },
+      {
+       "id": "c3-l1-s2",
+       "kind": "diagnostic",
+       "mechanic": "choice",
+       "rule": "silhouette",
+       "prompt": "Which holds a sharp shape?",
+       "why": "Stiff cotton twill holds a knife-sharp crease; limp viscose collapses into soft folds.",
+       "params": {
+        "type": "pick",
+        "images": [
+         {
+          "file": "c3-l1-s2-a.webp"
+         },
+         {
+          "file": "c3-l1-s2-b.webp"
+         }
+        ],
+        "options": [
+         "A",
+         "B"
+        ]
+       },
+       "answer": "A"
+      },
+      {
+       "id": "c3-l1-s3",
+       "kind": "transfer",
+       "mechanic": "choice",
+       "rule": "silhouette",
+       "prompt": "You want a structured blazer with crisp lapels. Which fabric holds the cut?",
+       "why": "Tailored lines need a fabric with body; thin jersey or sheer silk collapses at the shoulders and lapels.",
+       "params": {
+        "type": "list",
+        "images": [],
+        "options": [
+         "Heavy wool twill or cotton canvas",
+         "Thin draped viscose jersey",
+         "Sheer silk chiffon"
+        ]
+       },
+       "answer": "Heavy wool twill or cotton canvas"
+      }
+     ],
+     "ready": true
+    },
+    {
+     "id": "c3-l2",
+     "title": "Weave & Shine",
+     "plate": {
+      "no": "III.2",
+      "title": "Weave & Shine",
+      "caption": "Weave controls light: twill adds matte grip, poplin stays flat and crisp, satin throws bright shine."
+     },
+     "stages": [
+      {
+       "id": "c3-l2-s1",
+       "kind": "concept",
+       "mechanic": "concept",
+       "rule": "silhouette",
+       "title": "Weave & Shine",
+       "params": {
+        "caption": "Weave controls light: twill adds matte grip, poplin stays flat and crisp, satin throws bright shine.",
+        "panels": [
+         {
+          "image": {
+           "file": "c3-l2-s1-p1.webp"
+          },
+          "label": "Twill · diagonal matte"
+         },
+         {
+          "image": {
+           "file": "c3-l2-s1-p2.webp"
+          },
+          "label": "Satin · liquid shine"
+         },
+         {
+          "image": {
+           "file": "c3-l2-s1-p3.webp"
+          },
+          "label": "Poplin · crisp matte"
+         }
+        ]
+       }
+      },
+      {
+       "id": "c3-l2-s2",
+       "kind": "diagnostic",
+       "mechanic": "choice",
+       "rule": "silhouette",
+       "prompt": "Which catches the light?",
+       "why": "Satin's long floating threads reflect bright highlights; matte cotton poplin absorbs light flat.",
+       "params": {
+        "type": "pick",
+        "images": [
+         {
+          "file": "c3-l2-s2-a.webp"
+         },
+         {
+          "file": "c3-l2-s2-b.webp"
+         }
+        ],
+        "options": [
+         "A",
+         "B"
+        ]
+       },
+       "answer": "A"
+      },
+      {
+       "id": "c3-l2-s3",
+       "kind": "transfer",
+       "mechanic": "choice",
+       "rule": "silhouette",
+       "prompt": "You're wearing a glossy satin shirt. What bottom balances the shine best?",
+       "why": "One glossy focal piece looks luxe against matte cloth; head-to-toe shine competes for attention.",
+       "params": {
+        "type": "list",
+        "images": [],
+        "options": [
+         "Matte wool or cotton twill trousers",
+         "Glossy patent leather trousers",
+         "Shiny metallic satin joggers"
+        ]
+       },
+       "answer": "Matte wool or cotton twill trousers"
+      }
+     ],
+     "ready": true
+    },
+    {
+     "id": "c3-l3",
+     "title": "Knit Gauge",
+     "plate": {
+      "no": "III.3",
+      "title": "Knit Gauge",
+      "caption": "Fine knits skim close and layer cleanly; chunky cables add real volume and belong on top."
+     },
+     "stages": [
+      {
+       "id": "c3-l3-s1",
+       "kind": "concept",
+       "mechanic": "concept",
+       "rule": "fit",
+       "title": "Knit Gauge",
+       "params": {
+        "caption": "Fine knits skim close and layer cleanly; chunky cables add real volume and belong on top.",
+        "panels": [
+         {
+          "image": {
+           "file": "c3-l3-s1-p1.webp"
+          },
+          "label": "Fine gauge · lies flat",
+          "mark": "yes"
+         },
+         {
+          "image": {
+           "file": "c3-l3-s1-p2.webp"
+          },
+          "label": "Chunky cable · adds bulk"
+         }
+        ]
+       }
+      },
+      {
+       "id": "c3-l3-s2",
+       "kind": "diagnostic",
+       "mechanic": "choice",
+       "rule": "fit",
+       "prompt": "Which layers under a blazer?",
+       "why": "A fine-gauge knit sits flat so the blazer drapes smoothly; chunky cables bulge the chest and arms.",
+       "params": {
+        "type": "pick",
+        "images": [
+         {
+          "file": "c3-l3-s2-a.webp"
+         },
+         {
+          "file": "c3-l3-s2-b.webp"
+         }
+        ],
+        "options": [
+         "A",
+         "B"
+        ]
+       },
+       "answer": "A"
+      },
+      {
+       "id": "c3-l3-s3",
+       "kind": "transfer",
+       "mechanic": "choice",
+       "rule": "fit",
+       "prompt": "How do you wear a thick cable-knit sweater without straining your sleeves?",
+       "why": "Chunky knits carry their own volume; give them room under a generous overcoat or wear them solo.",
+       "params": {
+        "type": "list",
+        "images": [],
+        "options": [
+         "Under a roomy overcoat, or as the outer layer",
+         "Under a slim tailored blazer",
+         "Stuffed under a fitted denim jacket"
+        ]
+       },
+       "answer": "Under a roomy overcoat, or as the outer layer"
+      }
+     ],
+     "ready": true
+    },
+    {
+     "id": "c3-l4",
+     "title": "Season Weight",
+     "plate": {
+      "no": "III.4",
+      "title": "Season Weight",
+      "caption": "Match fabric weight head to toe—airy linen belongs with sandals, heavy wool with sturdy boots."
+     },
+     "stages": [
+      {
+       "id": "c3-l4-s1",
+       "kind": "concept",
+       "mechanic": "concept",
+       "rule": "occasion",
+       "title": "Season Weight",
+       "params": {
+        "caption": "Match fabric weight head to toe—airy linen belongs with sandals, heavy wool with sturdy boots.",
+        "panels": [
+         {
+          "image": {
+           "file": "c3-l4-s1-p1.webp"
+          },
+          "label": "Summer · airy linen",
+          "mark": "yes"
+         },
+         {
+          "image": {
+           "file": "c3-l4-s1-p2.webp"
+          },
+          "label": "Winter · heavy wool",
+          "mark": "yes"
+         }
+        ]
+       }
+      },
+      {
+       "id": "c3-l4-s2",
+       "kind": "diagnostic",
+       "mechanic": "choice",
+       "rule": "occasion",
+       "prompt": "Which weights agree?",
+       "why": "A heavy wool coat and knit balance flannel trousers and boots; sheer linen shorts collapse underneath.",
+       "params": {
+        "type": "pick",
+        "images": [
+         {
+          "file": "c3-l4-s2-a.webp"
+         },
+         {
+          "file": "c3-l4-s2-b.webp"
+         }
+        ],
+        "options": [
+         "A",
+         "B"
+        ]
+       },
+       "answer": "A"
+      },
+      {
+       "id": "c3-l4-s3",
+       "kind": "transfer",
+       "mechanic": "choice",
+       "rule": "occasion",
+       "prompt": "You throw on a heavy shearling winter coat. Which bottom keeps the visual weight balanced?",
+       "why": "Dense outerwear needs substantial bottoms and grounded shoes so the silhouette doesn't feel top-heavy.",
+       "params": {
+        "type": "list",
+        "images": [],
+        "options": [
+         "Heavy wool flannel trousers and leather boots",
+         "Sheer white linen shorts and flip-flops",
+         "Paper-thin cotton shorts and flat sandals"
+        ]
+       },
+       "answer": "Heavy wool flannel trousers and leather boots"
+      }
+     ],
+     "ready": true
+    },
+    {
+     "id": "c3-l5",
+     "title": "Collars & Necklines",
+     "plate": {
+      "no": "III.5",
+      "title": "Collars & Necklines",
+      "caption": "Collars frame the face: keep both points symmetrical and never crowd three necklines at once."
+     },
+     "stages": [
+      {
+       "id": "c3-l5-s1",
+       "kind": "concept",
+       "mechanic": "concept",
+       "rule": "fit",
+       "title": "Collars & Necklines",
+       "params": {
+        "caption": "Collars frame the face: keep both points symmetrical and never crowd three necklines at once.",
+        "panels": [
+         {
+          "image": {
+           "file": "c3-l5-s1-p1.webp"
+          },
+          "label": "Clean & symmetrical",
+          "mark": "yes"
+         },
+         {
+          "image": {
+           "file": "c3-l5-s1-p2.webp"
+          },
+          "label": "Escaping & trapped",
+          "mark": "no"
+         }
+        ]
+       }
+      },
+      {
+       "id": "c3-l5-s2",
+       "kind": "diagnostic",
+       "mechanic": "choice",
+       "rule": "fit",
+       "prompt": "Which collars stack cleanly?",
+       "why": "One flat shirt collar sits neatly inside blazer lapels; a bulky hood piles fabric around the neck.",
+       "params": {
+        "type": "pick",
+        "images": [
+         {
+          "file": "c3-l5-s2-a.webp"
+         },
+         {
+          "file": "c3-l5-s2-b.webp"
+         }
+        ],
+        "options": [
+         "A",
+         "B"
+        ]
+       },
+       "answer": "A"
+      },
+      {
+       "id": "c3-l5-s3",
+       "kind": "transfer",
+       "mechanic": "choice",
+       "rule": "fit",
+       "prompt": "You're layering a point-collar shirt under a crew-neck sweater. How should the collar sit?",
+       "why": "Symmetry reads intentional; one escaped point and one trapped point instantly looks rushed.",
+       "params": {
+        "type": "list",
+        "images": [],
+        "options": [
+         "Both points tucked neatly inside, or both flat and even",
+         "One point sticking out and one crumpled inside",
+         "Stacked between a hoodie and a blazer"
+        ]
+       },
+       "answer": "Both points tucked neatly inside, or both flat and even"
+      }
+     ],
+     "ready": true
+    },
+    {
+     "id": "c3-l6",
+     "title": "Layered Hems",
+     "plate": {
+      "no": "III.6",
+      "title": "Layered Hems",
+      "caption": "Stagger layer lengths so each hem gets its own step—colliding hems bunch at the hip."
+     },
+     "stages": [
+      {
+       "id": "c3-l6-s1",
+       "kind": "concept",
+       "mechanic": "concept",
+       "rule": "proportion",
+       "title": "Layered Hems",
+       "params": {
+        "caption": "Stagger layer lengths so each hem gets its own step—colliding hems bunch at the hip.",
+        "panels": [
+         {
+          "image": {
+           "file": "c3-l6-s1-p1.webp"
+          },
+          "label": "Stepped hems",
+          "mark": "yes"
+         },
+         {
+          "image": {
+           "file": "c3-l6-s1-p2.webp"
+          },
+          "label": "Colliding hems",
+          "mark": "no"
+         }
+        ]
+       }
+      },
+      {
+       "id": "c3-l6-s2",
+       "kind": "diagnostic",
+       "mechanic": "choice",
+       "rule": "proportion",
+       "prompt": "Which hems step cleanly?",
+       "why": "A clean hand-wide tee band steps naturally below the cropped bomber; an overly long tee drags the line.",
+       "params": {
+        "type": "pick",
+        "images": [
+         {
+          "file": "c3-l6-s2-a.webp"
+         },
+         {
+          "file": "c3-l6-s2-b.webp"
+         }
+        ],
+        "options": [
+         "A",
+         "B"
+        ]
+       },
+       "answer": "A"
+      },
+      {
+       "id": "c3-l6-s3",
+       "kind": "transfer",
+       "mechanic": "choice",
+       "rule": "proportion",
+       "prompt": "Your knit, shirt, and coat all end at mid-hip and bunch together. What fixes the line?",
+       "why": "Giving each layer its own vertical stop—waist knit, crisp shirt peek, knee-length coat—cleans the silhouette.",
+       "params": {
+        "type": "list",
+        "images": [],
+        "options": [
+         "Stagger lengths: shorter knit, crisp shirt peek, longer coat",
+         "Add another hip-length jacket over the top",
+         "Pull the shirt tail down to mid-thigh"
+        ]
+       },
+       "answer": "Stagger lengths: shorter knit, crisp shirt peek, longer coat"
+      }
+     ],
+     "ready": true
+    }
+   ],
+   "exam": {
+    "id": "c3-exam",
+    "title": "Textile Exam",
+    "issues": [
+     "Limp tailoring",
+     "Too much shine",
+     "Bulk under a jacket",
+     "Season weight clash",
+     "Trapped collar"
+    ],
+    "items": [
+     {
+      "id": "c3-x1",
+      "prompt": "Judge this fit",
+      "image": {
+       "file": "c3-x1.webp"
+      },
+      "issue": "Limp tailoring",
+      "fixes": [
+       "Switch to crisp wool or cotton twill",
+       "Add a glossy satin scarf",
+       "Size down the jersey jacket"
+      ],
+      "fix": "Switch to crisp wool or cotton twill",
+      "why": "Structured tailoring needs fabric with body; thin jersey collapses at the lapels and shoulders."
+     },
+     {
+      "id": "c3-x2",
+      "prompt": "Judge this fit",
+      "image": {
+       "file": "c3-x2.webp"
+      },
+      "issue": "Too much shine",
+      "fixes": [
+       "Keep one glossy piece and anchor with matte fabrics",
+       "Swap the shoes for metallic silver",
+       "Add a patent leather trench coat"
+      ],
+      "fix": "Keep one glossy piece and anchor with matte fabrics",
+      "why": "Satin, patent, and a glossy bomber all reflect light at once; matte pieces give shine a place to land."
+     },
+     {
+      "id": "c3-x3",
+      "prompt": "Judge this fit",
+      "image": {
+       "file": "c3-x3.webp"
+      },
+      "issue": "Bulk under a jacket",
+      "fixes": [
+       "Swap to a fine-gauge knit underneath",
+       "Button the slim blazer tighter",
+       "Add a second chunky scarf"
+      ],
+      "fix": "Swap to a fine-gauge knit underneath",
+      "why": "A thick cable knit forces a slim blazer to bulge at the chest and strain at the upper arms."
+     },
+     {
+      "id": "c3-x4",
+      "prompt": "Judge this fit",
+      "image": {
+       "file": "c3-x4.webp"
+      },
+      "issue": "Season weight clash",
+      "fixes": [
+       "Pair the coat with wool flannel trousers and boots",
+       "Swap the sandals for thinner flip-flops",
+       "Add a heavier wool scarf with the linen shorts"
+      ],
+      "fix": "Pair the coat with wool flannel trousers and boots",
+      "why": "A heavy shearling winter coat overwhelms sheer linen shorts and flat sandals."
+     },
+     {
+      "id": "c3-x5",
+      "prompt": "Judge this fit",
+      "image": {
+       "file": "c3-x5.webp"
+      },
+      "issue": "Trapped collar",
+      "fixes": [
+       "Set both collar points neatly inside or flat and even",
+       "Pull the second collar point higher up",
+       "Layer a bulky hoodie under the sweater"
+      ],
+      "fix": "Set both collar points neatly inside or flat and even",
+      "why": "One collar point sticking out while the other crumples inside breaks the symmetry at the neckline."
+     }
+    ],
+    "ready": true
+   }
   }
  ],
  "placement": {

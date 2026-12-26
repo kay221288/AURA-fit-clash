@@ -59,15 +59,11 @@ def open_image(data: bytes, max_bytes: int, max_side: int | None = None) -> Imag
     if len(data) > max_bytes:
         raise ImageError(f"Images must be smaller than {max_bytes // (1024 * 1024)} MB.")
     try:
-        probe = Image.open(io.BytesIO(data))
-        if probe.format not in ALLOWED_FORMATS:
-            raise ImageError("Use a JPEG, PNG, WebP or HEIC photo.")
-        if probe.width * probe.height > FORMAT_MAX_PIXELS[probe.format]:
-            raise ImageError("That photo is too large. Try a smaller one.")
-        probe.verify()  # catches truncated or corrupt files
-        probe.close()
-        del probe  # free the probe's decoder before the real decode
         image = Image.open(io.BytesIO(data))
+        if image.format not in ALLOWED_FORMATS:
+            raise ImageError("Use a JPEG, PNG, WebP or HEIC photo.")
+        if image.width * image.height > FORMAT_MAX_PIXELS[image.format]:
+            raise ImageError("That photo is too large. Try a smaller one.")
         if max_side and image.format == "JPEG" and max(image.size) > max_side:
             # The JPEG decoder shrinks while decoding. Decoded whole, a 12 MP phone
             # photo needs about 130 MB, which a 512 MB server cannot spare twice.
@@ -94,8 +90,10 @@ _UPRIGHT = {
 
 def _flatten(image: Image.Image) -> Image.Image:
     """Put transparent images on white so JPEG encoding keeps them visible."""
+    if image.mode == "RGB":
+        return image
     if image.mode in ("RGBA", "LA") or (image.mode == "P" and "transparency" in image.info):
-        rgba = image.convert("RGBA")
+        rgba = image if image.mode == "RGBA" else image.convert("RGBA")
         canvas = Image.new("RGB", rgba.size, (255, 255, 255))
         canvas.paste(rgba, mask=rgba.split()[-1])
         return canvas
@@ -139,7 +137,8 @@ def prepare_upload(data: bytes, max_bytes: int) -> PreparedImage:
     image = _fit_upright(image, STORE_MAX_SIDE)
     buffer = io.BytesIO()
     if keep_alpha:
-        image.convert("RGBA").save(buffer, format="WEBP", quality=85, method=2)
+        rgba = image if image.mode == "RGBA" else image.convert("RGBA")
+        rgba.save(buffer, format="WEBP", quality=85, method=2)
         content_type = "image/webp"
     else:
         _flatten(image).save(buffer, format="WEBP", quality=82, method=2)
@@ -149,7 +148,11 @@ def prepare_upload(data: bytes, max_bytes: int) -> PreparedImage:
 
 def for_ai(data: bytes, max_side: int = AI_MAX_SIDE) -> bytes:
     """A small JPEG copy for vision models."""
-    image = _flatten(_fit_upright(Image.open(io.BytesIO(data)), max_side))
+    image = Image.open(io.BytesIO(data))
+    if image.format == "JPEG" and max(image.size) > max_side:
+        scale = max_side / max(image.size)
+        image.draft(None, (math.ceil(image.width * scale), math.ceil(image.height * scale)))
+    image = _flatten(_fit_upright(image, max_side))
     buffer = io.BytesIO()
     image.save(buffer, format="JPEG", quality=85)
     return buffer.getvalue()

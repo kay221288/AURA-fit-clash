@@ -1,4 +1,4 @@
-// C.L.O.S.E.T. dropdown actions: Music switcher and dynamic TTS voice playback.
+// C.L.O.S.E.T. dropdown actions: Music switcher and pre-recorded menu voice playback.
 // Dialogue lines mirror server/aura/closet.py MENU_COPY.
 import { S } from '../state.js';
 
@@ -71,70 +71,6 @@ export function preloadMenuVoice(...sources) {
     clip.preload = 'auto';
     clip.src = src;
     warmClips.set(src, clip);
-  }
-}
-
-let ttsAbort = null;
-const TTS_CACHE_MAX = 20;
-const ttsBlobCache = new Map();
-
-function rememberTtsUrl(key, url) {
-  if (ttsBlobCache.has(key)) {
-    const existing = ttsBlobCache.get(key);
-    ttsBlobCache.delete(key);
-    if (existing !== url) URL.revokeObjectURL(existing);
-  }
-  ttsBlobCache.set(key, url);
-  while (ttsBlobCache.size > TTS_CACHE_MAX) {
-    const [oldestKey, oldestUrl] = ttsBlobCache.entries().next().value;
-    ttsBlobCache.delete(oldestKey);
-    URL.revokeObjectURL(oldestUrl);
-  }
-}
-
-// Speak dynamic C.L.O.S.E.T. lines via Python edge-tts endpoint, falling back silently to static audio or text.
-export async function speakClosetLine(text, fallbackAudio = null, token = null) {
-  if (!text || isMuted()) return false;
-  let resolvedToken = '';
-  if (typeof token === 'function') {
-    try { resolvedToken = await token(); } catch { resolvedToken = ''; }
-  } else {
-    resolvedToken = token || '';
-  }
-  if (!resolvedToken) {
-    if (fallbackAudio) playMenuVoice(fallbackAudio);
-    return false;
-  }
-  const clean = String(text).replace(/\s+/g, ' ').trim().slice(0, 260);
-  if (!clean) return false;
-  try {
-    if (ttsBlobCache.has(clean)) {
-      playMenuVoice(ttsBlobCache.get(clean));
-      return true;
-    }
-    ttsAbort?.abort();
-    ttsAbort = new AbortController();
-    const res = await fetch(`/api/closet/tts?text=${encodeURIComponent(clean)}`, {
-      headers: { Authorization: `Bearer ${resolvedToken}` },
-      signal: ttsAbort.signal,
-    });
-    if (res.status !== 200) {
-      if (fallbackAudio) playMenuVoice(fallbackAudio);
-      return false;
-    }
-    const blob = await res.blob();
-    if (!blob.size) {
-      if (fallbackAudio) playMenuVoice(fallbackAudio);
-      return false;
-    }
-    const url = URL.createObjectURL(blob);
-    rememberTtsUrl(clean, url);
-    playMenuVoice(url);
-    return true;
-  } catch (err) {
-    if (err?.name === 'AbortError') return false;
-    if (fallbackAudio) playMenuVoice(fallbackAudio);
-    return false;
   }
 }
 

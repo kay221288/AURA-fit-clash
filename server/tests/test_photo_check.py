@@ -75,3 +75,15 @@ def test_cropped_is_log_only_by_default():
 def test_tiny_photo_does_not_crash_person_detection():
     result = check_selfie(encode(np.random.default_rng(3).integers(0, 256, (48, 64, 3), dtype=np.uint8)))
     assert result.status == "ok" and result.metrics["person_height"] is None
+
+
+def test_large_jpeg_uses_reduced_decode_and_png_falls_back_cleanly():
+    large = cv2.resize(textured(), (4000, 3000), interpolation=cv2.INTER_NEAREST)
+    large_jpg = encode(large)
+    assert photo_check._decode_flag(cv2, large_jpg) == cv2.IMREAD_REDUCED_COLOR_4
+    assert check_selfie(large_jpg).status == "ok"
+
+    ok, png_buf = cv2.imencode(".png", textured())
+    assert ok
+    assert photo_check._decode_flag(cv2, png_buf.tobytes()) == cv2.IMREAD_COLOR
+    assert check_selfie(png_buf.tobytes()).status == "ok"

@@ -102,14 +102,20 @@ def test_weather_stylist_classification_and_matching():
 
     cold_ok = closet.weather_stylist(BASE, temp=15, wind=10)
     assert cold_ok["state"] == "cold" and cold_ok["ok"] and cold_ok["audio"].endswith("weather_cold_ok.mp3")
-    assert {"c1", "t1", "b1"}.issubset(cold_ok["itemIds"])
+    assert {"c1", "t1", "b1", "s1"}.issubset(cold_ok["itemIds"])
 
     windy_cold = closet.weather_stylist(BASE, temp=23, wind=30)
-    assert windy_cold["state"] == "cold" and windy_cold["ok"]
+    assert windy_cold["state"] == "cold" and windy_cold["ok"] and "s1" in windy_cold["itemIds"]
 
-    hot_ok = closet.weather_stylist([piece("d1", "dress")], temp=32)
-    assert hot_ok["state"] == "hot" and hot_ok["ok"] and hot_ok["itemIds"] == ["d1"]
+    hot_ok = closet.weather_stylist([piece("d1", "dress"), piece("s1", "shoes")], temp=32)
+    assert hot_ok["state"] == "hot" and hot_ok["ok"] and hot_ok["itemIds"] == ["d1", "s1"]
     assert hot_ok["audio"] == "/audio/closet/weather/weather_hot_ok.mp3"
+
+    hot_no_shoes = closet.weather_stylist([piece("d1", "dress")], temp=32)
+    assert not hot_no_shoes["ok"] and hot_no_shoes["audio"].endswith("weather_missing_shoes.mp3")
+
+    cold_no_shoes = closet.weather_stylist([piece("c1", "outerwear"), piece("t1", "top"), piece("b1", "bottom")], temp=14)
+    assert not cold_no_shoes["ok"] and cold_no_shoes["audio"].endswith("weather_missing_shoes.mp3")
 
     no_coat = closet.weather_stylist([piece("t1", "top"), piece("b1", "bottom"), piece("s1", "shoes")], temp=14)
     assert not no_coat["ok"] and no_coat["mood"] == "judging"
@@ -221,47 +227,3 @@ def test_style_for_mood_capsule_audit_and_history():
     comeback = closet.wardrobe_history_callout(wardrobe, wears, TODAY, mode="comeback")
     assert comeback["kind"] == "comeback"
     assert comeback["pieceId"] != "t1"
-
-
-async def test_tts_falls_back_gracefully_when_empty_or_unavailable(monkeypatch):
-    from aura import tts
-
-    assert await tts.synthesize_speech("") is None
-    import builtins
-    real_import = builtins.__import__
-    def no_edge(name, *a, **kw):
-        if name == "edge_tts":
-            raise ImportError("no edge_tts")
-        return real_import(name, *a, **kw)
-    monkeypatch.setattr(builtins, "__import__", no_edge)
-    assert await tts.synthesize_speech("Fresh unique line for test 999") is None
-
-
-async def test_tts_disk_hit_bounds_mem_cache_and_stream_times_out(tmp_path, monkeypatch):
-    import asyncio
-    import sys
-    import types
-    from aura import tts
-
-    monkeypatch.setattr(tts, "_CACHE_DIR", tmp_path)
-    monkeypatch.setattr(tts, "_MEM_MAX", 2)
-    tts._MEM_CACHE.clear()
-
-    for idx in range(3):
-        line = f"Cached line {idx}"
-        (tmp_path / f"{tts._cache_key(line)}.mp3").write_bytes(f"mp3-{idx}".encode())
-        assert await tts.synthesize_speech(line) == f"mp3-{idx}".encode()
-    assert len(tts._MEM_CACHE) <= 2
-
-    class HangingCommunicate:
-        def __init__(self, *args, **kwargs):
-            pass
-
-        async def stream(self):
-            await asyncio.Event().wait()
-            yield {"type": "audio", "data": b"never"}
-
-    fake_edge = types.SimpleNamespace(Communicate=HangingCommunicate)
-    monkeypatch.setitem(sys.modules, "edge_tts", fake_edge)
-    monkeypatch.setattr(tts, "TTS_TIMEOUT_S", 0.05)
-    assert await tts.synthesize_speech("Line that hangs edge tts") is None

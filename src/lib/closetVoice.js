@@ -9,6 +9,18 @@ const RECORDED = new Set(strings(CLOSET).filter((line) => !line.includes('{') &&
 const EXTRA_CLIPS = {
   "It's 清華 Fashion Week. I have eleven minutes for you. Use them.": '/audio/closet/menu/look_fashion_nthu_1.mp3',
   "清華 Fashion Week. I've seen better. Today, even.": '/audio/closet/menu/look_fashion_nthu_2.mp3',
+  "The front row is watching, darling. Don't you dare say 'comfy'.": '/audio/closet/menu/look_fashion_1.mp3',
+  'Past midnight, darling. Only vampires and interns get dressed now. Which are you?': '/audio/closet/menu/look_midnight_1.mp3',
+  'Do you know what time it is? My beauty sleep is a full-time job.': '/audio/closet/menu/look_midnight_2.mp3',
+  'Wake me for couture or catastrophe. This is neither.': '/audio/closet/menu/look_midnight_3.mp3',
+  'Need me, darling? Press this button—or just call me with the microphone.': '/audio/closet/menu/tutorial_call_closet.mp3',
+  'An empty archive? Minimalism has gone too far, darling. Upload your staples.': '/audio/closet/menu/audit_empty.mp3',
+  'Gorgeous silhouettes, zero shoes. Are we floating down the runway barefoot?': '/audio/closet/menu/audit_no_shoes.mp3',
+  'Pick at least two pieces, darling—one garment is a monologue, not an outfit.': '/audio/closet/menu/critic_need_two.mp3',
+  'Pick at least two pieces, darling.': '/audio/closet/menu/critic_need_two.mp3',
+  'No pieces in your archive yet, darling.': '/audio/closet/menu/history_empty.mp3',
+  "No repeat offenders this week—you're actually rotating your archive. Shocking.": '/audio/closet/menu/history_no_repeats.mp3',
+  'Your archive is empty, darling. Upload a few pieces before demanding couture.': '/audio/closet/menu/style_empty.mp3',
 };
 const KEY = 'aura.closet.muted';
 let muted = false; let said = ''; let clip = null;

@@ -150,31 +150,253 @@ if (typeof document !== 'undefined') {
 }
 
 // The design preview has no server: any dress, or top and bottom, will do.
+export const DRESS_MAX = 8;
+const SLOT_ORDER = { dress: 0, top: 0, outerwear: 1, bottom: 2, shoes: 3, accessory: 4 };
+const kindOf = (item) => String(item?.category || '').toLowerCase();
+const sortOutfit = (pieces) => [...pieces].sort((a, b) => (SLOT_ORDER[kindOf(a)] ?? 5) - (SLOT_ORDER[kindOf(b)] ?? 5));
+
+const NEUTRALS = new Set(['black', 'charcoal', 'grey', 'gray', 'white', 'ivory', 'cream', 'beige', 'camel', 'brown', 'navy', 'denim', 'taupe', 'tan', 'khaki', 'stone', 'espresso', 'sand']);
+
+export function dressHarmonyScore(pieces) {
+  if (!pieces?.length) return 0;
+  const isNeutral = (item) => [...NEUTRALS].some((n) => `${item.color || ''} ${item.name || ''}`.toLowerCase().includes(n));
+  const neutrals = pieces.filter(isNeutral).length;
+  const accents = pieces.length - neutrals;
+  if (accents === 0) return 92;
+  if (neutrals > 0 && accents === 1) return 88;
+  if (neutrals > 0) return 82;
+  return 74;
+}
+
+function dressCandidates(wardrobe, lockedIds = []) {
+  const items = wardrobe || [];
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const locked = (lockedIds || []).map((id) => byId.get(id)).filter(Boolean);
+  const lockedByKind = {};
+  for (const item of locked) {
+    (lockedByKind[kindOf(item)] ||= []).push(item);
+  }
+  const of = (kind) => items.filter((item) => kindOf(item) === kind);
+
+  // Build base options compatible with locked pieces.
+  let bases = [];
+  if (lockedByKind.dress?.length) {
+    bases = [[lockedByKind.dress[0]]];
+  } else if (lockedByKind.top?.length || lockedByKind.bottom?.length) {
+    const tops = lockedByKind.top?.length ? [lockedByKind.top[0]] : of('top').slice(0, 6);
+    const bottoms = lockedByKind.bottom?.length ? [lockedByKind.bottom[0]] : of('bottom').slice(0, 6);
+    if (tops.length && bottoms.length) {
+      for (const top of tops) for (const bottom of bottoms) bases.push([top, bottom]);
+    } else {
+      bases = [[...(lockedByKind.top || []), ...(lockedByKind.bottom || [])]];
+    }
+  } else {
+    const dresses = of('dress').slice(0, 6).map((d) => [d]);
+    const pairs = [];
+    for (const top of of('top').slice(0, 5)) {
+      for (const bottom of of('bottom').slice(0, 5)) pairs.push([top, bottom]);
+    }
+    // Interleave dresses and top+bottom pairs so shuffling feels varied immediately.
+    const maxLen = Math.max(dresses.length, pairs.length);
+    for (let i = 0; i < maxLen; i += 1) {
+      if (dresses[i]) bases.push(dresses[i]);
+      if (pairs[i]) bases.push(pairs[i]);
+    }
+  }
+  if (!bases.length) {
+    if (locked.length) bases = [locked];
+    else return [];
+  }
+
+  const coats = lockedByKind.outerwear?.length ? [lockedByKind.outerwear[0]] : of('outerwear').slice(0, 6);
+  const shoes = lockedByKind.shoes?.length ? [lockedByKind.shoes[0]] : of('shoes').slice(0, 6);
+  const accessories = of('accessory');
+  const lockedAcc = lockedByKind.accessory || [];
+  const unlockedAcc = accessories.filter((item) => !lockedAcc.some((l) => l.id === item.id));
+  const extraLocked = locked.filter((item) => !['dress', 'top', 'bottom', 'outerwear', 'shoes', 'accessory'].includes(kindOf(item)));
+  const extraLockedCoats = (lockedByKind.outerwear || []).slice(1);
+  const extraLockedShoes = (lockedByKind.shoes || []).slice(1);
+
+  const coatChoices = coats.length ? coats : [null];
+  const shoeChoices = shoes.length ? shoes : [null];
+  const accOffsets = unlockedAcc.length > 1 ? [0, 1] : [0];
+  const seen = new Set();
+  const out = [];
+  for (const accOffset of accOffsets) {
+    const rotatedAcc = unlockedAcc.length
+      ? [...unlockedAcc.slice(accOffset), ...unlockedAcc.slice(0, accOffset)]
+      : [];
+    for (const coat of coatChoices) {
+      for (const shoe of shoeChoices) {
+        for (const base of bases) {
+          const picked = [...base];
+          const addIfRoom = (item) => {
+            if (!item || picked.length >= DRESS_MAX || picked.some((p) => p.id === item.id)) return;
+            picked.push(item);
+          };
+          addIfRoom(coat);
+          for (const extraCoat of extraLockedCoats) addIfRoom(extraCoat);
+          addIfRoom(shoe);
+          for (const extraShoe of extraLockedShoes) addIfRoom(extraShoe);
+          for (const ex of extraLocked) addIfRoom(ex);
+          for (const acc of lockedAcc) addIfRoom(acc);
+          for (const acc of rotatedAcc) addIfRoom(acc);
+          const ordered = sortOutfit(picked).slice(0, DRESS_MAX);
+          const key = ordered.map((p) => p.id).join('|');
+          if (!seen.has(key)) {
+            seen.add(key);
+            out.push(ordered);
+          }
+          if (out.length >= 80) return out;
+        }
+      }
+    }
+  }
+  return out;
+}
+
 function sample(turn, weather) {
-  const of = (kind) => (S.store.wardrobe || []).filter((item) => String(item.category || '').toLowerCase() === kind);
-  const looks = [...of('dress').map((dress) => [dress]), ...of('top').flatMap((top) => of('bottom').map((bottom) => [top, bottom]))];
+  const candidates = dressCandidates(S.store.wardrobe || []);
   const temp = weather?.temp; const rain = weather?.rain;
-  if (!looks.length) {
+  if (!candidates.length) {
     const reason = temp != null || rain != null ? 'weather_missing' : 'no_outfit';
     return { itemIds: [], reason, line: dayLine(reason, turn) };
   }
-  const coat = of('outerwear')[0];
-  const hasShoes = of('shoes').length > 0;
-  const look = [...looks[turn % looks.length]];
+  const look = candidates[turn % candidates.length];
+  const hasCoat = look.some((item) => kindOf(item) === 'outerwear');
+  const hasShoes = look.some((item) => kindOf(item) === 'shoes');
   let reason = 'today';
-  if (temp != null && temp < 18) {
-    if (coat) { look.splice(1, 0, coat); reason = 'cold'; }
-    else reason = 'cold_missing';
-  } else if (temp != null && temp >= 28) {
-    reason = 'hot';
+  if (temp != null && temp < 18) reason = hasCoat ? 'cold' : 'cold_missing';
+  else if (temp != null && temp >= 28) reason = 'hot';
+  if (rain != null && rain >= 50) reason = hasCoat && hasShoes ? 'rain' : 'rain_missing';
+  return {
+    itemIds: look.map((item) => item.id),
+    reason,
+    line: dayLine(reason, turn),
+    gap: hasShoes ? null : { line: dayLine('gap').replace('{piece}', 'pair of shoes').replace('{count}', candidates.length) },
+  };
+}
+
+let shuffleTimer = 0;
+
+export async function openDressMe(paint) {
+  S.dressLocked = [];
+  S.dressShuffling = false;
+  const day = { turn: 0, busy: true, worn: false, note: '', itemIds: [] };
+  S.closetDay = day;
+  paint();
+  try {
+    if (isDemo) {
+      Object.assign(day, sample(0, day.weather));
+    } else {
+      const serverLook = await api('/closet/today?turn=0');
+      const wardrobe = S.store.wardrobe || [];
+      const byId = new Map(wardrobe.map((item) => [item.id, item]));
+      const pieces = (serverLook.itemIds || []).map((id) => byId.get(id)).filter(Boolean);
+      if (pieces.length && pieces.length < DRESS_MAX && !pieces.some((p) => kindOf(p) === 'outerwear')) {
+        const coat = wardrobe.find((item) => kindOf(item) === 'outerwear');
+        if (coat) pieces.push(coat);
+      }
+      if (pieces.length && pieces.length < DRESS_MAX && !pieces.some((p) => kindOf(p) === 'shoes')) {
+        const shoe = wardrobe.find((item) => kindOf(item) === 'shoes');
+        if (shoe) pieces.push(shoe);
+      }
+      for (const acc of wardrobe.filter((item) => kindOf(item) === 'accessory')) {
+        if (pieces.length >= DRESS_MAX) break;
+        if (!pieces.some((p) => p.id === acc.id)) pieces.push(acc);
+      }
+      Object.assign(day, serverLook, { itemIds: sortOutfit(pieces).slice(0, DRESS_MAX).map((p) => p.id) });
+    }
+  } catch (error) {
+    day.note = error.message;
   }
-  if (rain != null && rain >= 50) {
-    if (coat && hasShoes) {
-      if (!look.includes(coat)) look.splice(1, 0, coat);
-      reason = 'rain';
-    } else reason = 'rain_missing';
+  day.busy = false;
+  if (S.closetDay === day) paint();
+}
+
+export function toggleDressLock(id, paint) {
+  if (!id) return;
+  const active = new Set(S.closetDay?.itemIds || []);
+  const cur = (S.dressLocked || []).filter((row) => active.has(row));
+  S.dressLocked = cur.includes(id) ? cur.filter((row) => row !== id) : [...cur, id];
+  paint?.();
+}
+
+export function shuffleDressLook(paint) {
+  const day = S.closetDay;
+  if (!day || day.busy) return { changed: false, allLocked: false };
+  const currentIds = day.itemIds || [];
+  if (!currentIds.length) return { changed: false, allLocked: false };
+  const active = new Set(currentIds);
+  const locked = (S.dressLocked || []).filter((id) => active.has(id));
+  S.dressLocked = locked;
+  if (locked.length >= currentIds.length) {
+    return { changed: false, allLocked: true };
   }
-  return { itemIds: look.map((item) => item.id), reason, line: dayLine(reason, turn), gap: hasShoes ? null : { line: dayLine('gap').replace('{piece}', 'pair of shoes').replace('{count}', looks.length) } };
+  const candidates = dressCandidates(S.store.wardrobe || [], locked);
+  if (candidates.length <= 1) {
+    return { changed: false, allLocked: false };
+  }
+  const curKey = currentIds.join('|');
+  const curIdx = candidates.findIndex((look) => look.map((p) => p.id).join('|') === curKey);
+  const nextIdx = curIdx >= 0 ? (curIdx + 1) % candidates.length : ((day.turn || 0) + 1) % candidates.length;
+  const nextLook = candidates[nextIdx];
+  const nextIds = nextLook.map((p) => p.id);
+  if (nextIds.join('|') === curKey) return { changed: false, allLocked: false };
+
+  const nextTurn = (day.turn || 0) + 1;
+  day.turn = nextTurn;
+  day.itemIds = nextIds;
+  day.line = dayLine('today', nextTurn);
+  day.note = '';
+  clearTimeout(shuffleTimer);
+  S.dressShuffling = true;
+  paint?.();
+  shuffleTimer = setTimeout(() => {
+    S.dressShuffling = false;
+    paint?.();
+  }, 340);
+  return { changed: true, allLocked: false };
+}
+
+export function dressMeBoard() {
+  const wardrobe = S.store?.wardrobe || [];
+  const day = S.closetDay;
+  const header = `<header class="dress-board-head"><img class="dress-flourish" src="/dress/flourish-left.webp" alt="" aria-hidden="true" draggable="false" data-no-develop><h2 class="dress-board-title">Dress Me</h2><img class="dress-flourish" src="/dress/flourish-right.webp" alt="" aria-hidden="true" draggable="false" data-no-develop></header>`;
+  if (!day || day.busy) {
+    return `<section class="dress-board is-loading" aria-label="Dress Me"><img class="dress-board-frame" src="/dress/board.webp" alt="" aria-hidden="true" draggable="false" data-no-develop><div class="dress-board-inner">${header}<div class="dress-board-empty"><p>C.L.O.S.E.T. is pulling pieces from your archive…</p></div></div></section>`;
+  }
+  const pieces = sortOutfit((day.itemIds || []).map((id) => wardrobe.find((item) => item.id === id)).filter(Boolean));
+  if (!pieces.length) {
+    return `<section class="dress-board is-empty" aria-label="Dress Me"><img class="dress-board-frame" src="/dress/board.webp" alt="" aria-hidden="true" draggable="false" data-no-develop><div class="dress-board-inner">${header}<div class="dress-board-empty"><p>${e(day.note || day.line || 'Add a few pieces to your wardrobe so I can style you, darling.')}</p><button type="button" class="button primary dress-add-cta" data-modal="add-item">${I('Plus', 15)} Add a piece</button></div></div></section>`;
+  }
+  if (!pieces.some((item) => kindOf(item) === 'shoes')) {
+    return `<section class="dress-board is-empty" aria-label="Dress Me"><img class="dress-board-frame" src="/dress/board.webp" alt="" aria-hidden="true" draggable="false" data-no-develop><div class="dress-board-inner">${header}<div class="dress-board-empty"><p>No shoes? Add a pair of shoes to your wardrobe so every look finishes at the ankle.</p><button type="button" class="button primary dress-add-cta" data-modal="add-item" data-id="shoes">${I('Plus', 15)} Add shoes</button></div></div></section>`;
+  }
+  const lockedSet = new Set(S.dressLocked || []);
+  const slotsHtml = pieces.map((item) => {
+    const locked = lockedSet.has(item.id);
+    const isShoes = kindOf(item) === 'shoes';
+    const swing = S.dressShuffling && !locked ? ' is-shuffling' : '';
+    const photo = item.image_url
+      ? `<img src="${e(item.image_url)}" alt="${e(item.name)}" loading="lazy" decoding="async">`
+      : `<span class="dress-piece-fallback">${I('Wardrobe', 28)}</span>`;
+    const sub = [item.category ? item.category[0].toUpperCase() + item.category.slice(1) : '', item.color || ''].filter(Boolean).join(' · ');
+    const toggle = `<button type="button" class="dress-lock-switch${locked ? ' is-locked' : ''}" data-action="dress-lock-toggle" data-id="${e(item.id)}" aria-pressed="${locked}" aria-label="${locked ? `Unlock ${e(item.name)}` : `Lock ${e(item.name)}`}" title="${locked ? 'Locked — stays on shuffle' : 'Unlocked — shuffles'}"><span class="dress-lock-lbl is-lock-lbl">Lock</span><span class="dress-lock-pill" aria-hidden="true"><img class="dress-lock-img is-locked-img" src="/dress/toggle-locked.webp" alt="" draggable="false" data-no-develop><img class="dress-lock-img is-unlocked-img" src="/dress/toggle-unlocked.webp" alt="" draggable="false" data-no-develop></span><span class="dress-lock-lbl is-unlock-lbl">Unlocked</span></button>`;
+    const display = isShoes
+      ? `<div class="dress-shoe-stage${swing}"><div class="dress-garment-photo is-shoe">${photo}</div><span class="dress-brass-shelf" aria-hidden="true"></span></div>`
+      : `<div class="dress-garment-hang${swing}"><img class="dress-hanger" src="/room/hanger.webp" alt="" aria-hidden="true" draggable="false" data-no-develop><div class="dress-garment-photo">${photo}</div></div>`;
+    return `<li class="dress-slot${locked ? ' is-locked' : ''}${isShoes ? ' is-shoe-slot' : ''}">${toggle}<div class="dress-slot-body">${display}<strong class="dress-piece-name">${e(item.name)}</strong>${sub ? `<small class="dress-piece-meta">${e(sub)}</small>` : ''}</div></li>`;
+  }).join('');
+
+  const score = dressHarmonyScore(pieces);
+  const openClash = (S.store?.challenges || []).find((row) => row.status !== 'settled' && S.store?.lobby?.[row.id]?.canEnter);
+  const themeNote = openClash?.theme ? `Ready for '${openClash.theme}'` : (day.line || 'Styled from your archive');
+  const countPrefix = pieces.length > 4 ? `${pieces.length} pieces · ` : '';
+  const foot = `${countPrefix}Atelier Score: ${score}% Harmony · ${themeNote}`;
+  const scrollable = pieces.length > 4;
+
+  return `<section class="dress-board" aria-label="Dress Me"><img class="dress-board-frame" src="/dress/board.webp" alt="" aria-hidden="true" draggable="false" data-no-develop><div class="dress-board-inner">${header}<div class="dress-rail-stage${scrollable ? ' is-scrollable' : ''}"><div class="dress-rail" aria-hidden="true"></div><div class="dress-rail-scroll"><div class="dress-rail-track"><ul class="dress-slots" style="--slots:${pieces.length}" aria-label="Outfit slots, ${pieces.length} of ${DRESS_MAX} pieces">${slotsHtml}</ul></div></div></div><div class="dress-board-actions"><button type="button" class="dress-img-btn" data-action="dress-shuffle" aria-label="Shuffle unlocked pieces"><img src="/dress/btn-shuffle.webp" alt="Shuffle Look" draggable="false" data-no-develop></button><button type="button" class="dress-img-btn" data-action="dress-lock-in" aria-label="Lock in fit and verify"><img src="/dress/btn-lock-in.webp" alt="Lock In Fit" draggable="false" data-no-develop></button></div><p class="dress-board-foot">${e(foot)}</p></div></section>`;
 }
 
 async function dress(turn, paint) {
@@ -241,10 +463,14 @@ export function dayPanel() {
   const note = day?.note ? `<p role="alert">${e(day.note)}</p>` : '';
   if (S.criticMode) {
     const swap = S.criticResult?.swap;
-    const swapBtn = swap
-      ? `<button type="button" class="button primary" data-action="critic-swap" data-replace="${e(swap.replaceId)}" data-with="${e(swap.withId)}">Swap ${e(swap.replaceName)} → ${e(swap.withName)}</button>`
+    const canWear = Boolean(S.criticResult && (S.criticPick || []).length >= 2);
+    const wearBtn = canWear
+      ? '<button type="button" class="button primary" data-action="critic-wear">Wearing this</button>'
       : '';
-    return `<div class="closet-day"><div>${swapBtn}<button type="button" class="button" data-action="closet-critic-toggle">Done</button></div></div>`;
+    const swapBtn = swap
+      ? `<button type="button" class="button" data-action="critic-swap" data-replace="${e(swap.replaceId)}" data-with="${e(swap.withId)}">Swap ${e(swap.replaceName)} → ${e(swap.withName)}</button>`
+      : '';
+    return `<div class="closet-day"><div>${wearBtn}${swapBtn}<button type="button" class="button" data-action="closet-critic-toggle">Done</button></div></div>`;
   }
   if (!day?.itemIds) {
     return note ? `<div class="closet-day">${note}</div>` : '';

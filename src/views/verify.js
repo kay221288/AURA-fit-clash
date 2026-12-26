@@ -1,6 +1,6 @@
 // Outfit Verification full-room view (Desktop Ref 1 & Phone Ref 2).
 // Preserves all existing rack, filter, selfie, and Gemini scan hooks ([data-closet], [data-closet-picker], [data-closet-form-slot]).
-import { S } from '../state.js';
+import { S, enterOpen } from '../state.js';
 import { e, I } from '../lib/ui.js';
 import { RACK_MAX, rackBlocked, rackPieces } from '../lib/closet.js';
 import { isPhoneCamera } from '../lib/liveMirror.js';
@@ -40,7 +40,7 @@ function themeLabel(challenge) {
 export function verifyRack(scan = S.closetScan) {
   const pieces = rackPieces(S.rack, S.store.wardrobe || []);
   const verdict = scan?.verdict || 'idle';
-  const locked = ['scanning', 'verified', 'entered'].includes(verdict);
+  const locked = ['scanning', 'verified', 'entered', 'saving-diary'].includes(verdict);
   const bad = new Set(verdict === 'mismatch' ? scan.slots || [] : []);
   const totalSlots = Math.max(5, Math.min(RACK_MAX, pieces.length + 1));
 
@@ -105,7 +105,27 @@ export function verifySubmitHtml(challengeId) {
   const pieces = rackPieces(S.rack, S.store.wardrobe || []);
   const ready = !rackBlocked(pieces.map((p) => p.category));
   const verdict = S.closetScan?.verdict;
-  const busy = verdict === 'scanning';
+  const diaryMode = Boolean(S.verifyDiary && !challengeId);
+  const busy = verdict === 'scanning' || verdict === 'saving-diary';
+  const hasPhoto = Boolean(S.mirrorShot || document.querySelector?.('#enter-challenge-form input[name="worn_photo"]')?.files?.length);
+
+  if (diaryMode) {
+    if (verdict === 'diary-saved') {
+      const canClash = enterOpen() && openEnterableClashes().length > 0;
+      const alt = canClash
+        ? '<button type="button" class="verify-cta-alt" data-action="verify-pick-clash">Or enter a Clash ▾</button>'
+        : '';
+      const line = S.closetScan?.line ? `<p class="verify-status is-verified" role="status">${e(S.closetScan.line)}</p>` : '';
+      return `<div class="verify-cta-row"><button class="verify-cta" type="button" data-action="verify-open-diary">Open Style Diary ${I('Arrow', 16)}</button>${alt}</div>${line}`;
+    }
+    const note = S.closetScan?.line && verdict !== 'saving-diary'
+      ? `<p class="verify-status is-${e(verdict || 'note')}" role="status">${e(S.closetScan.line)}</p>`
+      : '';
+    const checklist = !busy && !note && !hasPhoto
+      ? '<p class="verify-checklist" role="status">Add mirror photo</p>'
+      : '';
+    return `<button class="verify-cta" type="submit" ${busy ? 'disabled' : ''}>${busy ? 'Saving…' : `Save to Diary ${I('Arrow', 16)}`}</button>${note || checklist}`;
+  }
 
   if (verdict === 'verified' || verdict === 'entered') {
     return `<button class="verify-cta" type="button" data-action="watch-challenge" data-id="${e(challengeId)}">Go to Battle ${I('Arrow', 16)}</button>`;
@@ -113,9 +133,8 @@ export function verifySubmitHtml(challengeId) {
   const note = S.closetScan?.line && verdict !== 'scanning'
     ? `<p class="verify-status is-${e(verdict || 'note')}" role="status">${e(S.closetScan.line)}</p>`
     : '';
-  const hasPhoto = Boolean(S.mirrorShot || document.querySelector?.('#enter-challenge-form input[name="worn_photo"]')?.files?.length);
   const missing = [
-    !challengeId ? 'Pick a clash' : '',
+    !challengeId ? 'Pick a clash or diary' : '',
     !ready ? 'Add 2+ pieces' : '',
     !hasPhoto ? 'Add mirror photo' : '',
   ].filter(Boolean);
@@ -128,7 +147,13 @@ export function verifySubmitHtml(challengeId) {
 
 function verifyClashPickerModal() {
   if (!S.verifyPickOpen) return '';
-  const clashes = openEnterableClashes();
+  const diaryActive = Boolean(S.verifyDiary && !S.challengeId);
+  const diaryRow = `<button type="button" class="verify-clash-opt is-diary ${diaryActive ? 'is-active' : ''}" data-action="verify-select-diary">
+    <strong>Style Diary</strong>
+    <small>Save mirror selfie to today’s diary</small>
+  </button>`;
+  const clashOpen = enterOpen();
+  const clashes = clashOpen ? openEnterableClashes() : [];
   const rows = clashes.map((c) => {
     const active = c.id === S.challengeId;
     const scope = c.gender_scope === 'male' ? 'Male' : c.gender_scope === 'female' ? 'Female' : 'All genders';
@@ -137,20 +162,30 @@ function verifyClashPickerModal() {
       <small>${e(scope)}${c.time ? ` · ${e(c.time)}` : ''}</small>
     </button>`;
   }).join('');
+  const clashBody = !clashOpen
+    ? '<p class="verify-picker-empty">Clashes open after Chapter I.</p>'
+    : rows || '<p class="verify-picker-empty">No open clashes available right now.</p>';
   return `<div class="verify-picker-backdrop">
     <div class="verify-picker-scrim" data-action="verify-picker-close" aria-hidden="true"></div>
     <div class="verify-picker-dialog" role="dialog" aria-modal="true" aria-labelledby="verify-picker-h">
       <div class="verify-picker-head">
-        <h2 id="verify-picker-h">Choose a Clash</h2>
-        <button type="button" class="verify-picker-x" data-action="verify-picker-close" aria-label="Close clash picker">${I('Close', 18)}</button>
+        <h2 id="verify-picker-h">Diary or Clash</h2>
+        <button type="button" class="verify-picker-x" data-action="verify-picker-close" aria-label="Close picker">${I('Close', 18)}</button>
       </div>
-      <div class="verify-picker-list">${rows || '<p class="verify-picker-empty">No open clashes available right now.</p>'}</div>
+      <div class="verify-picker-list">${diaryRow}<span class="verify-picker-label">Or enter a Clash</span>${clashBody}</div>
     </div>
   </div>`;
 }
 
 export function verifyPage(challenge) {
   const theme = themeLabel(challenge);
+  const diaryMode = Boolean(S.verifyDiary && !challenge);
+  const plaqueText = theme || (diaryMode ? 'Style Diary ▾' : 'Choose a Clash ▾');
+  const plaqueAria = theme
+    ? `Theme: ${theme}. Click to switch to Style Diary or another clash`
+    : diaryMode
+      ? 'Saving to Style Diary. Click to also choose a clash'
+      : 'Choose Style Diary or a clash to enter';
   const heldShot = S.mirrorShot ? `<img src="${e(S.mirrorShotUrl)}" alt="" data-no-develop>` : '';
   const chips = FILTERS.map((name) => `<button type="button" class="verify-chip ${S.rackCat === name ? 'chosen' : ''}" data-action="rack-filter" data-id="${e(name)}" aria-pressed="${S.rackCat === name}">${e(name)}</button>`).join('');
   const expanded = Boolean(S.verifyWardrobeOpen);
@@ -170,8 +205,8 @@ export function verifyPage(challenge) {
 
   return `<section class="verify-room${expanded ? ' has-wardrobe-window' : ''}" aria-label="Outfit Verification">
     <header class="verify-header">
-      <button type="button" class="verify-plaque ${theme ? '' : 'is-empty'}" data-action="verify-pick-clash" aria-label="${theme ? `Theme: ${e(theme)}. Click to change clash` : 'Choose a clash to enter'}">
-        <span class="verify-plaque-title" id="verify-theme-title">${e(theme || 'Choose a Clash ▾')}</span>
+      <button type="button" class="verify-plaque ${theme || diaryMode ? '' : 'is-empty'}" data-action="verify-pick-clash" aria-label="${e(plaqueAria)}">
+        <span class="verify-plaque-title" id="verify-theme-title">${e(plaqueText)}</span>
       </button>
       <button type="button" class="verify-close" data-action="verify-close" aria-label="Close outfit verification">${I('Close', 20)}</button>
     </header>

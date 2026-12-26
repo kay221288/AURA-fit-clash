@@ -48,10 +48,12 @@ import copy
 import csv
 import json
 import math
+import os
 import re
 import sys
 import tomllib
 from collections.abc import Iterable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -677,7 +679,18 @@ def _split(cell: str) -> list[str]:
     return [part.strip() for part in cell.split("|") if part.strip()]
 
 
-def _image_cell(cell: str, qid: str, suffix: str, photos: Path, images: Path) -> dict[str, Any] | None:
+_PhotoCache = tuple[dict[Path, bytes], dict[Path, Exception]]
+
+
+def _image_cell(
+    cell: str,
+    qid: str,
+    suffix: str,
+    photos: Path,
+    images: Path,
+    pending: list[tuple[Path, Path]] | None = None,
+    cache: _PhotoCache | None = None,
+) -> dict[str, Any] | None:
     """Turn an image cell into an IMAGE, encoding a photo. Raises ``Invalid`` when it cannot."""
     cell = cell.strip()
     if not cell:
@@ -697,14 +710,32 @@ def _image_cell(cell: str, qid: str, suffix: str, photos: Path, images: Path) ->
     from .practice import encode_look  # here, not at the top: practice imports state, which imports this module
 
     name = f"{qid}{suffix}.webp"
-    try:
-        (images / name).write_bytes(encode_look(source))
-    except Exception as exc:  # an unreadable image is a content error, not a crash
-        raise Invalid(f"photo {cell} could not be read: {exc}") from exc
+    out_webp = images / name
+    if cache is not None:
+        results, bad = cache
+        if source in bad:
+            raise Invalid(f"photo {cell} could not be read: {bad[source]}") from bad[source]
+        data = results[source] if source in results else encode_look(source)
+        out_webp.write_bytes(data)
+    elif pending is not None:
+        pending.append((source, out_webp))
+    else:
+        try:
+            out_webp.write_bytes(encode_look(source))
+        except Exception as exc:  # an unreadable image is a content error, not a crash
+            raise Invalid(f"photo {cell} could not be read: {exc}") from exc
     return {"file": name}
 
 
-def _read_csv(src: Path, images: Path, chapter: dict[str, Any], errors: list[str], rows_by_id: dict[str, str]) -> None:
+def _read_csv(
+    src: Path,
+    images: Path,
+    chapter: dict[str, Any],
+    errors: list[str],
+    rows_by_id: dict[str, str],
+    pending: list[tuple[Path, Path]] | None = None,
+    cache: _PhotoCache | None = None,
+) -> None:
     """Add the CSV's choice lessons (a rule card becomes the concept plate) and exam rows to ``chapter``."""
     path = src / "questions.csv"
     if not path.is_file():
@@ -724,12 +755,15 @@ def _read_csv(src: Path, images: Path, chapter: dict[str, Any], errors: list[str
                 errors.append(f"{where}: unit must be {chapter['id']} and qid is required")
                 continue
             rows_by_id.setdefault(qid, where)
+            row_jobs: list[tuple[Path, Path]] | None = [] if pending is not None and cache is None else None
             try:
-                first = _image_cell(row["image_1"], qid, "", src / "photos", images)
-                second = _image_cell(row["image_2"], qid, "-b", src / "photos", images)
+                first = _image_cell(row["image_1"], qid, "", src / "photos", images, row_jobs, cache)
+                second = _image_cell(row["image_2"], qid, "-b", src / "photos", images, row_jobs, cache)
             except Invalid as exc:
                 errors.append(f"{where}: {qid}: {exc}")
                 continue
+            if pending is not None and row_jobs:
+                pending.extend(row_jobs)
             pictures = [image for image in (first, second) if image]
             if row["type"] == "exam":
                 exam = chapter.setdefault("exam", {"id": f"{chapter['id']}-exam", "title": "", "issues": [], "items": []})
@@ -783,21 +817,45 @@ def _swap(look: Mapping[str, Any], piece: Mapping[str, Any]) -> dict[str, Any]:
 CROP_FOR = {"top": "waist", "layer": "waist", "bottom": "legs", "shoes": "hem"}
 
 
-def _toml_photo(name: Any, ident: str, suffix: str, photos: Path, images: Path) -> dict[str, Any]:
+def _toml_photo(
+    name: Any,
+    ident: str,
+    suffix: str,
+    photos: Path,
+    images: Path,
+    pending: list[tuple[Path, Path]] | None = None,
+    cache: _PhotoCache | None = None,
+) -> dict[str, Any]:
     """A ``photo`` named in chapter.toml, encoded from the chapter's ``photos/`` folder."""
     if not isinstance(name, str) or not FILE_RE.match(name):
         raise Invalid(f"{ident}: photo must be a plain file name")
-    return _image_cell(name, ident, suffix, photos, images)
+    return _image_cell(name, ident, suffix, photos, images, pending, cache)
 
 
-def _photo_panels(panels: Sequence[Mapping[str, Any]], sid: str, photos: Path, images: Path) -> list[dict[str, Any]]:
-    return [{"image": _toml_photo(panel.get("photo"), sid, f"-p{index}", photos, images),
+def _photo_panels(
+    panels: Sequence[Mapping[str, Any]],
+    sid: str,
+    photos: Path,
+    images: Path,
+    pending: list[tuple[Path, Path]] | None = None,
+    cache: _PhotoCache | None = None,
+) -> list[dict[str, Any]]:
+    return [{"image": _toml_photo(panel.get("photo"), sid, f"-p{index}", photos, images, pending, cache),
              "label": panel.get("label"), "mark": panel.get("mark")}
             for index, panel in enumerate(panels, start=1)]
 
 
-def _drawn_stage(raw: Mapping[str, Any], looks: Mapping[str, Any], sid: str, kind: str, rule: str,
-                 photos: Path, images_dir: Path) -> dict[str, Any]:
+def _drawn_stage(
+    raw: Mapping[str, Any],
+    looks: Mapping[str, Any],
+    sid: str,
+    kind: str,
+    rule: str,
+    photos: Path,
+    images_dir: Path,
+    pending: list[tuple[Path, Path]] | None = None,
+    cache: _PhotoCache | None = None,
+) -> dict[str, Any]:
     """Turn one ``[[lessons.stages]]`` table into a STAGE, drawing its art or encoding its photos."""
     mechanic = raw.get("mechanic")
     stage: dict[str, Any] = {"id": sid, "kind": kind, "mechanic": mechanic, "rule": raw.get("rule", rule),
@@ -809,7 +867,7 @@ def _drawn_stage(raw: Mapping[str, Any], looks: Mapping[str, Any], sid: str, kin
         files = raw.get("photos") or []
         names = raw.get("looks") or []
         if files:
-            images = [_toml_photo(name, sid, f"-{chr(97 + i)}", photos, images_dir) for i, name in enumerate(files)]
+            images = [_toml_photo(name, sid, f"-{chr(97 + i)}", photos, images_dir, pending, cache) for i, name in enumerate(files)]
         else:
             images = [{"svg": figures.look_svg(_look(looks, name, sid), labels[i] if i < len(labels) else f"Look {chr(65 + i)}")}
                       for i, name in enumerate(names)]
@@ -856,7 +914,15 @@ def _drawn_stage(raw: Mapping[str, Any], looks: Mapping[str, Any], sid: str, kin
     return stage
 
 
-def _drawn_chapter(spec: Mapping[str, Any], chapter: dict[str, Any], errors: list[str], photos: Path, images: Path) -> None:
+def _drawn_chapter(
+    spec: Mapping[str, Any],
+    chapter: dict[str, Any],
+    errors: list[str],
+    photos: Path,
+    images: Path,
+    pending: list[tuple[Path, Path]] | None = None,
+    cache: _PhotoCache | None = None,
+) -> None:
     """Add a chapter.toml's lessons (plate, then stages) and exam to ``chapter``.
 
     A concept panel, a choice stage or an exam item may name photos instead of looks.
@@ -864,12 +930,13 @@ def _drawn_chapter(spec: Mapping[str, Any], chapter: dict[str, Any], errors: lis
     looks = spec.get("looks") or {}
     for raw in spec.get("lessons") or []:
         lid = raw.get("id")
+        lesson_jobs: list[tuple[Path, Path]] | None = [] if pending is not None and cache is None else None
         try:
             rule = raw.get("rule", "proportion")
             concept_raw = raw.get("concept") or []
             photographed = any("photo" in panel for panel in concept_raw)
             if photographed:
-                art = {"panels": _photo_panels(concept_raw, f"{lid}-s1", photos, images)}
+                art = {"panels": _photo_panels(concept_raw, f"{lid}-s1", photos, images, lesson_jobs, cache)}
             else:
                 panels = [{**panel, "look": _look(looks, panel.get("look"), str(lid))} for panel in concept_raw]
                 art = {"art": {"svg": figures.plate_svg(panels, raw.get("title") or "Plate")}} if panels else {}
@@ -881,10 +948,12 @@ def _drawn_chapter(spec: Mapping[str, Any], chapter: dict[str, Any], errors: lis
             stages = [concept]
             for index, stage_raw in enumerate(raw.get("stages") or [], start=2):
                 kind = stage_raw.get("kind", "diagnostic" if index == 2 else "transfer")
-                stages.append(_drawn_stage(stage_raw, looks, f"{lid}-s{index}", kind, rule, photos, images))
+                stages.append(_drawn_stage(stage_raw, looks, f"{lid}-s{index}", kind, rule, photos, images, lesson_jobs, cache))
         except (Invalid, figures.LookError) as exc:
             errors.append(f"{lid}: {exc}")
             continue
+        if pending is not None and lesson_jobs:
+            pending.extend(lesson_jobs)
         chapter["lessons"].append({"id": lid, "title": raw.get("title"),
                                    "plate": {"no": plate_no, "title": raw.get("title"), "caption": raw.get("caption")},
                                    "stages": stages})
@@ -893,14 +962,17 @@ def _drawn_chapter(spec: Mapping[str, Any], chapter: dict[str, Any], errors: lis
         items = []
         for raw in exam.get("items") or []:
             ident = str(raw.get("id"))
+            item_jobs: list[tuple[Path, Path]] | None = [] if pending is not None and cache is None else None
             try:
                 if "photo" in raw:
-                    image = _toml_photo(raw["photo"], ident, "", photos, images)
+                    image = _toml_photo(raw["photo"], ident, "", photos, images, item_jobs, cache)
                 else:
                     image = {"svg": figures.look_svg(_look(looks, raw.get("look"), ident), "The look to judge")}
             except (Invalid, figures.LookError) as exc:
                 errors.append(f"{ident}: {exc}")
                 continue
+            if pending is not None and item_jobs:
+                pending.extend(item_jobs)
             items.append({**{key: value for key, value in raw.items() if key not in ("look", "photo")}, "image": image})
         chapter["exam"] = {"id": f"{chapter['id']}-exam", "title": exam.get("title"), "issues": exam.get("issues"), "items": items}
 
@@ -915,19 +987,15 @@ def _number_plates(chapter: Mapping[str, Any]) -> None:
         plate["caption"] = plate.get("caption") or lesson["title"]
 
 
-def build(src: Path, out: Path) -> tuple[dict[str, Any], list[str]]:
-    """Read every ``src/chapter-N/`` folder and write ``out/images`` and ``out/manifest.json``.
-
-    Returns ``(manifest, errors)``. Each error names the file row or the id it is about.
-    """
+def _build_chapters(
+    folders: Sequence[Path],
+    images: Path,
+    pending: list[tuple[Path, Path]] | None = None,
+    cache: _PhotoCache | None = None,
+) -> tuple[list[dict[str, Any]], list[str], dict[str, str]]:
     errors: list[str] = []
-    images = out / "images"
-    images.mkdir(parents=True, exist_ok=True)
     rows_by_id: dict[str, str] = {}
-    chapters = []
-    folders = sorted((path for path in src.glob("chapter-*") if path.is_dir()), key=lambda path: path.name)
-    if not folders:
-        return copy.deepcopy(EMPTY), [f"{src}: no chapter-N folders"]
+    chapters: list[dict[str, Any]] = []
     for folder in folders:
         try:
             spec = tomllib.loads((folder / "chapter.toml").read_text(encoding="utf-8"))
@@ -939,10 +1007,47 @@ def build(src: Path, out: Path) -> tuple[dict[str, Any], list[str]]:
         if not isinstance(chapter["id"], str) or not UNIT_RE.match(chapter["id"]) or not isinstance(chapter["no"], int):
             errors.append(f"{folder.name}/chapter.toml: [chapter] needs id like c1 and a whole-number no")
             continue
-        _drawn_chapter(spec, chapter, errors, folder / "photos", images)
-        _read_csv(folder, images, chapter, errors, rows_by_id)
+        _drawn_chapter(spec, chapter, errors, folder / "photos", images, pending, cache)
+        _read_csv(folder, images, chapter, errors, rows_by_id, pending, cache)
         _number_plates(chapter)
         chapters.append(chapter)
+    return chapters, errors, rows_by_id
+
+
+def build(src: Path, out: Path) -> tuple[dict[str, Any], list[str]]:
+    """Read every ``src/chapter-N/`` folder and write ``out/images`` and ``out/manifest.json``.
+
+    Returns ``(manifest, errors)``. Each error names the file row or the id it is about.
+    """
+    images = out / "images"
+    images.mkdir(parents=True, exist_ok=True)
+    folders = sorted((path for path in src.glob("chapter-*") if path.is_dir()), key=lambda path: path.name)
+    if not folders:
+        return copy.deepcopy(EMPTY), [f"{src}: no chapter-N folders"]
+
+    pending: list[tuple[Path, Path]] = []
+    chapters, errors, rows_by_id = _build_chapters(folders, images, pending=pending)
+    if pending:
+        from .practice import encode_look
+
+        sources = list(dict.fromkeys(source for source, _ in pending))
+        results: dict[Path, bytes] = {}
+        bad: dict[Path, Exception] = {}
+        max_workers = min(8, os.cpu_count() or 4)
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            futures = {source: pool.submit(encode_look, source) for source in sources}
+            for source, future in futures.items():
+                try:
+                    results[source] = future.result()
+                except Exception as exc:
+                    bad[source] = exc
+        if bad:
+            chapters, errors, rows_by_id = _build_chapters(folders, images, cache=(results, bad))
+        else:
+            out_map = {out_webp: source for source, out_webp in pending}
+            for out_webp, source in out_map.items():
+                out_webp.write_bytes(results[source])
+
     manifest, problems = validate({"units": chapters}, images)
     private = public = None
     for folder in folders:

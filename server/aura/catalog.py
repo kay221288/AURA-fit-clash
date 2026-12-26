@@ -73,11 +73,20 @@ def dedupe_indices(embeddings: np.ndarray, threshold: float = DEDUPE_THRESHOLD) 
     Greedy: the first image of a duplicate group is kept, later ones dropped.
     Expects L2-normalised rows.
     """
-    kept: list[int] = []
-    for i in range(len(embeddings)):
-        if kept and float(np.max(embeddings[kept] @ embeddings[i])) > threshold:
+    n = len(embeddings)
+    if n == 0:
+        return []
+    kept: list[int] = [0]
+    kept_vecs = np.empty_like(embeddings)
+    kept_vecs[0] = embeddings[0]
+    count = 1
+    for i in range(1, n):
+        row = embeddings[i]
+        if float(np.max(kept_vecs[:count] @ row)) > threshold:
             continue
         kept.append(i)
+        kept_vecs[count] = row
+        count += 1
     return kept
 
 

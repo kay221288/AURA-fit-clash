@@ -273,8 +273,19 @@ function sampleGame() {
   return {
     auraPoints: 95, streak: 3, mirrorToday: true,
     closet: { mood: 'smug', line: 'A streak? I take full credit.' },
-    wardrobe: ['Velvet blazer', 'Silk slip', 'Wool coat', 'Pleated trousers', 'Crimson knit'].map((name, index) => ({
-      id: `w${index}`, name, category: ['outerwear', 'dress', 'outerwear', 'bottom', 'top'][index], color: ['Burgundy', 'Ivory', 'Charcoal', 'Black', 'Crimson'][index], image_url: photo[index % 2], count: index % 3, ai_tidy: index === 0,
+    wardrobe: [
+      ['Velvet blazer', 'outerwear', 'Burgundy'],
+      ['Silk slip', 'dress', 'Ivory'],
+      ['Wool coat', 'outerwear', 'Charcoal'],
+      ['Pleated trousers', 'bottom', 'Black'],
+      ['Crimson knit', 'top', 'Crimson'],
+      ['Leather loafers', 'shoes', 'Espresso'],
+      ['Chelsea boots', 'shoes', 'Black'],
+      ['Silk scarf', 'accessory', 'Ivory'],
+      ['Brass belt', 'accessory', 'Gold'],
+      ['Leather tote', 'accessory', 'Black'],
+    ].map(([name, category, color], index) => ({
+      id: `w${index}`, name, category, color, image_url: photo[index % 2], count: index % 3, ai_tidy: index === 0,
     })),
     outfits: [{ id: 'o0', name: 'Burgundy after hours', pieces: ['w0', 'w3', 'w4'], savedAt: Date.now() }],
     entries,

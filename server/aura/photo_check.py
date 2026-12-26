@@ -7,11 +7,14 @@ file returns ``skipped`` and the entry carries on (an outage never blocks an upl
 
 from __future__ import annotations
 
+import io
 import logging
+import threading
 from dataclasses import dataclass, field
 from typing import Any
 
 log = logging.getLogger(__name__)
+_THREAD_LOCAL = threading.local()
 
 LONG_EDGE = 640
 # Blur: the 99th-percentile Laplacian edge over the photo's own contrast (std), so a dim but
@@ -42,12 +45,43 @@ def _skipped(reason: str) -> SelfieCheck:
     return SelfieCheck("skipped", None, {"reason": reason})
 
 
+def _decode_flag(cv2: Any, data: bytes) -> int:
+    try:
+        from PIL import Image
+
+        with Image.open(io.BytesIO(data)) as probe:
+            if probe.format == "JPEG":
+                long_side = max(probe.size)
+                if long_side >= 8 * LONG_EDGE:
+                    return cv2.IMREAD_REDUCED_COLOR_8
+                if long_side >= 4 * LONG_EDGE:
+                    return cv2.IMREAD_REDUCED_COLOR_4
+                if long_side >= 2 * LONG_EDGE:
+                    return cv2.IMREAD_REDUCED_COLOR_2
+    except Exception:  # noqa: BLE001 - fall back to full decode; imdecode handles/rejects bad bytes
+        pass
+    return cv2.IMREAD_COLOR
+
+
+def _hog_detector(cv2: Any) -> Any:
+    hog = getattr(_THREAD_LOCAL, "hog", None)
+    if hog is None:
+        hog = cv2.HOGDescriptor()
+        hog.setSVMDetector(cv2.HOGDescriptor_getDefaultPeopleDetector())
+        _THREAD_LOCAL.hog = hog
+    return hog
+
+
 def measure(data: bytes) -> dict[str, Any]:
     """The raw metrics for an image; raises on an unreadable file or missing OpenCV."""
     import cv2
     import numpy as np
 
-    image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+    buf = np.frombuffer(data, np.uint8)
+    flag = _decode_flag(cv2, data)
+    image = cv2.imdecode(buf, flag)
+    if image is None and flag != cv2.IMREAD_COLOR:
+        image = cv2.imdecode(buf, cv2.IMREAD_COLOR)
     if image is None:
         raise ValueError("unreadable image")
     height, width = image.shape[:2]
@@ -69,8 +103,7 @@ def measure(data: bytes) -> dict[str, Any]:
     if gray.shape[0] < HOG_MIN_SIZE[0] or gray.shape[1] < HOG_MIN_SIZE[1]:
         return metrics
     try:
-        hog = cv2.HOGDescriptor()
-        hog.setSVMDetector(cv2.HOGDescriptor_getDefaultPeopleDetector())
+        hog = _hog_detector(cv2)
         boxes, _ = hog.detectMultiScale(gray, winStride=(8, 8), padding=(8, 8), scale=1.05)
         tallest = max((int(box[3]) for box in boxes), default=0)
         metrics["person_found"] = len(boxes) > 0

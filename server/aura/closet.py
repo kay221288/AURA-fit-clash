@@ -442,13 +442,11 @@ def weather_stylist(
                 chosen.append(top)
             chosen.append(shoes)
     elif state == "cold":
-        for req in ("outerwear", "top", "bottom"):
+        for req in ("outerwear", "top", "bottom", "shoes"):
             if not pick(req):
                 missing.append(req)
         if not missing:
-            chosen = [outerwear, top, bottom]
-            if shoes:
-                chosen.append(shoes)
+            chosen = [outerwear, top, bottom, shoes]
     else:  # hot
         if dress:
             chosen = [dress]
@@ -456,7 +454,9 @@ def weather_stylist(
             chosen = [top, bottom]
         else:
             missing.append("top or dress" if not top else "bottom")
-        if not missing and shoes:
+        if not shoes:
+            missing.append("shoes")
+        if not missing:
             chosen.append(shoes)
 
     if not missing:
@@ -473,7 +473,7 @@ def weather_stylist(
 
     if "outerwear" in missing:
         clip, line = WEATHER_COPY["missing_coat"]
-    elif "shoes" in missing:
+    elif missing == ["shoes"] or (state == "rain" and "shoes" in missing):
         clip, line = WEATHER_COPY["missing_shoes"]
     else:
         clip, line = WEATHER_COPY["missing_general"]

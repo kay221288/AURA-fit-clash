@@ -250,3 +250,59 @@ def test_challenge_order_featured_that_cannot_be_entered_gets_no_boost():
     chs = [challenge("open", count=1), {**challenge("hero", status="settled", count=2), "featured": True}]
     rows = lobby_state(chs, [], "me", NOW)
     assert [c["id"] for c in challenge_order(chs, rows)] == ["open", "hero"]
+
+
+def _brute_force_matchups(entries, user_id, voted, now, limit=200):
+    from itertools import combinations
+    from aura.matchmaking import _pair_order, _votable
+
+    if limit <= 0:
+        return []
+    now_ms = int(now.timestamp() * 1000)
+    already = set(voted)
+    by_challenge = {}
+    for entry in entries:
+        if _votable(entry, user_id, now_ms):
+            by_challenge.setdefault(entry.get("challenge_id"), []).append(entry)
+    ranked = []
+    for group in by_challenge.values():
+        for left, right in combinations(group, 2):
+            key = pair_key(left["id"], right["id"])
+            if key in already:
+                continue
+            ranked.append((_pair_order(left, right), key, {"left": left["id"], "right": right["id"], "pairKey": key}))
+    ranked.sort(key=lambda row: (row[0], row[1]))
+    return [row[2] for row in ranked[:limit]]
+
+
+def test_build_matchups_zero_or_negative_limit_returns_empty():
+    entries = [entry("a"), entry("b"), entry("c")]
+    assert build_matchups(entries, "me", [], NOW, limit=0) == []
+    assert build_matchups(entries, "me", [], NOW, limit=-5) == []
+
+
+def test_build_matchups_matches_unpruned_brute_force_across_ties_and_random_cases():
+    import random
+
+    rng = random.Random(20261226)
+    for trial in range(15):
+        n = rng.randint(2, 45)
+        entries = [
+            {
+                "id": f"e-{rng.randint(100, 999)}-{i}",
+                "user_id": "me" if i % 11 == 0 else f"u-{i}",
+                "challenge_id": f"c-{rng.randint(0, 2)}",
+                "challenge_status": rng.choice(["open", "voting", "voting", "settled"]),
+                "challenge_ends_at": PAST if i % 13 == 0 else FUTURE,
+                "elo": None if i % 9 == 0 else rng.choice([950, 1000, 1000, 1050, 1200]),
+                "matches": None if i % 7 == 0 else rng.choice([0, 0, 1, 2, 2, 5, 10]),
+            }
+            for i in range(n)
+        ]
+        # Build some already-voted pairs (including pairs right at the cutoff exposure)
+        all_pairs = _brute_force_matchups(entries, "me", [], NOW, limit=10_000)
+        voted = [p["pairKey"] for p in all_pairs if rng.random() < 0.2]
+        for lim in (1, 2, 5, 12, 200):
+            assert build_matchups(entries, "me", voted, NOW, limit=lim) == _brute_force_matchups(
+                entries, "me", voted, NOW, limit=lim
+            ), f"mismatch on trial={trial}, limit={lim}"

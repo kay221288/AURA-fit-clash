@@ -16,9 +16,9 @@ one tested place:
 
 from __future__ import annotations
 
+import heapq
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime
-from itertools import combinations
 from typing import Any
 
 from . import rules
@@ -46,6 +46,26 @@ def _pair_order(left: Mapping[str, Any], right: Mapping[str, Any]) -> tuple[int,
     return exposure, gap
 
 
+class _MaxHeapItem:
+    __slots__ = ("exposure", "gap", "key", "left_id", "right_id")
+
+    def __init__(self, exposure: int, gap: int, key: str, left_id: Any, right_id: Any) -> None:
+        self.exposure = exposure
+        self.gap = gap
+        self.key = key
+        self.left_id = left_id
+        self.right_id = right_id
+
+    def __lt__(self, other: _MaxHeapItem) -> bool:
+        # Reversed comparison so Python's min-heap acts as a bounded max-heap
+        # keeping the `limit` smallest (exposure, gap, key) items.
+        if self.exposure != other.exposure:
+            return self.exposure > other.exposure
+        if self.gap != other.gap:
+            return self.gap > other.gap
+        return self.key > other.key
+
+
 def build_matchups(
     entries: Sequence[Mapping[str, Any]],
     user_id: str,
@@ -58,23 +78,66 @@ def build_matchups(
     Returns ``[{"left": id, "right": id, "pairKey": key}, ...]``. The browser
     takes the first pair the player has not skipped in this session.
     """
+    if limit <= 0:
+        return []
     now_ms = int(now.timestamp() * 1000)
     already = set(voted)
-    by_challenge: dict[str, list[Mapping[str, Any]]] = {}
-    for entry in entries:
+    by_challenge: dict[Any, list[tuple[int, int, int, Any, str]]] = {}
+    for orig_idx, entry in enumerate(entries):
         if _votable(entry, user_id, now_ms):
-            by_challenge.setdefault(entry.get("challenge_id"), []).append(entry)
+            eid = entry["id"]
+            by_challenge.setdefault(entry.get("challenge_id"), []).append(
+                (
+                    entry.get("matches") or 0,
+                    entry.get("elo") or DEFAULT_ELO,
+                    orig_idx,
+                    eid,
+                    str(eid),
+                )
+            )
 
-    ranked: list[tuple[tuple[int, int], str, dict[str, str]]] = []
+    heap: list[_MaxHeapItem] = []
+    full = False
+    cutoff_exposure = 0
     for group in by_challenge.values():
-        for left, right in combinations(group, 2):
-            key = pair_key(left["id"], right["id"])
-            if key in already:
-                continue
-            ranked.append((_pair_order(left, right), key, {"left": left["id"], "right": right["id"], "pairKey": key}))
+        n = len(group)
+        if n < 2:
+            continue
+        group.sort(key=lambda row: (row[0], row[2]))
+        for i in range(n - 1):
+            m_i, elo_i, idx_i, id_i, sid_i = group[i]
+            if full and m_i + group[i + 1][0] > cutoff_exposure:
+                break
+            for j in range(i + 1, n):
+                m_j, elo_j, idx_j, id_j, sid_j = group[j]
+                exposure = m_i + m_j
+                if full and exposure > cutoff_exposure:
+                    break
+                key = f"{sid_i}:{sid_j}" if sid_i <= sid_j else f"{sid_j}:{sid_i}"
+                if key in already:
+                    continue
+                gap = abs(elo_i - elo_j)
+                left_id, right_id = (id_i, id_j) if idx_i < idx_j else (id_j, id_i)
+                if not full:
+                    heapq.heappush(heap, _MaxHeapItem(exposure, gap, key, left_id, right_id))
+                    if len(heap) == limit:
+                        full = True
+                        cutoff_exposure = heap[0].exposure
+                else:
+                    worst = heap[0]
+                    if (
+                        exposure < worst.exposure
+                        or (
+                            exposure == worst.exposure
+                            and (gap < worst.gap or (gap == worst.gap and key < worst.key))
+                        )
+                    ):
+                        heapq.heapreplace(heap, _MaxHeapItem(exposure, gap, key, left_id, right_id))
+                        cutoff_exposure = heap[0].exposure
+
     # The key is a stable tiebreak, so the same data always gives the same order.
-    ranked.sort(key=lambda row: (row[0], row[1]))
-    return [row[2] for row in ranked[:limit]]
+    heap.sort(key=lambda item: (item.exposure, item.gap, item.key))
+    return [{"left": item.left_id, "right": item.right_id, "pairKey": item.key} for item in heap]
 
 
 def leaderboard_order(entries: Sequence[Mapping[str, Any]]) -> list[str]:

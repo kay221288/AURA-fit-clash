@@ -145,6 +145,28 @@ class ClosetRackIdle extends HTMLElement {
     } catch {
       return;
     }
+    this._onContextLost = (event) => {
+      if (!live()) return;
+      event.preventDefault();
+      slot.classList.remove('ready');
+      this._cleanup(false);
+      this._retries = (this._retries || 0) + 1;
+      if (this._retries > 5) return;
+      const delay = 1500 * (2 ** (this._retries - 1));
+      const retry = () => {
+        clearTimeout(this._retryTimer);
+        this._retryTimer = 0;
+        if (!this.isConnected || this._mounted) return;
+        if (document.hidden) {
+          this._onVisible = () => { if (!document.hidden) { document.removeEventListener('visibilitychange', this._onVisible); this._onVisible = null; retry(); } };
+          document.addEventListener('visibilitychange', this._onVisible);
+          return;
+        }
+        this.connectedCallback();
+      };
+      this._retryTimer = setTimeout(retry, delay);
+    };
+    canvas.addEventListener('webglcontextlost', this._onContextLost);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -263,6 +285,8 @@ class ClosetRackIdle extends HTMLElement {
 
       slot.classList.add('ready');
       this._ready = true;
+      const okAt = this._retries || 0;
+      setTimeout(() => { if (live() && (this._retries || 0) === okAt) this._retries = 0; }, 10000);
 
       const mixer = new THREE.AnimationMixer(root);
       for (const clip of gltf.animations || []) {
@@ -371,7 +395,7 @@ class ClosetRackIdle extends HTMLElement {
     });
   }
 
-  disconnectedCallback() {
+  _cleanup(forceLoss = true) {
     this._alive = false;
     this._mount = null;
     cancelAnimationFrame(this._raf);
@@ -385,10 +409,21 @@ class ClosetRackIdle extends HTMLElement {
     for (const m of this._armMats || []) m.dispose();
     this._env?.dispose();
     this._renderer?.dispose();
-    this._renderer?.forceContextLoss(); // browsers cap live WebGL contexts; give this one back
+    if (forceLoss) this._renderer?.forceContextLoss(); // browsers cap live WebGL contexts; give this one back
     this._model = this._scene = this._mixer = this._renderer = this._env = null;
     this._armMats = null;
     this._mounted = false;
+  }
+
+  disconnectedCallback() {
+    clearTimeout(this._retryTimer);
+    this._retryTimer = 0;
+    if (this._onVisible) {
+      document.removeEventListener('visibilitychange', this._onVisible);
+      this._onVisible = null;
+    }
+    this._retries = 0;
+    this._cleanup(true);
   }
 }
 

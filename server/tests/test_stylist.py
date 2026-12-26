@@ -90,7 +90,7 @@ def test_browser_json_is_current():
     )
 
 
-def test_tutorial_lines_are_present_and_pending_voice():
+def test_tutorial_lines_are_present_and_voiced():
     payload = stylist.client_payload()
     expected = {
         "verify_plaque", "verify_rack", "verify_mirror", "verify_submit",
@@ -104,4 +104,4 @@ def test_tutorial_lines_are_present_and_pending_voice():
     assert all(len(bank) >= 1 for bank in payload["tutorial"].values())
     for bank in payload["tutorial"].values():
         for line in bank:
-            assert line in payload["pendingVoice"]
+            assert line not in payload["pendingVoice"]

@@ -178,7 +178,7 @@ img[data-js-dev="in"] { opacity: 1; transform: none; }
 
 /* ---- sheets: backdrop fades, sheet rises (from the bottom edge on phones) ---- */
 .modal-backdrop { animation: fade-in var(--dur-fast) var(--ease-out) both; overscroll-behavior: contain; }
-.form-modal, .summary-modal, .detail-sheet, .diary-modal, .weather-modal, .ranks-modal, .zoom-sheet { animation: sheet-up var(--dur-move) var(--ease-out) both; }
+.form-modal, .summary-modal, .detail-sheet, .diary-modal, .weather-modal, .dress-modal, .ranks-modal, .zoom-sheet { animation: sheet-up var(--dur-move) var(--ease-out) both; }
 .modal-backdrop.is-closing { pointer-events: none; animation: fade-out 180ms var(--ease-out) forwards; }
 .modal-backdrop.is-closing > [role="dialog"] { animation: sheet-down 180ms var(--ease-out) forwards !important; }
 @keyframes sheet-up { from { opacity: 0; transform: translateY(26px) scale(.985); } }

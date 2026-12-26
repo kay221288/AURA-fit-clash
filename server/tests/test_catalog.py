@@ -107,6 +107,20 @@ def test_dedupe_indices_keeps_first():
     far = np.array([0.0, 1.0], dtype=np.float32)
     assert dedupe_indices(np.stack([a, near, far])) == [0, 2]
     assert dedupe_indices(np.zeros((0, 2), dtype=np.float32)) == []
+    assert dedupe_indices(a[None, :]) == [0]
+
+
+def test_dedupe_indices_matches_reference_on_random_vectors():
+    rng = np.random.default_rng(7)
+    emb = cat.normalize_rows(rng.normal(size=(120, 64)).astype(np.float32))
+    for i in range(5, 120, 7):
+        emb[i] = emb[i - 2]
+    expected: list[int] = []
+    for i in range(len(emb)):
+        if expected and float(np.max(emb[expected] @ emb[i])) > cat.DEDUPE_THRESHOLD:
+            continue
+        expected.append(i)
+    assert dedupe_indices(emb) == expected
 
 
 def test_stats_cli(tmp_path, monkeypatch, capsys):
