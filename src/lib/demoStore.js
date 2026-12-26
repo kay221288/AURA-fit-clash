@@ -33,8 +33,7 @@ export function demoStore() {
     today: { earned: 0, votes: 0, voteCap: 15, voteReward: 2, practiceVotes: 0, practiceVoteCap: 3, critiques: 0, critiqueCap: 10, critiqueReward: 1, entries: 0, entryCap: 3, entryReward: 10, streakPaid: false, streakReward: 0 },
     recentRewards: [],
     earn: [
-      { label: 'Finish a lesson', amount: '+10', note: 'once per lesson, 2 new a day after Chapter I' },
-      { label: 'Pass the placement check', amount: '+100', note: 'once, 3 of 3; skips Chapter I' },
+      { label: 'Finish a lesson', amount: '+10', note: 'once per lesson, 1 chapter a day' },
       { label: 'Pass a unit exam', amount: '+40', note: 'once per unit' },
       { label: 'Keep your streak', amount: '+5–35', note: 'a lesson or a mirror photo a day; grows each streak day for a week' },
       { label: "Post today's fit", amount: '+5', note: 'a mirror photo, once a day' },

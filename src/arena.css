@@ -31,7 +31,8 @@ body { font-size: 14px; }
 /* ---------- headers without kickers ---------- */
 .page-header h1 { margin: 0 0 8px; letter-spacing: var(--track-display); }
 .page-header p { font-size: 14px; }
-.form-modal h2, .summary-modal h2 { margin-top: 2px; letter-spacing: var(--track-display); }
+.form-modal h2, .summary-modal h2 { margin-top: 2px; padding-right: 44px; letter-spacing: var(--track-display); }
+.locked-card h2 { padding-right: 0; }
 .modal-intro { margin: -10px 0 18px; }
 .card-meta { display: flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 700; letter-spacing: var(--track-caps); text-transform: uppercase; color: var(--muted); }
 .card-meta.is-theme { color: var(--crimson); }
@@ -281,6 +282,9 @@ body { font-size: 14px; }
 }
 .reward-sources { margin: -4px 0 6px; font-size: 12px; letter-spacing: var(--track-caps); text-transform: uppercase; color: var(--gold-ink); }
 .earn-list strong { font-family: var(--font-ui); font-weight: 700; font-size: 19px; letter-spacing: var(--track-display); }
+.earn-modal { width: min(92vw, 500px); max-height: 86dvh; overflow-y: auto; }
+.earn-modal .earn-list { grid-template-columns: 1fr; gap: 8px; margin-top: 14px; }
+.earn-modal .earn-list li { padding: 11px 14px; }
 
 
 /* ============================ Win celebration ============================ */
@@ -317,6 +321,8 @@ button.aura-meter-side { width: 100%; padding: 4px 0 6px; border: 0; background:
 button.aura-meter-side:hover { background: #ffffff0d; }
 .ranks-modal { width: min(92vw, 380px); padding: 0; border: 0; background: none; box-shadow: none; }
 .ranks-modal .tier-panel { position: static; box-shadow: var(--shadow-3); }
+.ranks-modal .tier-head { padding-right: 42px; }
+.ranks-modal > .modal-close { color: #f8e9e2; }
 
 /* Create a duel: clash length as one row of chips */
 .length-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; border: 0; }

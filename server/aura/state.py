@@ -143,9 +143,8 @@ def entry_number(entry_id: str) -> str:
 def earn_table() -> list[dict[str, str]]:
     """Every way to earn AURA, for the profile page. Numbers come from ``rules``."""
     return [
-        {"label": "Finish a lesson", "amount": f"+{rules.LESSON_REWARD}", "note": f"once per lesson, {rules.LESSONS_PER_DAY} new a day after Chapter I"},
+        {"label": "Finish a lesson", "amount": f"+{rules.LESSON_REWARD}", "note": f"once per lesson, {rules.CHAPTERS_PER_DAY} chapter a day"},
         {"label": "Pass a chapter exam", "amount": f"+{rules.EXAM_REWARD}", "note": "once per chapter; makes you a Judge"},
-        {"label": "Pass the placement check", "amount": f"+{rules.PLACEMENT_REWARD}", "note": "once, 3 of 3; skips Chapter I"},
         {"label": "Keep your streak", "amount": f"+{rules.streak_reward(1)}–{rules.streak_reward(rules.STREAK_MAX_DAYS)}",
          "note": "a lesson or a mirror photo a day; grows each streak day for a week"},
         {"label": "Post today's fit", "amount": f"+{rules.PHOTO_BONUS}", "note": "a mirror photo, once a day"},

@@ -55,7 +55,8 @@ function playTypedAudio(session, stage, { src, cues, fallbackMs, afterMs, onDone
   audio.preload = 'auto';
   session.audio = audio;
 
-  const startedAt = performance.now();
+  let startedAt = performance.now();
+  let pausedAt = 0;
   let ended = false;
   let audioStarted = false;
 
@@ -81,6 +82,15 @@ function playTypedAudio(session, stage, { src, cues, fallbackMs, afterMs, onDone
 
   const tick = () => {
     if (session.stopped || ended) return;
+    if (session.pausedForPortrait) {
+      if (!pausedAt) pausedAt = performance.now();
+      session.raf = requestAnimationFrame(tick);
+      return;
+    }
+    if (pausedAt) {
+      startedAt += performance.now() - pausedAt;
+      pausedAt = 0;
+    }
     const now = audioStarted && !audio.paused && Number.isFinite(audio.currentTime)
       ? audio.currentTime
       : (performance.now() - startedAt) / 1000;

@@ -103,6 +103,7 @@ export const S = {
   lessons: null,       // GET /api/lessons: units, lessons with questions and answers, exams
   lesson: null,        // the lesson being played (src/lib/school.js)
   exam: null,          // the exam being taken
+  learnUnit: null,     // chapter id to scroll back to when exiting a lesson/exam
   calib: null,         // the first-run quiz and placement check (src/views/calibration.js), while open
   tutorialPick: null,  // { round, winner }: a tutorial-clash pick waiting for its comment
 

@@ -269,8 +269,8 @@ function replayGuideFor(root) {
     return wrap(sel, line, beat < steps.length - 1 ? 'Next →' : 'Got it', steps.length);
   }
   if (g.key === 'duel') {
-    const target = has('.clash-open [data-modal="new-challenge"]') ? '.clash-open [data-modal="new-challenge"]' : '.clash-hub-btn';
-    return wrap(target, 'Tap Create a duel to pick a theme, player count, and clash length.');
+    const target = has('#new-challenge-form') ? '#new-challenge-form' : has('.clash-open [data-modal="new-challenge"]') ? '.clash-open [data-modal="new-challenge"]' : '';
+    return target ? wrap(target, 'Pick a theme, player count, and clash length here to start your own clash.') : null;
   }
   if (g.key === 'leaderboard') {
     const board = has('.lb-podium') ? '.lb-podium' : '.lb-list';
@@ -311,7 +311,7 @@ function activeMicroGuide(root) {
     if (actDone('verify') || (S.verifyDiary && !S.challengeId)) return null;
     const verdict = S.closetScan?.verdict;
     if (['scanning', 'verified', 'entered', 'saving-diary', 'diary-saved'].includes(verdict)) return null;
-    if (S.verifyPickOpen) return null; // don't crowd the Clash Picker dialog
+    if (S.verifyPickOpen || S.verifyWardrobeOpen) return null; // don't crowd the Clash Picker or expanded Wardrobe dialog
     if (!S.challengeId && has('.verify-plaque')) {
       return { act: 'verify', point: '.verify-plaque', line: T('verify_plaque'), nextLabel: 'Got it', totalBeats: 1 };
     }
@@ -330,7 +330,9 @@ function activeMicroGuide(root) {
   // 2. Inside Piece Detail modal (Act II — Tidy photo with Clean Fit Coins)
   if (S.modal === 'piece') {
     if (!actDone('tidy') && has('.piece-tidy-btn')) {
-      return { act: 'tidy', point: '.piece-tidy-btn', line: T('coins_tidy'), nextLabel: 'Got it', totalBeats: 1 };
+      const piece = (S.store?.wardrobe || []).find((row) => row.id === S.sheetId);
+      const line = piece?.ai_tidy ? 'Tap Regenerate tidy photo anytime to re-press this piece.' : T('coins_tidy');
+      return { act: 'tidy', point: '.piece-tidy-btn', line, nextLabel: 'Got it', totalBeats: 1 };
     }
     return null;
   }
