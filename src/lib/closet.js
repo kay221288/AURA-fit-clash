@@ -3,15 +3,13 @@
 // through the generated closetLines.json (a server test keeps the two in sync).
 import CLOSET from './closetLines.json';
 
-const ORDER = ['top', 'outerwear', 'dress', 'bottom', 'shoes', 'accessory'];
 const ISSUES = ['empty', 'need_two', 'rack_full', 'no_base', 'dress_and_bottom', 'two_bottoms', 'no_shoes'];
 export const RACK_MAX = CLOSET.max;
 const BLOCKING = new Set(CLOSET.blocking);
 
-// Pieces on the rack, in hanging order (the order the server reports slots in).
+// Pieces on the rack, in exact selection order (matching the order sent to the server).
 export const rackPieces = (ids, wardrobe) => ids
-  .map((id) => wardrobe.find((item) => item.id === id)).filter(Boolean)
-  .sort((a, b) => ORDER.indexOf(String(a.category).toLowerCase()) - ORDER.indexOf(String(b.category).toLowerCase()));
+  .map((id) => wardrobe.find((item) => item.id === id)).filter(Boolean);
 
 export function rackIssues(categories) {
   const cats = {}; categories.forEach((c) => { const key = String(c || '').toLowerCase(); cats[key] = (cats[key] || 0) + 1; });

@@ -2,6 +2,7 @@ import { S, enterOpen } from '../state.js';
 import { e, I, sparkle, plural } from '../lib/ui.js';
 import { challengeSheetBody, ranksPanel } from './challenges.js';
 import { CATEGORIES, MAX_PHOTOS } from '../lib/pieceQueue.js';
+import { garmentCurtain } from './wardrobe.js';
 import { coinIcon, coinShopBody, coinState, coinStrip } from './coins.js';
 import { confetti, howToBody } from './guide.js';
 import { duelDoneBody, duelUnlockBody, tutorialDoneBody, tutorialOn, tutorialPair } from './tutorial.js';
@@ -10,7 +11,11 @@ import { closetSheetBody, heldShot } from './closet.js';
 import { styleDiary } from './profile.js';
 import { weatherStylistCard } from './wardrobe.js';
 import { keptToday } from '../lib/seal.js';
+import { isPhoneCamera } from '../lib/liveMirror.js';
 import { EXPRESSIONS, closet2dTag } from '../lib/closet2d.js';
+
+const MODAL_CAM_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6H9l1.4-2h3.2L15 6h2.5A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.2"/></svg>';
+const MODAL_SAVE_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M4 19h16"/></svg>';
 
 // Creating a duel needs this level (server/aura/rules.py); the database refuses it below that anyway.
 // Today's fit: one mirror photo a day keeps the streak (POST /api/mirror). Any photo counts.
@@ -18,7 +23,15 @@ function dailyFitBody() {
   const streak = S.store.streak || 0; const next = keptToday() ? streak : streak + 1;
   const reward = 5 * Math.min(Math.max(next, 1), 7);
   const gain = keptToday() ? `${I('Check', 16)} Day ${streak} kept` : `${I('Flame', 16)} Day ${next} · +${reward} AURA`;
-  return `<h2 id="daily-fit-title">Today’s fit</h2><form class="form-stack" id="daily-fit-form"><label class="fit-drop mirror-drop"><span class="fit-shot" data-keep aria-hidden="true">${heldShot()}</span><span class="fit-drop-copy"><strong>Mirror photo</strong><small>Head to toe</small></span><input type="file" name="worn_photo" ${S.mirrorShot ? '' : 'required'} accept="image/png,image/jpeg,image/webp"></label><p class="reward-gain daily-gain">${gain}</p><button class="button primary" type="submit">Post ${I('Arrow', 16)}</button></form>`;
+  const phone = isPhoneCamera();
+  const camButtons = phone
+    ? `<label class="button outline mirror-cap-btn">${MODAL_CAM_ICON}<span>Back camera</span><input type="file" accept="image/*" capture="environment" data-mirror-input></label><label class="button outline mirror-cap-btn">${MODAL_CAM_ICON}<span>Front camera</span><input type="file" accept="image/*" capture="user" data-mirror-input></label>`
+    : '';
+  const saveBtn = S.mirrorShot
+    ? `<button type="button" class="button outline mirror-save-btn" data-action="mirror-save">${MODAL_SAVE_ICON}<span>Save photo</span></button>`
+    : '';
+  const row = camButtons || saveBtn ? `<div class="mirror-cam-row">${camButtons}${saveBtn}</div>` : '';
+  return `<h2 id="daily-fit-title">Today’s fit</h2><form class="form-stack" id="daily-fit-form"><label class="fit-drop mirror-drop"><span class="fit-shot" data-keep aria-hidden="true">${heldShot()}</span><span class="fit-drop-copy"><strong>Mirror photo</strong><small>Head to toe · tap for library</small></span><input type="file" name="worn_photo" data-mirror-input ${S.mirrorShot ? '' : 'required'} accept="image/png,image/jpeg,image/webp"></label>${row}<p class="reward-gain daily-gain">${gain}</p><button class="button primary" type="submit">Post ${I('Arrow', 16)}</button></form>`;
 }
 
 // Creating a clash needs the duel level (level 2) and Chapter II (the server refuses otherwise).
@@ -99,13 +112,18 @@ function renderModal() {
     const look = (S.store.entries || []).find((entry) => entry.id === S.sheetId);
     if (!look) return sheet('detail-sheet', 'look-title', '<div class="detail-body"><h2 id="look-title">That look is no longer on the runway.</h2></div>');
     const pieces = (look.pieces || []).slice(0, 4);
-    return sheet('detail-sheet', 'look-title', `<div class="detail-photo grow-target"><div class="cover cover-collage collage-${Math.max(1, pieces.filter((piece) => piece.image_url).length)} cover-sheet">${pieces.filter((piece) => piece.image_url).map((piece) => `<img src="${e(piece.image_url)}" alt="${e(piece.name)}, ${e(piece.category || 'piece')}" loading="lazy" decoding="async">`).join('') || `<span class="cover-poster"><strong>${e(look.outfit)}</strong></span>`}</div></div><div class="detail-body"><span class="detail-eyebrow">${e(look.theme)}</span><h2 id="look-title">${e(look.outfit)}</h2><dl class="detail-facts"><div><dt>Styled by</dt><dd>${e(look.name)}</dd></div><div><dt>Rating</dt><dd>${look.matches >= S.store.rankedMatches ? `${look.elo} points` : `${plural(S.store.rankedMatches - look.matches, 'match', 'matches')} to rank`}</dd></div><div><dt>Pieces</dt><dd>${pieces.map((piece) => e(piece.name)).join(', ') || '—'}</dd></div></dl></div>`);
+    const photo = look.image
+      ? `<img src="${e(look.image)}" alt="${e(look.outfit)}" loading="lazy" decoding="async">`
+      : `<div class="cover cover-collage collage-${Math.max(1, pieces.filter((piece) => piece.image_url).length)} cover-sheet">${pieces.filter((piece) => piece.image_url).map((piece) => `<img src="${e(piece.image_url)}" alt="${e(piece.name)}, ${e(piece.category || 'piece')}" loading="lazy" decoding="async">`).join('') || `<span class="cover-poster"><strong>${e(look.outfit)}</strong></span>`}</div>`;
+    return sheet('detail-sheet', 'look-title', `<div class="detail-photo grow-target">${photo}</div><div class="detail-body"><span class="detail-eyebrow">${e(look.theme)}</span><h2 id="look-title">${e(look.outfit)}</h2><dl class="detail-facts"><div><dt>Styled by</dt><dd>${e(look.name)}</dd></div><div><dt>Rating</dt><dd>${look.matches >= S.store.rankedMatches ? `${look.elo} points` : `${plural(S.store.rankedMatches - look.matches, 'match', 'matches')} to rank`}</dd></div><div><dt>Pieces</dt><dd>${pieces.map((piece) => e(piece.name)).join(', ') || '—'}</dd></div></dl></div>`);
   }
   if (S.modal === 'piece') {
     const item = S.store.wardrobe.find((piece) => piece.id === S.sheetId);
     if (!item) return sheet('detail-sheet', 'piece-title', `<div class="detail-body"><h2 id="piece-title">That piece is no longer in your wardrobe.</h2></div>`);
     const coins = coinState();
     const busy = S.tidyingPieceId === item.id;
+    const revealed = !busy && S.revealedPieceId === item.id;
+    const curtain = busy || revealed ? garmentCurtain(busy) : '';
     const tidyBar = item.image_url
       ? `<div class="piece-tidy-bar">
           <button type="button" class="button ${item.ai_tidy ? 'outline' : 'primary'} piece-tidy-btn" data-action="tidy-piece" data-id="${e(item.id)}" ${busy ? 'disabled' : ''}>
@@ -118,7 +136,7 @@ function renderModal() {
           </div>
         </div>`
       : '';
-    return sheet('detail-sheet', 'piece-title', `<div class="detail-photo grow-target ${e(item.icon)}">${item.image_url ? `<img src="${e(item.image_url)}" alt="${e(item.name)}, ${e(item.category)}" loading="lazy" decoding="async">` : ''}</div><div class="detail-body"><span class="detail-eyebrow">${e(item.category)}${item.ai_tidy ? ' · AI tidy photo' : ''}</span><h2 id="piece-title">${e(item.name)}</h2><dl class="detail-facts"><div><dt>Color</dt><dd>${e(item.color || 'Not set')}</dd></div><div><dt>Worn in</dt><dd>${plural(item.count || 0, 'look')}</dd></div></dl>${tidyBar}</div>`);
+    return sheet('detail-sheet', 'piece-title', `<div class="detail-photo grow-target ${e(item.icon)}">${item.image_url ? `<img src="${e(item.image_url)}" alt="${e(item.name)}, ${e(item.category)}" loading="lazy" decoding="async">` : ''}${curtain}</div><div class="detail-body"><span class="detail-eyebrow">${e(item.category)}</span><h2 id="piece-title">${e(item.name)}</h2><dl class="detail-facts"><div><dt>Color</dt><dd>${e(item.color || 'Not set')}</dd></div><div><dt>Worn in</dt><dd>${plural(item.count || 0, 'look')}</dd></div></dl>${tidyBar}</div>`);
   }
   if (S.modal === 'add-item') return sheet('form-modal', 'add-item-title', `<h2 id="add-item-title">Add to your wardrobe</h2><form class="form-stack ${S.addQueue ? 'has-queue' : ''}" id="add-item-form" ><label class="file-field">Photos<small>One piece per photo, or an outfit selfie: AURA finds each piece. Up to ${MAX_PHOTOS} at a time.</small><input type="file" name="image" multiple accept="image/png,image/jpeg,image/webp"></label><ul class="piece-queue" data-keep aria-label="Pieces to add"></ul><div class="manual-fields"><label>Piece name<input name="name" required maxlength="80" placeholder="e.g. Vintage leather jacket" ${S.addQueue ? 'disabled' : ''}></label><div class="form-row"><label>Category<select name="category" required ${S.addQueue ? 'disabled' : ''}>${CATEGORIES.map((x) => `<option value="${x}" ${S.sheetId === x ? 'selected' : ''}>${x[0].toUpperCase() + x.slice(1)}</option>`).join('')}</select></label><label>Color<input name="color" maxlength="50" placeholder="e.g. Burgundy" ${S.addQueue ? 'disabled' : ''}></label></div></div><div class="tidy-note">${sparkle()}<span>Background cut by remove.bg, names by Google Gemini. Nothing saves until you tap Save.</span></div>${coinStrip()}<button class="button primary" type="submit">Save ${I('Arrow', 16)}</button></form>`);
   if (S.modal === 'new-challenge') {

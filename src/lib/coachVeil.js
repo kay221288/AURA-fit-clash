@@ -37,10 +37,10 @@ function tick() {
   arrow.style.top = `${Math.round(below ? aim.bottom + PAD + 6 : aim.top - PAD - 54)}px`;
 }
 
-function showVeil(nextPoint, line = '') {
+function showVeil(nextPoint, line = '', options = {}) {
   if (!arrow) build();
   pointAt = nextPoint; shown = true;
-  guide?.say?.(line);
+  guide?.say?.(line, options);
   arrow.classList.add('is-on');
   document.documentElement.classList.add('has-coach-veil');
   if (!frame) frame = requestAnimationFrame(tick);

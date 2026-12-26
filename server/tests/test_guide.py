@@ -317,4 +317,40 @@ def test_duel_tutorial_unlocks_at_level_two_and_reads_the_players_duels():
 
 
 def test_attach_adds_tutorial():
-    assert guide.attach(store())["tutorial"]["current"] == "lesson"
+    attached = guide.attach(store())
+    assert attached["tutorial"]["current"] == "lesson"
+    assert attached["tutorial"]["milestones"] == {
+        "lessonDone": False,
+        "examReady": False,
+        "wardrobeReady": False,
+        "clashSettled": False,
+        "clashPending": False,
+        "hasOwnWin": False,
+    }
+
+
+def test_tutorial_milestones_track_lesson_exam_wardrobe_and_settled_clash():
+    school_exam = {
+        "lessonsDone": 1,
+        "units": [{"id": "c1", "lessons": [], "exam": {"id": "c1-exam", "unlocked": True, "ready": True, "passed": False}}],
+    }
+    shaped = store(
+        userId="me",
+        school=school_exam,
+        wardrobe=[{"id": "w1"}],
+        challenges=[{"id": "ch-live", "live": False}, {"id": "ch-old", "live": False}],
+        entries=[
+            {"id": "e-pending", "user_id": "me", "challenge_id": "ch-live", "challenge_status": "open"},
+            {"id": "e-done", "user_id": "me", "challenge_id": "ch-old", "challenge_status": "settled"},
+        ],
+        settledResults=[{"id": "ch-old", "mine": False}],
+    )
+    m = guide.tutorial_milestones(shaped)
+    assert m == {
+        "lessonDone": True,
+        "examReady": True,
+        "wardrobeReady": True,
+        "clashSettled": True,
+        "clashPending": True,
+        "hasOwnWin": False,
+    }

@@ -186,13 +186,13 @@
 
 /* ============================ Tutorial pointer: nothing is dimmed or locked ============================ */
 .coach-arrow:not(.is-on), .coach-arrow[hidden] { display: none; }
-.coach-arrow { position: fixed; z-index: 50; width: 44px; height: 46px; display: grid; place-items: center; filter: drop-shadow(0 0 8px #e8708fb3); animation: coach-bob 1s ease-in-out infinite alternate; pointer-events: none; }
+.coach-arrow { position: fixed; z-index: 70; width: 44px; height: 46px; display: grid; place-items: center; filter: drop-shadow(0 0 8px #e8708fb3); animation: coach-bob 1s ease-in-out infinite alternate; pointer-events: none; }
 .coach-arrow svg { width: 44px; height: 46px; overflow: visible; }
 .coach-arrow.is-up svg { transform: rotate(180deg); }
 @keyframes coach-bob { from { transform: translateY(-6px); } to { transform: translateY(4px); } }
 .has-coach-veil .coach-dock { z-index: 45; }
 /* C.L.O.S.E.T. the guide (lib/coachGuide.js): his rail, himself and the arm that stretches to the target. */
-.coach-guide, .coach-reach { position: fixed; z-index: 50; top: 0; left: 0; pointer-events: none; display: none; }
+.coach-guide, .coach-reach { position: fixed; z-index: 70; top: 0; left: 0; pointer-events: none; display: none; }
 .coach-guide.is-on, .coach-reach.is-on { display: block; }
 /* tap him and he talks back; drag him to park him anywhere on screen */
 .coach-guide::after { content: ''; position: absolute; inset: 16%; border-radius: 50%; pointer-events: auto; cursor: grab; touch-action: none; }
@@ -200,6 +200,9 @@
 .coach-say { position: absolute; bottom: calc(100% - 6px); width: 210px; margin: 0; padding: 10px 14px 12px; border: 2px solid #d9ad52; border-radius: var(--r-md); background: var(--card); color: var(--wall-ink); box-shadow: 0 12px 20px rgba(66, 24, 14, .3); font-size: 14px; font-weight: 600; line-height: 1.35; display: none; }
 .coach-say.is-below { bottom: auto; top: calc(100% - 6px); }
 .coach-say .closet-name { display: block; margin-bottom: 2px; color: #6b4f42; }
+.coach-say-next { display: inline-flex; align-items: center; gap: 4px; margin-top: 8px; padding: 5px 11px; border: 1px solid #d9ad52; border-radius: 999px; background: linear-gradient(180deg, #8e1528, #5c0916); color: #fff6ee; font: 600 12px/1 var(--font-sans); cursor: pointer; pointer-events: auto; }
+.coach-say-next:hover { filter: brightness(1.08); }
+.coach-say-next[hidden] { display: none; }
 .coach-guide.is-saying .coach-say { display: block; }
 /* typed out, a letter at a time */
 @media (prefers-reduced-motion: no-preference) { .closet-line > i { font-style: inherit; animation: closet-type 1ms steps(1) both; animation-delay: calc(var(--c) * 22ms); } }
@@ -208,11 +211,11 @@
 html:has(.closet-called) :is(.coach-guide, .coach-reach, .coach-solid, .coach-arrow, .coach-dock) { visibility: hidden; }
 /* the model draws body and arm on one canvas; the element only keeps his pose */
 .coach-guide.is-solid closet-3d { visibility: hidden; animation: none !important; }
-.coach-solid { position: fixed; z-index: 51; top: 0; left: 0; pointer-events: none; display: none; filter: drop-shadow(0 0 14px rgba(255, 205, 130, .45)) drop-shadow(0 10px 8px rgba(0, 0, 0, .35)); }
+.coach-solid { position: fixed; z-index: 71; top: 0; left: 0; pointer-events: none; display: none; filter: drop-shadow(0 0 14px rgba(255, 205, 130, .45)) drop-shadow(0 10px 8px rgba(0, 0, 0, .35)); }
 .coach-solid.is-on { display: block; }
 .coach-guide :is(closet-3d, closet-2d) { pointer-events: none; filter: drop-shadow(0 0 14px rgba(255, 205, 130, .45)) drop-shadow(0 10px 8px rgba(0, 0, 0, .35)); }
 @media (prefers-reduced-motion: no-preference) { .coach-guide :is(closet-3d, closet-2d) { animation: closet-bob 3s ease-in-out infinite; } }
-.coach-reach { width: 100vw; height: 100vh; z-index: 51; overflow: visible; filter: drop-shadow(0 3px 4px #000a); }
+.coach-reach { width: 100vw; height: 100vh; z-index: 71; overflow: visible; filter: drop-shadow(0 3px 4px #000a); }
 .coach-reach path { fill: none; stroke-linecap: round; }
 .coach-reach .reach-edge { stroke: #6e4a14; stroke-width: 11; }
 .coach-reach .reach-gold { stroke: #c4934f; stroke-width: 8.5; }

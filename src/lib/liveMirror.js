@@ -1,6 +1,8 @@
-// The Clash tab's live mirror: the player's own camera inside the brass frame, and one snapshot held
-// in memory (S.mirrorShot). Nothing is uploaded here; a shot leaves the device only when the player
-// submits it as an entry or as Today's fit.
+// The mirror camera & snapshot state (S.mirrorShot).
+// On phones, mirror capture uses the device's real native Camera app via
+// <input type="file" accept="image/*" capture="environment|user"> for full HDR/sensor quality.
+// On desktop, the Clash mirror can also open a live webcam preview inside the brass frame.
+// Nothing is uploaded here; a shot leaves the device only when the player submits it or saves it locally.
 import { S } from '../state.js';
 
 const LONG_SIDE = 1600;
@@ -11,6 +13,13 @@ let video = null;
 let timer = null;
 let run = 0; // bumps on every close, so a camera or a snapshot that arrives late is dropped
 let redraw = () => {};
+
+// Phones & tablets use the native Camera app (back or front) instead of low-res web video streams.
+export const isPhoneCamera = () => {
+  if (typeof navigator === 'undefined') return false;
+  if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '')) return true;
+  return Boolean(globalThis.matchMedia?.('(pointer: coarse)').matches) && (navigator.maxTouchPoints || 0) > 0;
+};
 
 function closeCamera(state = 'off') {
   run += 1;
@@ -26,7 +35,7 @@ export async function openMirror(render) {
   if (S.mirrorCam === 'starting' || S.mirrorCam === 'live') return;
   closeCamera('starting'); const mine = run; render();
   try {
-    const next = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'user', height: { ideal: 1280 } } });
+    const next = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1920 } } });
     if (mine !== run) { next.getTracks().forEach((track) => track.stop()); return; }
     stream = next; S.mirrorCam = 'live';
     stream.getVideoTracks()[0]?.addEventListener('ended', () => { if (mine === run) { closeCamera('denied'); redraw(); } });
@@ -51,6 +60,51 @@ export function snapMirror(render) {
   }, 1000);
 }
 
+// Store a native-camera or library photo verbatim (no recompression) as the active mirror shot.
+export function setMirrorShot(file) {
+  if (!file) return;
+  closeCamera();
+  if (S.mirrorShotUrl) URL.revokeObjectURL(S.mirrorShotUrl);
+  S.mirrorShot = file;
+  S.mirrorShotUrl = URL.createObjectURL(file);
+}
+
+function shotFilename(file) {
+  const stamp = new Date().toISOString().slice(0, 16).replace('T', '-').replace(':', '');
+  const type = String(file?.type || '').toLowerCase();
+  const ext = type.includes('png') ? 'png' : type.includes('webp') ? 'webp' : type.includes('heic') ? 'heic' : 'jpg';
+  return `aura-fit-${stamp}.${ext}`;
+}
+
+// Save the current mirror photo to the device: uses the native Share Sheet on phones
+// ("Save Image" directly into Photos/Gallery) and falls back to a file download elsewhere.
+export async function saveMirrorShot(file = S.mirrorShot) {
+  if (!file) return 'none';
+  const name = shotFilename(file);
+  const type = file.type || 'image/jpeg';
+  const named = new File([file], name, { type, lastModified: file.lastModified || Date.now() });
+  if (isPhoneCamera() && typeof navigator.share === 'function') {
+    try {
+      if (!navigator.canShare || navigator.canShare({ files: [named] })) {
+        await navigator.share({ files: [named], title: 'AURA Mirror Fit' });
+        return 'shared';
+      }
+    } catch (error) {
+      if (error?.name === 'AbortError') return 'cancelled';
+    }
+  }
+  const url = URL.createObjectURL(named);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.rel = 'noopener';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  return 'saved';
+}
+
 // What the glass shows is what is kept: the frame is cropped to the mirror's shape and flipped the
 // same way as the preview (clash.css).
 function capture(mine, render) {
@@ -68,11 +122,9 @@ function capture(mine, render) {
   ctx.drawImage(video, (width - sw) / 2, (height - sh) / 2, sw, sh, 0, 0, canvas.width, canvas.height);
   canvas.toBlob((blob) => {
     if (mine !== run || !blob) return;
-    clearShot();
-    S.mirrorShot = new File([blob], 'mirror.jpg', { type: 'image/jpeg' });
-    S.mirrorShotUrl = URL.createObjectURL(blob);
-    closeCamera(); render();
-  }, 'image/jpeg', 0.9);
+    setMirrorShot(new File([blob], 'mirror.jpg', { type: 'image/jpeg' }));
+    render();
+  }, 'image/jpeg', 0.95);
 }
 
 export function clearShot() {
@@ -80,14 +132,25 @@ export function clearShot() {
   S.mirrorShot = null; S.mirrorShotUrl = '';
 }
 
-// After every paint: put the video (or the held shot) back in the glass, and switch the camera off as
-// soon as no glass is on the page. The slot is data-keep, so re-renders leave its contents alone.
+// After every paint: put the video (or the held shot) back in the glass, sync .fit-shot previews,
+// and switch the desktop camera off as soon as no glass is on the page.
 export function syncMirror(root) {
+  for (const preview of root.querySelectorAll('.fit-shot')) {
+    const current = preview.querySelector('img')?.getAttribute('src') || '';
+    if (S.mirrorShotUrl) {
+      if (current !== S.mirrorShotUrl) {
+        const img = new Image(); img.src = S.mirrorShotUrl; img.alt = ''; img.setAttribute('data-no-develop', '');
+        preview.replaceChildren(img);
+      }
+    } else if (current) {
+      preview.replaceChildren();
+    }
+  }
   const slot = root.querySelector('[data-mirror]');
   if (!slot) { if (stream || S.mirrorCam !== 'off') closeCamera(); return; }
   if (S.mirrorShot) {
     if (slot.firstElementChild?.getAttribute('src') !== S.mirrorShotUrl) {
-      const img = new Image(); img.src = S.mirrorShotUrl; img.alt = 'Your snapshot'; img.className = 'mirror-shot';
+      const img = new Image(); img.src = S.mirrorShotUrl; img.alt = 'Your snapshot'; img.className = 'mirror-shot'; img.setAttribute('data-no-develop', '');
       slot.replaceChildren(img);
     }
     return;

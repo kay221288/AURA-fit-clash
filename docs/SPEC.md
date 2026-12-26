@@ -13,7 +13,7 @@ voting), this version makes a decision and says where it is enforced. The
 | API server | **Python (FastAPI)** | Data API, image checks, AI calls, matchmaking, themed challenges |
 | Database | Supabase Postgres + Storage | Every game rule, in transactional SQL functions; row level security |
 | Scheduler | pg_cron (in Postgres) | Opening voting and settling challenges every minute |
-| AI | Google Gemini (vision), Marqo-FashionCLIP | Tidy Check, fit verification, theme ideas |
+| AI | Google Gemini (paid Image API `gemini-2.5-flash-image` + Vision), optional Marqo-FashionCLIP | Clean Fit studio garment regeneration, Tidy Check, fit verification, theme ideas |
 
 A rule is written once, in the lowest layer that can enforce it. The browser
 never decides anything a player could tamper with.
@@ -25,18 +25,27 @@ never decides anything a player could tamper with.
 - **Upload limits:** JPEG, PNG or WebP, under 8 MB. The file is checked by
   decoding it, not by its declared type. EXIF data (including GPS) is stripped
   and the photo is rotated upright. *Enforced by* `aura/images.py`.
+- **Clean Fit studio garment regeneration (Paid Gemini API):**
+  - Players can regenerate any messy or wrinkled garment photo into a clean 3:4
+    front-view studio product cutout via the **paid Google Gemini Image API**
+    (`gemini-2.5-flash-image`, automatic fallback to `gemini-3.1-flash-image-preview`,
+    low temperature `0.15` for strict 1:1 garment preservation) followed by border
+    flood-fill alpha transparency extraction (`server/aura/ai/tidy_image.py`).
+  - Cost-gated by **Clean Fit Coins** (`server/aura/coins.py`): 1 free coin per
+    UTC day plus purchasable coin packs via Polar.sh; any API failure refunds the
+    coin automatically.
+  - The player's original photo is preserved in `photo_url` so the Fit
+    Authenticator always verifies mirror selfies against the real garment.
 - **Tidy Check flow:**
   1. Gemini decides: is it clothing? Is it messy? Which category?
   2. Not clothing → rejected, nothing saved.
   3. Clean → the player's photo is kept.
-  4. Messy → the closest clean catalog image *in the chosen category* replaces
-     it, if the FashionCLIP cosine similarity is ≥ 0.80. Otherwise the photo is
-     kept and flagged, with the reason shown to the player.
-- **Catalog:** 500–1,000 clean PNGs supplied by Teammate 1, embedded offline
-  (`aura-catalog build`). At runtime only a small ONNX image encoder is needed.
-- **Fallbacks:** without Gemini the check is skipped; without the catalog a
-  messy photo is flagged, not swapped. An upload is never lost because an AI
-  service is unavailable.
+  4. Messy → the player's photo is kept and flagged (or offered an optional
+     FashionCLIP catalog suggestion at cosine ≥ 0.80), and can be regenerated into
+     a studio cutout with 1 Clean Fit Coin via the paid Gemini Image API.
+- **Fallbacks:** without Gemini the check is skipped and uploads keep the local
+  cutout; without the optional catalog a messy photo is flagged. An upload is
+  never lost because an AI service is unavailable.
 
 ## 2. Outfits and fit verification
 

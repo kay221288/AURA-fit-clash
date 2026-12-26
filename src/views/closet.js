@@ -10,7 +10,7 @@ import { dayPanel } from '../lib/closetDay.js';
 import { muteButton } from '../lib/closetVoice.js';
 import { voiceSupported } from '../lib/closetVoiceCmd.js';
 import { FILTERS, found, matches } from './wardrobe.js';
-import { currentStep, duelStep, duelTutorialOn, tutorialOn } from './tutorial.js';
+import { isGuiding } from './tutorial.js';
 
 const SLOTS = RACK_MAX;
 // Rack tags must fit a phone-width slot at 11px.
@@ -96,7 +96,7 @@ export const closetCallPopover = () => {
 export function closetCalled() {
   // Never duplicate C.L.O.S.E.T. while a tutorial guide step or a modal sheet is on screen. A
   // tutorial saved as "on" with no step to show has no guide, so he must still come when called.
-  const guiding = (tutorialOn() && currentStep()) || (duelTutorialOn() && duelStep());
+  const guiding = isGuiding();
   if (!S.closetCalled) { S.closetSaid = ''; S.closetHome = null; } else if (S.closetHome == null) S.closetHome = S.view === 'Wardrobe' ? ' is-on-wardrobe' : '';
   if (guiding || S.modal) {
     return '<div class="closet-summon"><span class="closet-said" role="status"></span></div>';
@@ -137,7 +137,7 @@ export function closetPicker() {
 export const rackReady = () => !rackBlocked(rackPieces(S.rack, S.store.wardrobe || []).map((p) => p.category));
 
 // A snapshot from the Clash mirror stands in for a chosen file until the player picks another.
-export const heldShot = () => (S.mirrorShot ? `<img src="${e(S.mirrorShotUrl)}" alt="">` : '');
+export const heldShot = () => (S.mirrorShot ? `<img src="${e(S.mirrorShotUrl)}" alt="" data-no-develop>` : '');
 
 // The mirror drop and the submit stay locked until the rack is a whole outfit.
 export function closetForm(challengeId) {

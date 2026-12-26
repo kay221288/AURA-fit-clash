@@ -4,7 +4,7 @@ import { entriesById } from './battle.js';
 
 const RIBBON_ICON = '<svg class="icon lb-standing-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="9" r="5.5"/><path d="m8.8 13.8-1.3 7.2 4.5-2.4 4.5 2.4-1.3-7.2"/></svg>';
 
-function fmtElo(value) {
+function fmtRating(value) {
   const n = Number(value);
   return Number.isFinite(n) ? n.toLocaleString('en-US') : '—';
 }
@@ -20,15 +20,14 @@ function deltaHtml(entry) {
 function podiumCard(entry, rank) {
   const num = String(rank).padStart(2, '0');
   return `<article class="lb-podium-card is-rank-${rank}" id="look-${e(entry.id)}">
-    <button class="card-hit" data-modal="look" data-id="${e(entry.id)}" data-cursor="VIEW" aria-label="View ${e(entry.outfit)} by ${e(entry.name)}"></button>
+    <button class="card-hit" data-modal="look" data-id="${e(entry.id)}" data-cursor="VIEW" aria-label="View ${e(entry.name)}'s look"></button>
     <span class="lb-medal is-rank-${rank}" aria-label="Rank ${rank}"><b>${num}</b></span>
     <div class="lb-arch">${avatar(entry.image, entry.name)}</div>
     <div class="lb-podium-info">
       <strong>${e(entry.name)}</strong>
-      <small>${e(entry.outfit)} · ${e(entry.theme)}</small>
       <div class="lb-podium-score">
-        <b>${fmtElo(entry.elo)}</b>
-        <span>ELO</span>
+        <b>${fmtRating(entry.elo)}</b>
+        <span>Rating</span>
         ${deltaHtml(entry)}
       </div>
     </div>
@@ -44,14 +43,14 @@ function standingBar(allRows, rankedMatches) {
   const profile = S.store?.profile || {};
   const displayName = mine?.name || profile.display_name || S.user?.user_metadata?.display_name || 'You';
   const thumb = mine ? avatar(mine.image, displayName) : avatar(profile.avatar_url, displayName);
-  const subtitle = mine ? `${mine.outfit} · ${mine.theme}` : 'Enter a clash to claim your rank';
+  const subtitle = mine ? '' : 'Enter a clash to rank';
   const progress = mine && mine.matches < rankedMatches
-    ? `<span class="lb-progress-pill is-dark">${mine.matches}/${rankedMatches} matches · ${rankedMatches - mine.matches} to rank</span>`
+    ? `<span class="lb-progress-pill is-dark">${mine.matches}/${rankedMatches}</span>`
     : '';
-  const rankText = myPlace ? `Rank #${myPlace}` : mine ? 'Unranked' : 'Not ranked';
-  const eloText = mine ? `${fmtElo(mine.elo)} ELO` : '';
+  const rankText = myPlace ? `#${myPlace}` : 'Unranked';
+  const ratingText = mine ? `${fmtRating(mine.elo)} Rating` : '';
 
-  const youLabel = displayName && displayName.toLowerCase() !== 'you' ? `You (${e(displayName)})` : 'You';
+  const youLabel = displayName && displayName.toLowerCase() !== 'you' ? `You · ${e(displayName)}` : 'You';
 
   return `<aside class="lb-standing" aria-label="Your standing">
     <div class="lb-standing-label">${RIBBON_ICON}<span>Your Standing</span></div>
@@ -59,23 +58,22 @@ function standingBar(allRows, rankedMatches) {
       <div class="lb-standing-avatar">${thumb}</div>
       <div class="lb-standing-copy">
         <strong>${youLabel}</strong>
-        <small>${e(subtitle)}</small>
+        ${subtitle ? `<small>${e(subtitle)}</small>` : ''}
       </div>
     </div>
     <div class="lb-standing-stats">
       <span class="lb-standing-rank">${e(rankText)}</span>
-      ${eloText ? `<span class="lb-standing-elo">${e(eloText)}</span>` : ''}
+      ${ratingText ? `<span class="lb-standing-elo">${e(ratingText)}</span>` : ''}
       ${progress}
     </div>
-    <button type="button" class="lb-standing-cta" data-view="Battle">Challenge Rival ${I('Arrow', 15)}</button>
+    <button type="button" class="lb-standing-cta" data-view="Battle">Enter Clash ${I('Arrow', 14)}</button>
   </aside>`;
 }
 
 // Ranking order comes from the server (server/aura/matchmaking.py).
 function leaderboardPage() {
-  const themes = ['All themes', ...(S.store.leaderboardThemes || [])];
   const rankedMatches = S.store.rankedMatches || 5;
-  const rows = entriesById(S.store.leaderboard).filter((entry) => S.filter === 'All themes' || entry.theme === S.filter);
+  const rows = entriesById(S.store.leaderboard);
 
   const rankedEntries = rows.filter((entry) => entry.matches >= rankedMatches);
   const top3 = rankedEntries.slice(0, 3);
@@ -92,20 +90,19 @@ function leaderboardPage() {
   ].filter(Boolean);
 
   let nextRank = top3.length;
-  const listHtml = listRows.map((entry, index) => {
+  const listHtml = listRows.map((entry) => {
     const ranked = entry.matches >= rankedMatches;
     if (ranked) nextRank += 1;
     const rankNum = ranked ? String(nextRank).padStart(2, '0') : '—';
     const rightCell = ranked
-      ? `<div class="lb-row-stat"><div class="lb-row-elo"><strong>${fmtElo(entry.elo)}</strong><small>ELO</small></div>${deltaHtml(entry)}</div>`
+      ? `<div class="lb-row-stat"><div class="lb-row-elo"><strong>${fmtRating(entry.elo)}</strong><small>Rating</small></div>${deltaHtml(entry)}</div>`
       : `<span class="lb-progress-pill">${entry.matches}/${rankedMatches} matches · ${rankedMatches - entry.matches} to rank</span>`;
     return `<article class="leader-row lb-row" id="look-${e(entry.id)}">
-      <button class="card-hit" data-modal="look" data-id="${e(entry.id)}" data-cursor="VIEW" aria-label="View ${e(entry.outfit)} by ${e(entry.name)}"></button>
+      <button class="card-hit" data-modal="look" data-id="${e(entry.id)}" data-cursor="VIEW" aria-label="View ${e(entry.name)}'s look"></button>
       <span class="rank-number lb-row-rank">${rankNum}</span>
       <div class="leader-avatar lb-row-avatar" data-grow>${avatar(entry.image, entry.name)}</div>
       <div class="leader-details lb-row-details">
         <strong>${e(entry.name)}</strong>
-        <small>${e(entry.outfit)} · ${e(entry.theme)}</small>
       </div>
       ${rightCell}
     </article>`;
@@ -113,9 +110,10 @@ function leaderboardPage() {
 
   return `<div class="page leaderboard-page">
     <header class="lb-head">
-      <h1 class="lb-title">Leaderboard</h1>
+      <button type="button" class="lb-back-btn" data-view="Battle" aria-label="Back to Clash">← <span>Clash</span></button>
+      <div class="room-board lb-board"><h1>Leaderboard</h1></div>
+      <span class="lb-head-spacer" aria-hidden="true"></span>
     </header>
-    <div class="filter-pills leaderboard-filter lb-filters">${themes.map((theme) => `<button class="${S.filter === theme ? 'chosen' : ''}" data-filter="${e(theme)}" aria-pressed="${S.filter === theme}">${e(theme)}</button>`).join('')}<span class="chip-ink" aria-hidden="true"></span></div>
     ${podiumOrder.length ? `<section class="lb-podium" aria-label="Top three looks">${podiumOrder.map(({ entry, rank }) => podiumCard(entry, rank)).join('')}</section>` : ''}
     <section class="leaderboard-list lb-list" aria-label="Ranked looks">
       ${listHtml || (!podiumOrder.length ? `<div class="empty-state">${sparkle()}<strong>No looks ranked yet.</strong><span>Join a challenge to make the board.</span></div>` : '')}

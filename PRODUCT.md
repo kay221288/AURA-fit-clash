@@ -21,7 +21,7 @@ Style as a game you play with real people: duels, votes, levels and streaks. Vot
 - A first-run tutorial teaches the loop: add a piece, build a look, vote in a practice clash, enter a challenge.
 
 ## Capabilities and Constraints
-- **Wardrobe and Tidy Check:** photos are validated, EXIF is stripped, and messy photos may be swapped for a clean catalog image (Gemini + FashionCLIP). The AI is optional; an outage never blocks an upload.
+- **Wardrobe & Clean Fit AI Regeneration:** photos are validated, EXIF is stripped, and players can regenerate messy garment photos into clean 3:4 studio cutouts via the **paid Google Gemini Image API** (`gemini-2.5-flash-image`, 1 Clean Fit Coin per garment — 1 free daily + paid packs, auto-refunded on failure), while keeping the original photo for Fit-Check (with optional FashionCLIP catalog suggestions). The AI is optional; an outage never blocks an upload.
 - **Fair entries:** an entry needs a worn photo, which is checked against the chosen pieces. Only a clear AI "fail" rejects an entry.
 - **Voting:** Elo-rated duels. Voting is free, and critique tags pay small AURA rewards.
 - **Duels:** creating one needs level 3. Themed challenges are generated weekly.

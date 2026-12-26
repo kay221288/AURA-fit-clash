@@ -3,13 +3,25 @@
 import { S } from '../state.js';
 import { e, I } from '../lib/ui.js';
 import { RACK_MAX, rackBlocked, rackPieces } from '../lib/closet.js';
+import { isPhoneCamera } from '../lib/liveMirror.js';
 import { FILTERS, found, matches } from './wardrobe.js';
+
+const VERIFY_CAM_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6H9l1.4-2h3.2L15 6h2.5A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.2"/></svg>';
+const VERIFY_SAVE_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M4 19h16"/></svg>';
 
 const CAMERA_HANGER_ICON = `<svg class="verify-mirror-icon" viewBox="0 0 48 36" width="44" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
   <path d="M27 8.5a3.2 3.2 0 1 1 5.4 2.3l-1.8 1.5 9.8 6.8a1.4 1.4 0 0 1-.8 2.5H27"/>
   <rect x="4" y="12" width="24" height="18" rx="3.2" fill="#efe6de"/>
   <path d="M10 12l2-3.5h8L22 12"/>
   <circle cx="16" cy="21" r="4.6"/>
+</svg>`;
+
+const EXPAND_ICON = `<svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path d="M11.5 2.5h4v4M15.5 2.5l-5 5M6.5 15.5h-4v-4M2.5 15.5l5-5"/>
+</svg>`;
+
+const SHRINK_ICON = `<svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path d="M10.5 7.5h4v-4M10.5 7.5l5-5M7.5 10.5h-4v4M7.5 10.5l-5 5"/>
 </svg>`;
 
 function openEnterableClashes() {
@@ -136,10 +148,24 @@ function verifyClashPickerModal() {
 
 export function verifyPage(challenge) {
   const theme = themeLabel(challenge);
-  const heldShot = S.mirrorShot ? `<img src="${e(S.mirrorShotUrl)}" alt="">` : '';
+  const heldShot = S.mirrorShot ? `<img src="${e(S.mirrorShotUrl)}" alt="" data-no-develop>` : '';
   const chips = FILTERS.map((name) => `<button type="button" class="verify-chip ${S.rackCat === name ? 'chosen' : ''}" data-action="rack-filter" data-id="${e(name)}" aria-pressed="${S.rackCat === name}">${e(name)}</button>`).join('');
+  const expanded = Boolean(S.verifyWardrobeOpen);
+  const phone = isPhoneCamera();
+  const saveBtn = S.mirrorShot
+    ? `<button type="button" class="verify-cam-btn is-save" data-action="mirror-save" aria-label="Save mirror photo">${VERIFY_SAVE_ICON}<span>Save</span></button>`
+    : '';
+  const camTools = phone
+    ? `<div class="verify-mirror-tools" role="group" aria-label="Mirror camera options">
+        <label class="verify-cam-btn is-primary" aria-label="Take mirror photo with back camera">${VERIFY_CAM_ICON}<span>Back</span><input type="file" accept="image/*" capture="environment" data-mirror-input></label>
+        <label class="verify-cam-btn" aria-label="Take mirror photo with front camera">${VERIFY_CAM_ICON}<span>Front</span><input type="file" accept="image/*" capture="user" data-mirror-input></label>
+        ${saveBtn}
+      </div>`
+    : saveBtn
+      ? `<div class="verify-mirror-tools">${saveBtn}</div>`
+      : '';
 
-  return `<section class="verify-room" aria-label="Outfit Verification">
+  return `<section class="verify-room${expanded ? ' has-wardrobe-window' : ''}" aria-label="Outfit Verification">
     <header class="verify-header">
       <button type="button" class="verify-plaque ${theme ? '' : 'is-empty'}" data-action="verify-pick-clash" aria-label="${theme ? `Theme: ${e(theme)}. Click to change clash` : 'Choose a clash to enter'}">
         <span class="verify-plaque-title" id="verify-theme-title">${e(theme || 'Choose a Clash ▾')}</span>
@@ -154,17 +180,22 @@ export function verifyPage(challenge) {
         </div>
 
         <div class="verify-mirror-area">
-          <label class="verify-mirror closet-mirror" aria-label="Upload mirror selfie, head to toe">
+          <label class="verify-mirror closet-mirror" aria-label="Choose mirror selfie from photos">
             <img class="verify-mirror-img" src="/room/verify-mirror.webp" alt="" aria-hidden="true" draggable="false" data-no-develop>
             <span class="fit-shot" data-keep aria-hidden="true">${heldShot}</span>
-            <input type="file" name="worn_photo" ${S.mirrorShot ? '' : 'required'} accept="image/png,image/jpeg,image/webp">
+            <input type="file" name="worn_photo" data-mirror-input ${S.mirrorShot ? '' : 'required'} accept="image/png,image/jpeg,image/webp">
           </label>
+          ${camTools}
         </div>
 
         <div class="verify-wardrobe-area">
-          <div class="verify-wardrobe">
+          ${expanded ? '<div class="verify-wardrobe-scrim" data-action="verify-wardrobe-expand" aria-hidden="true"></div>' : ''}
+          <div class="verify-wardrobe${expanded ? ' is-window' : ''}" ${expanded ? 'role="dialog" aria-modal="true" aria-label="My Wardrobe"' : ''}>
             <div class="verify-w-head">
-              <h2>My Wardrobe</h2>
+              <div class="verify-w-title-wrap">
+                <h2>My Wardrobe</h2>
+                <span class="verify-rack-count" data-verify-rack-count>${S.rack.length}/${RACK_MAX} on rack</span>
+              </div>
               <div class="verify-head-tools">
                 <label class="verify-search">
                   ${I('Search', 14)}
@@ -172,11 +203,15 @@ export function verifyPage(challenge) {
                   <input id="rack-search" type="search" placeholder="Search your wardrobe..." value="${e(S.rackQuery)}" autocomplete="off">
                 </label>
                 <button type="button" class="verify-search-toggle" data-action="verify-search-toggle" aria-label="Search wardrobe">${I('Search', 15)}</button>
+                <button type="button" class="verify-expand-toggle" data-action="verify-wardrobe-expand" aria-label="${expanded ? 'Shrink wardrobe panel' : 'Enlarge wardrobe into window'}" title="${expanded ? 'Shrink' : 'Enlarge'}" aria-pressed="${expanded}">${expanded ? SHRINK_ICON : EXPAND_ICON}</button>
               </div>
             </div>
             <div class="verify-w-toolbar">
               <div class="verify-chips" role="group" aria-label="Filter by category">${chips}</div>
-              <button type="button" class="verify-add-piece" data-action="closet-add">+ Add a piece</button>
+              <div class="verify-w-actions">
+                <button type="button" class="verify-back-wardrobe" data-action="verify-close" aria-label="Back to Wardrobe">${I('Wardrobe', 12)} Wardrobe</button>
+                <button type="button" class="verify-add-piece" data-action="closet-add">+ Add a piece</button>
+              </div>
             </div>
             ${verifyPicker()}
           </div>

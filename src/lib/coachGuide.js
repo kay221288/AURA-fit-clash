@@ -1,6 +1,6 @@
 // C.L.O.S.E.T. as the tutorial's guide: he flies to a spot beside whatever the player has
 // to use, and his arm stretches out from the shoulder until the finger is on it.
-import { canCloset3D, modelReady } from './closet3d.js';
+import { canCloset3D, expectingModel, modelReady, preloadCloset3D } from './closet3d.js';
 import { EXPRESSIONS } from './closet2d.js';
 
 const PAD = 8;
@@ -67,13 +67,20 @@ function spotFor(aim, size, low, near) { // near: the model flies closer, so its
 
 // drawn: the 2D body under the same arm. gasp: he arrives shocked, then points.
 export function createGuide({ drawn = !canCloset3D(), gasp = false } = {}) {
+  if (!drawn) preloadCloset3D();
   const rider = make('div', 'coach-guide');
   const bot = document.createElement(drawn ? 'closet-2d' : 'closet-3d');
   if (drawn) bot.setAttribute('name', EXPRESSIONS.guide);
   else { bot.setAttribute('mood', 'ready'); bot.setAttribute('data-who', 'coach'); bot.setAttribute('reach', ''); }
   const face = (name) => { if (bot.getAttribute('name') !== name) bot.setAttribute('name', name); };
-  const talk = make('p', 'coach-say');
-  talk.innerHTML = '<span class="closet-name">C.L.O.S.E.T.</span> <span class="closet-line"></span>';
+  const talk = make('div', 'coach-say');
+  talk.innerHTML = '<span class="closet-name">C.L.O.S.E.T.</span> <span class="closet-line"></span><button type="button" class="coach-say-next" hidden></button>';
+  let nextCb = null;
+  const nextBtn = talk.querySelector('.coach-say-next');
+  nextBtn.addEventListener('click', (event) => {
+    event.stopPropagation();
+    nextCb?.();
+  });
   rider.append(bot, talk);
   // tap him to poke; drag him to park him anywhere on screen while his arm still points at the target
   let drag = null; let pinned = null;
@@ -82,6 +89,7 @@ export function createGuide({ drawn = !canCloset3D(), gasp = false } = {}) {
     return { x: Math.max(4, Math.min(window.innerWidth - size - 4, x)), y: Math.max(4, Math.min(window.innerHeight - size - 4, y)) };
   };
   rider.addEventListener('pointerdown', (event) => {
+    if (event.target.closest?.('.coach-say-next')) return;
     event.preventDefault();
     const cur = at || { x: 0, y: 0 };
     drag = { id: event.pointerId, startX: event.clientX, startY: event.clientY, originX: cur.x, originY: cur.y, moved: false };
@@ -115,7 +123,11 @@ export function createGuide({ drawn = !canCloset3D(), gasp = false } = {}) {
   const vel = { x: 0, y: 0 }; let landed = -1e9; let flying = false; // the model's flight
   let born = 0; let at = null; let goal = null; let stretch = 0; let then = 0; let nudged = -1e9; let tapped = -1e9; let settled = false; let shown = false;
 
-  const show = (on) => { shown = on; for (const node of [rider, arm, solid]) node.classList.toggle('is-on', on); };
+  const show = (on) => {
+    shown = on;
+    rider.classList.toggle('is-on', on);
+    if (!on) { arm.classList.remove('is-on'); solid.classList.remove('is-on'); }
+  };
 
   function follow(aim, low) {
     if (!aim) { leave(); return; }
@@ -123,10 +135,11 @@ export function createGuide({ drawn = !canCloset3D(), gasp = false } = {}) {
     const calm = still(); const w = window.innerWidth;
     const size = w < 700 ? 108 : 132;
     const model = !drawn && modelReady();
+    const waitingForModel = !drawn && !model && expectingModel();
     rider.classList.toggle('is-solid', model);
     const spot = pinned
       ? { ...clampPos(pinned.x, pinned.y), tx: aim.left + aim.width / 2, ty: aim.top + aim.height / 2 }
-      : spotFor(aim, size, low, model);
+      : spotFor(aim, size, low, model || waitingForModel);
     if (goal && Math.hypot(spot.tx - goal.tx, spot.ty - goal.ty) > 60) stretch = calm ? 1 : Math.min(stretch, 0.15); // a new thing to point at
     goal = spot;
     if (!shown) { // he flies up from the lower right
@@ -135,7 +148,8 @@ export function createGuide({ drawn = !canCloset3D(), gasp = false } = {}) {
       vel.x = calm ? 0 : -520; vel.y = 0; flying = !calm; // thrown sideways, so he comes in on an arc
     }
     const gasping = drawn && gasp && !calm && now - born < GASP;
-    arm.classList.toggle('is-on', !gasping && !model);
+    // Never flash the 2D SVG hand while the 3D GLB model is still loading.
+    arm.classList.toggle('is-on', !gasping && !model && !waitingForModel);
     solid.classList.toggle('is-on', model);
     if (model && !calm) { // a weighted spring: he overshoots once and settles
       for (let left = dt; left > 0; left -= 0.008) {
@@ -150,7 +164,7 @@ export function createGuide({ drawn = !canCloset3D(), gasp = false } = {}) {
       at.x += (spot.x - at.x) * k; at.y += (spot.y - at.y) * k;
     }
     const arrived = Math.hypot(spot.x - at.x, spot.y - at.y) < 26;
-    if (gasping) stretch = 0;
+    if (gasping || waitingForModel) stretch = 0;
     else if (arrived) {
       if (model && !calm && stretch === 0) { coiled ||= now; } // winds up first
       if (!model || calm || stretch > 0 || (coiled && now - coiled > WIND)) { stretch = calm ? 1 : Math.min(1, stretch + dt * (model ? 1.9 : 2.1)); coiled = 0; }
@@ -216,12 +230,20 @@ export function createGuide({ drawn = !canCloset3D(), gasp = false } = {}) {
     ink.clearRect(0, 0, pw, ph); ink.drawImage(shot.source, 0, shot.top, pw, ph, 0, 0, pw, ph);
   }
 
-  const say = (line) => {
+  const say = (line, { nextLabel = '', onNext = null } = {}) => {
     const slot = talk.querySelector('.closet-line');
     if (slot) slot.textContent = line || '';
+    nextCb = onNext;
+    if (nextLabel && onNext) {
+      nextBtn.textContent = nextLabel;
+      nextBtn.hidden = false;
+    } else {
+      nextBtn.hidden = true;
+      nextBtn.textContent = '';
+    }
     rider.classList.toggle('is-saying', Boolean(line));
   };
-  function leave() { if (shown) show(false); rider.classList.remove('is-saying', 'is-dragging'); goal = null; settled = false; coiled = 0; drag = null; pinned = null; }
+  function leave() { if (shown) show(false); rider.classList.remove('is-saying', 'is-dragging'); nextCb = null; nextBtn.hidden = true; goal = null; settled = false; coiled = 0; drag = null; pinned = null; }
   return { follow, leave, say };
 }
 

@@ -49,10 +49,12 @@ export function releasePiece(id) {
 
 const categoryOptions = (chosen) => CATEGORIES.map((c) => `<option value="${c}" ${c === chosen ? 'selected' : ''}>${c[0].toUpperCase() + c.slice(1)}</option>`).join('');
 
+const CURTAIN_HTML = '<span class="garment-curtain" aria-hidden="true"><span class="garment-curtain-rod"></span><span class="garment-curtain-panel curtain-left"></span><span class="garment-curtain-panel curtain-right"></span><span class="garment-curtain-valance"></span></span>';
+
 function rowHtml(id, url, guess, fallbackCategory) {
   const category = CATEGORIES.includes(guess.category) ? guess.category : fallbackCategory;
   return `<li class="queue-row" data-piece="${id}">
-    <button type="button" class="queue-thumb is-working" aria-pressed="false" aria-label="Show the original photo" disabled><img src="${url}" alt=""><span class="cutout-shimmer" aria-hidden="true"></span></button>
+    <button type="button" class="queue-thumb is-working" aria-pressed="false" aria-label="Show the original photo" disabled><img src="${url}" alt="">${CURTAIN_HTML}</button>
     <div class="queue-fields">
       <label class="queue-keep"><input type="checkbox" checked> Save this piece</label>
       <input name="piece_name" required maxlength="80" placeholder="Piece name" aria-label="Piece name" value="${e(guess.name || '')}">
@@ -149,7 +151,7 @@ async function addPhoto(file, list, { detect, remote, aiTidy, fallbackCategory }
   const holder = document.createElement('li');
   holder.className = 'queue-row is-finding';
   const preview = URL.createObjectURL(file);
-  holder.innerHTML = `<span class="queue-thumb is-working"><img src="${preview}" alt=""><span class="cutout-shimmer" aria-hidden="true"></span></span><small class="queue-status" role="status">Finding the pieces in this photo…</small>`;
+  holder.innerHTML = `<span class="queue-thumb is-working"><img src="${preview}" alt="">${CURTAIN_HTML}</span><small class="queue-status" role="status">Finding the pieces in this photo…</small>`;
   list.append(holder);
   let guesses = [];
   const status = holder.querySelector('.queue-status');

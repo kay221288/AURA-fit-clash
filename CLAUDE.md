@@ -17,7 +17,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   - `aura-catalog build|export-onnx|search|stats`
 - Supabase: the repo is linked to project `frtkzjjhbwjwldkbrvyn`, which is production with real users. Use `supabase db query --remote --read-only "..."` to inspect it. Ask before `supabase db push` or any write.
 
-Config lives in `.env.local`, which both Vite and `server/aura/config.py` read. The `/about` landing page and the Forgot password link are hidden unless `VITE_LANDING=1` and `VITE_PASSWORD_RESET=1` are set (both are read at build time, so rebuild after changing them). `VITE_*` values reach the browser. `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY` and `AURA_JOB_SECRET` are server-only and must never get a `VITE_` prefix.
+Config lives in `.env.local`, which both Vite and `server/aura/config.py` read. The `/about` landing page and the Forgot password link are hidden unless `VITE_LANDING=1` and `VITE_PASSWORD_RESET=1` are set (both are read at build time, so rebuild after changing them). `VITE_*` values reach the browser. `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `GEMINI_TIDY_API_KEY` and `AURA_JOB_SECRET` are server-only and must never get a `VITE_` prefix.
 
 ## Architecture
 
@@ -41,7 +41,8 @@ The data flow:
 - `stabilizeImages` in `app.js` reuses the previous signed URL for an unchanged path. Keep it, or images flicker on every refresh.
 
 **AI is optional everywhere.**
-- `tidy.py` and `verify.py` degrade to "skipped" when Gemini is off or over quota, and to "flagged" when the FashionCLIP catalog or encoder is missing.
+- Clean Fit studio garment regeneration (`ai/tidy_image.py`, `POST /api/items/tidy-image` & `/api/items/{id}/tidy`) uses the **paid Google Gemini Image API** (`GEMINI_TIDY_API_KEY`, defaulting to `gemini-2.5-flash-image` with fallback to `gemini-3.1-flash-image-preview`) plus border flood-fill alpha extraction, cost-gated by Clean Fit Coins (1 free daily + Polar.sh packs) with automatic coin refunds on error; the original real photo is preserved in `photo_url` for Fit Authenticator checks.
+- `tidy.py` and `verify.py` degrade to "skipped" when Gemini is off or over quota, and to "flagged" when the optional FashionCLIP catalog or encoder is missing.
 - An AI outage must never block an upload. Only a clear Gemini `fail` rejects an entry.
 - torch/open_clip are build-time only (the `[ml]` extra). At runtime the encoder is ONNX (`ai/fashionclip.py`).
 

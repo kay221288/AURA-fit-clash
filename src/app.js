@@ -2,8 +2,8 @@ import { Idiomorph } from 'idiomorph';
 import { readLocation, urlFor } from './lib/router.js';
 import { enterDialog, leaveDialog, trapTab } from './lib/a11y.js';
 import { hideVeil, showVeil } from './lib/coachVeil.js';
-import { CLASH_ROUNDS, coachDialogue, coachDock, coachPlan, currentStep, duelStep, duelTutorialOn, readDuelTutorial, readTutorial, saveDuelTutorial, saveTutorial, tutorialOn } from './views/tutorial.js';
-import { crownBeat, develop, flip, fly, flyAura, forecast, pointerEffects, reduced, touchTilt } from './lib/motion.js';
+import { CLASH_ROUNDS, activeMicroGuide, advanceTutorialAct, coachDialogue, coachDock, coachPlan, completeTutorialAct, currentStep, duelStep, duelTutorialOn, readDuelTutorial, readTutorial, readTutorialActs, saveDuelTutorial, saveTutorial, saveTutorialActs, tutorialOn } from './views/tutorial.js';
+import { animateModalExit, animateRackRemove, animateVerifyEnter, animateVerifyExit, animateVerifyOverlayExit, animateWardrobeLeave, animateWardrobeReturn, captureVerifyOrigin, captureWardrobeOrigin, crownBeat, develop, flip, fly, flyAura, flyToHanger, forecast, pointerEffects, reduced, touchTilt } from './lib/motion.js';
 import { hasSupabaseConfig, supabase } from './lib/supabase.js';
 import { api, apiBlob, apiBlobMeta, loadAuraState, subscribeToAura } from './lib/api.js';
 import { demoGrant, demoSplit, demoStore, isDemo } from './lib/demoStore.js';
@@ -16,7 +16,7 @@ import { syncWardrobeIdle } from './lib/wardrobeIdle.js';
 import { keptToday, playStamp, sealArt, sealFace } from './lib/seal.js';
 import { coachLesson } from './lib/coachGuide.js';
 import { EXPRESSIONS, closet2dTag } from './lib/closet2d.js';
-import { toggleMute } from './lib/closetVoice.js';
+import { speakLineAndWait, toggleMute } from './lib/closetVoice.js';
 import { initSfx, playSfx } from './lib/sfx.js';
 import './styles.css';
 import './motion.css';
@@ -48,7 +48,7 @@ import { heroPhoto, heroPhotoAvif } from './lib/media.js';
 import { CATEGORIES, MAX_PHOTOS, NOT_A_PHOTO, fillQueue, queuedForms, releasePiece, resetQueue, withRetry } from './lib/pieceQueue.js';
 import { coinState } from './views/coins.js';
 import { NAV_LABELS, S, TAB_FEATURE, closetOpen, enterOpen, featureOpen, viewOpen, views } from './state.js';
-import { clearShot, openMirror, snapMirror, syncMirror } from './lib/liveMirror.js';
+import { clearShot, isPhoneCamera, openMirror, saveMirrorShot, setMirrorShot, snapMirror, syncMirror } from './lib/liveMirror.js';
 import { e, I, sparkle, avatar, levelOf, atTop } from './lib/ui.js';
 import { wardrobePage, wardrobeFloatingCloset } from './views/wardrobe.js';
 import { countdown } from './views/challenges.js';
@@ -63,6 +63,16 @@ import { fitReport, renderModal } from './views/modals.js';
 import { COPY, calibrationAction, calibrationKey, calibrationOpen, initCalibration, startCalibration } from './views/calibration.js';
 
 const root = document.querySelector('#root');
+// ?seed in demo mode previews a populated state without forcing the fresh-user auto-start.
+const INITIAL_DEMO_SEED = isDemo && new URLSearchParams(location.search).has('seed');
+const syncTutorialState = () => {
+  if (!S.user || S.tutorialFor === S.user.id) return;
+  S.tutorial = readTutorial();
+  S.tutorialActs = readTutorialActs();
+  S.duelTutorial = readDuelTutorial();
+  S.duelOffered = false;
+  S.tutorialFor = S.user.id;
+};
 // Pages without a tab of their own light the tab they belong to.
 const TAB_OF = { Leaderboard: 'Battle', 'Vote History': 'Profile' };
 const isActiveView = (label) => S.view === label || TAB_OF[S.view] === label;
@@ -237,7 +247,7 @@ function openPendingSheet() {
 function maybePromptMic() {
   if (S.micPrompted || S.voiceListening || S.modal || S.lesson || S.exam || calibrationOpen() || !S.user || !S.store || !S.oathSigned) return;
   if (!voiceSupported()) return;
-  if (S.tutorialFor !== S.user.id) { S.tutorial = readTutorial(); S.duelTutorial = readDuelTutorial(); S.duelOffered = false; S.tutorialFor = S.user.id; }
+  syncTutorialState();
   // Never prompt before the clash tutorial is finished (including brand-new players whose tutorial hasn't started yet).
   if (!S.tutorial.mode && S.store.tutorial?.current) return;
   if (tutorialOn()) {
@@ -283,9 +293,9 @@ async function boot() {
     S.oathSigned = hasSignedOath(S.user);
     // Back from a reset email: signed in by the link, so ask for the new password once the app is up.
     if (event === 'PASSWORD_RECOVERY') S.pendingSheet = 'new-password';
-    if (S.user && !hadUser) refresh().then(() => { subscribe(); openPendingSheet(); maybePromptMic(); render(); }).catch(showError);
+    if (S.user && !hadUser) refresh().then(() => { subscribe(); openPendingSheet(); maybePromptMic(); authTransition(() => render()); }).catch(showError);
     else if (event === 'PASSWORD_RECOVERY') openPendingSheet();
-    else if (!S.user && hadUser) { S.store = null; S.oathSigned = false; S.oathSealing = false; S.micPrompted = false; S.commentPick = null; S.lastPick = null; S.modal = ''; S.opener = null; shownModal = ''; S.authStage = 'form'; renderAuth(); }
+    else if (!S.user && hadUser) { S.store = null; S.oathSigned = false; S.oathSealing = false; S.micPrompted = false; S.commentPick = null; S.lastPick = null; S.modal = ''; S.opener = null; shownModal = ''; S.authStage = 'form'; authTransition(() => renderAuth()); }
   });
   if (S.user) {
     try { await refresh(); } catch (error) { if (await sessionLost(error)) return; throw error; }
@@ -313,7 +323,7 @@ const URL_SHEETS = new Set(['add-item', 'new-challenge', 'enter-challenge', 'edi
 const growSource = (kind, id) => (kind && id ? root.querySelector(`#${kind}-${CSS.escape(id)} [data-grow]`) : null);
 
 // Each page with chips starts on its "all" chip.
-const DEFAULT_FILTER = { Wardrobe: 'All pieces', Leaderboard: 'All themes', Profile: 'My looks' };
+const DEFAULT_FILTER = { Wardrobe: 'All pieces', Profile: 'My looks' };
 
 function applyLocation() {
   const where = readLocation();
@@ -339,6 +349,18 @@ function transition(update, kind = 'page') {
   vt.finished.finally(() => {
     if (document.documentElement.dataset.vt === kind) delete document.documentElement.dataset.vt;
     root.querySelectorAll('[style*="view-transition-name"]').forEach((node) => { node.style.viewTransitionName = ''; });
+  });
+  return vt.updateCallbackDone;
+}
+
+// Soft crossfade between Sanctum auth stages (gate, lore, sign-in, oath contract, entering room).
+function authTransition(update) {
+  if (!document.startViewTransition || reduced()) { update(); return Promise.resolve(); }
+  document.documentElement.dataset.vt = 'auth';
+  const vt = document.startViewTransition(update);
+  vt.ready.catch(() => { });
+  vt.finished.finally(() => {
+    if (document.documentElement.dataset.vt === 'auth') delete document.documentElement.dataset.vt;
   });
   return vt.updateCallbackDone;
 }
@@ -369,14 +391,41 @@ function go(view, { keepQuery = false } = {}) {
   return transition(() => { window.scrollTo(0, 0); render(); });
 }
 
+let verifyOrigin = null;
+let verifyTransitioning = false;
+let modalClosing = false;
+
 function openSheet(name, trigger, id = '') {
   // Below level 1 the Wardrobe is locked and a streak star leads to a lesson; entering waits for Chapter I.
   if (name === 'daily-fit' && !closetOpen()) { go('Learn'); return; }
   if (name === 'add-item' && !closetOpen()) { toast(COPY.lockToast); return; }
   if (name === 'enter-challenge' && !enterOpen()) { openSheet('locked-entry', trigger); return; }
+  if (name === 'enter-challenge' && verifyTransitioning) return;
   S.opener = trigger;
-  if (name === 'enter-challenge') { if (S.rackFor !== id) { S.rack = []; S.rackFor = id; } S.rackQuery = ''; S.rackCat = 'All pieces'; S.closetScan = null; S.challengeId = id; }
+  if (name === 'enter-challenge') {
+    const fromWardrobe = S.view === 'Wardrobe' && !S.modal;
+    const origin = fromWardrobe ? captureWardrobeOrigin(root) : null;
+    S.view = 'Wardrobe';
+    if (S.rackFor !== id) { S.rack = []; S.rackFor = id; }
+    S.rackQuery = ''; S.rackCat = 'All pieces'; S.closetScan = null; S.challengeId = id; S.verifyPickOpen = false; S.verifyWardrobeOpen = false;
+    if (URL_SHEETS.has(name)) { history.pushState({ sheet: true }, '', urlFor(S.view, name, id)); S.sheetPushed = true; }
+    const finishEnter = () => {
+      verifyTransitioning = false;
+      S.modal = name; S.sheetId = id;
+      render();
+      animateVerifyEnter(root, origin);
+    };
+    if (fromWardrobe && !reduced()) {
+      verifyTransitioning = true;
+      animateWardrobeLeave(root).then(finishEnter, finishEnter);
+    } else {
+      finishEnter();
+    }
+    return;
+  }
   if (name === 'add-item') { S.addQueue = false; S.addFor = false; }
+  if (name === 'coin-shop') completeTutorialAct('coins');
+  if (name === 'edit-profile') completeTutorialAct('profile');
   if (name === 'daily-fit' && tutorialOn() && !S.tutorial.star) saveTutorial({ ...S.tutorial, star: true }); // the tutorial's last step
   if (URL_SHEETS.has(name)) { history.pushState({ sheet: true }, '', urlFor(S.view, name, id)); S.sheetPushed = true; }
   grow(growSource(name, id), () => { S.modal = name; S.sheetId = id; render(); });
@@ -384,6 +433,13 @@ function openSheet(name, trigger, id = '') {
 
 // The detail sheet shrinks back into its card.
 function renderClosing(kind, id) {
+  if (kind === 'enter-challenge') {
+    const origin = verifyOrigin || captureVerifyOrigin(root);
+    verifyOrigin = null;
+    render();
+    if (S.view === 'Wardrobe') animateWardrobeReturn(root, origin);
+    return;
+  }
   const card = growSource(kind, id);
   const target = root.querySelector('.grow-target');
   if (!card || !target) { render(); return; }
@@ -392,12 +448,41 @@ function renderClosing(kind, id) {
 
 // Closing a sheet that has a history entry goes back, so the back button and the close button agree.
 function closeSheet() {
-  if (!S.modal) return;
-  if (S.sheetPushed && history.state?.sheet) { history.back(); return; }
-  const [kind, id] = [S.modal, S.sheetId];
-  S.modal = '';
-  if (location.search) history.replaceState(null, '', urlFor(S.view));
-  renderClosing(kind, id);
+  if (!S.modal || modalClosing) return;
+  if (S.modal === 'enter-challenge') {
+    if (verifyTransitioning) return;
+    const finishClose = (origin) => {
+      verifyTransitioning = false;
+      verifyOrigin = origin;
+      if (S.sheetPushed && history.state?.sheet) { history.back(); return; }
+      const [kind, id] = [S.modal, S.sheetId];
+      S.modal = '';
+      if (location.search) history.replaceState(null, '', urlFor(S.view));
+      renderClosing(kind, id);
+    };
+    if (!reduced()) {
+      verifyTransitioning = true;
+      animateVerifyExit(root).then(finishClose, () => finishClose(null));
+      return;
+    }
+    finishClose(null);
+    return;
+  }
+  const canGrowBack = Boolean(growSource(S.modal, S.sheetId) && root.querySelector('.grow-target') && document.startViewTransition && !reduced());
+  const finish = () => {
+    modalClosing = false;
+    if (S.sheetPushed && history.state?.sheet) { history.back(); return; }
+    const [kind, id] = [S.modal, S.sheetId];
+    S.modal = '';
+    if (location.search) history.replaceState(null, '', urlFor(S.view));
+    renderClosing(kind, id);
+  };
+  if (!canGrowBack && !reduced() && root.querySelector('.modal-backdrop')) {
+    modalClosing = true;
+    animateModalExit(root).then(finish, finish);
+    return;
+  }
+  finish();
 }
 
 window.addEventListener('popstate', () => {
@@ -405,6 +490,7 @@ window.addEventListener('popstate', () => {
   // Going back after a form succeeds must not reopen a parent sheet underneath it.
   if (S.dismissing) { S.dismissing = false; S.modal = ''; S.sheetId = ''; history.replaceState(null, '', urlFor(S.view)); render(); return; }
   const [before, kind, id] = [S.view, S.modal, S.sheetId];
+  if (kind === 'enter-challenge' && !verifyOrigin) verifyOrigin = captureVerifyOrigin(root);
   applyLocation();
   if (before === S.view && kind && !S.modal) renderClosing(kind, id);
   else if (before === S.view) render();
@@ -426,6 +512,7 @@ const MORPH = {
 };
 const paint = (html) => { Idiomorph.morph(root, html, MORPH); develop(root); syncMirror(root); };
 const pageKey = () => (S.view || 'Learn').toLowerCase().replace(/\s+/g, '-');
+const visitedPages = new Set();
 let shownModal = '';
 const tweened = new WeakSet(); // a tween plays once per node, not on every morph
 
@@ -452,7 +539,11 @@ function ensureRackIdle() {
 function render() {
   if (!S.user || !S.store) { renderAuth(); return; }
   if (!S.oathSigned) { renderContract(); return; }
-  if (S.tutorialFor !== S.user.id) { S.tutorial = readTutorial(); S.duelTutorial = readDuelTutorial(); S.duelOffered = false; S.tutorialFor = S.user.id; }
+  syncTutorialState();
+  // Auto-start the 4-Act C.L.O.S.E.T. tutorial for new signed-oath players.
+  if (!S.tutorial.mode && S.store.tutorial?.current && !INITIAL_DEMO_SEED) {
+    startTutorialAfterQuiz();
+  }
   // Locked pages wait for the unlock; a stale /battle or /wardrobe link lands on Learn without a Back bounce.
   if (!viewOpen(S.view)) { S.view = 'Learn'; history.replaceState(null, '', urlFor('Learn')); }
   if (S.modal || (S.view === 'Learn' && (S.lesson || S.exam))) S.closetCalled = false; // a sheet or a lesson takes over
@@ -462,8 +553,11 @@ function render() {
   const verifyChallenge = verifying && S.challengeId
     ? (S.store.challenges || []).find((row) => row.id === S.challengeId) || null
     : null;
+  const currentKey = verifying ? 'verify' : pageKey();
+  const seenBefore = !verifying && visitedPages.has(currentKey);
+  if (!verifying) visitedPages.add(currentKey);
   // A new id per page means the page's nodes are new, so its entrance plays once; re-renders morph in place.
-  paint(`<div class="app-shell${verifying ? ' is-verifying' : ''}" data-section="${section()}">
+  paint(`<div class="app-shell${verifying ? ' is-verifying' : ''}" data-section="${verifying ? 'wardrobe' : section()}">
     <a class="skip-link" href="#main-content">Skip to content</a>
     ${roomLayer()}
     ${isPhone() ? '' : sidebar(firstPaint)}
@@ -472,7 +566,7 @@ function render() {
       <span class="mobile-brand">AURA <i>Fit &amp; Clash</i></span><div class="topbar-spacer"></div>
       <button class="spark-button" aria-label="Play a round" title="Play a round" data-view="Battle">${sparkle()}</button>
       <span class="avatar-wrap"><button class="avatar-button" data-action="profile" aria-label="Open profile, level ${levelOf(S.store).level}">${avatar(S.store.avatarPath, S.store.name)}</button><span class="level-pip" aria-hidden="true">${levelOf(S.store).level}</span></span>
-    </header><div class="content-wrap view-enter" id="page-${verifying ? 'verify' : pageKey()}">${verifying ? verifyPage(verifyChallenge) : renderPage()}</div>${!verifying && S.view === 'Battle' ? clashHubButton() : ''}${closetCallPopover()}${closetCalled()}${!verifying && S.view === 'Wardrobe' && !isPhone() ? wardrobeFloatingCloset() : ''}${coachDock()}${mobileTabs()}</main>
+    </header><div class="content-wrap view-enter${seenBefore ? ' is-visited' : ''}" id="page-${currentKey}">${verifying ? verifyPage(verifyChallenge) : renderPage()}</div>${!verifying && S.view === 'Battle' ? clashHubButton() : ''}${closetCallPopover()}${closetCalled()}${!verifying && S.view === 'Wardrobe' && !isPhone() ? wardrobeFloatingCloset() : ''}${coachDock()}${mobileTabs()}</main>
     ${fitNotices()}${S.modal && !verifying ? renderModal() : ''}<div id="toast-region" aria-live="polite" data-keep></div>
   </div>`);
   afterRender();
@@ -518,8 +612,10 @@ function afterRender() {
   placeTabInk();
   markEntrancesDone();
   showCurrentTag();
+  const opened = S.modal && S.modal !== shownModal ? S.modal : '';
   const closed = shownModal && !S.modal ? shownModal : '';
   shownModal = S.modal;
+  if (opened === 'reward' || opened === 'win') playSfx('fanfare');
   if (S.modal) enterDialog(root.querySelector('[role="dialog"]'), S.opener);
   else if (closed) leaveDialog(() => root.querySelector(`[data-modal="${closed}"]`) || root.querySelector('#main-content'));
   animateDashboard();
@@ -548,6 +644,23 @@ function openSharedChallenge() {
 // The tutorial rings the one thing to tap on the step's page, and ends with a finish sheet.
 let coachSeen = ''; let guideReplyTimer = 0;
 function coachAfterRender() {
+  const micro = activeMicroGuide(root);
+  if (micro) {
+    const target = micro.point ? root.querySelector(micro.point) : null;
+    if (target) {
+      const options = micro.nextLabel
+        ? { nextLabel: micro.nextLabel, onNext: () => { advanceTutorialAct(micro.act, micro.totalBeats); render(); } }
+        : {};
+      showVeil(target, micro.line, options);
+      root.querySelectorAll('[data-js-coach]').forEach((node) => { if (node !== target) delete node.dataset.jsCoach; });
+      if (!target.dataset.jsCoach) {
+        target.dataset.jsCoach = '1';
+        const where = `micro:${micro.act}:${S.view}:${S.modal}`;
+        if (coachSeen !== where) { coachSeen = where; target.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' }); }
+      }
+      return;
+    }
+  }
   const duel = duelTutorialOn();
   const step = tutorialOn() ? currentStep() : duel ? duelStep() : null;
   if (!step) hideVeil();
@@ -619,7 +732,7 @@ function sidebar(firstPaint = false) {
     return `<button class="nav-item ${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${icon}<span>${name}</span></button>`;
   }).join('');
   const closetDock = !isPhone() ? closetCallButton({ dock: 'sidebar' }) : '';
-  return `<aside id="side-menu" class="sidebar ${firstPaint ? 'is-first' : ''}"><div class="sidebar-brand"><span class="sidebar-wordmark">AURA</span><span class="sidebar-rule" aria-hidden="true"></span></div><nav class="side-nav" aria-label="Main navigation">${nav}</nav><div class="sidebar-plaque">${auraMeter()}${streakSeal(S.store.streak || 0)}</div>${closetDock ? `<div class="sidebar-bottom sidebar-closet-dock">${closetDock}</div>` : ''}</aside>`;
+  return `<aside id="side-menu" class="sidebar ${firstPaint ? 'is-first' : ''}"><div class="sidebar-brand"><span class="sidebar-wordmark">AURA</span><span class="sidebar-rule" aria-hidden="true"></span></div><nav class="side-nav" aria-label="Main navigation"><span class="nav-ink" aria-hidden="true"></span>${nav}</nav><div class="sidebar-plaque">${auraMeter()}${streakSeal(S.store.streak || 0)}</div>${closetDock ? `<div class="sidebar-bottom sidebar-closet-dock">${closetDock}</div>` : ''}</aside>`;
 }
 
 // The Wardrobe is a locked slot below level 1: it keeps its place, muted, and only says why.
@@ -642,7 +755,7 @@ function mobileTabs() {
     if (locked) return `<button class="is-locked" data-action="tab-locked" aria-disabled="true" title="Reach Level 1 (finish 1 lesson) to unlock ${e(name)}" aria-label="${e(COPY.lockedLabel(name))}">${icon}${badge}<span>${name}</span></button>`;
     return `<button class="${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${icon}<span>${name}</span></button>`;
   };
-  return `<nav class="mobile-tabbar" aria-label="Main navigation">${tab('Learn')}${tab('Battle')}<div class="tab-closet">${closetCallButton({ dock: 'tabbar' })}</div>${tab('Wardrobe')}${tab('Profile')}</nav>`;
+  return `<nav class="mobile-tabbar" aria-label="Main navigation"><span class="nav-ink" aria-hidden="true"></span>${tab('Learn')}${tab('Battle')}<div class="tab-closet">${closetCallButton({ dock: 'tabbar' })}</div>${tab('Wardrobe')}${tab('Profile')}</nav>`;
 }
 
 function renderPage() {
@@ -690,7 +803,7 @@ function renderAuth() {
       onComplete: () => {
         S.authStage = 'form';
         S.authMode = 'signup';
-        renderAuth();
+        authTransition(() => renderAuth());
       },
     });
     return;
@@ -752,14 +865,25 @@ function sealOath() {
     bot.setAttribute('mood', 'verified');
     bot.performHabit?.('seal');
   }
-  showAuthClosetLine(root, CLOSET_LINES.auth?.sealed?.[0] || 'Signed in ink, sealed in velvet. Welcome to the Order, darling.', { persist: true });
+  const sealedLine = CLOSET_LINES.auth?.sealed?.[0] || 'Signed in ink, sealed in velvet. Welcome to the Order, darling.';
+  const speechDone = speakLineAndWait(sealedLine, {
+    minMs: reduced() ? 220 : 2100,
+    fallbackMs: reduced() ? 220 : 3200,
+    maxMs: 14000,
+  });
+  showAuthClosetLine(root, sealedLine, { persist: true });
   markOathSigned(S.user);
-  setTimeout(() => {
-    S.oathSigned = true;
-    S.oathSealing = false;
-    S.authClosetLine = '';
-    render();
-  }, reduced() ? 220 : 2100);
+  speechDone.then(() => {
+    if (!S.oathSealing) return;
+    authTransition(() => {
+      S.oathSigned = true;
+      S.oathSealing = false;
+      S.authClosetLine = '';
+      syncTutorialState();
+      startTutorialAfterQuiz();
+      render();
+    });
+  });
 }
 
 root.addEventListener('pointerdown', (event) => {
@@ -781,9 +905,21 @@ function placeInk(group, active) {
   group.style.setProperty('--ink-w', `${active.offsetWidth}px`);
   group.style.setProperty('--ink-h', `${active.offsetHeight}px`);
 }
+function placeNavInk(nav) {
+  if (!nav) return;
+  const active = nav.querySelector('.active');
+  if (!active) { delete nav.dataset.jsInk; return; }
+  placeInk(nav, active);
+  if (!nav.dataset.jsInk) {
+    nav.dataset.jsInk = 'set';
+    requestAnimationFrame(() => { if (nav.isConnected && nav.dataset.jsInk === 'set') nav.dataset.jsInk = 'ready'; });
+  }
+}
 const placeTabInk = () => {
   const tabs = root.querySelector('.auth-tabs'); placeInk(tabs, tabs?.querySelector('[aria-selected="true"]'));
   root.querySelectorAll('.filter-pills').forEach((pills) => placeInk(pills, pills.querySelector('[aria-pressed="true"], .chosen')));
+  placeNavInk(root.querySelector('.side-nav'));
+  placeNavInk(root.querySelector('.mobile-tabbar'));
 };
 
 const AUTH_RULES = {
@@ -825,7 +961,7 @@ root.addEventListener('focusout', (event) => {
 // The comment draft lives in state, so a refresh while the box isn't focused keeps what was typed.
 root.addEventListener('input', (event) => { if (event.target.id === 'vote-comment' && S.commentPick) S.commentPick.body = event.target.value; });
 root.addEventListener('input', schoolInput);
-initSchool({ render: () => render(), refresh: () => refresh(), showError: (error) => showError(error), rewardToast: (message) => rewardToast(message), focus: (selector) => requestAnimationFrame(() => root.querySelector(selector)?.focus({ preventScroll: true })) });
+initSchool({ render: () => render(), transition: (fn) => transition(fn, 'page'), refresh: () => refresh(), showError: (error) => showError(error), rewardToast: (message) => rewardToast(message), focus: (selector) => requestAnimationFrame(() => root.querySelector(selector)?.focus({ preventScroll: true })) });
 root.addEventListener('input', (event) => { if (event.target.getAttribute?.('aria-invalid') === 'true') fieldError(event.target, AUTH_RULES[event.target.name]?.(event.target.value) || ''); });
 
 // Forgot password: Supabase emails a link back to this site, which opens the new-password sheet.
@@ -860,7 +996,7 @@ async function authSubmit(event) {
   if (isDemo) {
     S.user = { id: 'demo-user', created_at: new Date().toISOString() };
     S.oathSigned = false; S.oathSealing = false;
-    renderContract();
+    authTransition(() => renderContract());
     return;
   }
   try {
@@ -888,7 +1024,7 @@ async function eraseAccount(event) {
   const formNode = event.target;
   await submitting(formNode, async () => {
     await api('/account/erase', { method: 'POST', json: { confirm: String(new FormData(formNode).get('confirm') || '') } });
-    try { localStorage.removeItem(`aura-tutorial:${S.user?.id}`); } catch { /* private mode */ }
+    try { localStorage.removeItem(`aura-tutorial:${S.user?.id}`); localStorage.removeItem(`aura-tutorial-acts:${S.user?.id}`); } catch { /* private mode */ }
     S.modal = '';
     await supabase.auth.signOut({ scope: 'local' }).catch(() => { });
   });
@@ -912,9 +1048,9 @@ root.addEventListener('click', (event) => {
     input.type = show ? 'text' : 'password'; node.setAttribute('aria-pressed', String(show)); node.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
   }
   else if (node.dataset.action === 'auth-forgot' && SHOW_PASSWORD_RESET) sendPasswordReset();
-  else if (node.dataset.action === 'gate-yes') { S.authStage = 'form'; S.authMode = 'login'; renderAuth(); }
-  else if (node.dataset.action === 'gate-no') { S.authStage = 'lore'; renderAuth(); }
-  else if (node.dataset.action === 'lore-skip') { stopLore(); S.authStage = 'form'; S.authMode = 'signup'; renderAuth(); }
+  else if (node.dataset.action === 'gate-yes') { S.authStage = 'form'; S.authMode = 'login'; authTransition(() => renderAuth()); }
+  else if (node.dataset.action === 'gate-no') { S.authStage = 'lore'; authTransition(() => renderAuth()); }
+  else if (node.dataset.action === 'lore-skip') { stopLore(); S.authStage = 'form'; S.authMode = 'signup'; authTransition(() => renderAuth()); }
   else if (node.dataset.action === 'lore-unmute') { unmuteLore(root); }
   else if (node.dataset.action === 'clear-signature') { root.querySelector('#oath-signature-pad')?._sigPad?.clear(); }
   else if (node.dataset.action === 'seal-oath') { sealOath(); }
@@ -981,15 +1117,17 @@ const aiTidy = async (file) => {
   }
 };
 root.addEventListener('change', (event) => {
-  if (event.target.name !== 'worn_photo') return;
-  if (event.target.files?.[0]) playSfx('shutter');
-  if (event.target.closest('[data-closet-form]') && S.closetScan && S.closetScan.verdict !== 'scanning') { S.closetScan = null; paintCloset(); }
-  const shot = event.target.closest('.fit-drop')?.querySelector('.fit-shot'); const file = event.target.files?.[0];
-  if (!shot) return;
-  const old = shot.querySelector('img')?.getAttribute('src');
-  if (old && old !== S.mirrorShotUrl) URL.revokeObjectURL(old);
-  const src = file ? URL.createObjectURL(file) : S.mirrorShotUrl; // clearing the picker brings the mirror shot back
-  shot.innerHTML = src ? `<img src="${src}" alt="">` : '';
+  if (!event.target.matches?.('[data-mirror-input], [name="worn_photo"]')) return;
+  const file = event.target.files?.[0];
+  if (!file) return;
+  setMirrorShot(file);
+  event.target.value = ''; // allow immediate retake with the same camera button
+  playSfx('shutter');
+  if (S.view === 'Battle' && !S.modal) completeTutorialAct('clash_mirror');
+  if (event.target.closest('[data-closet-form]') && S.closetScan && S.closetScan.verdict !== 'scanning') {
+    S.closetScan = null;
+  }
+  render();
 });
 
 // Add piece: each photo becomes one review row per garment (see lib/pieceQueue.js).
@@ -1038,12 +1176,19 @@ root.addEventListener('keydown', (event) => {
 async function actionClick(event, node) {
   const action = node.dataset.action;
   const id = node.dataset.id;
+  if (action === 'exam-start') completeTutorialAct('exam');
+  if (action === 'lesson-practice') completeTutorialAct('practice');
+  if (action?.startsWith('closet-menu-')) completeTutorialAct('menu');
+  if (action === 'tidy-piece') completeTutorialAct('tidy');
+  if (action === 'share-challenge') completeTutorialAct('clash_invite');
+  if (action === 'comment-tag') completeTutorialAct('clash_tags');
   if (/^(lesson|exam)-/.test(action) && schoolAction(action, id)) return; // Style School (src/lib/school.js)
   if (action === 'clash-gender') {
     const next = id === 'male' || id === 'female' ? id : 'all';
+    if (S.clashGender === next) return;
     S.clashGender = next;
     try { localStorage.setItem('aura-clash-gender', next); } catch { /* private mode */ }
-    render(); return;
+    transition(() => render(), 'page'); return;
   }
   if (action === 'wardrobe-search-toggle') {
     S.wardrobeSearchOpen = !S.wardrobeSearchOpen;
@@ -1065,9 +1210,15 @@ async function actionClick(event, node) {
     if (on) toast('Listening for "Hey CLOSET".');
     return;
   }
-  if (action === 'mirror-open') { openMirror(render); return; }
+  if (action === 'mirror-open') { completeTutorialAct('clash_mirror'); openMirror(render); return; }
   if (action === 'mirror-snap') { snapMirror(render); return; }
-  if (action === 'mirror-retake') { clearShot(); openMirror(render); return; }
+  if (action === 'mirror-clear') { clearShot(); render(); return; }
+  if (action === 'mirror-retake') { clearShot(); if (!isPhoneCamera()) openMirror(render); else render(); return; }
+  if (action === 'mirror-save') {
+    const result = await saveMirrorShot();
+    if (result === 'saved') toast('Photo saved.');
+    return;
+  }
   if (action === 'diary-prev' || action === 'diary-next') {
     const dir = action === 'diary-prev' ? 'prev' : 'next';
     S.diaryWeek = Math.max(0, (S.diaryWeek || 0) + (dir === 'prev' ? 1 : -1));
@@ -1093,7 +1244,7 @@ async function actionClick(event, node) {
   else if (action === 'closet-call') {
     if (tutorialOn() && currentStep()?.key === 'closet' && !S.tutorial.closet) saveTutorial({ ...S.tutorial, closet: true });
     S.closetMenuOpen = !S.closetMenuOpen;
-    if (S.closetMenuOpen && !S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; arrive(); }
+    if (S.closetMenuOpen && !S.closetCalled && (S.tutorialActs?.done || []).includes('menu')) { S.closetCalled = true; S.closetTurn += 1; arrive(); }
     render();
   }
   else if (action === 'closet-menu-weather' || action === 'open-weather-modal') {
@@ -1203,6 +1354,7 @@ async function actionClick(event, node) {
   else if (action === 'profile') go('Profile');
   else if (action === 'tutorial-start') {
     saveTutorial({ mode: 'on', skip: [], clash: 0, closet: false, star: false });
+    saveTutorialActs({ done: [], beat: {} });
     const step = currentStep(); S.modal = '';
     if (location.search) history.replaceState(null, '', urlFor(S.view)); // a sheet opened from How to play
     if (step?.view) go(step.view); else render();
@@ -1225,12 +1377,19 @@ async function actionClick(event, node) {
   }
   else if (action === 'vote-left') castVote(-1, node);
   else if (action === 'vote-right') castVote(1, node);
-  else if (action === 'enter-challenge') { S.verifyPickOpen = false; openSheet('enter-challenge', node, id); }
-  else if (action === 'open-verify' || action === 'closet-menu-verify' || action === 'clash-hub-verify') { S.closetMenuOpen = false; S.clashHubOpen = false; S.verifyPickOpen = false; openSheet('enter-challenge', node, ''); }
-  else if (action === 'clash-hub-toggle') { S.closetMenuOpen = false; S.clashHubOpen = !S.clashHubOpen; render(); }
-  else if (action === 'clash-hub-leaderboard') { S.clashHubOpen = false; go('Leaderboard'); }
-  else if (action === 'verify-pick-clash') { S.verifyPickOpen = true; render(); }
-  else if (action === 'verify-picker-close') { S.verifyPickOpen = false; render(); }
+  else if (action === 'enter-challenge') { S.verifyPickOpen = false; S.verifyWardrobeOpen = false; openSheet('enter-challenge', node, id); }
+  else if (action === 'open-verify' || action === 'closet-menu-verify') { S.closetMenuOpen = false; S.verifyPickOpen = false; S.verifyWardrobeOpen = false; openSheet('enter-challenge', node, ''); }
+  else if (action === 'verify-pick-clash') { S.verifyPickOpen = true; S.verifyWardrobeOpen = false; render(); }
+  else if (action === 'verify-picker-close') {
+    animateVerifyOverlayExit(root, 'picker').then(() => { S.verifyPickOpen = false; render(); });
+  }
+  else if (action === 'verify-wardrobe-expand') {
+    if (S.verifyWardrobeOpen) {
+      animateVerifyOverlayExit(root, 'wardrobe').then(() => { S.verifyWardrobeOpen = false; render(); });
+    } else {
+      S.verifyWardrobeOpen = true; render();
+    }
+  }
   else if (action === 'verify-focus-wardrobe') {
     const box = root.querySelector('.verify-wardrobe');
     if (box) {
@@ -1239,8 +1398,10 @@ async function actionClick(event, node) {
       box.querySelector('[data-action="rack-toggle"]:not([disabled])')?.focus({ preventScroll: true });
     }
   }
-  else if (action === 'verify-select-clash') { S.challengeId = id; S.rackFor = id; S.verifyPickOpen = false; render(); }
-  else if (action === 'verify-close') { S.verifyPickOpen = false; closeSheet(); }
+  else if (action === 'verify-select-clash') {
+    animateVerifyOverlayExit(root, 'picker').then(() => { S.challengeId = id; S.rackFor = id; S.verifyPickOpen = false; render(); });
+  }
+  else if (action === 'verify-close') { S.verifyPickOpen = false; S.verifyWardrobeOpen = false; closeSheet(); }
   else if (action === 'verify-search-toggle') {
     const box = node.closest('.verify-wardrobe');
     if (box) {
@@ -1253,7 +1414,11 @@ async function actionClick(event, node) {
   else if (action === 'fit-retry') { const job = S.fitJobs.find((row) => row.key === id); if (job) { if (S.modal) closeSheet(); runFitCheck(job); } }
   else if (action === 'dismiss-fit') dismissFit(id);
   else if (action === 'rack-toggle') toggleRack(id);
-  else if (action === 'rack-filter') { S.rackCat = id; node.parentElement.querySelectorAll('button').forEach((chip) => { const on = chip === node; chip.classList.toggle('chosen', on); chip.setAttribute('aria-pressed', String(on)); }); paintCloset(); }
+  else if (action === 'rack-filter') {
+    S.rackCat = id;
+    node.parentElement.querySelectorAll('button').forEach((chip) => { const on = chip === node; chip.classList.toggle('chosen', on); chip.setAttribute('aria-pressed', String(on)); });
+    flip(() => root, '.verify-w-card', () => paintCloset({ pickerOnly: true }));
+  }
   else if (action === 'closet-add') { openSheet('add-item', node, S.rackCat === 'All pieces' ? '' : S.rackCat.toLowerCase()); S.addFor = true; }
   else if (action === 'comment-tag' && S.commentPick) {
     const tags = S.commentPick.tags; const tag = node.dataset.tag;
@@ -1399,6 +1564,7 @@ function enterChallenge(event) {
   // The scan plays in the sheet; if the player closes it mid-scan, the background notice takes over.
   const job = { key: `fit-${fitSeq += 1}`, challengeId: S.challengeId, title: challenge?.title || 'the challenge', form, labels, pieces, inSheet: true, photo: URL.createObjectURL(form.get('worn_photo')), usedShot: Boolean(held), status: 'checking' };
   S.fitJobs = [...S.fitJobs, job];
+  completeTutorialAct('verify');
   S.closetScan = { verdict: 'scanning' }; paintCloset();
   playSfx('scan');
   runFitCheck(job);
@@ -1459,21 +1625,77 @@ function paintCalled() {
 }
 
 // Repaint only the rack, wardrobe picker, and submit slot; the mirror file input stays untouched so the chosen selfie survives.
-function paintCloset() {
-  const stage = root.querySelector('[data-closet]'); if (!stage) return;
-  Idiomorph.morph(stage, verifyRack(), { morphStyle: 'outerHTML' });
+function paintCloset({ pickerOnly = false } = {}) {
+  if (!pickerOnly) {
+    const stage = root.querySelector('[data-closet]'); if (!stage) return;
+    Idiomorph.morph(stage, verifyRack(), { morphStyle: 'outerHTML' });
+  }
   const picker = root.querySelector('[data-closet-picker]');
   if (picker) Idiomorph.morph(picker, verifyPicker(), { morphStyle: 'outerHTML' });
-  const slot = root.querySelector('[data-closet-form-slot]');
-  if (slot) slot.innerHTML = verifySubmitHtml(S.challengeId);
+  if (!pickerOnly) {
+    const slot = root.querySelector('[data-closet-form-slot]');
+    if (slot) slot.innerHTML = verifySubmitHtml(S.challengeId);
+    const count = root.querySelector('[data-verify-rack-count]');
+    if (count) count.textContent = `${S.rack.length}/${RACK_MAX} on rack`;
+    coachAfterRender();
+  }
 }
 
 // A tap hangs a piece or takes it off; any change after a verdict clears the rouge so the player can try again.
 function toggleRack(id) {
   if (S.closetScan?.verdict === 'scanning' || S.closetScan?.verdict === 'verified' || S.closetScan?.verdict === 'entered') return;
+  const removing = S.rack.includes(id);
+  if (!removing && S.rack.length >= RACK_MAX) return;
   playSfx('hanger');
-  S.rack = S.rack.includes(id) ? S.rack.filter((row) => row !== id) : S.rack.length < RACK_MAX ? [...S.rack, id] : S.rack;
-  S.closetScan = null; paintCloset();
+  const escaped = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : id.replace(/["\\]/g, '\\$&');
+
+  if (removing) {
+    const removedCard = root.querySelector(`.verify-slots .verify-card[data-id="${escaped}"]`);
+    const removedSlot = removedCard?.closest('.verify-slot') || null;
+    const fromRect = removedSlot?.getBoundingClientRect() || null;
+    const ghost = removedSlot?.cloneNode(true) || null;
+    const oldLefts = new Map();
+    root.querySelectorAll('.verify-slots .verify-card.is-filled[data-id]').forEach((card) => {
+      if (card.dataset.id !== id) oldLefts.set(card.dataset.id, card.getBoundingClientRect().left);
+    });
+    const prevAddLeft = root.querySelector('.verify-slots .verify-slot.is-add')?.getBoundingClientRect().left ?? null;
+    S.rack = S.rack.filter((row) => row !== id);
+    S.closetScan = null;
+    paintCloset();
+    const shifted = [];
+    root.querySelectorAll('.verify-slots .verify-card.is-filled[data-id]').forEach((card) => {
+      const prevLeft = oldLefts.get(card.dataset.id);
+      if (prevLeft != null) {
+        const dx = prevLeft - card.getBoundingClientRect().left;
+        if (Math.abs(dx) >= 1) shifted.push({ el: card.closest('.verify-slot'), dx });
+      }
+    });
+    const nextAddSlot = root.querySelector('.verify-slots .verify-slot.is-add');
+    if (prevAddLeft != null && nextAddSlot) {
+      const dx = prevAddLeft - nextAddSlot.getBoundingClientRect().left;
+      if (Math.abs(dx) >= 1) shifted.push({ el: nextAddSlot, dx });
+    }
+    const trailingEmpty = root.querySelector('.verify-slots .verify-slot.is-empty:last-child');
+    const backTarget = root.querySelector(`#rack-${escaped} .verify-w-img`) || root.querySelector(`#rack-${escaped}`);
+    animateRackRemove(ghost, fromRect, backTarget, shifted, trailingEmpty);
+    return;
+  }
+
+  const sourceEl = root.querySelector(`#rack-${escaped} .verify-w-img`) || root.querySelector(`#rack-${escaped}`);
+  const fromRect = sourceEl?.getBoundingClientRect() || null;
+  const ghost = sourceEl?.cloneNode(true) || null;
+  const prevAddLeft = root.querySelector('.verify-slots .verify-slot.is-add')?.getBoundingClientRect().left ?? null;
+  S.rack = [...S.rack, id];
+  S.closetScan = null;
+  paintCloset();
+  const targetCard = root.querySelector(`.verify-slots .verify-card[data-id="${escaped}"]`);
+  const targetSlot = targetCard?.closest('.verify-slot') || null;
+  if (targetSlot) targetSlot.scrollIntoView({ behavior: 'auto', inline: 'nearest', block: 'nearest' });
+  const nextAddSlot = root.querySelector('.verify-slots .verify-slot.is-add');
+  const shiftedAdd = prevAddLeft != null && nextAddSlot
+    ? { el: nextAddSlot, dx: prevAddLeft - nextAddSlot.getBoundingClientRect().left }
+    : null;
+  if (ghost && fromRect && targetCard) flyToHanger(ghost, fromRect, targetCard, targetSlot, shiftedAdd);
 }
 
 const FIT_NOTE = {
@@ -1548,15 +1770,18 @@ async function tidyExistingPiece(itemId) {
     return;
   }
   S.tidyingPieceId = itemId;
+  S.revealedPieceId = '';
   render();
+  let succeeded = false;
   try {
     if (isDemo) {
-      await new Promise((done) => setTimeout(done, 500));
+      await new Promise((done) => setTimeout(done, 1000));
       demoSpendCoin();
       S.store = {
         ...S.store,
         wardrobe: (S.store.wardrobe || []).map((row) => (row.id === itemId ? { ...row, ai_tidy: true } : row)),
       };
+      succeeded = true;
       playSfx('confirm');
       toast('Clean Fit photo ready (-1 coin, demo preview).');
       return;
@@ -1569,6 +1794,7 @@ async function tidyExistingPiece(itemId) {
       };
     }
     if (res?.coins) applyCoinUpdate(res.coins);
+    succeeded = true;
     playSfx('confirm');
     toast('Clean Fit studio photo saved.');
   } catch (error) {
@@ -1576,6 +1802,12 @@ async function tidyExistingPiece(itemId) {
     toast(error.message || 'Could not tidy this piece right now.');
   } finally {
     S.tidyingPieceId = '';
+    if (succeeded) {
+      S.revealedPieceId = itemId;
+      setTimeout(() => {
+        if (S.revealedPieceId === itemId) { S.revealedPieceId = ''; render(); }
+      }, 650);
+    }
     render();
   }
 }
@@ -1620,6 +1852,7 @@ async function sendVoteComment(event) {
   const pick = S.commentPick; if (!pick) return;
   const body = String(new FormData(event.target).get('comment') || '').trim();
   if (!body && !pick.tags.length) { root.querySelector('#vote-comment')?.focus(); return; }
+  completeTutorialAct('clash_tags');
   S.commentPick = null; S.dealIn = true;
   const last = S.lastPick?.voteId === pick.voteId ? S.lastPick : null;
   if (last) { last.noted = true; last.tags = pick.tags; }
@@ -1879,7 +2112,8 @@ function animateDashboard() {
 window.addEventListener('keydown', (event) => {
   if (S.modal) trapTab(event, root.querySelector('[role="dialog"]'));
   if (event.key !== 'Escape' || S.modal === 'calibrate') return; // the quiz has no way out but through
-  if (S.verifyPickOpen) { S.verifyPickOpen = false; render(); return; }
+  if (S.verifyPickOpen) { animateVerifyOverlayExit(root, 'picker').then(() => { S.verifyPickOpen = false; render(); }); return; }
+  if (S.verifyWardrobeOpen) { animateVerifyOverlayExit(root, 'wardrobe').then(() => { S.verifyWardrobeOpen = false; render(); }); return; }
   if (S.modal) closeSheet();
   else if (S.closetMenuOpen || S.clashHubOpen) { S.closetMenuOpen = false; S.clashHubOpen = false; render(); }
   else if (S.closetCalled) dismissCloset();
@@ -1887,7 +2121,6 @@ window.addEventListener('keydown', (event) => {
 });
 document.addEventListener('click', (event) => {
   if (S.closetMenuOpen && !event.target.closest?.('.closet-call-wrap, .closet-popover-host')) { S.closetMenuOpen = false; render(); }
-  if (S.clashHubOpen && !event.target.closest?.('.clash-hub-wrap')) { S.clashHubOpen = false; render(); }
 });
 
 // Sending him away hands focus back to the button that called him.
@@ -1912,6 +2145,7 @@ window.addEventListener('scroll', syncLamps, { passive: true });
 function playCurtainIntro() {
   if (S.introDone) return;
   S.introDone = true;
+  playSfx('shopBell', { queueIfBlocked: true });
   if (reduced()) return;
   const el = document.createElement('div');
   el.className = 'aura-curtain-intro';

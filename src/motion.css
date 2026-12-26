@@ -110,10 +110,10 @@ body::after {
 }
 
 
-/* ---- develop: a photo's first appearance (JS sets data-js-dev; never replays) ---- */
-img[data-js-dev] { transition: filter 800ms var(--ease-out), transform 800ms var(--ease-out), opacity 800ms var(--ease-out); }
-img[data-js-dev="wait"] { filter: blur(12px) brightness(.55); transform: scale(1.04); opacity: .6; }
-img[data-js-dev="in"] { filter: none; transform: none; opacity: 1; }
+/* ---- develop: uncached photos fade cleanly in once; cached photos appear instantly ---- */
+img[data-js-dev] { transition: opacity 240ms var(--ease-out), transform 240ms var(--ease-out); }
+img[data-js-dev="wait"] { opacity: 0; transform: scale(1.015); }
+img[data-js-dev="in"] { opacity: 1; transform: none; }
 
 /* ---- deal: lists arrive one by one. Set --i on each item; --r for a card's ±3° tilt ---- */
 .deal { animation: deal var(--dur-move) var(--ease-out) calc(var(--i, 0) * var(--stagger)) backwards; }
@@ -138,19 +138,29 @@ img[data-js-dev="in"] { filter: none; transform: none; opacity: 1; }
 .mobile-tabbar { view-transition-name: tabbar; }
 .sidebar { view-transition-name: sidebar; }
 ::view-transition-group(topbar), ::view-transition-group(tabbar), ::view-transition-group(sidebar) { animation: none; }
-::view-transition-old(topbar) { display: none; }
+::view-transition-old(topbar), ::view-transition-old(tabbar), ::view-transition-old(sidebar) { display: none; }
 ::view-transition-new(topbar),
-::view-transition-old(tabbar), ::view-transition-new(tabbar),
-::view-transition-old(sidebar), ::view-transition-new(sidebar) { animation: none; }
+::view-transition-new(tabbar),
+::view-transition-new(sidebar) { animation: none; }
 :root[data-vt="page"]::view-transition-old(root) { animation: fade-out var(--dur-fast) var(--ease-out) both; }
 :root[data-vt="page"]::view-transition-new(root) { animation: page-in var(--dur-move) var(--ease-out) both; }
+:root[data-vt="auth"]::view-transition-old(root) { animation: fade-out 260ms var(--ease-out) both; }
+:root[data-vt="auth"]::view-transition-new(root) { animation: page-in 360ms var(--ease-out) both; }
 .grow-target { view-transition-name: grow; }
 /* a tapped card growing into its sheet */
 ::view-transition-group(grow) { animation-duration: var(--dur-move); animation-timing-function: var(--ease-out); }
 ::view-transition-old(grow), ::view-transition-new(grow) { height: 100%; object-fit: cover; }
 @keyframes fade-out { to { opacity: 0; } }
 @keyframes page-in { from { opacity: 0; } } /* crossfade only: the page content brings its own motion, so a slide here doubled it */
-/* browsers without View Transitions: the new page fades up on its own */
+/* Revisiting a tab or sliding the wall keeps cards already settled instead of re-dealing like a reload. */
+:root[data-vt^="slide"] .deal,
+:root[data-vt^="slide"] .deal-tilt,
+:root[data-vt^="slide"] .deal-left,
+:root[data-vt^="slide"] .rise,
+.content-wrap.is-visited .deal,
+.content-wrap.is-visited .deal-tilt,
+.content-wrap.is-visited .deal-left,
+.content-wrap.is-visited > .page:not(.is-playing) .rise { animation: none !important; }
 @supports not (view-transition-name: none) {
   .content-wrap.view-enter { animation: page-in var(--dur-move) var(--ease-out) both; }
 }
@@ -168,11 +178,18 @@ img[data-js-dev="in"] { filter: none; transform: none; opacity: 1; }
 
 /* ---- sheets: backdrop fades, sheet rises (from the bottom edge on phones) ---- */
 .modal-backdrop { animation: fade-in var(--dur-fast) var(--ease-out) both; overscroll-behavior: contain; }
-.form-modal, .summary-modal, .detail-sheet { animation: sheet-up var(--dur-move) var(--ease-out) both; }
-@keyframes sheet-up { from { opacity: 0; transform: translateY(26px); } }
+.form-modal, .summary-modal, .detail-sheet, .diary-modal, .weather-modal, .ranks-modal, .zoom-sheet { animation: sheet-up var(--dur-move) var(--ease-out) both; }
+.modal-backdrop.is-closing { pointer-events: none; animation: fade-out 180ms var(--ease-out) forwards; }
+.modal-backdrop.is-closing > [role="dialog"] { animation: sheet-down 180ms var(--ease-out) forwards !important; }
+@keyframes sheet-up { from { opacity: 0; transform: translateY(26px) scale(.985); } }
+@keyframes sheet-down { to { opacity: 0; transform: translateY(18px) scale(.97); } }
 @media (max-width: 700px) {
-  .form-modal, .summary-modal, .detail-sheet { animation-name: sheet-up-edge; }
+  .form-modal, .summary-modal:not(.reward-modal), .detail-sheet { animation-name: sheet-up-edge; }
+  .modal-backdrop.is-closing > .form-modal,
+  .modal-backdrop.is-closing > .summary-modal:not(.reward-modal),
+  .modal-backdrop.is-closing > .detail-sheet { animation-name: sheet-down-edge !important; }
   @keyframes sheet-up-edge { from { transform: translateY(100%); } }
+  @keyframes sheet-down-edge { to { transform: translateY(100%); } }
 }
 
 /* ---- desktop only: magnetic buttons and the rose cursor dot (motion.js adds them) ---- */
@@ -203,7 +220,9 @@ img[data-js-dev="in"] { filter: none; transform: none; opacity: 1; }
   @keyframes pulse-once { to { opacity: 1; } }
   @keyframes page-in { from { opacity: 0; } }
   @keyframes sheet-up { from { opacity: 0; } }
+  @keyframes sheet-down { to { opacity: 0; } }
   @keyframes sheet-up-edge { from { opacity: 0; } }
+  @keyframes sheet-down-edge { to { opacity: 0; } }
   @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 0); } }
   img[data-js-dev="wait"] { filter: none; transform: none; opacity: 0; }
   .cursor-dot { display: none; }
@@ -281,7 +300,7 @@ img[data-js-dev="in"] { filter: none; transform: none; opacity: 1; }
 
 /* detail sheets: a card grown into a page */
 .detail-sheet { position: relative; width: min(760px, calc(100vw - 28px)); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); background: #f8ede7; border-radius: var(--r-lg); overflow: hidden; box-shadow: var(--shadow-3); }
-.detail-photo { min-height: 380px; display: grid; place-items: center; background: radial-gradient(circle at 51% 46%, #f8ebe4, #e4d0c7); overflow: hidden; }
+.detail-photo { position: relative; min-height: 380px; display: grid; place-items: center; background: radial-gradient(circle at 51% 46%, #f8ebe4, #e4d0c7); overflow: hidden; }
 .detail-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .detail-body { padding: 34px 30px 30px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 .detail-body .button { margin-top: auto; }
@@ -378,6 +397,10 @@ input::placeholder, textarea::placeholder { color: #46302a; opacity: .82; }
 .fit-shot img { width: 100%; height: 100%; object-fit: cover; }
 .fit-drop-copy { display: flex; flex-direction: column; gap: 3px; }
 .fit-drop-copy small { color: #5f4d46; font-size: 12px; }
+.mirror-cam-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.mirror-cam-row .mirror-cap-btn { position: relative; overflow: hidden; flex: 1 1 auto; justify-content: center; cursor: pointer; }
+.mirror-cam-row .mirror-cap-btn input[type="file"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.mirror-cam-row .mirror-save-btn { flex: 1 1 auto; justify-content: center; }
 
 .fit-report:empty { display: none; }
 .fit-report { margin: 4px 0 16px; }
@@ -462,8 +485,6 @@ button.queue-thumb:disabled { opacity: 1; cursor: default; }
 @keyframes cutout-sweep { from { background-position: 150% 0; } to { background-position: -100% 0; } }
 @media (max-width: 700px) { .form-modal { max-height: calc(100dvh - 20px - env(safe-area-inset-bottom)); } .queue-row { grid-template-columns: 76px 1fr; } .queue-thumb { width: 76px; height: 76px; } }
 @media (prefers-reduced-motion: reduce) { .cutout-shimmer { animation: none; background: #ffffff59; } .queue-row { animation: none; } }
-/* cut-outs are transparent PNGs framed on a square: show the whole piece instead of cropping it */
-.wardrobe-photo[src*=".png"], .wardrobe-photo[src*=".webp"] { object-fit: contain; }
 
 /* ============================ Top bar: today's weather chip ============================ */
 @keyframes weather-breathe { 50% { opacity: .35; } }
@@ -472,13 +493,113 @@ button.queue-thumb:disabled { opacity: 1; cursor: default; }
 .ai-line > span { flex: 1; }
 .link-button { background: none; border: 0; padding: 6px 2px; min-height: 44px; font: inherit; font-weight: 600; color: var(--crimson); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .link-button:focus-visible { outline: 2px solid var(--crimson); outline-offset: 2px; border-radius: var(--r-xs); }
-.queue-thumb.is-ai:not(.is-original)::after { content: "AI"; position: absolute; left: 4px; top: 4px; padding: 1px 5px; border-radius: var(--r-sm); font: 600 10px/1.4 system-ui, sans-serif; background: var(--crimson); color: #fff; }
 
-/* Pieces saving in the background */
-.wardrobe-card.is-saving .wardrobe-visual { position: relative; overflow: hidden; }
-.saving-shimmer { position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.55) 50%, transparent 70%) var(--tile); background-size: 220% 100%; animation: saving-sweep 1.4s linear infinite; }
-@keyframes saving-sweep { from { background-position: 120% 0; } to { background-position: -120% 0; } }
-@media (prefers-reduced-motion: reduce) { .saving-shimmer { animation: none; } }
+/* Velvet stage curtain covering garment cards while uploading or generating */
+.wardrobe-card.is-saving .wardrobe-visual,
+.wardrobe-card.is-generating .wardrobe-visual { position: relative; overflow: hidden; }
+.garment-curtain { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
+.garment-curtain-rod {
+  position: absolute; top: 0; left: 0; right: 0; height: 7px; z-index: 3;
+  background: linear-gradient(180deg, #fae2a3 0%, #c8943a 55%, #6e4612 100%);
+  box-shadow: 0 2px 6px rgba(18, 4, 6, .55);
+  transform: translateY(-120%); opacity: 0;
+  transition: transform 360ms var(--ease-expo), opacity 260ms ease;
+}
+.garment-curtain-valance {
+  position: absolute; top: 5px; left: 0; right: 0; height: 14px; z-index: 2;
+  background:
+    repeating-linear-gradient(90deg, rgba(16, 2, 5, .36) 0 3px, rgba(165, 28, 51, .28) 9px, rgba(25, 3, 7, .42) 18px),
+    linear-gradient(180deg, #3a0610 0%, #7d1124 65%, #4a0915 100%);
+  border-bottom: 1.5px solid rgba(232, 191, 108, .75);
+  box-shadow: 0 4px 10px rgba(18, 4, 6, .5);
+  transform: translateY(-130%); opacity: 0;
+  transition: transform 380ms var(--ease-expo), opacity 260ms ease;
+}
+.garment-curtain-panel {
+  position: absolute; top: 0; bottom: 0; width: 52%; z-index: 1;
+  background-image:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 224, 180, .18), transparent 68%),
+    linear-gradient(180deg, rgba(16, 2, 5, .42) 0%, transparent 18%, transparent 82%, rgba(16, 2, 5, .52) 100%),
+    repeating-linear-gradient(
+      90deg,
+      #2d040b 0px,
+      #6a0e1f 5px,
+      #9c1b32 10px,
+      #540917 15px,
+      #841428 20px,
+      #33050d 24px
+    );
+  box-shadow: inset 0 0 18px rgba(16, 2, 5, .45);
+  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease 280ms;
+  opacity: 0;
+}
+.garment-curtain-panel.curtain-left {
+  left: 0;
+  border-right: 2px solid rgba(232, 191, 108, .78);
+  transform: translateX(-106%);
+}
+.garment-curtain-panel.curtain-right {
+  right: 0;
+  border-left: 2px solid rgba(232, 191, 108, .78);
+  transform: translateX(106%);
+}
+.garment-curtain-panel::after {
+  content: "";
+  position: absolute; inset: 0;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 228, 178, .18) 50%, transparent 70%);
+  background-size: 240% 100%;
+  opacity: 0;
+}
+.garment-curtain.is-closed .garment-curtain-rod,
+.garment-curtain.is-closed .garment-curtain-valance,
+.queue-thumb.is-working .garment-curtain-rod,
+.queue-thumb.is-working .garment-curtain-valance {
+  transform: translateY(0); opacity: 1;
+}
+.garment-curtain.is-closed .garment-curtain-panel,
+.queue-thumb.is-working .garment-curtain-panel {
+  transform: translateX(0); opacity: 1; transition-delay: 0ms;
+}
+.garment-curtain.is-closed .garment-curtain-panel::after,
+.queue-thumb.is-working .garment-curtain-panel::after {
+  opacity: 1;
+  animation: curtain-sheen 2.2s ease-in-out infinite;
+}
+@keyframes curtain-sheen {
+  0%, 100% { background-position: 140% 0; }
+  50% { background-position: -40% 0; }
+}
+@keyframes curtain-part-left {
+  0% { transform: translateX(0); opacity: 1; }
+  75% { opacity: 1; }
+  100% { transform: translateX(-106%); opacity: 0; }
+}
+@keyframes curtain-part-right {
+  0% { transform: translateX(0); opacity: 1; }
+  75% { opacity: 1; }
+  100% { transform: translateX(106%); opacity: 0; }
+}
+@keyframes curtain-lift-top {
+  0% { transform: translateY(0); opacity: 1; }
+  100% { transform: translateY(-130%); opacity: 0; }
+}
+.garment-curtain.is-opening .garment-curtain-panel.curtain-left { animation: curtain-part-left 540ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.garment-curtain.is-opening .garment-curtain-panel.curtain-right { animation: curtain-part-right 540ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.garment-curtain.is-opening .garment-curtain-rod,
+.garment-curtain.is-opening .garment-curtain-valance { animation: curtain-lift-top 400ms var(--ease-expo) 120ms forwards; }
+.queue-thumb .garment-curtain-rod { height: 4px; }
+.queue-thumb .garment-curtain-valance { top: 3px; height: 8px; border-bottom-width: 1px; }
+.queue-thumb .garment-curtain-panel {
+  background-image:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 224, 180, .18), transparent 68%),
+    repeating-linear-gradient(90deg, #2d040b 0px, #6a0e1f 3px, #9c1b32 6px, #540917 9px, #33050d 12px);
+}
+.queue-thumb .garment-curtain-panel.curtain-left { border-right-width: 1.5px; }
+.queue-thumb .garment-curtain-panel.curtain-right { border-left-width: 1.5px; }
+@media (prefers-reduced-motion: reduce) {
+  .garment-curtain-rod, .garment-curtain-valance, .garment-curtain-panel { transition: none; animation: none; }
+  .garment-curtain-panel::after { animation: none; }
+}
 .saving-error { color: #b3261e; }
 .saving-actions { display: flex; gap: 8px; padding: 0 12px 12px; }
 .saving-actions .button { flex: 1; min-height: 44px; }
@@ -487,11 +608,10 @@ button.queue-thumb:disabled { opacity: 1; cursor: default; }
   .topbar { column-gap: 6px; padding-inline: 14px; }
 }
 
-/* AI tidy: the player picks AI or their own photo with both in view; tidied pieces carry an AI tag. */
+/* AI tidy: the player picks AI or their own photo with both in view */
 .queue-pick { display: flex; gap: 6px; }
 .queue-choice { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px 4px 4px; border: 1.5px solid var(--hair); border-radius: var(--r-pill); background: var(--bone); font: 600 12px/1 var(--font-ui); color: var(--ink); cursor: pointer; }
 .queue-choice img { width: 26px; height: 26px; object-fit: cover; border-radius: 50%; background: #fff; }
 .queue-choice[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 .queue-choice:focus-visible { outline: 2px solid var(--crimson); outline-offset: 2px; }
 .wardrobe-visual { position: relative; }
-.ai-tag { position: absolute; left: 8px; bottom: 8px; padding: 1px 6px; border-radius: var(--r-sm); font: 600 10px/1.4 var(--font-ui); background: rgba(21, 16, 16, .72); color: #fff; pointer-events: none; }

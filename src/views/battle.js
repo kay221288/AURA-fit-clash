@@ -1,5 +1,6 @@
 import { S, voteOpen } from '../state.js';
 import { e, I, sparkle } from '../lib/ui.js';
+import { isPhoneCamera } from '../lib/liveMirror.js';
 import { countdown, lobbyButton, lobbyOf } from './challenges.js';
 import { duelLocked } from './modals.js';
 import { currentStep, duelStep, tutorialClashLocked, tutorialCommentScene, tutorialOn, tutorialPair } from './tutorial.js';
@@ -61,13 +62,25 @@ function outfitBoard(entry, side) {
   return `<article class="duel-card duel-card-${side}" data-side="${side}" tabindex="0" role="button" aria-label="Vote for ${e(entry.name)}: ${e(entry.outfit)}"><div class="duel-image">${entry.image ? `<img class="duel-fill" src="${e(entry.image)}" alt="" draggable="false" decoding="async" aria-hidden="true" data-no-develop><img class="duel-photo" src="${e(entry.image)}" alt="" draggable="false" decoding="async">` : `<div class="fit-board ${pieces.length ? `fit-${Math.min(4, pieces.length)}` : 'fit-neutral'}">${place}</div>`}</div><div class="duel-card-foot"><span class="voter-avatar">${e((entry.name || '?')[0].toUpperCase())}</span>${entry.sample ? `<span class="practice-name"><strong>${e(entry.name)}</strong><small><span class="piece-of">${e(entry.outfit)} · </span>Sample look</small></span>` : entry.practice ? `<span class="practice-name"><strong>${e(entry.name)}</strong><small>${e(entry.outfit)}</small></span>` : `<strong>${e(entry.name)}${entry.isOwn ? ' <em class="own-tag">you</em>' : ''}</strong>`}</div>${mirrorArt}${entry.image ? `<button type="button" class="duel-zoom" data-modal="zoom" data-id="${e(entry.id)}" aria-label="Enlarge ${e(entry.name)}’s look"><img src="/room/zoom-button.webp" alt="" width="30" height="30" draggable="false" data-no-develop></button>` : ''}<span class="vote-stamp" aria-hidden="true"><span class="vote-seal-ring"></span><img class="vote-seal" src="/auth/wax-seal.webp" alt="" draggable="false" data-no-develop></span></article>`;
 }
 
-// Nothing to judge: one big mirror in the middle of the wall, showing the player's own camera.
+const CAM_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6H9l1.4-2h3.2L15 6h2.5A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.2"/></svg>';
+const SAVE_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M4 19h16"/></svg>';
+
+// Nothing to judge: one big mirror in the middle of the wall.
+// Phones open the real native Camera app (back or front) for full-sensor quality; desktop offers live mirror or file upload.
 function mirrorStage() {
   const act = (action, label, kind = 'primary') => `<button class="button ${kind}" type="button" data-action="${action}">${label}</button>`;
-  const controls = S.mirrorShot
-    ? act('mirror-retake', 'Retake', 'ghost') // the shot waits in S; an Enter button beside the mirror picks the clash
-    : S.mirrorCam === 'live' ? `<button class="button primary" type="button" data-action="mirror-snap" ${S.mirrorCount ? 'disabled' : ''}>Snap</button>`
-      : `<button class="button primary" type="button" data-action="mirror-open" ${S.mirrorCam === 'starting' ? 'disabled' : ''}>Open mirror</button>${S.mirrorCam === 'denied' ? '<p class="mirror-off" role="status">Camera is off.</p>' : ''}`;
+  const capBtn = (label, capture, kind = 'primary') => `<label class="button ${kind} mirror-cap-btn">${capture ? CAM_ICON : ''}<span>${label}</span><input type="file" accept="${capture ? 'image/*' : 'image/png,image/jpeg,image/webp'}"${capture ? ` capture="${capture}"` : ''} data-mirror-input></label>`;
+  const phone = isPhoneCamera();
+  let controls = '';
+  if (S.mirrorShot) {
+    controls = `${act('mirror-save', `${SAVE_ICON} Save`, 'primary')}${act(phone ? 'mirror-clear' : 'mirror-retake', 'Retake', 'ghost')}`;
+  } else if (phone) {
+    controls = `${capBtn('Back camera', 'environment', 'primary')}${capBtn('Front camera', 'user', 'outline')}${capBtn('Library', '', 'ghost')}`;
+  } else if (S.mirrorCam === 'live') {
+    controls = `<button class="button primary" type="button" data-action="mirror-snap" ${S.mirrorCount ? 'disabled' : ''}>Snap</button>`;
+  } else {
+    controls = `<button class="button primary" type="button" data-action="mirror-open" ${S.mirrorCam === 'starting' ? 'disabled' : ''}>Open mirror</button>${capBtn('Upload photo', '', 'ghost')}${S.mirrorCam === 'denied' ? '<p class="mirror-off" role="status">Camera is off.</p>' : ''}`;
+  }
   return `<div class="big-mirror${S.mirrorPondering ? ' is-pondering' : ''}"><div class="mirror-glass" id="mirror-glass" data-mirror data-keep></div>${mirrorArt}${S.mirrorCount ? `<b class="mirror-count" role="status">${S.mirrorCount}</b>` : ''}</div><div class="mirror-controls">${controls}</div>`;
 }
 
@@ -120,7 +133,7 @@ function openList() {
   const create = duelLocked() ? '' : `<button class="button ghost" type="button" data-modal="new-challenge">${I('Plus', 14)} Create a duel</button>`;
   // the duel tutorial holds the wall until you create and enter; Later lets you go back to judging
   const later = duelStep() ? '<button class="button ghost" type="button" data-action="duel-tutorial-finish">Later</button>' : '';
-  const more = `<div class="clash-list-foot">${create}<button class="button ghost" type="button" data-action="open-verify">${I('Check', 14)} Verify outfit</button>${later}<button class="button ghost" type="button" data-view="Leaderboard">Leaderboard ${I('Arrow', 14)}</button></div>`;
+  const more = `<div class="clash-list-foot">${create}${later}<button class="button ghost" type="button" data-view="Leaderboard">Leaderboard ${I('Arrow', 14)}</button></div>`;
   return `<section class="clash-list clash-open" id="clash-open" aria-labelledby="clash-open-h"><h2 id="clash-open-h">Enter</h2>${rows ? `<ol>${rows}</ol>` : '<p class="clash-none">No open clashes.</p>'}${more}</section>`;
 }
 
@@ -146,8 +159,7 @@ function lockedTutorialWall() {
 }
 
 function clashHubButton() {
-  const open = Boolean(S.clashHubOpen);
-  return `<div class="clash-hub-wrap${open ? ' is-open' : ''}"><button type="button" class="clash-hub-btn" data-action="clash-hub-toggle" aria-label="Leaderboard and Verify outfit" title="Leaderboard & Verify outfit" aria-haspopup="menu" aria-expanded="${open}">${I('Trophy', 20)}</button><button type="button" class="clash-verify-pill" data-action="open-verify">${I('Check', 14)}<span>Verify outfit</span></button><div class="clash-hub-menu" role="menu" aria-label="Clash tools"${open ? '' : ' hidden'}><button type="button" class="clash-hub-item" role="menuitem" data-action="clash-hub-leaderboard">${I('Trophy', 16)}<span>Leaderboard</span></button><button type="button" class="clash-hub-item" role="menuitem" data-action="clash-hub-verify">${I('Check', 16)}<span>Verify outfit</span></button></div></div>`;
+  return `<div class="clash-hub-wrap"><button type="button" class="clash-hub-btn" data-view="Leaderboard" aria-label="Leaderboard" title="Leaderboard">${I('Trophy', 20)}</button></div>`;
 }
 
 function battlePage() {

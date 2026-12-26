@@ -108,3 +108,19 @@ def test_strip_studio_background_preserves_image_when_border_is_not_white():
     img.save(buf, format="PNG")
     raw = buf.getvalue()
     assert strip_studio_background(raw) == raw
+
+
+def test_strip_studio_background_tight_frames_small_garment():
+    # A small garment centered in a large white studio frame gets scaled up to fill ~90%.
+    img = Image.new("RGB", (120, 160), (255, 255, 255))
+    for x in range(36, 84):
+        for y in range(44, 116):
+            img.putpixel((x, y), (90, 30, 50))
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+
+    out = Image.open(io.BytesIO(strip_studio_background(buf.getvalue()))).convert("RGBA")
+    bbox = out.getchannel("A").getbbox()
+    assert bbox is not None
+    bw, bh = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    assert max(bw / out.width, bh / out.height) >= 0.86

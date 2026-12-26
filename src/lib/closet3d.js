@@ -384,6 +384,7 @@ function renderer() {
 // Until it loads, or if it can't, the shader draws him as before.
 let model = null;
 let modelLoading = false;
+let modelFailed = false;
 let directHost = null;
 function wantsModel() {
   if (typeof location === 'undefined') return false;
@@ -400,14 +401,14 @@ function detachDirectHost() {
   directHost = null;
 }
 function ensureModel() {
-  if (model || modelLoading || !wantsModel()) return;
+  if (model || modelLoading || modelFailed || !wantsModel()) return;
   modelLoading = true;
   import('./closetGlb.js').then((glb) => glb.loadCloset()).then((loaded) => {
     model = loaded;
     modelLoading = false;
     loaded.canvas.addEventListener('webglcontextlost', () => { detachDirectHost(); model = null; });
     live.forEach((el) => el.draw(performance.now() / 1000, 0));
-  }).catch((error) => { modelLoading = false; console.warn('closet-3d: the model did not load.', error); });
+  }).catch((error) => { modelLoading = false; modelFailed = true; console.warn('closet-3d: the model did not load.', error); });
 }
 
 const live = new Set();
@@ -419,6 +420,9 @@ let frame = 0; let last = 0;
 export const canCloset3D = () => Boolean(renderer());
 // Whether the guide can draw him as one 3D body, arm and all (?closet=glb, once it has loaded).
 export const modelReady = () => Boolean(model);
+// True while the 3D GLB model is available or still loading, so the guide never flashes a 2D SVG arm.
+export const expectingModel = () => canCloset3D() && wantsModel() && !modelFailed;
+export const preloadCloset3D = () => { if (canCloset3D()) ensureModel(); };
 
 function visibleDirectCount() {
   let count = 0;

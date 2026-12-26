@@ -9,7 +9,7 @@ import { playSfx } from './sfx.js';
 // exam (issue + fix per look). The server re-grades and pays (server/aura/routes/school.py):
 // a lesson pays once, ever, and only 2 new lessons a day.
 
-let ctx = { render: () => {}, refresh: async () => {}, showError: () => {}, rewardToast: () => {}, focus: () => {} };
+let ctx = { render: () => {}, transition: (fn) => fn(), refresh: async () => {}, showError: () => {}, rewardToast: () => {}, focus: () => {} };
 const initSchool = (hooks) => { ctx = { ...ctx, ...hooks }; };
 
 let loading = null;
@@ -58,9 +58,11 @@ async function startLesson(id) {
   if (!S.lessons) await loadLessons();
   const lesson = findLesson(id);
   if (!lesson?.stages?.length) { ctx.showError(new Error('That lesson isn’t ready yet.')); return; }
-  S.lesson = newRun(lesson);
-  ctx.render();
-  window.scrollTo({ top: 0, behavior: 'instant' });
+  await ctx.transition(() => {
+    S.lesson = newRun(lesson);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    ctx.render();
+  });
   ctx.focus('.focus-title');
 }
 
@@ -68,9 +70,11 @@ async function startPractice() {
   if (!S.lessons) await loadLessons();
   const stages = practiceStages().slice(0, 8);
   if (!stages.length) return;
-  S.lesson = newRun({ id: 'practice', title: 'Practice', stages }, true);
-  ctx.render();
-  window.scrollTo({ top: 0, behavior: 'instant' });
+  await ctx.transition(() => {
+    S.lesson = newRun({ id: 'practice', title: 'Practice', stages }, true);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    ctx.render();
+  });
   ctx.focus('.focus-title');
 }
 
@@ -124,8 +128,13 @@ function next() {
 
 async function saveLesson() {
   const run = S.lesson; if (!run) return;
-  if (run.practice) { run.result = { paid: 0, streak: S.store.streak }; ctx.render(); ctx.focus('.focus-title'); return; }
+  if (run.practice) {
+    run.result = { paid: 0, streak: S.store.streak };
+    playSfx('lessonDone');
+    ctx.render(); ctx.focus('.focus-title'); return;
+  }
   run.saving = true; run.error = ''; ctx.render(); ctx.focus('.focus-title');
+  const prevLevel = S.store.level?.level || 0;
   try {
     if (isDemo) {
       const ref = `lesson:${run.lesson.id}`; const done = S.store.lessonRefs?.includes(ref);
@@ -139,6 +148,10 @@ async function saveLesson() {
       run.result.paid += run.result.bonus || 0; // the first lesson's one-time bonus
       await ctx.refresh();
     }
+    const leveledUp = (S.store.level?.level || 0) > prevLevel;
+    const asked = run.lesson.stages.filter(answerable).length;
+    const perfect = asked > 0 && run.firstRight === asked;
+    if (S.modal !== 'reward') playSfx(leveledUp ? 'fanfare' : perfect ? 'lessonPerfect' : 'lessonDone');
     if (run.result.paid) ctx.rewardToast(`+${run.result.paid} AURA · Plate ${run.lesson.plate?.no || ''}`.trim());
   } catch (error) { run.error = error.message || 'Could not save the lesson.'; }
   run.saving = false;
@@ -148,9 +161,11 @@ async function saveLesson() {
 function startExam(unitId) {
   const unit = findUnit(unitId);
   if (!unit?.exam?.items?.length) { ctx.showError(new Error('That exam isn’t ready yet.')); return; }
-  S.exam = { unitId, exam: unit.exam, index: 0, answers: {}, stage: 'q', result: null, error: '' };
-  window.scrollTo(0, 0);
-  ctx.render(); ctx.focus('.focus-title');
+  Promise.resolve(ctx.transition(() => {
+    S.exam = { unitId, exam: unit.exam, index: 0, answers: {}, stage: 'q', result: null, error: '' };
+    window.scrollTo(0, 0);
+    ctx.render();
+  })).then(() => ctx.focus('.focus-title'));
 }
 
 function examAnswer(field, value) {
@@ -179,6 +194,7 @@ function gradeHere(exam, answers) {
 async function submitExam() {
   const run = S.exam; if (!run) return;
   run.result = null; run.error = ''; ctx.render(); ctx.focus('.focus-title');
+  const prevLevel = S.store.level?.level || 0;
   const answers = Object.fromEntries(Object.entries(run.answers).map(([id, a]) => [id, { issue: a.issue, fix: a.fix }]));
   try {
     if (isDemo) {
@@ -190,6 +206,8 @@ async function submitExam() {
       run.result = await api(`/exams/${encodeURIComponent(run.unitId)}/submit`, { method: 'POST', json: { answers } });
       if (run.result.passed) await ctx.refresh();
     }
+    const leveledUp = (S.store.level?.level || 0) > prevLevel;
+    if (S.modal !== 'reward') playSfx(run.result.passed ? (leveledUp ? 'fanfare' : 'chapterPass') : 'examRetry');
     if (run.result.paid) ctx.rewardToast(`+${run.result.paid} AURA · Exam passed`);
   } catch (error) { run.error = error.message || 'Could not grade the exam.'; }
   if (S.exam === run) { ctx.render(); ctx.focus('.focus-title'); }
@@ -206,14 +224,14 @@ function schoolAction(action, id) {
     'lesson-check': check,
     'lesson-next': next,
     'lesson-save': saveLesson,
-    'lesson-quit': () => { S.lesson = null; ctx.render(); },
+    'lesson-quit': () => ctx.transition(() => { S.lesson = null; ctx.render(); }),
     'exam-start': () => startExam(id),
     'exam-issue': () => examAnswer('issue', id),
     'exam-fix': () => examAnswer('fix', id),
     'exam-next': examNext,
     'exam-submit': submitExam,
     'exam-retry': () => { if (S.exam) { S.exam = { ...S.exam, index: 0, answers: {}, stage: 'q', result: null, error: '' }; ctx.render(); ctx.focus('.focus-title'); } },
-    'exam-quit': () => { S.exam = null; ctx.render(); },
+    'exam-quit': () => ctx.transition(() => { S.exam = null; ctx.render(); }),
   };
   const handler = handlers[action];
   if (!handler) return false;

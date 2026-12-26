@@ -170,6 +170,46 @@ def crowd_split(raw: Any) -> dict[str, Any] | None:
 TUTORIAL_STEPS = ("calibrate", "lesson", "piece", "vote", "enter")
 
 
+def tutorial_milestones(store: Mapping[str, Any]) -> dict[str, bool]:
+    """Cause-and-effect milestones for the 4-Act C.L.O.S.E.T. tutorial flow.
+
+    Computed purely from player state so contextual micro-tutorials trigger right
+    after a player earns them and never drag veteran players through empty views.
+    """
+    uid = store.get("userId")
+    school = store.get("school") or {}
+    units = school.get("units") or []
+    entries = store.get("entries") or []
+    challenges_by_id = {row.get("id"): row for row in store.get("challenges") or [] if row.get("id")}
+    settled_results = store.get("settledResults") or []
+
+    lesson_done = (school.get("lessonsDone") or 0) >= 1
+    exam_ready = any(
+        bool((u.get("exam") or {}).get("unlocked"))
+        and bool((u.get("exam") or {}).get("ready"))
+        and not bool((u.get("exam") or {}).get("passed"))
+        for u in units
+    )
+    wardrobe_ready = _unlocked(store, "closet") and bool(store.get("wardrobe"))
+    my_entries = [row for row in entries if (uid and row.get("user_id") == uid) or row.get("isOwn")]
+    clash_settled = any(row.get("challenge_status") == "settled" for row in my_entries) or any(
+        bool(row.get("mine")) for row in settled_results
+    )
+    clash_pending = any(
+        row.get("challenge_status") != "settled"
+        and not (challenges_by_id.get(row.get("challenge_id")) or {}).get("live")
+        for row in my_entries
+    )
+    return {
+        "lessonDone": lesson_done,
+        "examReady": exam_ready,
+        "wardrobeReady": wardrobe_ready,
+        "clashSettled": clash_settled,
+        "clashPending": clash_pending,
+        "hasOwnWin": any(bool(row.get("mine")) for row in settled_results),
+    }
+
+
 def tutorial(store: Mapping[str, Any]) -> dict[str, Any]:
     """The first-run tutorial: calibrate, a lesson, a wardrobe piece, a vote and a clash entry, in
     that order.
@@ -205,7 +245,7 @@ def tutorial(store: Mapping[str, Any]) -> dict[str, Any]:
         by_key["enter"]["enter"] = open_now[0]["id"] if open_now else None
         by_key["enter"]["create"] = not open_now and _unlocked(store, "duel")
     current = next((step["key"] for step in steps if not step["done"]), None)
-    return {"steps": steps, "current": current}
+    return {"steps": steps, "current": current, "milestones": tutorial_milestones(store)}
 
 
 DUEL_TUTORIAL_STEPS = ("create", "own")
