@@ -116,3 +116,52 @@ def test_practice_blur_directory_blurs_only_detected_looks(tmp_path, monkeypatch
     assert (blurred, total) == (1, 2)
     assert with_face.read_bytes() != raw_with
     assert no_face.read_bytes() == raw_without
+
+
+def test_detect_heads_opencv_rgb_guards_and_thread_safety():
+    import numpy as np
+    from concurrent.futures import ThreadPoolExecutor
+
+    assert blur_heads.detect_heads_opencv_rgb(None) == []
+    assert blur_heads.detect_heads_opencv_rgb(np.zeros((100, 100), dtype=np.uint8)) == []
+    assert blur_heads.detect_heads_opencv_rgb(np.zeros((31, 64, 3), dtype=np.uint8)) == []
+    assert blur_heads.detect_heads_opencv_rgb(np.zeros((64, 31, 3), dtype=np.uint8)) == []
+    assert blur_heads.detect_heads_opencv_rgb(np.zeros((64, 64, 2), dtype=np.uint8)) == []
+
+    rgb = np.full((64, 64, 3), 255, dtype=np.uint8)
+    rgba = np.full((64, 64, 4), 255, dtype=np.uint8)
+    assert blur_heads.detect_heads_opencv_rgb(rgba) == []
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(lambda _: blur_heads.detect_heads_opencv_rgb(rgb), range(8)))
+    assert results == [[] for _ in range(8)]
+
+
+def test_detect_heads_opencv_handles_exif_and_large_jpeg():
+    image = Image.new("RGB", (2000, 1800), "white")
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    buf = io.BytesIO()
+    image.save(buf, format="JPEG", exif=exif.tobytes())
+    assert blur_heads.detect_heads_opencv(buf.getvalue()) == []
+
+
+@pytest.mark.asyncio
+async def test_blur_entry_photo_reuses_precomputed_ai_photo(monkeypatch):
+    seen_images: list[bytes] = []
+
+    class FakeGemini:
+        enabled = True
+
+        async def generate(self, parts, schema, fast_first=True):
+            seen_images.append(parts[1].image)
+            return [{"box_2d": [100, 200, 300, 400]}]
+
+    def fail_for_ai(_data):
+        raise AssertionError("for_ai should not run when ai_photo is provided")
+
+    monkeypatch.setattr(blur_heads, "for_ai", fail_for_ai)
+    photo = _striped_bytes()
+    out, count = await blur_heads.blur_entry_photo(FakeGemini(), photo, ai_photo=b"precomputed-ai")
+    assert count == 1 and out != photo
+    assert seen_images == [b"precomputed-ai"]

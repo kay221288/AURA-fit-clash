@@ -14,12 +14,12 @@ from pydantic import BaseModel, Field
 
 from ..ai.gemini import CATEGORIES, Gemini, GeminiUnavailable
 from ..ai.removebg import CutoutUnavailable, RemoveBg
-from ..ai.tidy_image import TIDY_AI_MAX_SIDE, TidyImageError, generate_with_server_key, strip_studio_background
+from ..ai.tidy_image import TIDY_AI_MAX_SIDE, TidyImageError, generate_with_server_key, strip_studio_to_webp
 from ..config import Settings
-from .. import closet, coins, guide, rules, stylist, tts
+from .. import closet, coins, guide, rules, stylist
 from ..colors import evaluate_outfit_harmony, extract_garment_color
 from ..deps import Player, current_player, get_db, get_gemini, get_http, get_removebg, get_settings, get_weather, service_db
-from ..images import for_ai
+from ..images import ImageError, for_ai
 from ..matchmaking import add_rankings
 from ..state import load_store, optional_select
 from ..supabase import Supabase, SupabaseError, is_storage_path
@@ -93,12 +93,13 @@ async def cutout_item(
 @router.post("/items/tidy-image")
 async def tidy_image(
     image: UploadFile = File(...),
+    category: str | None = Form(None),
     player: Player = Depends(current_player),
     db: Supabase = Depends(get_db),
     settings: Settings = Depends(get_settings),
     http: httpx.AsyncClient = Depends(get_http),
 ) -> Response:
-    """Regenerate one uploaded garment into a clean studio photo for 1 Clean Fit coin.
+    """Regenerate one uploaded wardrobe item (clothing, shoes, or accessory) into a clean studio photo for 1 coin.
 
     Spends 1 coin atomically before calling Gemini and refunds it automatically if
     generation fails or times out. Uses the server's Gemini credit (``GEMINI_TIDY_API_KEY``
@@ -118,10 +119,18 @@ async def tidy_image(
     except coins.CoinError as exc:
         raise HTTPException(exc.status, str(exc)) from None
 
+    clean_category = clean_text(category, 20).lower() or None
     try:
-        made = await generate_with_server_key(http, settings, await asyncio.to_thread(for_ai, prepared.data, TIDY_AI_MAX_SIDE))
-        cut = await asyncio.to_thread(strip_studio_background, made)
-        result = await prepare(cut, settings)  # transparent studio WebP, checked like any upload
+        made = await generate_with_server_key(
+            http,
+            settings,
+            await asyncio.to_thread(for_ai, prepared.data, TIDY_AI_MAX_SIDE),
+            category=clean_category,
+        )
+        result = await asyncio.to_thread(strip_studio_to_webp, made, settings.max_upload_bytes)
+    except ImageError as exc:
+        await coins.refund_tidy_coin(db, settings, player.id, ref)
+        raise HTTPException(422, str(exc)) from exc
     except TidyImageError as exc:
         await coins.refund_tidy_coin(db, settings, player.id, ref)
         raise HTTPException(exc.status, str(exc)) from None
@@ -178,9 +187,13 @@ async def tidy_existing_item(
 
     uploaded: str | None = None
     try:
-        made = await generate_with_server_key(http, settings, await asyncio.to_thread(for_ai, prepared.data, TIDY_AI_MAX_SIDE))
-        cut = await asyncio.to_thread(strip_studio_background, made)
-        result = await prepare(cut, settings)
+        made = await generate_with_server_key(
+            http,
+            settings,
+            await asyncio.to_thread(for_ai, prepared.data, TIDY_AI_MAX_SIDE),
+            category=item.get("category"),
+        )
+        result = await asyncio.to_thread(strip_studio_to_webp, made, settings.max_upload_bytes)
         uploaded = await store_image(db, result, player.id, "wardrobe", player.token)
         # public.items intentionally has no FOR UPDATE RLS policy for authenticated so players
         # cannot PATCH arbitrary URLs directly; update via service_role after verifying ownership above.
@@ -192,6 +205,10 @@ async def tidy_existing_item(
         )
         if not updated:
             raise HTTPException(404, "That piece is not in your wardrobe.")
+    except ImageError as exc:
+        await discard_image(db, uploaded, player.token)
+        await coins.refund_tidy_coin(db, settings, player.id, ref)
+        raise HTTPException(422, str(exc)) from exc
     except TidyImageError as exc:
         await discard_image(db, uploaded, player.token)
         await coins.refund_tidy_coin(db, settings, player.id, ref)
@@ -537,7 +554,7 @@ async def closet_history(
 
 
 class CriticBody(BaseModel):
-    item_ids: list[str] = Field(default_factory=list, max_length=3)
+    item_ids: list[str] = Field(default_factory=list, max_length=4)
 
 
 @router.post("/closet/critic")
@@ -552,18 +569,6 @@ async def closet_critic(
     by_id = {item["id"]: item for item in items}
     selected = [by_id[pid] for pid in ids if pid in by_id]
     return evaluate_outfit_harmony(selected, items)
-
-
-@router.get("/closet/tts")
-async def closet_tts(
-    text: str = Query(..., min_length=1, max_length=260),
-    _player: Player = Depends(current_player),
-) -> Response:
-    """Live dynamic C.L.O.S.E.T. voice synthesis via edge-tts, returning 204 if offline."""
-    audio = await tts.synthesize_speech(text)
-    if not audio:
-        return Response(status_code=204)
-    return Response(content=audio, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=86400"})
 
 
 # -- erase account -------------------------------------------------------------

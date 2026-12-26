@@ -235,9 +235,10 @@ def test_rack_issues(cats, expected):
     assert rules.rack_issues(cats) == expected
 
 
-def test_rack_full_is_reported_past_six_pieces():
-    assert "rack_full" in rules.rack_issues(["top", "bottom", "shoes", "hat", "bag", "belt", "scarf"])
-    assert "rack_full" not in rules.rack_issues(["top", "bottom", "shoes", "hat", "bag", "belt"])
+def test_rack_full_is_reported_past_ten_pieces():
+    ten = ["top", "bottom", "shoes", "outerwear", "hat", "bag", "belt", "scarf", "gloves", "ring"]
+    assert "rack_full" in rules.rack_issues([*ten, "necklace"])
+    assert "rack_full" not in rules.rack_issues(ten)
 
 
 @pytest.mark.parametrize(
@@ -246,7 +247,7 @@ def test_rack_full_is_reported_past_six_pieces():
         ([], "empty"),
         (["top"], "need_two"),
         (["top", "shoes"], "no_base"),
-        (["top", "bottom", "shoes", "hat", "bag", "belt", "scarf"], "rack_full"),
+        (["top", "bottom", "shoes", "outerwear", "hat", "bag", "belt", "scarf", "gloves", "ring", "necklace"], "rack_full"),
         (["dress"], None),
         (["top", "bottom"], None),
         (["dress", "bottom", "shoes"], None),

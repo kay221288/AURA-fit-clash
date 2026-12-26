@@ -110,7 +110,8 @@ async function tidyRow(id, row, aiTidy) {
   const work = (async () => {
     try {
       const realSource = piece.cut || piece.crop;
-      piece.ai = await aiTidy(realSource);
+      const category = row.querySelector('[name=piece_category]')?.value || '';
+      piece.ai = await aiTidy(realSource, category);
       if (!pieces.has(id)) return;
       const url = URL.createObjectURL(piece.ai); piece.urls.push(url);
       if (!thumb.dataset.realCut) thumb.dataset.realCut = thumb.dataset.cut || thumb.dataset.original;

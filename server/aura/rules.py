@@ -57,7 +57,7 @@ LAYERED_MIN_LEVEL = 3
 # top + bottom, so a dress alone is enough (owner, 2026-11-24).
 MIN_OUTFIT_PIECES = 2
 # The Inspection Rack holds at most this many pieces: verify.MAX_REFERENCE_PIECES photos are compared.
-RACK_MAX_PIECES = 6
+RACK_MAX_PIECES = 10
 DUEL_MIN_PLAYERS = 2
 DUEL_MAX_PLAYERS = 10
 # How long a duel runs, chosen by its creator. The clock starts when the last challenger enters.

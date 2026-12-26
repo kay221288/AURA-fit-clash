@@ -18,6 +18,7 @@ import argparse
 import asyncio
 import io
 import logging
+import math
 import sys
 import threading
 from collections.abc import Sequence
@@ -25,11 +26,11 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from PIL import Image, ImageDraw, ImageFilter, ImageOps
+from PIL import Image, ImageDraw, ImageFilter
 
 from .ai.gemini import Gemini, GeminiUnavailable, Part
 from .config import get_settings
-from .images import STORE_MAX_SIDE, _flatten, _fit, for_ai, storage_path
+from .images import STORE_MAX_SIDE, _UPRIGHT, _fit_upright, _flatten, for_ai, storage_path
 from .supabase import Supabase
 
 log = logging.getLogger("aura.blur_heads")
@@ -54,7 +55,7 @@ YUNET_MODEL = Path(__file__).resolve().parent / "ai" / "face_detection_yunet_202
 YUNET_SCORE_THRESHOLD = 0.50
 YUNET_NMS_THRESHOLD = 0.30
 _YUNET_LOCK = threading.Lock()
-_YUNET_DETECTOR: Any = None
+_THREAD_LOCAL = threading.local()
 
 
 def head_boxes(data: Any) -> list[Box]:
@@ -84,58 +85,82 @@ def _expand_face_box(x: float, y: float, w: float, h: float, img_w: int, img_h: 
 
 
 def _yunet_detector() -> Any:
-    global _YUNET_DETECTOR
-    if _YUNET_DETECTOR is not None:
-        return _YUNET_DETECTOR
+    detector = getattr(_THREAD_LOCAL, "yunet", None)
+    if detector is not None:
+        return detector
     import cv2
 
     if not YUNET_MODEL.is_file() or not hasattr(cv2, "FaceDetectorYN_create"):
         return None
-    _YUNET_DETECTOR = cv2.FaceDetectorYN_create(
-        str(YUNET_MODEL),
-        "",
-        (320, 320),
-        score_threshold=YUNET_SCORE_THRESHOLD,
-        nms_threshold=YUNET_NMS_THRESHOLD,
-        top_k=50,
-    )
-    return _YUNET_DETECTOR
+    with _YUNET_LOCK:
+        detector = cv2.FaceDetectorYN_create(
+            str(YUNET_MODEL),
+            "",
+            (320, 320),
+            score_threshold=YUNET_SCORE_THRESHOLD,
+            nms_threshold=YUNET_NMS_THRESHOLD,
+            top_k=50,
+        )
+    _THREAD_LOCAL.yunet = detector
+    return detector
 
 
-def detect_heads_opencv(photo: bytes) -> list[Box]:
-    """Local OpenCV face detector (YuNet ONNX, with Haar cascade fallback). Never raises."""
+def _haar_cascade() -> Any:
+    cascade = getattr(_THREAD_LOCAL, "haar", None)
+    if cascade is not None:
+        return cascade
+    import cv2
+
+    cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_alt2.xml")
+    _THREAD_LOCAL.haar = cascade
+    return cascade
+
+
+def _exif_upright(image: Image.Image) -> Image.Image:
+    try:
+        method = _UPRIGHT.get(image.getexif().get(0x0112))
+    except Exception:  # unreadable EXIF: keep the photo as it is
+        method = None
+    return image.transpose(method) if method else image
+
+
+def detect_heads_opencv_rgb(rgb: Any) -> list[Box]:
+    """Local OpenCV face detector (YuNet ONNX, with Haar cascade fallback) on an RGB array. Never raises."""
     try:
         import cv2
-        import numpy as np
     except ImportError:
         return []
 
     try:
-        image = _flatten(ImageOps.exif_transpose(Image.open(io.BytesIO(photo))))
-        width, height = image.size
-        if width < 32 or height < 32:
+        if getattr(rgb, "ndim", 0) != 3 or rgb.shape[0] < 32 or rgb.shape[1] < 32:
             return []
-        bgr = cv2.cvtColor(np.asarray(image), cv2.COLOR_RGB2BGR)
-    except Exception:  # noqa: BLE001 - corrupt image must not crash upload
+        height, width = int(rgb.shape[0]), int(rgb.shape[1])
+        channels = int(rgb.shape[2])
+        if channels == 3:
+            bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+        elif channels == 4:
+            bgr = cv2.cvtColor(rgb, cv2.COLOR_RGBA2BGR)
+        else:
+            return []
+    except Exception:  # noqa: BLE001 - unexpected array shape/dtype must not crash upload
         return []
 
     try:
-        with _YUNET_LOCK:
-            detector = _yunet_detector()
-            if detector is not None:
-                detector.setInputSize((width, height))
-                _, faces = detector.detect(bgr)
-                boxes: list[Box] = []
-                for row in faces if faces is not None else ():
-                    box = _expand_face_box(float(row[0]), float(row[1]), float(row[2]), float(row[3]), width, height)
-                    if box is not None:
-                        boxes.append(box)
-                return boxes
+        detector = _yunet_detector()
+        if detector is not None:
+            detector.setInputSize((width, height))
+            _, faces = detector.detect(bgr)
+            boxes: list[Box] = []
+            for row in faces if faces is not None else ():
+                box = _expand_face_box(float(row[0]), float(row[1]), float(row[2]), float(row[3]), width, height)
+                if box is not None:
+                    boxes.append(box)
+            return boxes
     except Exception:  # noqa: BLE001 - fall through to Haar
         log.warning("YuNet face detection failed; falling back to Haar cascade", exc_info=True)
 
     try:
-        cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_alt2.xml")
+        cascade = _haar_cascade()
         gray = cv2.equalizeHist(cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY))
         min_side = max(24, int(min(width, height) * 0.04))
         detected = cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=6, minSize=(min_side, min_side))
@@ -150,14 +175,40 @@ def detect_heads_opencv(photo: bytes) -> list[Box]:
         return []
 
 
-async def detect_heads_gemini(gemini: Gemini | None, photo: bytes) -> list[Box] | None:
+def detect_heads_opencv(photo: bytes) -> list[Box]:
+    """Local OpenCV face detector (YuNet ONNX, with Haar cascade fallback). Never raises."""
+    try:
+        import numpy as np
+    except ImportError:
+        return []
+
+    try:
+        with Image.open(io.BytesIO(photo)) as raw:
+            if raw.format == "JPEG" and max(raw.size) > STORE_MAX_SIDE:
+                scale = STORE_MAX_SIDE / max(raw.size)
+                raw.draft(None, (math.ceil(raw.width * scale), math.ceil(raw.height * scale)))
+            image = _flatten(_exif_upright(raw))
+            rgb = np.asarray(image)
+    except Exception:  # noqa: BLE001 - corrupt image must not crash upload
+        return []
+
+    return detect_heads_opencv_rgb(rgb)
+
+
+async def detect_heads_gemini(
+    gemini: Gemini | None,
+    photo: bytes,
+    *,
+    ai_photo: bytes | None = None,
+) -> list[Box] | None:
     """Ask Gemini for head boxes. Returns ``None`` when Gemini is off, busy, or times out."""
     if gemini is None or not gemini.enabled:
         return None
     try:
+        image_bytes = ai_photo if ai_photo is not None else await asyncio.to_thread(for_ai, photo)
         data = await asyncio.wait_for(
             gemini.generate(
-                [Part(text=HEADS_PROMPT), Part(image=await asyncio.to_thread(for_ai, photo))],
+                [Part(text=HEADS_PROMPT), Part(image=image_bytes)],
                 HEADS_SCHEMA,
                 fast_first=True,
             ),
@@ -172,9 +223,18 @@ async def detect_heads_gemini(gemini: Gemini | None, photo: bytes) -> list[Box] 
     return head_boxes(data)
 
 
-async def detect_heads(gemini: Gemini | None, photo: bytes) -> list[Box]:
+async def detect_heads(
+    gemini: Gemini | None,
+    photo: bytes,
+    *,
+    ai_photo: bytes | None = None,
+) -> list[Box]:
     """Detect heads with Gemini when available, falling back to local OpenCV."""
-    boxes = await detect_heads_gemini(gemini, photo)
+    boxes = await (
+        detect_heads_gemini(gemini, photo)
+        if ai_photo is None
+        else detect_heads_gemini(gemini, photo, ai_photo=ai_photo)
+    )
     if boxes:
         return boxes
     return await asyncio.to_thread(detect_heads_opencv, photo)
@@ -207,15 +267,25 @@ def blur_boxes(image: Image.Image, boxes: Sequence[Box]) -> Image.Image:
 
 
 def blurred_copy(photo: bytes, boxes: Sequence[Box], *, quality: int = 82) -> bytes:
-    image = _flatten(_fit(ImageOps.exif_transpose(Image.open(io.BytesIO(photo))), STORE_MAX_SIDE))
-    buffer = io.BytesIO()
-    blur_boxes(image, boxes).save(buffer, format="WEBP", quality=quality, method=2)
+    with Image.open(io.BytesIO(photo)) as raw:
+        image = _flatten(_fit_upright(raw, STORE_MAX_SIDE))
+        buffer = io.BytesIO()
+        blur_boxes(image, boxes).save(buffer, format="WEBP", quality=quality, method=2)
     return buffer.getvalue()
 
 
-async def blur_entry_photo(gemini: Gemini | None, photo: bytes) -> tuple[bytes, int]:
+async def blur_entry_photo(
+    gemini: Gemini | None,
+    photo: bytes,
+    *,
+    ai_photo: bytes | None = None,
+) -> tuple[bytes, int]:
     """Return ``(blurred_webp_bytes, head_count)``, or ``(photo, 0)`` if no head is found."""
-    boxes = await detect_heads(gemini, photo)
+    boxes = await (
+        detect_heads(gemini, photo)
+        if ai_photo is None
+        else detect_heads(gemini, photo, ai_photo=ai_photo)
+    )
     if not boxes:
         return photo, 0
     return await asyncio.to_thread(blurred_copy, photo, boxes), len(boxes)

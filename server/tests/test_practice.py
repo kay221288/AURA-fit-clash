@@ -133,3 +133,75 @@ def test_build_style_subfolders_writes_custom_images_dir(tmp_path):
     assert [look["event"] for look in manifest["looks"]] == ["Campus", "Campus", "Winter"]
     assert (imgs / "campus-001.webp").is_file()
     assert not (out / "images").exists()
+
+
+def test_blur_pil_uses_rgb_fast_path_and_respects_monkeypatch(monkeypatch):
+    from aura import blur_heads
+
+    rgb_calls = []
+    monkeypatch.setattr(blur_heads, "detect_heads_opencv_rgb", lambda rgb: rgb_calls.append(rgb.shape) or [])
+    img = Image.new("RGB", (64, 64), "white")
+    out, count = practice._blur_pil(img)
+    assert count == 0 and out is img and rgb_calls == [(64, 64, 3)]
+
+    bytes_calls = []
+    monkeypatch.setattr(
+        blur_heads,
+        "detect_heads_opencv",
+        lambda data: bytes_calls.append(len(data)) or [(0.1, 0.1, 0.4, 0.4)],
+    )
+    out2, count2 = practice._blur_pil(img)
+    assert count2 == 1 and out2 is not img and len(bytes_calls) == 1
+
+
+def test_encode_look_applies_exif_before_3_4_crop(tmp_path):
+    # Raw 1200x900 landscape with EXIF Rotate 270 (6) -> upright 900x1200 portrait.
+    # Left half (x < 600) becomes top half (y < 600) after 90° CW rotation (ROTATE_270).
+    raw = Image.new("RGB", (1200, 900), "blue")
+    for x in range(600):
+        for y in range(900):
+            raw.putpixel((x, y), (220, 20, 20))
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    src = tmp_path / "rotated.jpg"
+    raw.save(src, format="JPEG", exif=exif.tobytes())
+
+    webp = practice.encode_look(src, blur_faces=False)
+    with Image.open(__import__("io").BytesIO(webp)) as out:
+        assert out.size == (900, 1200)
+        assert out.getpixel((450, 200))[0] > 180  # top is red
+        assert out.getpixel((450, 1000))[2] > 180  # bottom is blue
+
+
+def test_save_webp_uses_method_2_and_falls_back_to_method_6(monkeypatch):
+    methods: list[int] = []
+    orig_save = Image.Image.save
+
+    def spy_save(self, fp, format=None, **params):
+        if format == "WEBP":
+            methods.append(params.get("method"))
+        return orig_save(self, fp, format=format, **params)
+
+    monkeypatch.setattr(Image.Image, "save", spy_save)
+    img = Image.new("RGB", (200, 200), "green")
+    data = practice._save_webp(img)
+    assert methods == [2] and data
+
+    methods.clear()
+    monkeypatch.setattr(practice, "MAX_BYTES", 10)
+    data2 = practice._save_webp(img)
+    assert methods[-1] == 6 and all(m == 2 for m in methods[:-1]) and data2
+
+
+def test_build_preserves_deterministic_order_under_parallel_encoding(tmp_path):
+    src, out = tmp_path / "Outfit", tmp_path / "out"
+    for cat in ("Campus", "Date", "Office"):
+        (src / cat).mkdir(parents=True)
+        for i in range(4):
+            Image.new("RGB", (300, 400), "navy").save(src / cat / f"img_{i}.png")
+    looks = practice.build(src, out, blur_faces=False)
+    assert [look["id"] for look in looks] == [
+        *(f"campus-00{i}" for i in range(1, 5)),
+        *(f"date-00{i}" for i in range(1, 5)),
+        *(f"office-00{i}" for i in range(1, 5)),
+    ]

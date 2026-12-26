@@ -1,8 +1,8 @@
 import { S, enterOpen } from '../state.js';
 import { e, I, plural } from '../lib/ui.js';
 import { isWhole, fitStyle } from '../lib/fit.js';
-import { EXPRESSIONS, MOOD_FACES, closet2dTag } from '../lib/closet2d.js';
-import { getDemoWeather, matchWardrobeWeather } from '../lib/wardrobeWeather.js';
+import { EXPRESSIONS, closet2dTag } from '../lib/closet2d.js';
+import { getDemoWeather, matchWardrobeWeather, weatherIconInfo } from '../lib/wardrobeWeather.js';
 import { coinPill } from './coins.js';
 import { isGuiding } from './tutorial.js';
 
@@ -53,33 +53,32 @@ function emptyShelf(wardrobe, query) {
   return `<div class="empty-state" id="empty-${noun}">${curious()}<strong>No ${noun} yet.</strong><span>Add ${noun} to style them into a look.</span><button class="button primary" data-modal="add-item" data-id="${e(S.filter.toLowerCase())}">Add ${noun} ${I('Arrow', 15)}</button></div>`;
 }
 
-const SPEAKER_ICON = '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3L12 5v14l-5-4.5H4z"/><path class="mute-waves" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/><path class="mute-cross" d="m16 9.5 5 5m0-5-5 5"/></svg>';
-const PLAY_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>';
-
-const IDLE_PROPS = `<div class="wardrobe-idle-props" aria-hidden="true">
-  <svg class="idle-prop prop-swatch" viewBox="0 0 46 46"><g transform="translate(8 38)"><rect class="sw-card sw-1" x="0" y="-30" width="12" height="30" rx="2.5" fill="#2c1816" stroke="#e3bf76" stroke-width="1"/><rect class="sw-card sw-2" x="0" y="-30" width="12" height="30" rx="2.5" fill="#8f1828" stroke="#e3bf76" stroke-width="1"/><rect class="sw-card sw-3" x="0" y="-30" width="12" height="30" rx="2.5" fill="#e3bf76" stroke="#7a4c18" stroke-width="1"/><rect class="sw-card sw-4" x="0" y="-30" width="12" height="30" rx="2.5" fill="#f7e8d6" stroke="#c89a4b" stroke-width="1"/><circle cx="6" cy="-4" r="2" fill="#e3bf76"/></g></svg>
-  <svg class="idle-prop prop-loupe" viewBox="0 0 40 40"><circle cx="17" cy="17" r="10.5" fill="rgba(255,244,218,.28)" stroke="#d9ad52" stroke-width="2.6"/><circle cx="17" cy="17" r="7.5" fill="none" stroke="#fff4d6" stroke-width="1" stroke-dasharray="6 14"/><line x1="25" y1="25" x2="35" y2="35" stroke="#8a5a1e" stroke-width="3.6" stroke-linecap="round"/></svg>
-  <svg class="idle-prop prop-hanger" viewBox="0 0 42 42"><path d="M10 28a14 14 0 1 1 22-4" fill="none" stroke="#e3bf76" stroke-width="2" stroke-dasharray="4 4" stroke-linecap="round"/><path class="lint-spark" d="M31 11l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="#fff2c8"/></svg>
-  <svg class="idle-prop prop-tape" viewBox="0 0 76 18"><rect x="2" y="4" width="72" height="10" rx="2" fill="#efd089" stroke="#8a5a1e" stroke-width="1.2"/><path d="M10 4v4M18 4v6M26 4v4M34 4v6M42 4v4M50 4v6M58 4v4M66 4v6" stroke="#6b3e14" stroke-width="1.2"/></svg>
-  <svg class="idle-prop prop-bowtie" viewBox="0 0 36 22"><path d="M18 11 5 4v14zM18 11l13-7v14z" fill="#9e1b24" stroke="#f5d88e" stroke-width="1.2"/><circle cx="18" cy="11" r="2.8" fill="#5e0d14"/><path class="bow-glint" d="M29 2l1.2 3.2L33.5 6.5l-3.3 1.2L29 11l-1.2-3.3-3.3-1.2 3.3-1.3z" fill="#fff4d6"/></svg>
-</div>`;
+const SPEAKER_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3L12 5v14l-5-4.5H4z"/><path class="mute-waves" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/><path class="mute-cross" d="m16 9.5 5 5m0-5-5 5"/></svg>';
+const PLAY_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>';
+const PIN_ICON = '<svg class="weather-pin-icon" viewBox="0 0 20 20" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17.5s5.2-4.6 5.2-9a5.2 5.2 0 1 0-10.4 0c0 4.4 5.2 9 5.2 9z"/><circle cx="10" cy="8.5" r="2"/></svg>';
+const STAR_DIVIDER = '<svg class="weather-star-divider" viewBox="0 0 320 28" aria-hidden="true" fill="none"><path d="M16 7h116M188 7h116" stroke="#c3a476" stroke-width="1.2" stroke-linecap="round"/><path d="M114 7c7 0 10 9 18 9 5 0 8-3 8-6.5 0-2.5-2-4.5-4.5-4.5-2 0-3.5 1.5-3.5 3.3M206 7c-7 0-10 9-18 9-5 0-8-3-8-6.5 0-2.5 2-4.5 4.5-4.5 2 0 3.5 1.5 3.5 3.3" stroke="#b38c56" stroke-width="1.25" stroke-linecap="round"/><path d="M160 2l2.3 7.6 7.7-3.1-4.8 6.5 7.3 2.5-7.6 1.8 3.6 7.2-6.4-4.7L160 26l-2.1-6.2-6.4 4.7 3.6-7.2-7.6-1.8 7.3-2.5-4.8-6.5 7.7 3.1z" fill="#b38c56"/></svg>';
 
 export function weatherStylistCard(wardrobe) {
   const w = S.wardrobeWeather || getDemoWeather();
+  const header = `<header class="weather-board-head"><img class="weather-board-crest" src="/weather/crest.webp" alt="" aria-hidden="true" draggable="false" data-no-develop><h2 class="weather-board-title">Weather &amp; Forecast</h2>${STAR_DIVIDER}</header>`;
   if (!w || w.status === 'loading') {
-    const bot = `<div class="weather-stylist-bot wardrobe-idle-stage" title="Tap C.L.O.S.E.T."><closet-3d mood="idle" data-who="wardrobe-weather" aria-hidden="true">${closet2dTag('idle', { play: true, who: '2d-wardrobe-weather' })}</closet-3d>${IDLE_PROPS}</div>`;
-    return `<section class="weather-stylist is-loading" aria-label="C.L.O.S.E.T. Weather Stylist">${bot}<div class="weather-stylist-copy"><span class="weather-stylist-eyebrow">TODAY'S FORECAST</span><p class="weather-stylist-line">C.L.O.S.E.T. is reading the sky…</p></div></section>`;
+    return `<section class="weather-stylist weather-board is-loading" aria-label="C.L.O.S.E.T. Weather & Forecast"><img class="weather-board-frame" src="/weather/frame.webp" alt="" aria-hidden="true" draggable="false" data-no-develop><div class="weather-board-inner">${header}<div class="weather-board-hero is-loading"><img class="weather-hero-icon" src="/weather/icons/sunny-wind.webp" alt="" aria-hidden="true" data-no-develop><div class="weather-hero-readout"><span class="weather-hero-temp">--°C</span><span class="weather-hero-loc">${PIN_ICON}<span>Reading the sky…</span></span></div></div><p class="weather-board-line">C.L.O.S.E.T. is reading the forecast…</p></div></section>`;
   }
   const result = matchWardrobeWeather(wardrobe, w);
-  const meta = [result.label, w.wind ? `${w.wind} km/h wind` : '', w.precipitation > 0 ? `${w.precipitation} mm` : '', w.place || ''].filter(Boolean).join(' · ');
+  const iconInfo = weatherIconInfo(w);
+  const locParts = [iconInfo.condition, w.place || ''].filter(Boolean);
+  const subParts = [w.wind ? `${w.wind} km/h wind` : '', w.precipitation > 0 ? `${w.precipitation} mm` : ''].filter(Boolean);
+  const locLine = locParts.join(' · ') + (subParts.length ? ` · ${subParts.join(' · ')}` : '');
   const missingCat = result.missing[0] && ['outerwear', 'shoes', 'top', 'bottom', 'dress'].includes(result.missing[0]) ? result.missing[0] : '';
-  const piecesHtml = result.ok
-    ? `<ul class="weather-stylist-picks" aria-label="Recommended outfit">${result.pieces.map((item) => `<li><button type="button" data-modal="piece" data-id="${e(item.id)}" aria-label="${e(item.name)}">${item.image_url ? `<img src="${e(item.image_url)}" alt="" loading="lazy" decoding="async">` : I('Wardrobe', 18)}<span>${e(item.name)}</span></button></li>`).join('')}</ul>`
-    : `<button type="button" class="button primary weather-upload-cta" data-modal="add-item" data-id="${e(missingCat)}">${I('Plus', 15)} UPLOAD MISSING PIECE</button>`;
-  const bot = `<div class="weather-stylist-bot wardrobe-idle-stage" title="Tap C.L.O.S.E.T."><closet-3d mood="${e(result.mood)}" data-who="wardrobe-weather" aria-hidden="true">${closet2dTag(MOOD_FACES[result.mood] || 'idle', { play: true, who: '2d-wardrobe-weather' })}</closet-3d>${IDLE_PROPS}</div>`;
-  const controls = `<div class="weather-stylist-audio"><button type="button" class="weather-icon-btn" data-action="weather-audio-play" data-audio="${e(result.audio)}" data-line="${e(result.line)}" aria-label="Play C.L.O.S.E.T. forecast voice" title="Play voice">${PLAY_ICON}</button><button type="button" class="weather-icon-btn weather-mute" data-action="weather-audio-mute" data-audio="${e(result.audio)}" aria-label="${w.muted ? 'Unmute forecast voice' : 'Mute forecast voice'}" aria-pressed="${Boolean(w.muted)}" title="${w.muted ? 'Unmute' : 'Mute'}">${SPEAKER_ICON}</button></div>`;
+  const piecesHtml = result.ok && result.pieces.length
+    ? `<ul class="weather-board-picks" aria-label="Recommended outfit">${result.pieces.map((item) => `<li><button type="button" data-modal="piece" data-id="${e(item.id)}" aria-label="${e(item.name)}"><span class="weather-pick-thumb">${item.image_url ? `<img src="${e(item.image_url)}" alt="" loading="lazy" decoding="async">` : I('Wardrobe', 22)}</span><span class="weather-pick-name">${e(item.name)}</span></button></li>`).join('')}</ul>`
+    : `<p class="weather-board-missing">Missing ${e(result.missing.join(' & ') || 'wardrobe pieces')} for today’s weather.</p>`;
+  const ctaHtml = result.ok && result.pieces.length
+    ? `<button type="button" class="weather-board-cta" data-action="weather-wear" data-ids="${e(result.pieces.map((item) => item.id).join(','))}">Wearing this ${I('Arrow', 16)}</button>`
+    : `<button type="button" class="weather-board-cta" data-modal="add-item" data-id="${e(missingCat)}">Upload missing piece ${I('Arrow', 16)}</button>`;
+  const controls = `<div class="weather-stylist-audio"><button type="button" class="weather-icon-btn" data-action="weather-audio-play" data-audio="${e(result.audio)}" data-line="${e(result.line)}" aria-label="Replay C.L.O.S.E.T. forecast voice" title="Replay voice">${PLAY_ICON}</button><button type="button" class="weather-icon-btn weather-mute" data-action="weather-audio-mute" data-audio="${e(result.audio)}" aria-label="${w.muted ? 'Unmute forecast voice' : 'Mute forecast voice'}" aria-pressed="${Boolean(w.muted)}" title="${w.muted ? 'Unmute' : 'Mute'}">${SPEAKER_ICON}</button></div>`;
   const note = w.audioNote ? `<small class="weather-audio-note">${e(w.audioNote)}</small>` : '';
-  return `<section class="weather-stylist is-${result.ok ? 'ok' : 'missing'}" data-weather-state="${e(result.state)}" aria-label="C.L.O.S.E.T. Weather Stylist">${bot}<div class="weather-stylist-copy"><div class="weather-stylist-top"><span class="weather-stylist-eyebrow">TODAY'S FORECAST · ${e(w.temp)}°C</span><span class="weather-stylist-meta">${e(meta)}</span></div><p class="weather-stylist-line">${e(result.line)}</p>${note}</div><div class="weather-stylist-side">${piecesHtml}${controls}</div></section>`;
+  return `<section class="weather-stylist weather-board is-${result.ok ? 'ok' : 'missing'}" data-weather-state="${e(result.state)}" data-weather-icon="${e(iconInfo.icon)}" aria-label="C.L.O.S.E.T. Weather & Forecast"><img class="weather-board-frame" src="/weather/frame.webp" alt="" aria-hidden="true" draggable="false" data-no-develop><div class="weather-board-inner">${controls}${header}<div class="weather-board-hero"><img class="weather-hero-icon" src="${e(iconInfo.src)}" alt="${e(iconInfo.condition)}" data-no-develop><div class="weather-hero-readout"><span class="weather-hero-temp">${e(w.temp)}°C</span><span class="weather-hero-loc">${PIN_ICON}<span>${e(locLine)}</span></span></div></div><p class="weather-board-line">${e(result.line)}</p>${note}<div class="weather-board-box"><span class="weather-box-corners" aria-hidden="true"></span>${piecesHtml}${ctaHtml}</div></div></section>`;
 }
 
 export function wardrobeFloatingCloset() {

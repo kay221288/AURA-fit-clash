@@ -101,8 +101,17 @@ def test_unreadable_file(garbage):
 
 
 def test_truncated_file_is_refused(jpeg):
-    with pytest.raises(ImageError):
+    with pytest.raises(ImageError, match="not a photo"):
         prepare_upload(jpeg[: len(jpeg) // 2], LIMIT)
+
+
+def test_truncated_png_and_webp_are_refused():
+    for fmt in ("PNG", "WEBP"):
+        buf = io.BytesIO()
+        Image.new("RGB", (64, 64), (10, 20, 30)).save(buf, format=fmt)
+        raw = buf.getvalue()
+        with pytest.raises(ImageError, match="not a photo"):
+            prepare_upload(raw[: len(raw) // 2], LIMIT)
 
 
 def test_damaged_png_header_is_refused():

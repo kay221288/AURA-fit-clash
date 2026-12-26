@@ -122,8 +122,8 @@ async def test_load_reference_images_caps_pieces(jpeg):
         async def download(self, path, token):
             return jpeg
 
-    items = [{"name": str(i), "category": "top", "image_url": f"u/{i}.jpg"} for i in range(10)]
-    assert len(await load_reference_images(FakeDb(), "tok", items, lambda url: None)) == 6
+    items = [{"name": str(i), "category": "top", "image_url": f"u/{i}.jpg"} for i in range(12)]
+    assert len(await load_reference_images(FakeDb(), "tok", items, lambda url: None)) == 10
 
 
 async def test_skipped_when_gemini_never_answers(jpeg, monkeypatch):

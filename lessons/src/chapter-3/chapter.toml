@@ -1,0 +1,270 @@
+# Chapter III: The Textile Mill. Approved by the owner on 2026-12-05 (lessons/CHAPTER_3_IMAGE_PROMPTS.md).
+# Designed with backwards design (exam-aligned outcomes), low extraneous cognitive load,
+# and textile craft principles: hand/drape, weave/shine, knit gauge, season weight, collars, and layered hems.
+# Build: cd server && .venv/bin/python -m aura.lessons build ../lessons/src --out ../lessons
+
+[chapter]
+id = "c3"
+no = 3
+title = "The Textile Mill"
+
+# -- lessons ------------------------------------------------------------------
+
+[[lessons]]
+id = "c3-l1"
+plate = "III.1"
+title = "Stiff vs. Fluid"
+caption = "Stiff fabrics hold architectural shapes; fluid fabrics drape and follow the body."
+rule = "silhouette"
+concept = [
+  { photo = "skirt-stiff.jpg", label = "Stiff canvas · holds shape", mark = "yes" },
+  { photo = "skirt-fluid.jpg", label = "Fluid silk · drapes close", mark = "yes" },
+]
+
+[[lessons.stages]]
+mechanic = "choice"
+kind = "diagnostic"
+prompt = "Which holds a sharp shape?"
+why = "Stiff cotton twill holds a knife-sharp crease; limp viscose collapses into soft folds."
+photos = ["trouser-crisp.jpg", "trouser-drape.jpg"]
+answer = "A"
+
+[[lessons.stages]]
+mechanic = "choice"
+kind = "transfer"
+prompt = "You want a structured blazer with crisp lapels. Which fabric holds the cut?"
+why = "Tailored lines need a fabric with body; thin jersey or sheer silk collapses at the shoulders and lapels."
+options = [
+  "Heavy wool twill or cotton canvas",
+  "Thin draped viscose jersey",
+  "Sheer silk chiffon",
+]
+answer = "Heavy wool twill or cotton canvas"
+
+[[lessons]]
+id = "c3-l2"
+plate = "III.2"
+title = "Weave & Shine"
+caption = "Weave controls light: twill adds matte grip, poplin stays flat and crisp, satin throws bright shine."
+rule = "silhouette"
+concept = [
+  { photo = "weave-twill.jpg", label = "Twill · diagonal matte" },
+  { photo = "weave-satin.jpg", label = "Satin · liquid shine" },
+  { photo = "weave-poplin.jpg", label = "Poplin · crisp matte" },
+]
+
+[[lessons.stages]]
+mechanic = "choice"
+kind = "diagnostic"
+prompt = "Which catches the light?"
+why = "Satin's long floating threads reflect bright highlights; matte cotton poplin absorbs light flat."
+photos = ["slip-satin.jpg", "slip-matte.jpg"]
+answer = "A"
+
+[[lessons.stages]]
+mechanic = "choice"
+kind = "transfer"
+prompt = "You're wearing a glossy satin shirt. What bottom balances the shine best?"
+why = "One glossy focal piece looks luxe against matte cloth; head-to-toe shine competes for attention."
+options = [
+  "Matte wool or cotton twill trousers",
+  "Glossy patent leather trousers",
+  "Shiny metallic satin joggers",
+]
+answer = "Matte wool or cotton twill trousers"
+
+[[lessons]]
+id = "c3-l3"
+plate = "III.3"
+title = "Knit Gauge"
+caption = "Fine knits skim close and layer cleanly; chunky cables add real volume and belong on top."
+rule = "fit"
+concept = [
+  { photo = "knit-fine.jpg", label = "Fine gauge · lies flat", mark = "yes" },
+  { photo = "knit-chunky.jpg", label = "Chunky cable · adds bulk" },
+]
+
+[[lessons.stages]]
+mechanic = "choice"
+kind = "diagnostic"
+prompt = "Which layers under a blazer?"
+why = "A fine-gauge knit sits flat so the blazer drapes smoothly; chunky cables bulge the chest and arms."
+photos = ["layer-fine.jpg", "layer-chunky.jpg"]
+answer = "A"
+
+[[lessons.stages]]
+mechanic = "choice"
+kind = "transfer"
+prompt = "How do you wear a thick cable-knit sweater without straining your sleeves?"
+why = "Chunky knits carry their own volume; give them room under a generous overcoat or wear them solo."
+options = [
+  "Under a roomy overcoat, or as the outer layer",
+  "Under a slim tailored blazer",
+  "Stuffed under a fitted denim jacket",
+]
+answer = "Under a roomy overcoat, or as the outer layer"
+
+[[lessons]]
+id = "c3-l4"
+plate = "III.4"
+title = "Season Weight"
+caption = "Match fabric weight head to toe—airy linen belongs with sandals, heavy wool with sturdy boots."
+rule = "occasion"
+concept = [
+  { photo = "season-summer.jpg", label = "Summer · airy linen", mark = "yes" },
+  { photo = "season-winter.jpg", label = "Winter · heavy wool", mark = "yes" },
+]
+
+[[lessons.stages]]
+mechanic = "choice"
+kind = "diagnostic"
+prompt = "Which weights agree?"
+why = "A heavy wool coat and knit balance flannel trousers and boots; sheer linen shorts collapse underneath."
+photos = ["weight-match.jpg", "weight-clash.jpg"]
+answer = "A"
+
+[[lessons.stages]]
+mechanic = "choice"
+kind = "transfer"
+prompt = "You throw on a heavy shearling winter coat. Which bottom keeps the visual weight balanced?"
+why = "Dense outerwear needs substantial bottoms and grounded shoes so the silhouette doesn't feel top-heavy."
+options = [
+  "Heavy wool flannel trousers and leather boots",
+  "Sheer white linen shorts and flip-flops",
+  "Paper-thin cotton shorts and flat sandals",
+]
+answer = "Heavy wool flannel trousers and leather boots"
+
+[[lessons]]
+id = "c3-l5"
+plate = "III.5"
+title = "Collars & Necklines"
+caption = "Collars frame the face: keep both points symmetrical and never crowd three necklines at once."
+rule = "fit"
+concept = [
+  { photo = "collar-clean.jpg", label = "Clean & symmetrical", mark = "yes" },
+  { photo = "collar-messy.jpg", label = "Escaping & trapped", mark = "no" },
+]
+
+[[lessons.stages]]
+mechanic = "choice"
+kind = "diagnostic"
+prompt = "Which collars stack cleanly?"
+why = "One flat shirt collar sits neatly inside blazer lapels; a bulky hood piles fabric around the neck."
+photos = ["stack-clean.jpg", "stack-crowded.jpg"]
+answer = "A"
+
+[[lessons.stages]]
+mechanic = "choice"
+kind = "transfer"
+prompt = "You're layering a point-collar shirt under a crew-neck sweater. How should the collar sit?"
+why = "Symmetry reads intentional; one escaped point and one trapped point instantly looks rushed."
+options = [
+  "Both points tucked neatly inside, or both flat and even",
+  "One point sticking out and one crumpled inside",
+  "Stacked between a hoodie and a blazer",
+]
+answer = "Both points tucked neatly inside, or both flat and even"
+
+[[lessons]]
+id = "c3-l6"
+plate = "III.6"
+title = "Layered Hems"
+caption = "Stagger layer lengths so each hem gets its own step—colliding hems bunch at the hip."
+rule = "proportion"
+concept = [
+  { photo = "hem-stagger.jpg", label = "Stepped hems", mark = "yes" },
+  { photo = "hem-collide.jpg", label = "Colliding hems", mark = "no" },
+]
+
+[[lessons.stages]]
+mechanic = "choice"
+kind = "diagnostic"
+prompt = "Which hems step cleanly?"
+why = "A clean hand-wide tee band steps naturally below the cropped bomber; an overly long tee drags the line."
+photos = ["tee-step.jpg", "tee-sliver.jpg"]
+answer = "A"
+
+[[lessons.stages]]
+mechanic = "choice"
+kind = "transfer"
+prompt = "Your knit, shirt, and coat all end at mid-hip and bunch together. What fixes the line?"
+why = "Giving each layer its own vertical stop—waist knit, crisp shirt peek, knee-length coat—cleans the silhouette."
+options = [
+  "Stagger lengths: shorter knit, crisp shirt peek, longer coat",
+  "Add another hip-length jacket over the top",
+  "Pull the shirt tail down to mid-thigh",
+]
+answer = "Stagger lengths: shorter knit, crisp shirt peek, longer coat"
+
+# -- the Textile Mill Exam: 5 looks, 1 flaw each ------------------------------
+
+[exam]
+title = "Textile Exam"
+issues = [
+  "Limp tailoring",
+  "Too much shine",
+  "Bulk under a jacket",
+  "Season weight clash",
+  "Trapped collar",
+]
+
+[[exam.items]]
+id = "c3-x1"
+photo = "x-limp-tailoring.jpg"
+issue = "Limp tailoring"
+fixes = [
+  "Switch to crisp wool or cotton twill",
+  "Add a glossy satin scarf",
+  "Size down the jersey jacket",
+]
+fix = "Switch to crisp wool or cotton twill"
+why = "Structured tailoring needs fabric with body; thin jersey collapses at the lapels and shoulders."
+
+[[exam.items]]
+id = "c3-x2"
+photo = "x-shine-pile.jpg"
+issue = "Too much shine"
+fixes = [
+  "Keep one glossy piece and anchor with matte fabrics",
+  "Swap the shoes for metallic silver",
+  "Add a patent leather trench coat",
+]
+fix = "Keep one glossy piece and anchor with matte fabrics"
+why = "Satin, patent, and a glossy bomber all reflect light at once; matte pieces give shine a place to land."
+
+[[exam.items]]
+id = "c3-x3"
+photo = "x-bulk-under.jpg"
+issue = "Bulk under a jacket"
+fixes = [
+  "Swap to a fine-gauge knit underneath",
+  "Button the slim blazer tighter",
+  "Add a second chunky scarf",
+]
+fix = "Swap to a fine-gauge knit underneath"
+why = "A thick cable knit forces a slim blazer to bulge at the chest and strain at the upper arms."
+
+[[exam.items]]
+id = "c3-x4"
+photo = "x-season.jpg"
+issue = "Season weight clash"
+fixes = [
+  "Pair the coat with wool flannel trousers and boots",
+  "Swap the sandals for thinner flip-flops",
+  "Add a heavier wool scarf with the linen shorts",
+]
+fix = "Pair the coat with wool flannel trousers and boots"
+why = "A heavy shearling winter coat overwhelms sheer linen shorts and flat sandals."
+
+[[exam.items]]
+id = "c3-x5"
+photo = "x-collar.jpg"
+issue = "Trapped collar"
+fixes = [
+  "Set both collar points neatly inside or flat and even",
+  "Pull the second collar point higher up",
+  "Layer a bulky hoodie under the sweater",
+]
+fix = "Set both collar points neatly inside or flat and even"
+why = "One collar point sticking out while the other crumples inside breaks the symmetry at the neckline."

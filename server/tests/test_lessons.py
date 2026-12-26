@@ -594,20 +594,24 @@ def test_chapter_one_has_four_stages_and_covers_all_six_issues():
     assert {item["issue"] for item in c1["exam"]["items"]} == set(c1["exam"]["issues"])
 
 
-@pytest.mark.xfail(reason="Chapter III unwritten", strict=False)
 def test_the_real_chapters_build_cleanly(tmp_path):
-    """The checked-in sources build; the only errors are Chapter II rows still waiting for photos."""
+    """The checked-in sources build cleanly for Chapters I, II, and III."""
     from pathlib import Path
 
     src = Path(__file__).resolve().parents[2] / "lessons" / "src"
     manifest_data, errors = lessons.build(src, tmp_path)
-    assert all("is not in" in error and "chapter-2" in error for error in errors), errors
+    assert errors == [], errors
     c1 = manifest_data["units"][0]
     assert c1["id"] == "c1" and len(c1["lessons"]) == 6 and all(lesson["ready"] for lesson in c1["lessons"])
     assert all(len(lesson["stages"]) == 4 for lesson in c1["lessons"])
     assert len(c1["exam"]["items"]) == 6 and c1["exam"]["ready"]
     mechanics = {stage["mechanic"] for lesson in c1["lessons"] for stage in lesson["stages"]}
     assert mechanics == {"concept", "choice", "loupe", "slider", "autopsy"}
+    c3 = manifest_data["units"][2]
+    assert c3["id"] == "c3" and len(c3["lessons"]) == 6 and all(lesson["ready"] for lesson in c3["lessons"])
+    assert all(len(lesson["stages"]) == 3 for lesson in c3["lessons"])
+    assert len(c3["exam"]["items"]) == 5 and c3["exam"]["ready"]
+    assert {item["issue"] for item in c3["exam"]["items"]} == set(c3["exam"]["issues"])
     checked_in = json.loads((src.parent / "manifest.json").read_text())
     assert checked_in == json.loads((tmp_path / "manifest.json").read_text()), "rebuild lessons/manifest.json"
 
@@ -888,3 +892,87 @@ def test_build_reports_a_missing_photo_and_one_on_a_drawn_only_stage(tmp_path):
     src, out = photo_source(tmp_path / "b", PHOTO_CHAPTER.replace('mechanic = "choice"', 'mechanic = "slider"'))
     _, errors = lessons.build(src, out)
     assert any("only choice stages take photos" in error for error in errors)
+
+
+def test_build_handles_corrupt_image_and_duplicate_qid_with_rollback_parity(tmp_path):
+    toml = """
+[chapter]
+id = "c2"
+no = 2
+title = "The Dye House"
+
+[[lessons]]
+id = "c2-l1"
+plate = "II.1"
+title = "Good"
+caption = "Good lesson."
+rule = "color"
+
+[[lessons.stages]]
+mechanic = "choice"
+prompt = "Pick?"
+why = "Because."
+photos = ["good.png", "good.png"]
+answer = "A"
+
+[[lessons]]
+id = "c2-l2"
+plate = "II.2"
+title = "Broken"
+caption = "Broken lesson."
+rule = "color"
+concept = [
+  { photo = "good.png", label = "Ok", mark = "yes" },
+  { photo = "bad.png", label = "Bad", mark = "no" },
+]
+
+[[lessons.stages]]
+mechanic = "choice"
+prompt = "Pick?"
+why = "Because."
+photos = ["good.png", "good.png"]
+answer = "A"
+"""
+    src, out = tmp_path / "src", tmp_path / "out"
+    photos = src / "chapter-2" / "photos"
+    photos.mkdir(parents=True)
+    (src / "chapter-2" / "chapter.toml").write_text(toml)
+    Image.new("RGB", (300, 400), "red").save(photos / "good.png")
+    (photos / "bad.png").write_bytes(b"not-a-valid-image")
+    (src / "chapter-2" / "questions.csv").write_text(
+        "\n".join([
+            HEADER,
+            "c2,Dye,c2-l3,CsvGood,c2-l3-q1,pick,Ok?,good.png,good.png,A|B,A,color,Fine.,,,,,",
+            "c2,Dye,c2-l3,CsvGood,c2-l3-q1,pick,Dup?,good.png,good.png,A|B,A,color,Fine.,,,,,",
+            "c2,Dye,c2-l4,CsvBad,c2-l4-q1,pick,Corrupt?,bad.png,good.png,A|B,A,color,Fine.,,,,,",
+        ]) + "\n"
+    )
+
+    manifest, errors = lessons.build(src, out)
+    unit = manifest["units"][0]
+    lesson_ids = [lesson["id"] for lesson in unit["lessons"]]
+    assert lesson_ids == ["c2-l1", "c2-l3"]  # c2-l2 rolled back; c2-l4 never created
+    assert len(unit["lessons"][1]["stages"]) == 1  # duplicate c2-l3-q1 dropped
+    assert any(err.startswith("c2-l2:") and "could not be read" in err for err in errors)
+    assert any("chapter-2/questions.csv row 4: c2-l4-q1:" in err and "could not be read" in err for err in errors)
+    assert any("duplicate stage id" in err for err in errors)
+
+
+def test_build_deduplicates_shared_source_photos(tmp_path, monkeypatch):
+    from aura import practice
+
+    src, out = photo_source(tmp_path)
+    calls: list[str] = []
+    orig_encode = practice.encode_look
+
+    def spy_encode(path, *, blur_faces=True):
+        calls.append(path.name)
+        return orig_encode(path, blur_faces=blur_faces)
+
+    monkeypatch.setattr(practice, "encode_look", spy_encode)
+    manifest, errors = lessons.build(src, out)
+    assert errors == []
+    # one.png is used 3 times (concept p1, stage a, exam x1), two.png is used 2 times -> only 2 encodes!
+    assert sorted(calls) == ["one.png", "two.png"]
+    assert manifest["units"][0]["lessons"][0]["ready"]
+    assert manifest["units"][0]["exam"]["ready"]

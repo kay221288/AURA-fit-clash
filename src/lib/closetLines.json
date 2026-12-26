@@ -1,5 +1,5 @@
 {
-  "max": 6,
+  "max": 10,
   "blocking": [
     "empty",
     "need_two",
@@ -264,27 +264,34 @@
       "Your Weekly Style Diary. Flip back anytime—receipts never lie."
     ]
   },
-  "pendingVoice": [
-    "Waiting on a rival? Tap here to invite a challenger.",
-    "No duels waiting? Open the mirror and shoot your own fit.",
-    "Tag why it won—Color, Fit, Silhouette—for bonus AURA.",
-    "One free Clean Fit coin daily—turns messy uploads into studio pieces.",
-    "Tap Tidy photo to press this piece into studio perfection.",
-    "Your Weekly Style Diary. Flip back anytime—receipts never lie.",
-    "Tap Style diary. Every daily fit lives in this book.",
-    "Tap me, darling. Your Weekly Style Diary is waiting inside.",
-    "The podium. Every look starts at 1000 Rating and climbs on votes.",
-    "Your standing lives down here. Five matches puts you on the board.",
-    "Music sets the mood. Tap Voice and just say 'Hey CLOSET'.",
-    "My atelier tools: Dress me, Weather, Audit, Color critic, Diary.",
-    "Your Winner's Cabinet. Win a Clash to claim a gilt niche.",
-    "Edit your name, avatar, or Clash division anytime.",
-    "Track your Look Rating, past looks, and 7-day vote history here.",
-    "The chapter exam. Spot the flaw, fix it, and unlock Clash entries.",
-    "Missed a detail? Practice drills your weak spots.",
-    "Now the mirror shot. Head to toe, no mystery shoes.",
-    "Tap the red plaque, darling. Pick a clash first.",
-    "Hang at least two pieces on my rail. No half-looks.",
-    "Hit Run Fit-Check. My laser sees everything."
-  ]
+  "guide": [
+    "Take lesson 1 — Tap the glowing tag.",
+    "Add a piece — Photograph something you own.",
+    "Keep your streak — Tap the seal.",
+    "Enter a clash — Rack, then mirror.",
+    "Welcome to Practice Clash, darling. Same-style looks go head-to-head — tap the one you’d wear to earn AURA.",
+    "Checking your fit…",
+    "Finish Chapter I to enter a clash, darling.",
+    "Wardrobe done — tap Clash to try Practice Clash.",
+    "Tap Learn to go there.",
+    "Tap Wardrobe to go there.",
+    "Tap Clash to go there.",
+    "Tap Clash to start your own clash.",
+    "Your clash is full, darling.",
+    "Tap Create a duel. Pick a theme, players and length.",
+    "Your look and a mirror shot.",
+    "Lesson done! Tap Me to inspect your profile and Winner's Cabinet.",
+    "Your clash settled! Tap Leaderboard to see your Rating.",
+    "Tap here to snap today's fit and keep your streak.",
+    "Tap C.L.O.S.E.T. to post today's fit and keep your streak.",
+    "Tap a hanging garment tag to take a two-minute Style School lesson.",
+    "Tap Add a piece to photograph garments and build your digital archive.",
+    "Tap the wax seal anytime to snap today's fit and keep your streak alive.",
+    "Tap here anytime to snap today's fit and keep your streak alive.",
+    "Tap C.L.O.S.E.T. to open my stylist tools, soundtrack, and voice control.",
+    "Tap a look twice to choose the winner, then tag why it won for bonus AURA.",
+    "Tap Verify to open the Inspection Rack and Fit-Check room.",
+    "Tap Create a duel to pick a theme, player count, and clash length."
+  ],
+  "pendingVoice": []
 }

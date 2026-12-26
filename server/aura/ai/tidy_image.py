@@ -16,10 +16,21 @@ import io
 import logging
 from typing import TYPE_CHECKING, Any
 
+import cv2
 import httpx
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image
 
+from ..images import (
+    ALLOWED_FORMATS,
+    FORMAT_MAX_PIXELS,
+    STORE_MAX_SIDE,
+    ImageError,
+    PreparedImage,
+    _fit,
+    _fit_upright,
+    _flatten,
+)
 from .gemini import API_ROOT, FALLBACK_STATUSES
 
 if TYPE_CHECKING:
@@ -56,6 +67,50 @@ PROMPT = (
     "portrait 3:4 frame, on a plain seamless pure white background (#FFFFFF) with neutral true-to-life studio light "
     "and no drop shadow. No added text, no watermark, no props."
 )
+
+SHOES_PROMPT = (
+    "Retouch the exact physical pair of shoes (or single shoe if only one is shown) from the reference photo into a "
+    "clean studio e-commerce product cutout of that exact same footwear. Do NOT redesign, restyle, modernize, simplify, "
+    "or reinterpret it. Preserve every permanent design feature 1:1 with maximum accuracy: exact silhouette, toe shape, "
+    "heel height and shape, outsole and midsole profile, tread, welt, upper panelling, stitching, colour hue and shade, "
+    "material texture (leather, suede, patent, canvas, mesh, rubber, knit), laces, eyelets, tongues, straps, buckles, "
+    "zips, tabs, logos, text, and markings in their exact count, shape, colour, and position. "
+    "Do not add, remove or move any design detail. Never invent visible buttons, buckles, straps, zips or logos. "
+    "Change ONLY physical presentation and temporary mess only: straighten laces and tongues neatly, remove minor "
+    "wearing creases, and clean away dirt, mud, scuffs, stains, dust, and lint. "
+    "Remove the person, feet, ankles, legs, socks, hands, floor, shoeboxes, furniture, and any other items. "
+    "Present the footwear upright in a clean studio 3/4 side-profile product angle that clearly shows toe, side, heel, "
+    "and sole, centred, filling about 82% of a portrait 3:4 frame, on a plain seamless pure white background (#FFFFFF) "
+    "with neutral true-to-life studio light and no drop shadow. No added text, no watermark, no props."
+)
+
+ACCESSORY_PROMPT = (
+    "Retouch the exact physical fashion accessory shown in the reference photo (such as a bag, sunglasses, hat, belt, "
+    "scarf, watch, necklace, earrings, bracelet, or tie) into a clean studio e-commerce product cutout of that exact "
+    "same single item. Do NOT redesign, restyle, modernize, simplify, or reinterpret it. Preserve every permanent "
+    "design feature 1:1 with maximum accuracy: exact shape, structure, proportions, straps, handles, chains, clasps, "
+    "buckles, hinges, frames, lenses, watch dial and hands, stones, beads, seams, stitching, colour hue and shade, "
+    "material finish (leather, metal, acetate, fabric, knit, straw), prints, engravings, logos, and tags in their "
+    "exact count, shape, colour, and position. "
+    "Do not add, remove or move any design detail. Never invent visible buttons, zips, pockets, clasps or logos. "
+    "Change ONLY physical presentation and temporary mess only: straighten and arrange cleanly in its natural studio "
+    "product orientation (upright for bags and hats, front-facing for sunglasses, watches and jewelry, neatly coiled "
+    "or laid flat for belts and scarves), smooth creases, and clean away dust, fingerprints, dirt, mud, stains, and "
+    "harsh glare. Remove the person, hands, head, neck, wrist, clothing, furniture, floor, and background clutter. "
+    "Centred, filling about 82% of a portrait 3:4 frame, on a plain seamless pure white background (#FFFFFF) with "
+    "neutral true-to-life studio light and no drop shadow. No added text, no watermark, no props."
+)
+
+CATEGORY_PROMPTS: dict[str, str] = {
+    "shoes": SHOES_PROMPT,
+    "accessory": ACCESSORY_PROMPT,
+}
+
+
+def prompt_for(category: str | None = None) -> str:
+    """Return the studio-retouch prompt tailored to the wardrobe item's category."""
+    key = (category or "").strip().lower()
+    return CATEGORY_PROMPTS.get(key, PROMPT)
 
 
 class TidyImageError(Exception):
@@ -118,12 +173,13 @@ async def _call_gemini(
     photo: bytes,
     *,
     model: str | None = None,
+    category: str | None = None,
     server_key: bool = False,
 ) -> bytes:
     payload = {
         "contents": [{"parts": [
             {"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(photo).decode()}},
-            {"text": PROMPT},
+            {"text": prompt_for(category)},
         ]}],
         "generationConfig": {
             "responseModalities": ["IMAGE"],
@@ -173,6 +229,7 @@ async def generate(
     photo: bytes,
     *,
     model: str | None = None,
+    category: str | None = None,
     server_key: bool = False,
 ) -> bytes:
     """A tidy product photo of ``photo`` (a JPEG), as image bytes straight from the provider."""
@@ -184,12 +241,12 @@ async def generate(
             raise TidyImageError(503, "Clean Fit AI is not connected yet. Your coin was refunded.")
         raise TidyImageError(400, "Add your API key in your profile first.")
     if provider == "gemini":
-        return await _call_gemini(http, key, photo, model=model, server_key=server_key)
+        return await _call_gemini(http, key, photo, model=model, category=category, server_key=server_key)
     try:
         response = await http.post(
             OPENAI_URL,
             headers={"Authorization": f"Bearer {key}"},
-            data={"model": OPENAI_MODEL, "prompt": PROMPT},
+            data={"model": OPENAI_MODEL, "prompt": prompt_for(category)},
             files={"image": ("piece.jpg", photo, "image/jpeg")},
             timeout=TIMEOUT_S,
         )
@@ -206,24 +263,45 @@ async def generate(
     return openai_image(body)
 
 
-def strip_studio_background(image_bytes: bytes) -> bytes:
-    """Turn Gemini's seamless white studio backdrop into true alpha transparency (PNG bytes).
+_KERNEL_5X5 = np.ones((5, 5), np.uint8)
+_DIST2_THRESHOLD = 28.0 * 28.0
+_U8_F32 = np.arange(256, dtype=np.float32)
 
-    Flood-fills strictly from the 4 outer edges so interior white logos, stripes, or buttons
-    stay solid. Returns the original bytes untouched if the image is already transparent,
-    doesn't have a bright uniform studio border, or would erase >94% of the garment.
-    """
-    try:
-        rgba = Image.open(io.BytesIO(image_bytes)).convert("RGBA")
-    except Exception:
-        return image_bytes
 
-    arr = np.array(rgba)
+def _tight_frame_bounds(
+    alpha: np.ndarray,
+    target_fill: float = 0.90,
+    max_scale: float = 2.8,
+) -> tuple[int, int, int, int, int, int] | None:
+    h, w = alpha.shape[:2]
+    mask = alpha >= 24
+    ys = np.flatnonzero(mask.any(axis=1))
+    if ys.size == 0:
+        return None
+    xs = np.flatnonzero(mask.any(axis=0))
+    left, right = int(xs[0]), int(xs[-1]) + 1
+    top, bottom = int(ys[0]), int(ys[-1]) + 1
+    bw, bh = right - left, bottom - top
+    if bw <= 0 or bh <= 0:
+        return None
+    current_fill = max(bw / w, bh / h)
+    if current_fill >= target_fill - 0.04:
+        return None
+    scale = min(max_scale, (w * target_fill) / bw, (h * target_fill) / bh)
+    if scale <= 1.04:
+        return None
+    nw = max(1, min(w, round(bw * scale)))
+    nh = max(1, min(h, round(bh * scale)))
+    return left, top, right, bottom, nw, nh
+
+
+def _strip_studio_arr(arr: np.ndarray) -> np.ndarray | Image.Image | None:
     h, w = arr.shape[:2]
     if h < 16 or w < 16:
-        return image_bytes
-    if float((arr[:, :, 3] < 16).mean()) > 0.10:
-        return image_bytes
+        return None
+    total_px = h * w
+    if np.count_nonzero(arr[:, :, 3] < 16) / total_px > 0.10:
+        return None
 
     rim = min(4, h // 4, w // 4)
     border_rgb = np.concatenate(
@@ -237,76 +315,146 @@ def strip_studio_background(image_bytes: bytes) -> bytes:
     ).astype(np.float32)
     bg_rgb = np.median(border_rgb, axis=0)
     if float(bg_rgb.mean()) < 210.0 or float(border_rgb.std()) > 28.0:
-        return image_bytes
+        return None
 
-    rgb = arr[:, :, :3].astype(np.float32)
-    dist = np.linalg.norm(rgb - bg_rgb, axis=2)
+    lut0 = (_U8_F32 - bg_rgb[0]) ** 2
+    lut1 = (_U8_F32 - bg_rgb[1]) ** 2
+    lut2 = (_U8_F32 - bg_rgb[2]) ** 2
+    dist2 = lut0[arr[:, :, 0]] + lut1[arr[:, :, 1]] + lut2[arr[:, :, 2]]
+    cand = (dist2 <= _DIST2_THRESHOLD).astype(np.uint8)
 
-    # White (255,255,255) = candidate background, black = garment. Flood-fill from border seeds marks exterior (128,0,0).
-    mask_img = Image.fromarray(np.where(dist <= 28.0, 255, 0).astype(np.uint8), mode="L").convert("RGB")
-    px = mask_img.load()
-    for x in range(w):
-        if px[x, 0] == (255, 255, 255):
-            ImageDraw.floodfill(mask_img, (x, 0), (128, 0, 0))
-        if px[x, h - 1] == (255, 255, 255):
-            ImageDraw.floodfill(mask_img, (x, h - 1), (128, 0, 0))
-    for y in range(h):
-        if px[0, y] == (255, 255, 255):
-            ImageDraw.floodfill(mask_img, (0, y), (128, 0, 0))
-        if px[w - 1, y] == (255, 255, 255):
-            ImageDraw.floodfill(mask_img, (w - 1, y), (128, 0, 0))
+    num_labels, labels = cv2.connectedComponents(cand, connectivity=4)
+    ext_lut = np.zeros(num_labels, dtype=bool)
+    ext_lut[labels[0, :]] = True
+    ext_lut[labels[-1, :]] = True
+    ext_lut[labels[:, 0]] = True
+    ext_lut[labels[:, -1]] = True
+    ext_lut[0] = False
+    exterior = ext_lut[labels]
 
-    exterior = np.array(mask_img)[:, :, 0] == 128
-    fg_ratio = float((~exterior).mean())
-    if fg_ratio < 0.06 or fg_ratio > 0.99:
-        return image_bytes
+    fg_ratio = 1.0 - (np.count_nonzero(exterior) / total_px)
+    if fg_ratio < 0.015 or fg_ratio > 0.99:
+        return None
 
     # Soft anti-aliased transition only on the 2px rim adjacent to the exterior background.
-    dilated_ext = np.array(Image.fromarray((exterior * 255).astype(np.uint8), mode="L").filter(ImageFilter.MaxFilter(5))) > 0
+    dilated_ext = cv2.dilate(exterior.astype(np.uint8), _KERNEL_5X5) > 0
     fringe = dilated_ext & (~exterior)
 
-    alpha = np.where(exterior, 0.0, 255.0).astype(np.float32)
+    alpha_u8 = np.where(exterior, np.uint8(0), np.uint8(255))
     if fringe.any():
-        ramp = np.clip((dist[fringe] - 12.0) / 30.0, 0.0, 1.0) * 255.0
-        alpha[fringe] = ramp
+        fringe_dist = np.sqrt(dist2[fringe])
+        alpha_u8[fringe] = (np.clip((fringe_dist - 12.0) / 30.0, 0.0, 1.0) * 255.0).astype(np.uint8)
 
-    alpha_img = Image.fromarray(alpha.astype(np.uint8), mode="L").filter(ImageFilter.GaussianBlur(radius=0.6))
-    arr[:, :, 3] = np.where(exterior, 0, np.array(alpha_img))
+    blurred = cv2.GaussianBlur(alpha_u8, (0, 0), sigmaX=0.6, sigmaY=0.6)
+    blurred[exterior] = 0
 
-    result = _tight_frame_rgba(Image.fromarray(arr, mode="RGBA"))
-    out = io.BytesIO()
-    result.save(out, format="PNG")
-    return out.getvalue()
+    out_arr = np.empty_like(arr)
+    out_arr[:, :, :3] = arr[:, :, :3]
+    out_arr[:, :, 3] = blurred
 
-
-def _tight_frame_rgba(image: Image.Image, target_fill: float = 0.90, max_scale: float = 2.2) -> Image.Image:
-    """Scale and center a transparent garment cutout so it fills ``target_fill`` of its canvas."""
-    alpha = np.array(image.getchannel("A"))
-    ys, xs = np.where(alpha >= 24)
-    if ys.size == 0 or xs.size == 0:
-        return image
-    left, right = int(xs.min()), int(xs.max()) + 1
-    top, bottom = int(ys.min()), int(ys.max()) + 1
-    bw, bh = right - left, bottom - top
-    w, h = image.size
-    if bw <= 0 or bh <= 0:
-        return image
-    current_fill = max(bw / w, bh / h)
-    if current_fill >= target_fill - 0.04:
-        return image
-    scale = min(max_scale, (w * target_fill) / bw, (h * target_fill) / bh)
-    if scale <= 1.04:
-        return image
-    cropped = image.crop((left, top, right, bottom))
-    nw = max(1, min(w, round(bw * scale)))
-    nh = max(1, min(h, round(bh * scale)))
+    bounds = _tight_frame_bounds(blurred)
+    if bounds is None:
+        return out_arr
+    left, top, right, bottom, nw, nh = bounds
+    cropped = Image.fromarray(out_arr[top:bottom, left:right], mode="RGBA")
     resized = cropped.resize((nw, nh), Image.Resampling.LANCZOS)
     canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     canvas.paste(resized, ((w - nw) // 2, (h - nh) // 2), resized)
     return canvas
 
 
-async def generate_with_server_key(http: httpx.AsyncClient, settings: Settings, photo: bytes) -> bytes:
+def strip_studio_background(image_bytes: bytes) -> bytes:
+    """Turn Gemini's seamless white studio backdrop into true alpha transparency (PNG bytes).
+
+    Flood-fills strictly from the 4 outer edges so interior white logos, stripes, or buttons
+    stay solid. Returns the original bytes untouched if the image is already transparent,
+    doesn't have a bright uniform studio border, or would erase >94% of the garment.
+    """
+    try:
+        rgba = Image.open(io.BytesIO(image_bytes)).convert("RGBA")
+    except Exception:
+        return image_bytes
+
+    stripped = _strip_studio_arr(np.asarray(rgba))
+    if stripped is None:
+        return image_bytes
+
+    bgra = cv2.cvtColor(np.asarray(stripped), cv2.COLOR_RGBA2BGRA)
+    ok, encoded = cv2.imencode(".png", bgra, [cv2.IMWRITE_PNG_COMPRESSION, 1])
+    if ok:
+        return encoded.tobytes()
+
+    result = stripped if isinstance(stripped, Image.Image) else Image.fromarray(stripped, mode="RGBA")
+    out = io.BytesIO()
+    result.save(out, format="PNG")
+    return out.getvalue()
+
+
+def strip_studio_to_webp(
+    image_bytes: bytes,
+    max_bytes: int,
+    max_side: int = STORE_MAX_SIDE,
+) -> PreparedImage:
+    """Strip a studio backdrop and encode directly to a checked ``PreparedImage`` WebP.
+
+    Preserves upload byte/pixel validation, EXIF-upright fallback when studio stripping
+    is skipped, and ``max_side`` downscaling without an intermediate PNG round-trip.
+    """
+    if not image_bytes:
+        raise ImageError("Choose an image file.")
+    if len(image_bytes) > max_bytes:
+        raise ImageError(f"Images must be smaller than {max_bytes // (1024 * 1024)} MB.")
+    try:
+        image = Image.open(io.BytesIO(image_bytes))
+        source_format = image.format
+        if source_format not in ALLOWED_FORMATS:
+            raise ImageError("Use a JPEG, PNG, WebP or HEIC photo.")
+        if image.width * image.height > FORMAT_MAX_PIXELS[source_format]:
+            raise ImageError("That photo is too large. Try a smaller one.")
+        image.load()
+    except ImageError:
+        raise
+    except Exception as exc:
+        raise ImageError("That file is not a photo we can read.") from exc
+
+    rgba = image if image.mode == "RGBA" else image.convert("RGBA")
+    stripped = _strip_studio_arr(np.asarray(rgba))
+    buffer = io.BytesIO()
+    if stripped is not None:
+        img = stripped if isinstance(stripped, Image.Image) else Image.fromarray(stripped, mode="RGBA")
+        out_img = _fit(img, max_side)
+        out_img.save(buffer, format="WEBP", quality=85, method=2)
+        return PreparedImage(buffer.getvalue(), "image/webp", out_img.width, out_img.height)
+
+    keep_alpha = source_format in ("PNG", "WEBP") and image.mode in ("RGBA", "LA", "P")
+    out_img = _fit_upright(image, max_side)
+    if keep_alpha:
+        out_img.convert("RGBA").save(buffer, format="WEBP", quality=85, method=2)
+    else:
+        _flatten(out_img).save(buffer, format="WEBP", quality=82, method=2)
+    return PreparedImage(buffer.getvalue(), "image/webp", out_img.width, out_img.height)
+
+
+def _tight_frame_rgba(image: Image.Image, target_fill: float = 0.90, max_scale: float = 2.2) -> Image.Image:
+    """Scale and center a transparent garment cutout so it fills ``target_fill`` of its canvas."""
+    bounds = _tight_frame_bounds(np.asarray(image.getchannel("A")), target_fill=target_fill, max_scale=max_scale)
+    if bounds is None:
+        return image
+    left, top, right, bottom, nw, nh = bounds
+    cropped = image.crop((left, top, right, bottom))
+    resized = cropped.resize((nw, nh), Image.Resampling.LANCZOS)
+    canvas = Image.new("RGBA", image.size, (0, 0, 0, 0))
+    canvas.paste(resized, ((image.width - nw) // 2, (image.height - nh) // 2), resized)
+    return canvas
+
+
+async def generate_with_server_key(
+    http: httpx.AsyncClient,
+    settings: Settings,
+    photo: bytes,
+    *,
+    category: str | None = None,
+) -> bytes:
     """Server-owned Clean Fit photo generation using ``GEMINI_TIDY_API_KEY`` / ``GEMINI_API_KEY``."""
     return await generate(
         http,
@@ -314,5 +462,6 @@ async def generate_with_server_key(http: httpx.AsyncClient, settings: Settings, 
         settings.tidy_gemini_key,
         photo,
         model=settings.gemini_tidy_model,
+        category=category,
         server_key=True,
     )

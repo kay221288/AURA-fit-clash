@@ -5,13 +5,13 @@ import { hideVeil, showVeil } from './lib/coachVeil.js';
 import { CLASH_ROUNDS, HOWTO_TUTORIALS, activeMicroGuide, advanceReplayGuide, advanceTutorialAct, coachDialogue, coachDock, coachPlan, completeTutorialAct, currentStep, duelStep, duelTutorialOn, readDuelTutorial, readTutorial, readTutorialActs, saveDuelTutorial, saveTutorial, saveTutorialActs, startReplayGuide, stopReplayGuide, tutorialOn } from './views/tutorial.js';
 import { animateModalExit, animateRackRemove, animateVerifyEnter, animateVerifyExit, animateVerifyOverlayExit, animateWardrobeLeave, animateWardrobeReturn, captureVerifyOrigin, captureWardrobeOrigin, crownBeat, develop, flip, fly, flyAura, flyToHanger, forecast, pointerEffects, reduced, touchTilt } from './lib/motion.js';
 import { hasSupabaseConfig, supabase } from './lib/supabase.js';
-import { accessToken, api, apiBlob, apiBlobMeta, loadAuraState, subscribeToAura } from './lib/api.js';
+import { api, apiBlob, apiBlobMeta, loadAuraState, subscribeToAura } from './lib/api.js';
 import { demoGrant, demoSplit, demoStore, isDemo } from './lib/demoStore.js';
-import { alreadyHere, arrive, dayAction, sendAway, wearLine } from './lib/closetDay.js';
-import { menuAudio, nextMusic, playMenuVoice, prevMusic, speakClosetLine, stopMusic, toggleMusic } from './lib/closetMenu.js';
+import { alreadyHere, arrive, dayAction, openDressMe, sendAway, shuffleDressLook, toggleDressLock, wearLine } from './lib/closetDay.js';
+import { menuAudio, nextMusic, playMenuVoice, prevMusic, stopMusic, toggleMusic } from './lib/closetMenu.js';
 import { lookGreeting } from './lib/closetLooks.js';
 import { VOICE_REPLY, initVoiceCommands, pickStyledLook, showPill, toggleVoiceListening, voiceSupported } from './lib/closetVoiceCmd.js';
-import { loadWardrobeWeather, playWeatherAudio, toggleWeatherMute } from './lib/wardrobeWeather.js';
+import { getDemoWeather, isWeatherFresh, loadWardrobeWeather, matchWardrobeWeather, playWeatherAudio, primeWeatherAudio, stopWeatherAudio, toggleWeatherMute } from './lib/wardrobeWeather.js';
 import { syncWardrobeIdle } from './lib/wardrobeIdle.js';
 import { keptToday, playStamp, sealArt, sealFace } from './lib/seal.js';
 import { coachLesson } from './lib/coachGuide.js';
@@ -441,7 +441,7 @@ function openSheet(name, trigger, id = '') {
     const origin = fromWardrobe ? captureWardrobeOrigin(root) : null;
     S.view = 'Wardrobe';
     if (S.rackFor !== id) { S.rack = []; S.rackFor = id; }
-    S.rackQuery = ''; S.rackCat = 'All pieces'; S.closetScan = null; S.challengeId = id; S.verifyPickOpen = false; S.verifyWardrobeOpen = false;
+    S.rackQuery = ''; S.rackCat = 'All pieces'; S.closetScan = null; S.challengeId = id; S.verifyDiary = false; S.verifyPickOpen = false; S.verifyWardrobeOpen = false;
     if (URL_SHEETS.has(name)) { history.pushState({ sheet: true }, '', urlFor(S.view, name, id)); S.sheetPushed = true; }
     const finishEnter = () => {
       verifyTransitioning = false;
@@ -463,6 +463,55 @@ function openSheet(name, trigger, id = '') {
   if (name === 'daily-fit' && tutorialOn() && !S.tutorial.star) saveTutorial({ ...S.tutorial, star: true }); // the tutorial's last step
   if (URL_SHEETS.has(name)) { history.pushState({ sheet: true }, '', urlFor(S.view, name, id)); S.sheetPushed = true; }
   grow(growSource(name, id), () => { S.modal = name; S.sheetId = id; render(); });
+}
+
+// Open Verify Fit with pre-chosen outfit pieces (from Dress me, Color critic, or Weather) ready to save to Style Diary or a Clash.
+function openVerifyWithPieces(itemIds, trigger) {
+  if (!closetOpen()) { toast(COPY.lockToast); return; }
+  if (verifyTransitioning) return;
+  const wardrobe = S.store?.wardrobe || [];
+  const valid = new Set(wardrobe.map((item) => item.id));
+  const cleanIds = [];
+  for (const rawId of itemIds || []) {
+    if (valid.has(rawId) && !cleanIds.includes(rawId)) cleanIds.push(rawId);
+    if (cleanIds.length >= RACK_MAX) break;
+  }
+  stopWeatherAudio();
+  S.opener = trigger;
+  S.closetMenuOpen = false;
+  S.closetCalled = false;
+  S.criticMode = false;
+  S.criticPick = [];
+  S.criticResult = null;
+  const fromWardrobe = S.view === 'Wardrobe' && !S.modal;
+  const origin = fromWardrobe ? captureWardrobeOrigin(root) : null;
+  S.view = 'Wardrobe';
+  S.rack = cleanIds;
+  S.rackFor = '';
+  S.rackQuery = '';
+  S.rackCat = 'All pieces';
+  S.closetScan = null;
+  S.challengeId = '';
+  S.verifyDiary = true;
+  S.verifyPickOpen = false;
+  S.verifyWardrobeOpen = false;
+  if (URL_SHEETS.has('enter-challenge') && !S.sheetPushed) {
+    history.pushState({ sheet: true }, '', urlFor(S.view, 'enter-challenge', ''));
+    S.sheetPushed = true;
+  }
+  const finishEnter = () => {
+    verifyTransitioning = false;
+    S.modal = 'enter-challenge';
+    S.sheetId = '';
+    render();
+    animateVerifyEnter(root, origin);
+  };
+  if (fromWardrobe && !reduced()) {
+    verifyTransitioning = true;
+    animateWardrobeLeave(root).then(finishEnter, finishEnter);
+  } else {
+    finishEnter();
+  }
 }
 
 // The detail sheet shrinks back into its card.
@@ -488,6 +537,7 @@ function closeSheet() {
     const finishClose = (origin) => {
       verifyTransitioning = false;
       verifyOrigin = origin;
+      S.verifyDiary = false;
       if (S.sheetPushed && history.state?.sheet) { history.back(); return; }
       const [kind, id] = [S.modal, S.sheetId];
       S.modal = '';
@@ -548,6 +598,27 @@ const paint = (html) => { Idiomorph.morph(root, html, MORPH); develop(root); syn
 const pageKey = () => (S.view || 'Learn').toLowerCase().replace(/\s+/g, '-');
 const visitedPages = new Set();
 let shownModal = '';
+let weatherOpenSeq = 0;
+
+function openWeatherModal({ force = false } = {}) {
+  const seq = ++weatherOpenSeq;
+  S.closetMenuOpen = false;
+  S.modal = 'weather-stylist';
+  const ready = !force && (isWeatherFresh() ? S.wardrobeWeather : getDemoWeather());
+  if (ready && ready.status === 'ready') {
+    render();
+    const result = matchWardrobeWeather(S.store?.wardrobe || [], ready);
+    playWeatherAudio(result.audio, render, { auto: true });
+    return;
+  }
+  primeWeatherAudio();
+  render();
+  loadWardrobeWeather(render, { force }).then((weather) => {
+    if (seq !== weatherOpenSeq || S.modal !== 'weather-stylist' || weather?.status !== 'ready') return;
+    const result = matchWardrobeWeather(S.store?.wardrobe || [], weather);
+    playWeatherAudio(result.audio, render, { auto: true });
+  });
+}
 const tweened = new WeakSet(); // a tween plays once per node, not on every morph
 
 // A player who has not been calibrated starts on the full-screen quiz (views/calibration.js); it is the
@@ -646,9 +717,17 @@ function afterRender() {
   placeTabInk();
   markEntrancesDone();
   showCurrentTag();
+  const prevModal = shownModal;
   const opened = S.modal && S.modal !== shownModal ? S.modal : '';
   const closed = shownModal && !S.modal ? shownModal : '';
   shownModal = S.modal;
+  if (prevModal === 'weather-stylist' && S.modal !== 'weather-stylist') {
+    weatherOpenSeq += 1;
+    stopWeatherAudio();
+  }
+  if (prevModal === 'enter-challenge' && S.modal !== 'enter-challenge') {
+    S.verifyDiary = false;
+  }
   if (opened === 'reward' || opened === 'win') playSfx('fanfare');
   if (S.modal) enterDialog(root.querySelector('[role="dialog"]'), S.opener);
   else if (closed) leaveDialog(() => root.querySelector(`[data-modal="${closed}"]`) || root.querySelector('#main-content'));
@@ -1123,8 +1202,8 @@ function demoSpendCoin() {
   });
 }
 
-// Clean Fit tidy photo for one newly uploaded garment (spends 1 coin via server Gemini key).
-const aiTidy = async (file) => {
+// Clean Fit tidy photo for one newly uploaded wardrobe item (spends 1 coin via server Gemini key).
+const aiTidy = async (file, category = '') => {
   const c = coinState(S.store);
   if (c.total <= 0) {
     openSheet('coin-shop', null);
@@ -1136,7 +1215,9 @@ const aiTidy = async (file) => {
     toast('Tidy preview ready (-1 Clean Fit coin).');
     return file;
   }
-  const form = new FormData(); form.set('image', file, file.type === 'image/webp' ? 'piece.webp' : file.type === 'image/png' ? 'piece.png' : 'piece.jpg');
+  const form = new FormData();
+  form.set('image', file, file.type === 'image/webp' ? 'piece.webp' : file.type === 'image/png' ? 'piece.png' : 'piece.jpg');
+  if (category) form.set('category', category);
   try {
     const { blob, headers } = await apiBlobMeta('/items/tidy-image', form);
     const total = headers.get('X-Coins-Total');
@@ -1271,10 +1352,7 @@ async function actionClick(event, node) {
     render();
   }
   else if (action === 'closet-menu-weather' || action === 'open-weather-modal') {
-    S.closetMenuOpen = false;
-    S.modal = 'weather-stylist';
-    render();
-    loadWardrobeWeather(render, { force: true });
+    openWeatherModal();
   }
   else if (action === 'closet-menu-audit' || action === 'closet-audit') {
     S.closetMenuOpen = false;
@@ -1300,7 +1378,7 @@ async function actionClick(event, node) {
     const id = node.dataset.id;
     if (!id) return;
     const cur = S.criticPick || [];
-    S.criticPick = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur.slice(-2), id];
+    S.criticPick = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur.slice(-3), id];
     S.criticResult = null;
     if (S.criticPick.length < 2) {
       S.closetDay = null;
@@ -1326,8 +1404,21 @@ async function actionClick(event, node) {
   }
   else if (action === 'closet-menu-dress') {
     S.closetMenuOpen = false;
-    if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; arrive(); render(); }
-    dayAction('closet-day-dress', paintCalled);
+    S.modal = 'dress-me';
+    openDressMe(render);
+  }
+  else if (action === 'dress-lock-toggle') {
+    playSfx('hanger');
+    toggleDressLock(id, render);
+  }
+  else if (action === 'dress-shuffle') {
+    playSfx('hanger');
+    const res = shuffleDressLook(render);
+    if (!res.changed) toast(res.allLocked ? 'Unlock at least one piece to shuffle.' : 'No other combination in your wardrobe yet.');
+  }
+  else if (action === 'dress-lock-in') {
+    const ids = S.closetDay?.itemIds || [];
+    if (ids.length) openVerifyWithPieces(ids, node);
   }
   else if (action === 'closet-menu-diary') {
     S.closetMenuOpen = false;
@@ -1362,6 +1453,26 @@ async function actionClick(event, node) {
     sendAway(dismissCloset);
   }
   else if (action === 'closet-mute') toggleMute();
+  else if (action === 'closet-day-wear') {
+    const ids = S.closetDay?.itemIds || [];
+    if (ids.length) openVerifyWithPieces(ids, node);
+  }
+  else if (action === 'critic-wear') {
+    const wardrobe = S.store?.wardrobe || [];
+    const ids = [...(S.criticPick || [])];
+    if (!ids.length) return;
+    const pickedItems = ids.map((pid) => wardrobe.find((w) => w.id === pid)).filter(Boolean);
+    const hasShoes = pickedItems.some((item) => String(item.category || '').toLowerCase() === 'shoes');
+    if (!hasShoes) {
+      const shoe = wardrobe.find((item) => String(item.category || '').toLowerCase() === 'shoes');
+      if (shoe) ids.push(shoe.id);
+    }
+    openVerifyWithPieces(ids, node);
+  }
+  else if (action === 'weather-wear') {
+    const ids = String(node.dataset.ids || '').split(',').filter(Boolean);
+    if (ids.length) openVerifyWithPieces(ids, node);
+  }
   else if (action.startsWith('closet-day-')) dayAction(action, paintCalled);
   else if (action === 'closet-wear-rack') wearLine(S.rack).then(toast, showError);
   else if (action === 'weather-audio-play') {
@@ -1372,7 +1483,7 @@ async function actionClick(event, node) {
     }
   }
   else if (action === 'weather-audio-mute') toggleWeatherMute(node.dataset.audio, render);
-  else if (action === 'weather-refresh') loadWardrobeWeather(render, { force: true });
+  else if (action === 'weather-refresh') openWeatherModal({ force: true });
   else if (action === 'profile') go('Profile');
   else if (action === 'tutorial-start') {
     stopReplayGuide();
@@ -1436,12 +1547,31 @@ async function actionClick(event, node) {
       box.querySelector('[data-action="rack-toggle"]:not([disabled])')?.focus({ preventScroll: true });
     }
   }
+  else if (action === 'verify-select-diary') {
+    animateVerifyOverlayExit(root, 'picker').then(() => {
+      S.challengeId = ''; S.sheetId = ''; S.verifyDiary = true; S.closetScan = null; S.verifyPickOpen = false;
+      if (S.sheetPushed && history.state?.sheet) history.replaceState(history.state, '', urlFor(S.view, 'enter-challenge', ''));
+      render();
+    });
+  }
   else if (action === 'verify-select-clash') {
     animateVerifyOverlayExit(root, 'picker').then(() => {
-      S.challengeId = id; S.sheetId = id; S.rackFor = id; S.verifyPickOpen = false;
+      S.challengeId = id; S.sheetId = id; S.rackFor = id; S.verifyDiary = false; S.closetScan = null; S.verifyPickOpen = false;
       if (S.sheetPushed && history.state?.sheet) history.replaceState(history.state, '', urlFor(S.view, 'enter-challenge', id));
       render();
     });
+  }
+  else if (action === 'verify-open-diary') {
+    clearShot();
+    S.verifyPickOpen = false; S.verifyWardrobeOpen = false; S.verifyDiary = false; S.closetScan = null; S.diaryGuidePending = false;
+    if (tutorialOn() && !S.tutorial.diary) saveTutorial({ ...S.tutorial, diary: true });
+    if (S.sheetPushed && history.state?.sheet) {
+      window.addEventListener('popstate', () => { S.modal = 'style-diary'; render(); }, { once: true });
+      dismissSheet();
+    } else {
+      S.modal = 'style-diary';
+      render();
+    }
   }
   else if (action === 'verify-close') { S.verifyPickOpen = false; S.verifyWardrobeOpen = false; closeSheet(); }
   else if (action === 'verify-search-toggle') {
@@ -1592,6 +1722,7 @@ let fitSeq = 0;
 function enterChallenge(event) {
   event.preventDefault();
   const formNode = event.target; const form = withoutEmptyFiles(new FormData(formNode));
+  if (S.verifyDiary && !S.challengeId) { saveVerifyToDiary(form); return; }
   if (!S.challengeId) { S.verifyPickOpen = true; render(); return; }
   if (!rackReady()) return; // the rack isn't a whole outfit yet: C.L.O.S.E.T. is already saying why
   const held = !form.get('worn_photo') && S.mirrorShot;
@@ -1613,6 +1744,61 @@ function enterChallenge(event) {
   runFitCheck(job);
   // Asked during the tap, so the browser allows the prompt. Older Safari returns no promise.
   try { if (window.Notification?.permission === 'default') Notification.requestPermission()?.catch?.(() => { }); } catch { /* no prompt: the in-app notice still shows */ }
+}
+
+async function saveVerifyToDiary(form) {
+  const file = form.get('worn_photo') || S.mirrorShot;
+  if (!file) { shake(root.querySelector('.verify-mirror')); toast('Add a mirror selfie.'); return; }
+  const kept = Boolean(S.store.mirrorToday);
+  const before = S.store.streak || 0;
+  S.closetScan = { verdict: 'saving-diary' };
+  paintCloset();
+  try {
+    if (isDemo) {
+      const date = new Date().toISOString().slice(0, 10);
+      const photo = { id: `demo-${Date.now()}`, date, image: URL.createObjectURL(file) };
+      const streak = kept ? before : before + 1;
+      const reward = 5 * Math.min(Math.max(streak, 1), 7);
+      let store = {
+        ...S.store,
+        mirrors: [photo, ...(S.store.mirrors || [])],
+        mirrorToday: true,
+        streak,
+        weekActivity: kept ? S.store.weekActivity : [...(S.store.weekActivity || []), photo],
+      };
+      if (!kept) {
+        store = demoGrant(store, 'streak', reward, `streak:${date}`);
+        store.today = { ...store.today, streakPaid: true, streakReward: reward };
+      }
+      S.store = store;
+      if (tutorialOn() && !S.tutorial.star) saveTutorial({ ...S.tutorial, star: true });
+      if (!(S.tutorialActs?.done || []).includes('diary')) S.diaryGuidePending = true;
+      S.closetScan = { verdict: 'diary-saved', line: kept ? 'Saved to your Style Diary.' : `Saved to Style Diary · Day ${streak}!` };
+      playSfx('verified');
+      paintCloset();
+      if (!kept) rewardToast(`+${reward} AURA · Day ${streak}`);
+      else toast('Saved to Style Diary.');
+      return;
+    }
+    const mirrorForm = new FormData();
+    mirrorForm.set('photo', file, file.name || 'mirror.jpg');
+    const made = await api('/mirror', { method: 'POST', form: mirrorForm });
+    if (S.rack.length) {
+      api('/wears', { method: 'POST', json: { item_ids: S.rack } }).catch(() => {});
+    }
+    if (tutorialOn() && !S.tutorial.star) saveTutorial({ ...S.tutorial, star: true });
+    if (!(S.tutorialActs?.done || []).includes('diary')) S.diaryGuidePending = true;
+    await refresh(true).catch(showError);
+    const streak = Number(made?.streak) || before + 1;
+    S.closetScan = { verdict: 'diary-saved', line: kept ? 'Saved to your Style Diary.' : `Saved to Style Diary · Day ${streak}!` };
+    playSfx('verified');
+    paintCloset();
+    if (!kept) rewardToast(`Day ${streak}`);
+    else toast('Saved to Style Diary.');
+  } catch (error) {
+    S.closetScan = { verdict: 'error', line: error.message || 'That could not be saved.' };
+    paintCloset();
+  }
 }
 
 // The verdict lands while the player may be mid-form or mid-vote: then only the notices repaint.
@@ -1686,7 +1872,7 @@ function paintCloset({ pickerOnly = false } = {}) {
 
 // A tap hangs a piece or takes it off; any change after a verdict clears the rouge so the player can try again.
 function toggleRack(id) {
-  if (S.closetScan?.verdict === 'scanning' || S.closetScan?.verdict === 'verified' || S.closetScan?.verdict === 'entered') return;
+  if (S.closetScan?.verdict === 'scanning' || S.closetScan?.verdict === 'verified' || S.closetScan?.verdict === 'entered' || S.closetScan?.verdict === 'saving-diary') return;
   const removing = S.rack.includes(id);
   if (!removing && S.rack.length >= RACK_MAX) return;
   playSfx('hanger');
@@ -2224,10 +2410,6 @@ initCalibration({
   startTutorial: startTutorialAfterQuiz,
 });
 
-function sayWithVoice(line, fallbackAudio = null) {
-  speakClosetLine(line, fallbackAudio, isDemo || !S.user ? null : () => accessToken());
-}
-
 function demoAudit(wardrobe) {
   const items = wardrobe || [];
   if (!items.length) return { status: 'empty', line: "An empty archive? Minimalism has gone too far, darling. Upload your staples." };
@@ -2247,7 +2429,6 @@ async function runAuditAction() {
   S.closetDay = null;
   S.closetGreet = { line: res.line, face: res.status === 'balanced' ? 'verified' : 'judging' };
   if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; }
-  sayWithVoice(res.line);
   render();
 }
 
@@ -2288,7 +2469,6 @@ async function runCriticCheck() {
   S.closetDay = null;
   S.closetGreet = { line: res.line, face: res.face || (res.score >= 88 ? 'verified' : res.score >= 74 ? 'ready' : 'judging') };
   if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; }
-  sayWithVoice(res.line);
   render();
 }
 
@@ -2307,7 +2487,6 @@ async function runHistoryAction(mode = 'auto') {
   S.closetDay = res.itemIds?.length ? { turn: 0, itemIds: res.itemIds, line: res.line, reason: res.kind } : null;
   S.closetGreet = { line: res.line, face: res.face || 'ready' };
   if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; }
-  sayWithVoice(res.line);
   render();
 }
 
@@ -2368,9 +2547,7 @@ async function runVoiceCommand(cmd) {
     return;
   }
   if (cmd.intent === 'weather') {
-    S.modal = 'weather-stylist';
-    render();
-    loadWardrobeWeather(render, { force: true });
+    openWeatherModal();
     return;
   }
   if (cmd.intent === 'music') {
@@ -2406,12 +2583,13 @@ async function runVoiceCommand(cmd) {
       if (!picked) picked = pickStyledLook(S.store?.wardrobe, cmd);
       S.closetDay = { turn: 0, itemIds: picked.itemIds, line: picked.line, reason: picked.ok ? 'voice' : 'weather_missing' };
       S.closetGreet = { line: picked.line, face: picked.face };
-      sayWithVoice(picked.line, picked.audio);
+      if (picked.audio) playMenuVoice(picked.audio);
       if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; }
       render();
     } else {
-      if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; arrive(); render(); }
-      dayAction('closet-day-dress', paintCalled);
+      S.closetMenuOpen = false;
+      S.modal = 'dress-me';
+      openDressMe(render);
     }
     return;
   }

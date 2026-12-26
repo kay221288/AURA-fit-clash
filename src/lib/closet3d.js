@@ -353,7 +353,45 @@ const twirl = (s) => {
 
 // ---- shared renderer ----
 let R = null;
+let webglLost = false;
+let webglRetries = 0;
+let webglRetryTimer = 0;
+const MAX_WEBGL_RETRIES = 5;
+
+function scheduleWebglRecovery() {
+  if (webglRetryTimer || webglRetries >= MAX_WEBGL_RETRIES) return;
+  if (typeof document !== 'undefined' && document.hidden) return; // visibilitychange will retry on return
+  const delay = 1500 * (2 ** webglRetries);
+  webglRetryTimer = setTimeout(() => {
+    webglRetryTimer = 0;
+    recoverWebGL();
+  }, delay);
+}
+
+function recoverWebGL() {
+  if (!webglLost || webglRetries >= MAX_WEBGL_RETRIES) return;
+  if (typeof document !== 'undefined' && document.hidden) return;
+  clearTimeout(webglRetryTimer);
+  webglRetryTimer = 0;
+  webglRetries += 1;
+  R = null;
+  webglLost = false;
+  if (!renderer()) {
+    webglLost = true;
+    scheduleWebglRecovery();
+    return;
+  }
+  modelFailed = false;
+  mounted.forEach((el) => { if (el.isConnected && !el.canvas) el.mount3d(); });
+  ensureModel();
+  schedule();
+  // Reset backoff once the restored context stays healthy for 10s.
+  const okAt = webglRetries;
+  setTimeout(() => { if (!webglLost && R && webglRetries === okAt) webglRetries = 0; }, 10000);
+}
+
 function renderer() {
+  if (webglLost) return false;
   if (R !== null) return R;
   R = false;
   try {
@@ -374,7 +412,14 @@ function renderer() {
     const a = gl.getAttribLocation(prog, 'a'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
     const u = {};
     for (const n of ['uRes', 'uRot', 'uTime', 'uMode', 'uLid', 'uTilt', 'uVee', 'uBeam', 'uSwing', 'uProp', 'uLook', 'uBrow', 'uL', 'uR', 'uHang', 'uPropPos']) u[n] = gl.getUniformLocation(prog, n);
-    canvas.addEventListener('webglcontextlost', () => { R = false; live.forEach((el) => el.fallback()); });
+    canvas.addEventListener('webglcontextlost', (event) => {
+      event.preventDefault();
+      webglLost = true;
+      R = null;
+      live.forEach((el) => el.fallback());
+      scheduleWebglRecovery();
+    });
+    canvas.addEventListener('webglcontextrestored', () => recoverWebGL(), { once: true });
     R = { canvas, gl, u };
   } catch (error) { console.warn('closet-3d: using the flat drawing.', error); }
   return R;
@@ -385,6 +430,8 @@ function renderer() {
 let model = null;
 let modelLoading = false;
 let modelFailed = false;
+let modelRetries = 0;
+let modelRetryTimer = 0;
 let directHost = null;
 function wantsModel() {
   if (typeof location === 'undefined') return false;
@@ -400,17 +447,45 @@ function detachDirectHost() {
   if (directHost.canvas) directHost.canvas.style.display = '';
   directHost = null;
 }
+function scheduleModelRecovery() {
+  if (modelRetryTimer || modelRetries >= MAX_WEBGL_RETRIES) return;
+  if (typeof document !== 'undefined' && document.hidden) return;
+  const delay = 1500 * (2 ** modelRetries);
+  modelRetryTimer = setTimeout(() => {
+    modelRetryTimer = 0;
+    recoverModel();
+  }, delay);
+}
+function recoverModel() {
+  if (model || modelLoading || webglLost || modelRetries >= MAX_WEBGL_RETRIES) return;
+  if (typeof document !== 'undefined' && document.hidden) return;
+  clearTimeout(modelRetryTimer);
+  modelRetryTimer = 0;
+  modelRetries += 1;
+  modelFailed = false;
+  ensureModel();
+}
 function ensureModel() {
-  if (model || modelLoading || modelFailed || !wantsModel()) return;
+  if (model || modelLoading || modelFailed || webglLost || !wantsModel()) return;
   modelLoading = true;
   import('./closetGlb.js').then((glb) => glb.loadCloset()).then((loaded) => {
     model = loaded;
     modelLoading = false;
-    loaded.canvas.addEventListener('webglcontextlost', () => { detachDirectHost(); model = null; });
+    const okAt = modelRetries;
+    setTimeout(() => { if (model === loaded && modelRetries === okAt) modelRetries = 0; }, 10000);
+    loaded.canvas.addEventListener('webglcontextlost', (event) => {
+      event.preventDefault();
+      detachDirectHost();
+      if (model === loaded) model = null;
+      modelLoading = false;
+      scheduleModelRecovery();
+    });
+    loaded.canvas.addEventListener('webglcontextrestored', () => recoverModel(), { once: true });
     live.forEach((el) => el.draw(performance.now() / 1000, 0));
   }).catch((error) => { modelLoading = false; modelFailed = true; console.warn('closet-3d: the model did not load.', error); });
 }
 
+const mounted = new Set();
 const live = new Set();
 const memory = new Map(); // keeps his pose across the app's innerHTML repaints
 const pointer = { x: 0, y: 0, seen: false };
@@ -453,14 +528,23 @@ class Closet3D extends Base {
   }
 
   connectedCallback() {
+    mounted.add(this);
     ensureModel();
     if (!renderer()) return;
+    this.mount3d();
+  }
+
+  mount3d() {
+    if (!this.isConnected || !renderer()) return;
     if (!this.canvas) {
       const root = this.shadowRoot || this.attachShadow({ mode: 'open' });
       root.innerHTML = '<style>:host{display:block;width:100%;height:100%}canvas{display:block;width:100%;height:100%;cursor:pointer;touch-action:pan-y}</style><canvas></canvas>';
       this.canvas = root.querySelector('canvas');
       this.ctx = this.canvas.getContext('2d');
-      root.addEventListener('pointerdown', (event) => { if (event.target?.tagName === 'CANVAS') this.touch(event); });
+      if (!this._boundPointer) {
+        this._boundPointer = true;
+        root.addEventListener('pointerdown', (event) => { if (event.target?.tagName === 'CANVAS') this.touch(event); });
+      }
     }
     const key = this.getAttribute('data-who') || 'main';
     const kept = memory.get(key);
@@ -470,15 +554,17 @@ class Closet3D extends Base {
     const arriving = !kept || (kept.gone !== null && performance.now() - kept.gone > 400);
     if (arriving && key === 'stage') this.enter(); // called, he drops in instead (closet.css)
     this.poke = 0; this.visible = true; live.add(this);
+    this.io?.disconnect();
     if (typeof IntersectionObserver === 'function') {
       this.io = new IntersectionObserver(([entry]) => { this.visible = entry.isIntersecting; if (this.visible) { this.draw(performance.now() / 1000, 0); schedule(); } });
       this.io.observe(this);
     }
+    this.ro?.disconnect();
     if (typeof ResizeObserver === 'function') { this.ro = new ResizeObserver(() => this.draw(performance.now() / 1000, 0)); this.ro.observe(this); }
     this.draw(performance.now() / 1000, 0); schedule();
   }
 
-  disconnectedCallback() { if (directHost === this) detachDirectHost(); live.delete(this); this.io?.disconnect(); this.ro?.disconnect(); if (this.state) this.state.gone = performance.now(); }
+  disconnectedCallback() { if (directHost === this) detachDirectHost(); mounted.delete(this); live.delete(this); this.io?.disconnect(); this.ro?.disconnect(); if (this.state) this.state.gone = performance.now(); }
 
   // A poke tips him; three in three seconds offend him; a drag lets him drift a little and glide home.
   // Under reduced motion only the offended line is left.
@@ -642,7 +728,13 @@ if (typeof customElements !== 'undefined' && !customElements.get('closet-3d')) {
   customElements.define('closet-3d', Closet3D);
   addEventListener('pointermove', (ev) => { pointer.x = ev.clientX; pointer.y = ev.clientY; pointer.seen = true; }, { passive: true });
   addEventListener('pointerdown', (ev) => { pointer.x = ev.clientX; pointer.y = ev.clientY; pointer.seen = true; }, { passive: true });
-  document.addEventListener('visibilitychange', schedule);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      if (webglLost) recoverWebGL();
+      else if (!model && !modelLoading && modelRetries > 0) recoverModel();
+    }
+    schedule();
+  });
   const stir = () => { stirred = performance.now() / 1000; };
   stir();
   for (const type of ['pointerdown', 'keydown', 'scroll']) addEventListener(type, stir, { passive: true, capture: true });

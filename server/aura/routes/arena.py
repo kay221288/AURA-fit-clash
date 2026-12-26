@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
 from datetime import datetime, timezone
 
@@ -14,7 +15,7 @@ from .. import blur_heads, guide, photo_check, practice, rules, stylist
 from ..ai.gemini import Gemini
 from ..config import Settings
 from ..deps import Player, current_player, get_db, get_gemini, get_settings, service_db
-from ..images import PreparedImage
+from ..images import PreparedImage, for_ai
 from ..state import parse_time
 from ..supabase import Supabase, SupabaseError
 from ..verify import load_reference_images, rejection_message, verify_entry
@@ -119,7 +120,7 @@ async def _check_can_enter(db: Supabase, player: Player, challenge_id: str) -> N
 RACK_MESSAGES = {
     "empty": "Hang at least two pieces on the rack.",
     "need_two": "Hang at least two pieces on the rack.",
-    "rack_full": "Six pieces at most on the rack.",
+    "rack_full": "Ten pieces at most on the rack.",
     "no_base": "Add a top and a bottom, or a dress.",
 }
 
@@ -225,10 +226,17 @@ async def enter_challenge(
         )
     prepared = await prepare(data, settings)
     worn_path = await store_image(db, prepared, player.id, "worn", player.token)
+    ai_worn: bytes | None = None
 
     try:
-        references = await load_reference_images(db, player.token, items, catalog_reader(settings.catalog_dir))
-        result = await verify_entry(gemini, references, prepared.data)
+        if verifying:
+            references, ai_worn = await asyncio.gather(
+                load_reference_images(db, player.token, items, catalog_reader(settings.catalog_dir)),
+                asyncio.to_thread(for_ai, prepared.data),
+            )
+        else:
+            references = await load_reference_images(db, player.token, items, catalog_reader(settings.catalog_dir))
+        result = await verify_entry(gemini, references, prepared.data, ai_photo=ai_worn)
     except Exception:
         await discard_image(db, worn_path, player.token)
         raise
@@ -256,7 +264,12 @@ async def enter_challenge(
 
     display_path: str | None = None
     try:
-        blurred_data, blurred_heads = await blur_heads.blur_entry_photo(gemini, prepared.data)
+        blur_kwargs = (
+            {"ai_photo": ai_worn}
+            if ai_worn is not None and "ai_photo" in inspect.signature(blur_heads.blur_entry_photo).parameters
+            else {}
+        )
+        blurred_data, blurred_heads = await blur_heads.blur_entry_photo(gemini, prepared.data, **blur_kwargs)
         if blurred_heads:
             blurred_img = PreparedImage(blurred_data, "image/webp", prepared.width, prepared.height)
             display_path = await store_image(db, blurred_img, player.id, "worn", player.token)

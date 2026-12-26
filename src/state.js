@@ -69,6 +69,7 @@ export const S = {
   rackCat: 'All pieces', // and the category chip there
   verifyPickOpen: false, // clash-picker window opened by clicking the red theme plaque
   verifyWardrobeOpen: false, // enlarged My Wardrobe window inside Verify Outfit
+  verifyDiary: false, // when true and no clash is chosen, Verify Outfit saves selfie to Style Diary
   addFor: false,      // add-piece was opened from the entry sheet, so it goes back there
   closetCalled: false, // C.L.O.S.E.T. summoned from the top bar, on this page
   closetPos: null,    // { left, top } viewport px when dragged and placed by the user
@@ -82,6 +83,8 @@ export const S = {
   voiceHeard: '',      // last heard phrase shown briefly in the badge
   micPrompted: false,  // asks once per visit to open the mic for "Hey C.L.O.S.E.T."
   closetDay: null,    // "Dress me": the outfit he is suggesting
+  dressLocked: [],    // piece ids locked on the Dress Me rail while shuffling the rest
+  dressShuffling: false, // brief swing pulse on unlocked garments during shuffle
   closetGreet: null,  // his smug or dramatic hello
   closetTurn: -1,     // counts the calls, so the line changes
   closetScan: null,   // { verdict, line, slots, unlisted }: the scan state shown in the entry sheet

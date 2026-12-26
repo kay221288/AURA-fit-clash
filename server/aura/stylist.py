@@ -178,7 +178,7 @@ AUTH_LINES: dict[str, tuple[str, ...]] = {
     ),
 }
 
-# 4-Act C.L.O.S.E.T. tutorial guide lines (pending Higgsfield voice clips until recorded).
+# 4-Act C.L.O.S.E.T. tutorial guide lines (recorded in public/voice/).
 TUTORIAL_LINES: dict[str, tuple[str, ...]] = {
     "verify_plaque": ("Tap the red plaque, darling. Pick a clash first.",),
     "verify_rack": ("Hang at least two pieces on my rail. No half-looks.",),
@@ -203,7 +203,38 @@ TUTORIAL_LINES: dict[str, tuple[str, ...]] = {
     "diary_book": ("Your Weekly Style Diary. Flip back anytime—receipts never lie.",),
 }
 
-PENDING_TUTORIAL_VOICE: frozenset[str] = frozenset(TUTORIAL_LINES)
+PENDING_TUTORIAL_VOICE: frozenset[str] = frozenset()
+
+# Hardcoded tutorial, duel-tutorial, and "How to play" replay prompts (recorded in public/voice/).
+GUIDE_LINES: tuple[str, ...] = (
+    "Take lesson 1 — Tap the glowing tag.",
+    "Add a piece — Photograph something you own.",
+    "Keep your streak — Tap the seal.",
+    "Enter a clash — Rack, then mirror.",
+    "Welcome to Practice Clash, darling. Same-style looks go head-to-head — tap the one you’d wear to earn AURA.",
+    "Checking your fit…",
+    "Finish Chapter I to enter a clash, darling.",
+    "Wardrobe done — tap Clash to try Practice Clash.",
+    "Tap Learn to go there.",
+    "Tap Wardrobe to go there.",
+    "Tap Clash to go there.",
+    "Tap Clash to start your own clash.",
+    "Your clash is full, darling.",
+    "Tap Create a duel. Pick a theme, players and length.",
+    "Your look and a mirror shot.",
+    "Lesson done! Tap Me to inspect your profile and Winner's Cabinet.",
+    "Your clash settled! Tap Leaderboard to see your Rating.",
+    "Tap here to snap today's fit and keep your streak.",
+    "Tap C.L.O.S.E.T. to post today's fit and keep your streak.",
+    "Tap a hanging garment tag to take a two-minute Style School lesson.",
+    "Tap Add a piece to photograph garments and build your digital archive.",
+    "Tap the wax seal anytime to snap today's fit and keep your streak alive.",
+    "Tap here anytime to snap today's fit and keep your streak alive.",
+    "Tap C.L.O.S.E.T. to open my stylist tools, soundtrack, and voice control.",
+    "Tap a look twice to choose the winner, then tag why it won for bonus AURA.",
+    "Tap Verify to open the Inspection Rack and Fit-Check room.",
+    "Tap Create a duel to pick a theme, player count, and clash length.",
+)
 
 LINE_MAX = 70  # characters, after {piece} is filled in with a short label
 
@@ -276,6 +307,7 @@ def client_payload() -> dict[str, Any]:
         "day": {key: list(bank) for key, bank in DAY_LINES.items()},
         "auth": {key: list(bank) for key, bank in AUTH_LINES.items()},
         "tutorial": {key: list(bank) for key, bank in TUTORIAL_LINES.items()},
+        "guide": list(GUIDE_LINES),
         "pendingVoice": [
             *(line for bank in sorted(PENDING_VOICE_BANKS) for line in DAY_LINES[bank]),
             *(line for bank in sorted(PENDING_TUTORIAL_VOICE) for line in TUTORIAL_LINES[bank]),

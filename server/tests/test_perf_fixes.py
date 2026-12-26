@@ -122,3 +122,131 @@ def test_auth_cache_delete_and_erase_account_evict_token(client, supabase):
     auth_route.mock(return_value=httpx.Response(401, json={"msg": "user deleted"}))
     assert client.get("/api/lessons", headers=AUTH).status_code == 401
     assert auth_route.call_count == 2
+
+
+@pytest.mark.anyio
+async def test_verify_entry_uses_precomputed_ai_photo_without_reencoding(jpeg, monkeypatch):
+    from aura import verify as verify_mod
+    from aura.ai.gemini import FitVerdict
+
+    calls = 0
+
+    def spy_for_ai(data):
+        nonlocal calls
+        calls += 1
+        return b"reencoded"
+
+    class FakeGemini:
+        enabled = True
+        model = "fake"
+
+        async def verify_fit(self, refs, worn):
+            self.seen_worn = worn
+            return FitVerdict("pass", "ok", (1,))
+
+    monkeypatch.setattr(verify_mod, "for_ai", spy_for_ai)
+    gem = FakeGemini()
+    res = await verify_mod.verify_entry(gem, [("top (top)", b"ref")], jpeg, ai_photo=b"precomputed")
+    assert res.status == "pass"
+    assert gem.seen_worn == b"precomputed"
+    assert calls == 0
+
+
+@pytest.mark.real_level
+def test_enter_challenge_runs_require_clash_before_check_can_enter(client, supabase, jpeg):
+    import re
+
+    REST = f"{SUPABASE}/rest/v1"
+    CHALLENGE_ID = "44444444-4444-4444-8444-444444444444"
+    ITEM_ID = "22222222-2222-4222-8222-222222222222"
+    ITEM2_ID = "33333333-3333-4333-8333-333333333333"
+
+    supabase.get(f"{REST}/profiles").mock(
+        return_value=httpx.Response(200, json=[{"clash_grandfathered": False, "placement_passed": False}])
+    )
+    supabase.get(f"{REST}/aura_rewards").mock(return_value=httpx.Response(200, json=[]))
+    clashes_route = supabase.get(url__regex=rf"{re.escape(REST)}/clashes.*").mock(
+        return_value=httpx.Response(200, json=[])
+    )
+
+    resp = client.post(
+        "/api/entries",
+        headers=AUTH,
+        data={"challenge_id": CHALLENGE_ID, "item_ids": [ITEM_ID, ITEM2_ID]},
+        files={"worn_photo": ("a.jpg", jpeg, "image/jpeg")},
+    )
+    assert resp.status_code == 403
+    assert clashes_route.call_count == 0
+
+
+def test_enter_challenge_shares_precomputed_ai_photo(client, supabase, monkeypatch, jpeg):
+    import re
+    from aura import blur_heads, images
+    from aura.ai.gemini import API_ROOT
+    from aura.routes import arena
+    from aura.verify import Verification
+
+    REST = f"{SUPABASE}/rest/v1"
+    STORAGE = f"{SUPABASE}/storage/v1"
+    GEMINI_ANY = rf"{re.escape(API_ROOT)}/models/[^/:]+:generateContent"
+    CHALLENGE_ID = "44444444-4444-4444-8444-444444444444"
+    ITEM_ID = "22222222-2222-4222-8222-222222222222"
+    ITEM2_ID = "33333333-3333-4333-8333-333333333333"
+
+    supabase.get(f"{REST}/items").mock(
+        return_value=httpx.Response(
+            200,
+            json=[
+                {"id": ITEM_ID, "name": "Tee", "category": "top", "color": "white", "image_url": f"{USER_ID}/wardrobe/1.jpg"},
+                {"id": ITEM2_ID, "name": "Jeans", "category": "bottom", "color": "blue", "image_url": f"{USER_ID}/wardrobe/2.jpg"},
+            ],
+        )
+    )
+    supabase.get(f"{REST}/clashes").mock(
+        return_value=httpx.Response(
+            200,
+            json=[{"id": CHALLENGE_ID, "is_active": True, "status": "open", "ends_at": "2999-01-01T00:00:00+00:00", "max_entries": 2}],
+        )
+    )
+    supabase.get(f"{REST}/submissions").mock(return_value=httpx.Response(200, json=[]))
+    supabase.get(url__regex=rf"{re.escape(STORAGE)}/object/authenticated/aura-media/.+").mock(
+        return_value=httpx.Response(200, content=jpeg)
+    )
+    supabase.post(url__regex=rf"{re.escape(STORAGE)}/object/aura-media/.+").mock(
+        return_value=httpx.Response(200, json={"Key": "ok"})
+    )
+    supabase.post(f"{REST}/rpc/aura_submit_verified_entry").mock(return_value=httpx.Response(200, json={"id": "e1"}))
+    supabase.post(url__regex=GEMINI_ANY).mock(return_value=httpx.Response(200, json={}))
+
+    seen = {}
+
+    async def spy_verify(gemini, refs, worn_photo, ai_photo=None):
+        seen["verify_ai_photo"] = ai_photo
+        return Verification("pass", "ok", ("white Tee (top)", "blue Jeans (bottom)"))
+
+    async def spy_blur(gemini, photo, ai_photo=None):
+        seen["blur_ai_photo"] = ai_photo
+        return photo, 0
+
+    monkeypatch.setattr(arena, "verify_entry", spy_verify)
+    monkeypatch.setattr(blur_heads, "blur_entry_photo", spy_blur)
+    for_ai_calls = []
+    orig_for_ai = images.for_ai
+
+    def spy_arena_for_ai(data, max_side=images.AI_MAX_SIDE):
+        out = orig_for_ai(data, max_side)
+        for_ai_calls.append(out)
+        return out
+
+    monkeypatch.setattr(arena, "for_ai", spy_arena_for_ai)
+
+    resp_200 = client.post(
+        "/api/entries",
+        headers=AUTH,
+        data={"challenge_id": CHALLENGE_ID, "item_ids": [ITEM_ID, ITEM2_ID]},
+        files={"worn_photo": ("a.jpg", jpeg, "image/jpeg")},
+    )
+    assert resp_200.status_code == 200
+    assert len(for_ai_calls) == 1
+    assert seen["verify_ai_photo"] == for_ai_calls[0]
+    assert seen["blur_ai_photo"] == for_ai_calls[0]

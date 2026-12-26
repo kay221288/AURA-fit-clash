@@ -22,18 +22,22 @@ import argparse
 import asyncio
 import io
 import json
+import os
 import random
 import re
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from itertools import zip_longest
 from pathlib import Path
 from typing import Any, Sequence
 
 import httpx
-from PIL import Image, ImageOps
+import numpy as np
+from PIL import Image
 
 from . import blur_heads, matchmaking
+from .images import _UPRIGHT
 
 ID_RE = re.compile(r"^[a-z]+-[0-9]{2,4}$")
 SOURCE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
@@ -333,22 +337,40 @@ def parse_source_name(path: Path) -> dict[str, str] | None:
     return {"id": parts[0], "title": title, "event": event} if title and event else None
 
 
+_ORIG_DETECT_HEADS_OPENCV = blur_heads.detect_heads_opencv
+
+
+def _upright(image: Image.Image) -> Image.Image:
+    try:
+        method = _UPRIGHT.get(image.getexif().get(0x0112))
+    except Exception:
+        method = None
+    return image.transpose(method) if method else image
+
+
 def _save_webp(image: Image.Image) -> bytes:
     """Encode an RGB Pillow image as WebP under ``MAX_BYTES``."""
     quality = START_QUALITY
     while True:
         buffer = io.BytesIO()
-        image.save(buffer, "WEBP", quality=quality, method=6)
-        if buffer.tell() <= MAX_BYTES or quality <= MIN_QUALITY:
+        image.save(buffer, "WEBP", quality=quality, method=2)
+        if buffer.tell() <= MAX_BYTES:
+            return buffer.getvalue()
+        if quality <= MIN_QUALITY:
+            buffer = io.BytesIO()
+            image.save(buffer, "WEBP", quality=MIN_QUALITY, method=6)
             return buffer.getvalue()
         quality -= 6
 
 
 def _blur_pil(image: Image.Image) -> tuple[Image.Image, int]:
     """Detect and blur any faces on an RGB image using local OpenCV (YuNet + Haar fallback)."""
-    buf = io.BytesIO()
-    image.save(buf, "PNG")
-    boxes = blur_heads.detect_heads_opencv(buf.getvalue())
+    if blur_heads.detect_heads_opencv is _ORIG_DETECT_HEADS_OPENCV:
+        boxes = blur_heads.detect_heads_opencv_rgb(np.asarray(image))
+    else:
+        buf = io.BytesIO()
+        image.save(buf, "PNG")
+        boxes = blur_heads.detect_heads_opencv(buf.getvalue())
     if not boxes:
         return image, 0
     return blur_heads.blur_boxes(image, boxes), len(boxes)
@@ -357,12 +379,19 @@ def _blur_pil(image: Image.Image) -> tuple[Image.Image, int]:
 def encode_look(path: Path, *, blur_faces: bool = True) -> bytes:
     """Auto-rotate EXIF, centre-crop to 3:4, resize to 900x1200, blur faces, and save under ``MAX_BYTES``."""
     with Image.open(path) as source:
-        image = ImageOps.exif_transpose(source).convert("RGB")
-    width, height = image.size
-    crop_w = min(width, height * 3 // 4)
-    crop_h = crop_w * 4 // 3
-    left, top = (width - crop_w) // 2, (height - crop_h) // 2
-    image = image.crop((left, top, left + crop_w, top + crop_h)).resize(SIZE, Image.LANCZOS)
+        image = _upright(source)
+        if image.mode != "RGB":
+            image = image.convert("RGB")
+        width, height = image.size
+        crop_w = min(width, height * 3 // 4)
+        crop_h = crop_w * 4 // 3
+        if (crop_w, crop_h) != (width, height):
+            left, top = (width - crop_w) // 2, (height - crop_h) // 2
+            image = image.crop((left, top, left + crop_w, top + crop_h))
+        if image.size != SIZE:
+            image = image.resize(SIZE, Image.Resampling.LANCZOS, reducing_gap=2.0)
+        elif image is source:
+            image = image.copy()
     if blur_faces:
         image, _ = _blur_pil(image)
     return _save_webp(image)
@@ -384,7 +413,11 @@ def blur_directory(images_dir: Path, *, dry_run: bool = False) -> tuple[int, int
         if dry_run:
             continue
         with Image.open(io.BytesIO(raw)) as source:
-            image = ImageOps.exif_transpose(source).convert("RGB")
+            image = _upright(source)
+            if image.mode != "RGB":
+                image = image.convert("RGB")
+            else:
+                image.load()
         path.write_bytes(_save_webp(blur_heads.blur_boxes(image, boxes)))
     return blurred, len(files)
 
@@ -407,9 +440,11 @@ def build(src: Path, out: Path, images_dir: Path | None = None, *, blur_faces: b
     images.mkdir(parents=True, exist_ok=True)
     out.mkdir(parents=True, exist_ok=True)
     looks: list[dict[str, str]] = []
+    max_workers = min(8, os.cpu_count() or 4)
 
     subdirs = sorted(p for p in src.iterdir() if p.is_dir() and not p.name.startswith("."))
     if subdirs:
+        jobs: list[tuple[Path, Path, str, str, int, str]] = []
         for folder in subdirs:
             prefix, category = _folder_prefix(folder.name)
             files = sorted(
@@ -420,21 +455,30 @@ def build(src: Path, out: Path, images_dir: Path | None = None, *, blur_faces: b
             for index, path in enumerate(files, start=1):
                 look_id = f"{prefix}-{index:0{width}d}"
                 filename = f"{look_id}.webp"
+                jobs.append((folder, path, look_id, filename, index, category))
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            futures = [pool.submit(encode_look, job[1], blur_faces=blur_faces) for job in jobs]
+            for (folder, path, look_id, filename, index, category), future in zip(jobs, futures):
                 try:
-                    data = encode_look(path, blur_faces=blur_faces)
+                    data = future.result()
                 except Exception as exc:
                     print(f"skipped {folder.name}/{path.name}: {exc}", file=sys.stderr)
                     continue
                 (images / filename).write_bytes(data)
                 looks.append({"id": look_id, "file": filename, "title": f"{category} #{index}", "event": category})
     else:
+        flat_jobs: list[tuple[Path, dict[str, str]]] = []
         for path in sorted(p for p in src.iterdir() if p.is_file() and p.suffix.lower() in SOURCE_SUFFIXES):
             meta = parse_source_name(path)
             if meta is None:
                 print(f"skipped {path.name}: expected <id>__<Title>__<Event>.png|jpg|webp", file=sys.stderr)
                 continue
-            (images / f"{meta['id']}.webp").write_bytes(encode_look(path, blur_faces=blur_faces))
-            looks.append({"id": meta["id"], "file": f"{meta['id']}.webp", "title": meta["title"], "event": meta["event"]})
+            flat_jobs.append((path, meta))
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            futures = [pool.submit(encode_look, path, blur_faces=blur_faces) for path, _ in flat_jobs]
+            for (_path, meta), future in zip(flat_jobs, futures):
+                (images / f"{meta['id']}.webp").write_bytes(future.result())
+                looks.append({"id": meta["id"], "file": f"{meta['id']}.webp", "title": meta["title"], "event": meta["event"]})
 
     (out / "manifest.json").write_text(json.dumps({"looks": looks}, indent=2) + "\n")
     return looks
