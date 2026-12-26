@@ -1,5 +1,5 @@
 import { S } from '../state.js';
-import { e, I, sparkle, avatar } from '../lib/ui.js';
+import { e, I, sparkle, avatar, levelOf, atTop } from '../lib/ui.js';
 import { entriesById } from './battle.js';
 
 const RIBBON_ICON = '<svg class="icon lb-standing-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="9" r="5.5"/><path d="m8.8 13.8-1.3 7.2 4.5-2.4 4.5 2.4-1.3-7.2"/></svg>';
@@ -40,9 +40,8 @@ function standingBar(allRows, rankedMatches) {
   const mine = myIndex >= 0 ? allRows[myIndex] : null;
   const rankedRows = allRows.filter((row) => row.matches >= rankedMatches);
   const myPlace = mine && mine.matches >= rankedMatches ? rankedRows.findIndex((row) => row.id === mine.id) + 1 : 0;
-  const profile = S.store?.profile || {};
-  const displayName = mine?.name || profile.display_name || S.user?.user_metadata?.display_name || 'You';
-  const thumb = mine ? avatar(mine.image, displayName) : avatar(profile.avatar_url, displayName);
+  const displayName = mine?.name || S.store?.name || S.user?.user_metadata?.display_name || 'You';
+  const thumb = mine ? avatar(mine.image, displayName) : avatar(S.store?.avatarPath, displayName);
   const subtitle = mine ? '' : 'Enter a clash to rank';
   const progress = mine && mine.matches < rankedMatches
     ? `<span class="lb-progress-pill is-dark">${mine.matches}/${rankedMatches}</span>`
@@ -125,7 +124,8 @@ function leaderboardPage() {
 
 function historyPage() {
   const votes = S.store.voteHistory || [];
-  return `<div class="page"><div class="page-header"><div><button type="button" class="text-link history-back" data-view="Profile">← Back to Me</button><h1>Vote history</h1><p>The looks you crowned in the last 7 days.</p></div><span class="rolling-badge">Rolling 7 days</span></div><div class="history-summary"><div><span class="stat-label">Votes cast</span><strong>${votes.length}</strong></div><div><span class="stat-label">Looks crowned</span><strong>${new Set(votes.map((vote) => vote.winnerId)).size}</strong></div><div><span class="stat-label">AURA level</span><strong>${S.store.level?.level || 1}<small> · ${S.store.level?.into || 0} / ${S.store.level?.cost || 30}</small></strong></div></div><div class="history-list">${votes.length ? votes.map((vote) => `<article class="history-row"><div class="leader-avatar">${avatar(vote.winnerImage, vote.winner)}</div><div class="history-winner"><strong>${e(vote.winner)}</strong><small>Beat ${e(vote.loser)}</small></div><span class="history-date">${new Date(vote.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span><span class="winner-crown" aria-hidden="true">${sparkle()}</span>${vote.feedback ? `<span class="history-feedback">${e(vote.feedback)} critique</span>` : ''}</article>`).join('') : `<div class="empty-state">${sparkle()}<strong>Your next favorite is one vote away.</strong><span>Recent votes stay here for seven days.</span><button type="button" class="button primary" data-view="Battle">Vote in Clash ${I('Arrow', 15)}</button></div>`}</div></div>`;
+  const level = levelOf(S.store);
+  return `<div class="page"><div class="page-header"><div><button type="button" class="text-link history-back" data-view="Profile">← Back to Me</button><h1>Vote history</h1><p>The looks you crowned in the last 7 days.</p></div><span class="rolling-badge">Rolling 7 days</span></div><div class="history-summary"><div><span class="stat-label">Votes cast</span><strong>${votes.length}</strong></div><div><span class="stat-label">Looks crowned</span><strong>${new Set(votes.map((vote) => vote.winnerId)).size}</strong></div><div><span class="stat-label">AURA level</span><strong>${level.level}${atTop(level) ? '' : `<small> · ${level.into} / ${level.cost}</small>`}</strong></div></div><div class="history-list">${votes.length ? votes.map((vote) => `<article class="history-row"><div class="leader-avatar">${avatar(vote.winnerImage, vote.winner)}</div><div class="history-winner"><strong>${e(vote.winner)}</strong><small>Beat ${e(vote.loser)}</small></div><span class="history-date">${new Date(vote.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span><span class="winner-crown" aria-hidden="true">${sparkle()}</span>${vote.feedback ? `<span class="history-feedback">${e(vote.feedback)} critique</span>` : ''}</article>`).join('') : `<div class="empty-state">${sparkle()}<strong>Your next favorite is one vote away.</strong><span>Recent votes stay here for seven days.</span><button type="button" class="button primary" data-view="Battle">Vote in Clash ${I('Arrow', 15)}</button></div>`}</div></div>`;
 }
 
 

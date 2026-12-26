@@ -18,8 +18,25 @@ const STEPS = {
   enter: { word: 'Enter', icon: 'Crown', view: 'Battle', title: 'Enter a clash', line: 'Rack, then mirror.' },
   closet: { word: 'C.L.O.S.E.T.', icon: 'Sparkle', view: '', title: 'Call C.L.O.S.E.T.', line: 'Need me, darling? Press this button—or just call me with the microphone.' },
   streak: { word: 'Streak', icon: 'Flame', view: '', title: 'Keep your streak', line: 'Tap the seal.' }, // the seal is on every page
+  diary: { word: 'Diary', icon: 'Sparkle', view: '', title: 'Style diary', line: T('diary_call', 'Tap me, darling. Your Weekly Style Diary is waiting inside.') },
 };
-const ORDER = ['lesson', 'piece', 'streak', 'vote', 'closet', 'enter'];
+const ORDER = ['lesson', 'piece', 'streak', 'diary', 'vote', 'closet', 'enter'];
+
+// Every tutorial topic selectable from "How to play" so C.L.O.S.E.T. can replay that specific guide on demand.
+const HOWTO_TUTORIALS = [
+  { key: 'lesson', title: 'Style School', sub: 'Take a 2-minute lesson', icon: 'Learn', view: 'Learn' },
+  { key: 'exam', title: 'Practice & Exam', sub: 'Drill weak spots & unlock Clash', icon: 'Learn', view: 'Learn' },
+  { key: 'piece', title: 'Add to Wardrobe', sub: 'Catalog clothes with photos', icon: 'Wardrobe', view: 'Wardrobe', need: 'closet' },
+  { key: 'coins', title: 'Clean Fit Coins', sub: 'Press uploads into studio pieces', icon: 'Sparkle', view: 'Wardrobe', need: 'closet' },
+  { key: 'streak', title: 'Daily Streak', sub: "Snap today's fit to keep your streak", icon: 'Flame', view: '', need: 'closet' },
+  { key: 'diary', title: 'Style Diary', sub: 'Open your weekly outfit book', icon: 'Sparkle', view: '', need: 'closet' },
+  { key: 'menu', title: 'C.L.O.S.E.T. & Voice', sub: 'Stylist tools, music & voice', icon: 'Sparkle', view: '' },
+  { key: 'vote', title: 'Judge a Clash', sub: 'Vote on duels & tag why', icon: 'Duel', view: 'Battle' },
+  { key: 'verify', title: 'Verify & Enter Clash', sub: 'Rack, mirror selfie & Fit-Check', icon: 'Crown', view: 'Wardrobe', need: 'closet' },
+  { key: 'duel', title: 'Create a Duel', sub: 'Start your own themed clash', icon: 'Crown', view: 'Battle', need: 'enter' },
+  { key: 'leaderboard', title: 'Leaderboard & Rating', sub: 'How podium & Elo rating work', icon: 'Trophy', view: 'Leaderboard' },
+  { key: 'profile', title: 'Profile & Cabinet', sub: 'Winner cabinet, stats & edit', icon: 'Profile', view: 'Profile' },
+];
 
 // The tutorial's own clash: three sample duels (public/tutorial, team-supplied photos), judged only here.
 // Picks and comments stay in this browser; nothing reaches real players or the leaderboard.
@@ -36,8 +53,8 @@ const tutorialKey = () => `aura-tutorial:${S.user?.id || 'guest'}`;
 const actsKey = () => `aura-tutorial-acts:${S.user?.id || 'guest'}`;
 
 function readTutorial() {
-  try { const saved = JSON.parse(localStorage.getItem(tutorialKey()) || 'null'); if (saved?.mode) return { mode: saved.mode, skip: saved.skip || [], clash: saved.clash || 0, closet: Boolean(saved.closet), star: Boolean(saved.star) }; } catch { /* private mode or bad JSON */ }
-  return { mode: '', skip: [], clash: 0, closet: false, star: false };
+  try { const saved = JSON.parse(localStorage.getItem(tutorialKey()) || 'null'); if (saved?.mode) return { mode: saved.mode, skip: saved.skip || [], clash: saved.clash || 0, closet: Boolean(saved.closet), star: Boolean(saved.star), diary: Boolean(saved.diary) }; } catch { /* private mode or bad JSON */ }
+  return { mode: '', skip: [], clash: 0, closet: false, star: false, diary: false };
 }
 function saveTutorial(next) {
   S.tutorial = next;
@@ -98,25 +115,25 @@ function milestones() {
 
 function tutorialSteps() {
   const server = S.store?.tutorial?.steps || [];
-  const shown = ORDER.filter((key) => (['streak', 'closet'].includes(key) ? closetOpen() : server.some((step) => step.key === key)));
+  const shown = ORDER.filter((key) => (['streak', 'diary', 'closet'].includes(key) ? closetOpen() : server.some((step) => step.key === key)));
   return shown.map((key) => {
     const row = server.find((step) => step.key === key) || { key, done: false };
-    const done = row.done || (key === 'lesson' && lessonsDone()) || (key === 'piece' && (S.store?.wardrobe || []).length > 0) || (key === 'enter' && fitJob()?.status === 'entered') || (key === 'vote' && (S.tutorial.clash || 0) >= CLASH_ROUNDS) || (key === 'closet' && S.tutorial.closet) || (key === 'streak' && S.tutorial.star);
-    // the tutorial clash, C.L.O.S.E.T. button and the star are always there; a lesson only once one is ready
-    const ready = ['vote', 'closet', 'streak'].includes(key) ? true : key === 'lesson' ? lessonReady() : key === 'piece' ? row.ready !== false : row.ready;
+    const done = row.done || (key === 'lesson' && lessonsDone()) || (key === 'piece' && (S.store?.wardrobe || []).length > 0) || (key === 'enter' && fitJob()?.status === 'entered') || (key === 'vote' && (S.tutorial.clash || 0) >= CLASH_ROUNDS) || (key === 'closet' && S.tutorial.closet) || (key === 'streak' && S.tutorial.star) || (key === 'diary' && S.tutorial.diary);
+    // the tutorial clash, C.L.O.S.E.T. button, streak seal and diary are always there; a lesson only once one is ready
+    const ready = ['vote', 'closet', 'streak', 'diary'].includes(key) ? true : key === 'lesson' ? lessonReady() : key === 'piece' ? row.ready !== false : row.ready;
     return { ...STEPS[key], ...row, ready, done, skipped: !done && S.tutorial.skip.includes(key) };
   });
 }
-// Follow ORDER so client-side steps (streak after piece, closet after vote) are never skipped.
+// Follow ORDER so client-side steps (streak/diary after piece, closet after vote) are never skipped.
 function currentStep() {
   return tutorialSteps().find((step) => !step.done && !step.skipped) || null;
 }
 const tutorialOn = () => S.tutorial.mode === 'on' && Boolean(S.store?.tutorial);
-// While the player is still on Learn, Wardrobe or Streak in the tutorial, Clash shows the locked mirror wall.
+// While the player is still on Learn, Wardrobe, Streak or Diary in the tutorial, Clash shows the locked mirror wall.
 function tutorialClashLocked() {
   if (!tutorialOn()) return false;
   const step = currentStep();
-  return Boolean(step && ['lesson', 'piece', 'streak'].includes(step.key));
+  return Boolean(step && ['lesson', 'piece', 'streak', 'diary'].includes(step.key));
 }
 // Fallback sample duel only if no Practice Clash looks are available on the vote step.
 function tutorialPair() {
@@ -134,6 +151,13 @@ function tutorialCommentScene(board) {
 
 const sameView = (view) => !view || S.view === view;
 const navSelector = (view) => `${window.matchMedia('(max-width: 920px)').matches ? '.mobile-tabbar' : '.side-nav'} [data-view="${view}"]`;
+
+const hasVisibleSeal = (root = document) => {
+  const el = root?.querySelector?.('.streak-orbit');
+  if (!el) return false;
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0;
+};
 
 // The element the ring points at on the step's page, or null.
 function coachPlan(step) {
@@ -156,8 +180,112 @@ function coachPlan(step) {
     return { holes: button, point: button };
   }
   if (step.key === 'closet') return { holes: '.closet-call', point: '.closet-call' };
-  if (step.key === 'streak') return { holes: '.streak-orbit', point: '.streak-orbit' }; // the sidebar's, or the bottom bar's on phones
+  if (step.key === 'streak') {
+    if (hasVisibleSeal()) return { holes: '.streak-orbit', point: '.streak-orbit' };
+    const sel = S.closetMenuOpen ? '[data-action="closet-menu-streak"]' : '.closet-call';
+    return { holes: sel, point: sel };
+  }
+  if (step.key === 'diary') {
+    const sel = S.closetMenuOpen ? '[data-action="closet-menu-diary"]' : '.closet-call';
+    return { holes: sel, point: sel };
+  }
   if (step.key === 'vote') return S.tutorialPick ? { holes: '.is-comment .scene-copy', point: '.is-comment .comment-chips' } : { holes: '.duel-stage, .duel-head', point: '.duel-head' };
+  return null;
+}
+
+function startReplayGuide(key) {
+  S.replayGuide = key ? { key, beat: 0 } : null;
+}
+
+function stopReplayGuide() {
+  S.replayGuide = null;
+}
+
+function advanceReplayGuide(totalBeats = 1) {
+  if (!S.replayGuide) return;
+  const { key, beat = 0 } = S.replayGuide;
+  const next = beat + 1;
+  if (next >= totalBeats) {
+    S.replayGuide = null;
+    completeTutorialAct(key);
+  } else {
+    S.replayGuide = { key, beat: next };
+  }
+}
+
+function replayGuideFor(root) {
+  const g = S.replayGuide;
+  if (!g || !root) return null;
+  const has = (sel) => Boolean(root.querySelector(sel));
+  const beat = g.beat || 0;
+  const wrap = (point, line, nextLabel = 'Got it', totalBeats = 1) => (has(point) ? { act: `replay:${g.key}`, replay: true, point, line, nextLabel, totalBeats } : null);
+
+  if (g.key === 'lesson') {
+    const target = has('.tag.is-now .tag-card') ? '.tag.is-now .tag-card' : '.tag .tag-card';
+    return wrap(target, 'Tap a hanging garment tag to take a two-minute Style School lesson.');
+  }
+  if (g.key === 'exam') {
+    if (has('.tag.is-exam.is-now .tag-card')) return wrap('.tag.is-exam.is-now .tag-card', T('school_exam'));
+    if (has('.tag.is-exam .tag-card')) return wrap('.tag.is-exam .tag-card', T('school_exam'));
+    return wrap('[data-action="lesson-practice"]', T('school_practice'));
+  }
+  if (g.key === 'piece') {
+    const target = has('.page-actions [data-modal="add-item"]') ? '.page-actions [data-modal="add-item"]' : '.wardrobe-grid .empty-state [data-modal="add-item"]';
+    return wrap(target, 'Tap Add a piece to photograph garments and build your digital archive.');
+  }
+  if (g.key === 'coins') {
+    if (S.modal === 'piece' && has('.piece-tidy-btn')) return wrap('.piece-tidy-btn', T('coins_tidy'));
+    return wrap('.coin-pill', T('coins_pill'));
+  }
+  if (g.key === 'streak') {
+    if (hasVisibleSeal(root)) return wrap('.streak-orbit', "Tap the wax seal anytime to snap today's fit and keep your streak alive.");
+    if (S.closetMenuOpen) return wrap('[data-action="closet-menu-streak"]', "Tap here anytime to snap today's fit and keep your streak alive.");
+    return wrap('.closet-call', "Tap C.L.O.S.E.T. to post today's fit and keep your streak alive.", '');
+  }
+  if (g.key === 'diary') {
+    if (S.modal === 'style-diary') return wrap('.diary-spread', T('diary_book'));
+    if (S.closetMenuOpen) return wrap('[data-action="closet-menu-diary"]', T('diary_btn'), '');
+    return wrap('.closet-call', T('diary_call'), '');
+  }
+  if (g.key === 'menu') {
+    if (!S.closetMenuOpen) return wrap('.closet-call', 'Tap C.L.O.S.E.T. to open my stylist tools, soundtrack, and voice control.', '');
+    if (beat === 0) return wrap('.closet-menu-grid', T('menu_stylist'), 'Next →', 2);
+    return wrap('.closet-menu-row', T('menu_atelier'), 'Got it', 2);
+  }
+  if (g.key === 'vote') {
+    if (S.commentPick && has('#vote-comment-form .comment-chips')) return wrap('#vote-comment-form .comment-chips', T('clash_tags'));
+    const target = has('.duel-head') ? '.duel-head' : has('.mirror-controls') ? '.mirror-controls' : '.battle-page';
+    return wrap(target, "Tap a look twice to choose the winner, then tag why it won for bonus AURA.");
+  }
+  if (g.key === 'verify') {
+    if (S.modal !== 'enter-challenge') return wrap('[data-action="open-verify"]', 'Tap Verify to open the Inspection Rack and Fit-Check room.', '');
+    const steps = [
+      ['.verify-plaque', T('verify_plaque')],
+      ['.verify-w-grid', T('verify_rack')],
+      ['.verify-mirror', T('verify_mirror')],
+      ['.verify-cta', T('verify_submit')],
+    ];
+    const [sel, line] = steps[Math.min(beat, steps.length - 1)];
+    return wrap(sel, line, beat < steps.length - 1 ? 'Next →' : 'Got it', steps.length);
+  }
+  if (g.key === 'duel') {
+    const target = has('.clash-open [data-modal="new-challenge"]') ? '.clash-open [data-modal="new-challenge"]' : '.clash-hub-btn';
+    return wrap(target, 'Tap Create a duel to pick a theme, player count, and clash length.');
+  }
+  if (g.key === 'leaderboard') {
+    const board = has('.lb-podium') ? '.lb-podium' : '.lb-list';
+    if (beat === 0) return wrap(board, T('lb_podium'), 'Next →', 2);
+    return wrap('.lb-standing', T('lb_standing'), 'Got it', 2);
+  }
+  if (g.key === 'profile') {
+    const steps = [
+      ['.win-cabinet', T('profile_cabinet')],
+      ['.profile-tabs', T('profile_stats')],
+      ['.name-edit', T('profile_edit')],
+    ];
+    const [sel, line] = steps[Math.min(beat, steps.length - 1)];
+    return wrap(sel, line, beat < steps.length - 1 ? 'Next →' : 'Got it', steps.length);
+  }
   return null;
 }
 
@@ -165,8 +293,18 @@ function coachPlan(step) {
 // Every beat is gated by a real earned milestone or active UI surface so players are never pulled to empty screens.
 function activeMicroGuide(root) {
   if (!S.user || !S.store || S.lesson || S.exam) return null;
+  const replay = replayGuideFor(root);
+  if (replay) return replay;
   const m = milestones();
   const has = (sel) => Boolean(root?.querySelector(sel));
+
+  // 0. Inside Weekly Style Diary modal — finish the Diary tutorial beat
+  if (S.modal === 'style-diary') {
+    if (!actDone('diary') && has('.diary-spread')) {
+      return { act: 'diary', point: '.diary-spread', line: T('diary_book'), nextLabel: 'Got it', totalBeats: 1 };
+    }
+    return null;
+  }
 
   // 1. Inside Verify Fit full-room overlay (Act IV — seamless handoff from Enter)
   if (S.modal === 'enter-challenge') {
@@ -199,6 +337,20 @@ function activeMicroGuide(root) {
 
   // Other modals (reward, win, add-item, edit-profile, etc.) stay clear of the guide.
   if (S.modal) return null;
+
+  // 3a. Post-upload or core-tutorial Streak (phone) / Style Diary handoff takes priority inside/outside C.L.O.S.E.T. menu
+  if (tutorialOn() && currentStep()?.key === 'streak' && !hasVisibleSeal(root) && S.closetMenuOpen && has('[data-action="closet-menu-streak"]')) {
+    return { act: 'streak_nav', point: '[data-action="closet-menu-streak"]', line: "Tap here to snap today's fit and keep your streak.", nextLabel: '', totalBeats: 1 };
+  }
+  const wantDiaryGuide = (S.diaryGuidePending && !actDone('diary')) || (tutorialOn() && currentStep()?.key === 'diary');
+  if (wantDiaryGuide) {
+    if (S.closetMenuOpen && has('[data-action="closet-menu-diary"]')) {
+      return { act: 'diary_nav', point: '[data-action="closet-menu-diary"]', line: T('diary_btn'), nextLabel: '', totalBeats: 1 };
+    }
+    if (!S.closetMenuOpen && S.diaryGuidePending && has('.closet-call')) {
+      return { act: 'diary_nav', point: '.closet-call', line: T('diary_call'), nextLabel: '', totalBeats: 1 };
+    }
+  }
 
   // 3. Inside C.L.O.S.E.T. popover menu (Act II — merged Menu & Voice tour)
   if (S.closetMenuOpen && !actDone('menu')) {
@@ -368,18 +520,22 @@ function coachDialogue() {
   if (checking) return 'Checking your fit…';
   if (locked) return 'Finish Chapter I to enter a clash, darling.';
   if (!here) return step.key === 'vote' ? 'Wardrobe done — tap Clash to try Practice Clash.' : `Tap ${{ lesson: 'Learn', piece: 'Wardrobe', enter: 'Clash', vote: 'Clash' }[step.key]} to go there.`;
+  if (step.key === 'streak' && !hasVisibleSeal()) return S.closetMenuOpen ? "Tap here to snap today's fit and keep your streak." : "Tap C.L.O.S.E.T. to post today's fit and keep your streak.";
+  if (step.key === 'diary') return S.closetMenuOpen ? T('diary_btn') : T('diary_call');
   return step.key === 'vote' ? voteLine : step.key === 'closet' ? step.line : `${step.title} — ${step.line}`;
 }
 
 function tutorialDoneBody() {
-  return `<span class="fit-eyebrow">TUTORIAL</span><h2 id="tutorial-done-title">You're in the game.</h2><p class="reward-gain">${sparkle()} Learn · Wardrobe · Streak · Judge · C.L.O.S.E.T. · Enter</p><button class="button primary" data-action="close-modal">Keep playing ${I('Arrow', 16)}</button>`;
+  return `<span class="fit-eyebrow">TUTORIAL</span><h2 id="tutorial-done-title">You're in the game.</h2><p class="reward-gain">${sparkle()} Learn · Wardrobe · Streak · Diary · Judge · C.L.O.S.E.T. · Enter</p><button class="button primary" data-action="close-modal">Keep playing ${I('Arrow', 16)}</button>`;
 }
 
 export {
   CLASH_ROUNDS,
+  HOWTO_TUTORIALS,
   TUTORIAL_CLASH,
   STEPS,
   activeMicroGuide,
+  advanceReplayGuide,
   advanceTutorialAct,
   coachDialogue,
   coachDock,
@@ -397,6 +553,8 @@ export {
   saveDuelTutorial,
   saveTutorial,
   saveTutorialActs,
+  startReplayGuide,
+  stopReplayGuide,
   tutorialClashLocked,
   tutorialCommentScene,
   tutorialDoneBody,

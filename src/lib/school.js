@@ -158,14 +158,16 @@ async function saveLesson() {
   if (S.lesson === run) ctx.render();
 }
 
-function startExam(unitId) {
+async function startExam(unitId) {
+  if (!S.lessons) await loadLessons();
   const unit = findUnit(unitId);
   if (!unit?.exam?.items?.length) { ctx.showError(new Error('That exam isn’t ready yet.')); return; }
-  Promise.resolve(ctx.transition(() => {
+  await ctx.transition(() => {
     S.exam = { unitId, exam: unit.exam, index: 0, answers: {}, stage: 'q', result: null, error: '' };
     window.scrollTo(0, 0);
     ctx.render();
-  })).then(() => ctx.focus('.focus-title'));
+  });
+  ctx.focus('.focus-title');
 }
 
 function examAnswer(field, value) {

@@ -3,7 +3,7 @@ import { supabase } from './supabase.js';
 // Every data call goes through the Python server (server/aura). The browser
 // keeps Supabase only for sign-in and realtime change notifications.
 
-async function accessToken() {
+export async function accessToken() {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   if (!token) throw Object.assign(new Error('Sign in again to continue.'), { status: 401 });

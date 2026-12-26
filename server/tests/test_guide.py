@@ -291,6 +291,13 @@ def test_tutorial_steps_come_from_what_the_player_has():
     assert entered["steps"][4]["done"]
 
 
+def test_tutorial_enter_ignores_other_players_entries():
+    other_only = guide.tutorial(store(userId="me", entries=[{"id": "e1", "user_id": "rival"}]))
+    assert other_only["steps"][4]["done"] is False
+    own_entry = guide.tutorial(store(userId="me", entries=[{"id": "e1", "user_id": "rival"}, {"id": "e2", "user_id": "me"}]))
+    assert own_entry["steps"][4]["done"] is True
+
+
 def test_tutorial_enters_the_clash_with_a_look_waiting_first():
     lobby = {"c1": {"canEnter": True, "looks": 0}, "c2": {"canEnter": True, "looks": 1}}
     challenges = [{"id": "c1"}, {"id": "c2"}]

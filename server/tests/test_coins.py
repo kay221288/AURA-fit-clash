@@ -291,9 +291,51 @@ def test_tidy_existing_item_spends_coin_updates_row_and_keeps_original_photo(cli
     assert body["item"]["image_url"].startswith(f"{SUPABASE}/storage/v1/object/sign/aura-media/")
     assert body["coins"]["total"] == 0
     assert spend.call_count == 1 and upload.call_count == 1
+    assert patch.calls.last.request.headers["authorization"] == "Bearer service"
     patched = json.loads(patch.calls.last.request.content)
     assert patched["photo_url"] == f"{USER_ID}/wardrobe/orig.jpg"
     assert patched["image_url"] != patched["photo_url"]
+
+
+def test_tidy_existing_item_refunds_and_discards_when_update_affects_no_row(client, supabase, jpeg):
+    supabase.get(f"{SUPABASE}/rest/v1/profiles").mock(
+        return_value=httpx.Response(200, json=[{"aura_points": 200}])
+    )
+    supabase.get(f"{SUPABASE}/rest/v1/items").mock(
+        return_value=httpx.Response(200, json=[{
+            "id": ITEM_ID,
+            "name": "Denim Jacket",
+            "category": "outerwear",
+            "color": "Blue",
+            "image_url": f"{USER_ID}/wardrobe/orig.jpg",
+            "photo_url": None,
+        }])
+    )
+    supabase.get(f"{SUPABASE}/storage/v1/object/authenticated/aura-media/{USER_ID}/wardrobe/orig.jpg").mock(
+        return_value=httpx.Response(200, content=jpeg)
+    )
+    supabase.post(f"{SUPABASE}/rest/v1/rpc/aura_spend_tidy_coin").mock(
+        return_value=httpx.Response(200, json={"source": "daily", "free_today": 0, "paid": 0, "total": 0})
+    )
+    refund = supabase.post(f"{SUPABASE}/rest/v1/rpc/aura_refund_tidy_coin").mock(
+        return_value=httpx.Response(200, json={"refunded": True, "free_today": 1, "paid": 0, "total": 1})
+    )
+    supabase.post(url__regex=GEMINI_ANY).mock(return_value=httpx.Response(200, json={
+        "candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(jpeg).decode()}}]}}]
+    }))
+    upload = supabase.post(url__regex=rf"{SUPABASE}/storage/v1/object/aura-media/{USER_ID}/wardrobe/.*").mock(
+        return_value=httpx.Response(200, json={"Key": "ok"})
+    )
+    remove = supabase.delete(f"{SUPABASE}/storage/v1/object/aura-media").mock(
+        return_value=httpx.Response(200, json=[])
+    )
+    supabase.patch(f"{SUPABASE}/rest/v1/items").mock(return_value=httpx.Response(200, json=[]))
+
+    res = client.post(f"/api/items/{ITEM_ID}/tidy", headers=AUTH)
+    assert res.status_code == 404
+    assert upload.call_count == 1
+    assert remove.call_count == 1
+    assert refund.call_count == 1
 
 
 def test_tidy_existing_item_refunds_coin_if_gemini_fails(client, supabase, jpeg):

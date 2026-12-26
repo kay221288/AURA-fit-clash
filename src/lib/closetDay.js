@@ -151,7 +151,7 @@ if (typeof document !== 'undefined') {
 
 // The design preview has no server: any dress, or top and bottom, will do.
 function sample(turn, weather) {
-  const of = (kind) => (S.store.wardrobe || []).filter((item) => item.category === kind);
+  const of = (kind) => (S.store.wardrobe || []).filter((item) => String(item.category || '').toLowerCase() === kind);
   const looks = [...of('dress').map((dress) => [dress]), ...of('top').flatMap((top) => of('bottom').map((bottom) => [top, bottom]))];
   const temp = weather?.temp; const rain = weather?.rain;
   if (!looks.length) {

@@ -198,6 +198,9 @@ TUTORIAL_LINES: dict[str, tuple[str, ...]] = {
     "profile_cabinet": ("Your Winner's Cabinet. Win a Clash to claim a gilt niche.",),
     "profile_stats": ("Track your Look Rating, past looks, and 7-day vote history here.",),
     "profile_edit": ("Edit your name, avatar, or Clash division anytime.",),
+    "diary_call": ("Tap me, darling. Your Weekly Style Diary is waiting inside.",),
+    "diary_btn": ("Tap Style diary. Every daily fit lives in this book.",),
+    "diary_book": ("Your Weekly Style Diary. Flip back anytime—receipts never lie.",),
 }
 
 PENDING_TUTORIAL_VOICE: frozenset[str] = frozenset(TUTORIAL_LINES)

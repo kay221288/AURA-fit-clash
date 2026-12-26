@@ -32,7 +32,7 @@
   height: 100dvh;
   max-height: 100dvh;
   overflow: hidden;
-  padding: clamp(22px, 3.6dvh, 42px) clamp(20px, 3vw, 48px) calc(var(--floor-h, 52px) + 12px);
+  padding: clamp(14px, 2.4dvh, 32px) clamp(20px, 3vw, 48px) calc(var(--floor-h, 52px) + 10px);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
@@ -46,7 +46,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: clamp(12px, 2dvh, 22px);
+  margin-bottom: clamp(8px, 1.4dvh, 18px);
 }
 
 .verify-plaque {
@@ -132,7 +132,7 @@
   grid-template-areas:
     'rack .'
     'wardrobe .';
-  gap: clamp(12px, 2dvh, 22px) clamp(20px, 2.8vw, 38px);
+  gap: clamp(10px, 1.6dvh, 18px) clamp(20px, 2.8vw, 38px);
   align-items: stretch;
 }
 
@@ -243,8 +243,9 @@
 }
 
 .verify-hanger {
-  width: 84%;
-  max-width: 110px;
+  width: auto;
+  max-width: min(84%, 96px);
+  max-height: clamp(22px, 3.6dvh, 34px);
   height: auto;
   margin-bottom: -1px;
   position: relative;
@@ -257,7 +258,7 @@
   position: relative;
   z-index: 2;
   width: 100%;
-  aspect-ratio: 0.85;
+  height: clamp(92px, 17dvh, 146px);
   border-radius: 10px;
   padding: 7px;
   display: flex;
@@ -1159,9 +1160,13 @@
 
   .verify-hanger {
     width: 86%;
+    max-width: 110px;
+    max-height: none;
+    height: auto;
   }
 
   .verify-card {
+    height: auto;
     aspect-ratio: 0.78;
     padding: 6px;
   }

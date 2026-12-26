@@ -36,7 +36,7 @@ const NEUTRAL_SHADES = new Set(['black', 'charcoal', 'grey', 'gray', 'white', 'i
 export const VOICE_REPLY = {
   wake: { line: "You rang? What's the fashion emergency?", face: 'ready', audio: `${AUDIO_BASE}voice_wake.mp3` },
   colorMissing: { line: "Not a single piece in that shade in your archive, darling. Upload one and I'll work miracles.", face: 'judging', audio: `${AUDIO_BASE}voice_color_missing.mp3` },
-  unknown: { line: 'Speak clearly, darling—ask me for weather, an outfit, music, or dark mode.', face: 'retake', audio: `${AUDIO_BASE}voice_unknown.mp3` },
+  unknown: { line: 'Speak clearly, darling—ask me for weather, an outfit, or music.', face: 'retake', audio: `${AUDIO_BASE}voice_unknown.mp3` },
 };
 
 export function voiceSupported() {
@@ -58,8 +58,6 @@ export function parseVoiceCommand(transcript) {
   if (/\bwho(?:'s| is)?\b.*\b(?:(?:most|best)\b.*\b(?:styl\w*|fashion\w*|fair\w*|chic)|fairest)\b.*\bthem all\b/.test(text)) return { intent: 'mirror' };
   if (/\bi love (?:you|u)\b/.test(text)) return { intent: 'love' };
   if (/\b(bye|go away|dismiss|leave|shoo|close closet|shut up)\b/.test(text)) return { intent: 'dismiss' };
-  if (/(dark mode|lights off|dim the lights|night mode)/.test(text)) return { intent: 'dark', value: true };
-  if (/(light mode|lights on|day mode|bright mode)/.test(text)) return { intent: 'dark', value: false };
   if (/\b(music|song|track|playlist|soundtrack|beat|audio)\b/.test(text)) {
     if (/\b(stop|close|shut|pause|off|mute|quiet|silence|kill|end)\b/.test(text)) return { intent: 'music', action: 'stop' };
     if (/\b(previous|prev|back|last)\b/.test(text)) return { intent: 'music', action: 'prev' };
@@ -228,7 +226,7 @@ function handleTranscript(transcript) {
   if (!clean) return;
   const hasWake = WAKE_RE.test(clean);
   const cmd = parseVoiceCommand(clean);
-  const directCmd = (cmd.intent === 'music' && (!cmd.bare || S.musicTrack >= 0)) || cmd.intent === 'dark' || cmd.intent === 'dismiss';
+  const directCmd = (cmd.intent === 'music' && (!cmd.bare || S.musicTrack >= 0)) || cmd.intent === 'dismiss';
   // Accept if wake word spoken, already awake, C.L.O.S.E.T. is open on screen (with a known command), or an unambiguous direct command.
   if (!hasWake && !S.voiceAwake && !(S.closetCalled && cmd.intent !== 'unknown' && cmd.intent !== 'wake') && !directCmd) return;
 

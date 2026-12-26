@@ -27,44 +27,12 @@ function profilePage() {
     <div class="name-who"><div class="name-row"><h1>${e(S.store.name || 'AURA member')}</h1><span class="name-rank">${I('Trophy', 14)} ${e(level.rank)} · Level ${level.level}</span>${inlineRating(mine)}</div><p class="name-quote">“Style is an attitude. Judge the outfit, not the person.”</p>${badges}</div>
     <button class="button name-edit" data-modal="edit-profile">Edit profile</button>
   </section>
-  <p class="sr-only" id="flip-status" role="status"></p>
   ${winnersCabinet()}
   ${thenVsNow(S.store.mirrors || [])}
   <div class="filter-pills profile-tabs" role="group" aria-label="Profile sections">${TABS.map((name) => `<button class="${tab === name ? 'chosen' : ''}" data-filter="${name}" aria-pressed="${tab === name}">${name === 'My looks' ? I('Trophy', 15) : I('Arrow', 15)} ${name === 'My looks' ? 'My looks &amp; results' : '7-day vote history'}</button>`).join('')}<span class="chip-ink" aria-hidden="true"></span></div>
   ${tab === 'My looks' ? looksPanel(mine) : historyPanel(votes)}
   ${earn.length ? `<div class="subsection-head profile-subhead"><h2>How to earn AURA</h2></div><ul class="earn-list">${earn.map((row) => `<li><strong>${e(row.amount)}</strong><span>${e(row.label)}<small>${e(row.note)}</small></span></li>`).join('')}</ul>` : ''}
   <div class="profile-signout"><button class="link-button" data-modal="how-to">${I('Help', 15)} How to play</button><button class="link-button" data-modal="ranks">${sparkle()} AURA levels</button><button class="button outline" data-modal="sign-out">${I('Profile', 16)} Sign out</button><button class="link-button erase-link" data-modal="erase-account">Erase account</button></div></div>`;
-}
-
-// The rating tag hangs from the name board. A click turns it over to what it means (the text follows
-// aura/rules.py and the SQL behind it).
-const EXPLAIN = {
-  rating: 'Your top look’s score. It starts at 1000 and a won vote takes points from the other look.',
-};
-const flipped = new Set();
-const face = (side, title, body, hidden, label) => `<div class="face face-${side}"${hidden ? ' inert' : ''}><button type="button" class="card-hit" data-action="flip-card" aria-label="${label}"></button><h2>${title}</h2>${body}</div>`;
-function statCard(key, title, body) {
-  const over = flipped.has(key);
-  return `<article class="stat-card${over ? ' is-flipped' : ''}" data-card="${key}"><div class="flip">${face('front', title, body, over, `${title}: what it means`)}${face('back', title, `<p class="face-text">${EXPLAIN[key]}</p>`, !over, `${title}: turn back`)}</div></article>`;
-}
-
-// Turns a card in place: a full render would restart the count-ups.
-function flipCard(card, over = !card.classList.contains('is-flipped')) {
-  const key = card.dataset.card; const side = over ? 'back' : 'front';
-  if (over) flipped.add(key); else flipped.delete(key);
-  card.classList.toggle('is-flipped', over);
-  for (const each of card.querySelectorAll('.face')) each.inert = !each.classList.contains(`face-${side}`);
-  card.querySelector(`.face-${side} .card-hit`).focus({ preventScroll: true });
-  const status = document.getElementById('flip-status');
-  if (status) status.textContent = over ? EXPLAIN[key] : `${card.querySelector('h2').textContent}: front`;
-}
-
-// Escape turns the card in hand back, or else every card that is showing its back. True if one turned.
-function unflipCards() {
-  const turned = [...document.querySelectorAll('.stat-card.is-flipped')];
-  const held = turned.find((card) => card.contains(document.activeElement));
-  for (const card of held ? [held] : turned) flipCard(card, false);
-  return turned.length > 0;
 }
 
 // Your strongest entry: integrated directly into the red profile board (no hanging swing tag).
@@ -211,4 +179,4 @@ function looksPanel(mine) {
 }
 
 
-export { profilePage, styleDiary, diaryCallButton, flipCard, unflipCards };
+export { profilePage, styleDiary, diaryCallButton };

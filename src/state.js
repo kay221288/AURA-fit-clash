@@ -22,6 +22,7 @@ export const views = () => ['Learn', 'Battle', 'Wardrobe', 'Profile'];
 export const S = {
   // session
   user: null,
+  session: null,
   store: null,
   authMode: 'signup',
   authStage: 'gate', // 'gate' | 'lore' | 'form'
@@ -76,7 +77,6 @@ export const S = {
   closetMenuOpen: false, // 4-button dropdown under the C.L.O.S.E.T. button
   clashHubOpen: false, // compact upper-right menu on Clash (Leaderboard + Outfit builder)
   musicTrack: -1,      // -1 = off, 0+ = active atelier track index
-  darkMode: false,     // true = data-theme="dark" (design hook ready for owner's dark theme)
   voiceListening: false, // hands-free "Hey C.L.O.S.E.T." wake-word listening
   voiceAwake: false,   // true for ~9s right after hearing "Hey C.L.O.S.E.T."
   voiceHeard: '',      // last heard phrase shown briefly in the badge
@@ -92,8 +92,10 @@ export const S = {
   lastPick: null,      // { voteId, name, split, noted, tags }: what the last vote did, shown under the duel
   combo: 0,            // picks in a row that agree with the crowd
   commentPick: null,   // { voteId, winner, tags, body }: a real pick waiting for its comment (Send or Skip)
-  tutorial: { mode: '', skip: [], clash: 0 }, // first-run tutorial: mode '' (not asked) | on | off (skipped) | done
+  tutorial: { mode: '', skip: [], clash: 0, closet: false, star: false, diary: false }, // first-run tutorial: mode '' (not asked) | on | off (skipped) | done
   tutorialActs: { done: [], beat: {} },       // 4-Act contextual micro-tutorials (Me, Coins, Menu, Verify, Clash extras, Leaderboard, Exams)
+  diaryGuidePending: false,                   // set right after uploading a daily fit to guide player to Style Diary
+  replayGuide: null,                          // { key, beat }: on-demand C.L.O.S.E.T. tutorial replayed from How to play
   tutorialFor: '',     // the user id S.tutorial was read for
   lessons: null,       // GET /api/lessons: units, lessons with questions and answers, exams
   lesson: null,        // the lesson being played (src/lib/school.js)

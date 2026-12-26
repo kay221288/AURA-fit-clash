@@ -1,9 +1,7 @@
-// C.L.O.S.E.T. 4-button dropdown actions: Music switcher (playlist ready for owner tracks)
-// and Dark mode toggle (sets data-theme="dark", ready for owner's dark theme design).
+// C.L.O.S.E.T. dropdown actions: Music switcher and dynamic TTS voice playback.
 // Dialogue lines mirror server/aura/closet.py MENU_COPY.
 import { S } from '../state.js';
 
-const THEME_KEY = 'aura.theme';
 const MUTE_KEY = 'aura.closet.muted';
 const AUDIO_BASE = '/audio/closet/menu/';
 
@@ -42,16 +40,6 @@ const MENU_COPY = {
     clip: 'music_off.mp3',
     face: 'retake',
     line: 'Silence in the atelier? Very minimalist. Very tortured genius. Bring me better tracks soon, darling.',
-  },
-  dark_mode_on: {
-    clip: 'dark_mode_on.mp3',
-    face: 'ready',
-    line: 'Dimming the lights? Oh, dramatic. After-hours couture—now the silhouettes really whisper.',
-  },
-  dark_mode_off: {
-    clip: 'dark_mode_off.mp3',
-    face: 'idle',
-    line: 'Back to full gallery lighting, darling. Nowhere to hide a bad seam now.',
   },
 };
 
@@ -107,7 +95,13 @@ function rememberTtsUrl(key, url) {
 // Speak dynamic C.L.O.S.E.T. lines via Python edge-tts endpoint, falling back silently to static audio or text.
 export async function speakClosetLine(text, fallbackAudio = null, token = null) {
   if (!text || isMuted()) return false;
-  if (!token) {
+  let resolvedToken = '';
+  if (typeof token === 'function') {
+    try { resolvedToken = await token(); } catch { resolvedToken = ''; }
+  } else {
+    resolvedToken = token || '';
+  }
+  if (!resolvedToken) {
     if (fallbackAudio) playMenuVoice(fallbackAudio);
     return false;
   }
@@ -121,7 +115,7 @@ export async function speakClosetLine(text, fallbackAudio = null, token = null) 
     ttsAbort?.abort();
     ttsAbort = new AbortController();
     const res = await fetch(`/api/closet/tts?text=${encodeURIComponent(clean)}`, {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: { Authorization: `Bearer ${resolvedToken}` },
       signal: ttsAbort.signal,
     });
     if (res.status !== 200) {
@@ -137,18 +131,10 @@ export async function speakClosetLine(text, fallbackAudio = null, token = null) 
     rememberTtsUrl(clean, url);
     playMenuVoice(url);
     return true;
-  } catch {
+  } catch (err) {
+    if (err?.name === 'AbortError') return false;
     if (fallbackAudio) playMenuVoice(fallbackAudio);
     return false;
-  }
-}
-
-export function initTheme() {
-  let dark = false;
-  try { dark = localStorage.getItem(THEME_KEY) === 'dark'; } catch { /* private mode */ }
-  S.darkMode = dark;
-  if (typeof document !== 'undefined') {
-    document.documentElement.dataset.theme = dark ? 'dark' : '';
   }
 }
 
@@ -203,17 +189,4 @@ export function prevMusic() {
   if (!count) return playTrackAt(-1);
   const prev = S.musicTrack <= 0 ? count - 1 : S.musicTrack - 1;
   return playTrackAt(prev);
-}
-
-export function toggleDarkMode() {
-  S.darkMode = !S.darkMode;
-  if (typeof document !== 'undefined') {
-    document.documentElement.dataset.theme = S.darkMode ? 'dark' : '';
-  }
-  try { localStorage.setItem(THEME_KEY, S.darkMode ? 'dark' : 'light'); } catch { /* private mode */ }
-  const key = S.darkMode ? 'dark_mode_on' : 'dark_mode_off';
-  const { clip, face, line } = MENU_COPY[key];
-  const audio = clip ? `${AUDIO_BASE}${clip}` : '';
-  if (audio) playMenuVoice(audio);
-  return { key, face, line, audio };
 }

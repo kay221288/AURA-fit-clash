@@ -25,7 +25,10 @@ const SHRINK_ICON = `<svg viewBox="0 0 18 18" width="14" height="14" fill="none"
 </svg>`;
 
 function openEnterableClashes() {
-  return (S.store?.challenges || []).filter((row) => row.status !== 'settled' && S.store?.lobby?.[row.id]?.canEnter !== false && !S.store?.lobby?.[row.id]?.entered);
+  return (S.store?.challenges || []).filter((row) => {
+    const lobby = S.store?.lobby?.[row.id];
+    return row.status !== 'settled' && Boolean(lobby?.canEnter) && !lobby.entered && !lobby.stalled;
+  });
 }
 
 function themeLabel(challenge) {

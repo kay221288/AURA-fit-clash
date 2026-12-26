@@ -227,6 +227,11 @@ def tutorial(store: Mapping[str, Any]) -> dict[str, Any]:
     lobby = store.get("lobby") or {}
     open_now = [row for row in store.get("challenges") or [] if (lobby.get(row.get("id")) or {}).get("canEnter")]
     open_now.sort(key=lambda row: -((lobby.get(row.get("id")) or {}).get("looks") or 0))
+    uid = store.get("userId")
+    own_entry = any(
+        (entry.get("user_id") == uid if uid else entry.get("user_id") is None) or entry.get("isOwn")
+        for entry in store.get("entries") or []
+    )
     done = {
         "calibrate": bool((store.get("calibration") or {}).get("done", True)),
         "lesson": ((store.get("school") or {}).get("lessonsDone") or 0) >= 1,
@@ -234,7 +239,7 @@ def tutorial(store: Mapping[str, Any]) -> dict[str, Any]:
         "vote": starter.get("vote", False) or bool(store.get("votes")) or bool(store.get("practiceVotes")),
         "enter": starter.get("look", False)
         or any((row or {}).get("entered") for row in lobby.values())
-        or bool(store.get("entries")),
+        or own_entry,
     }
     closet_open = _unlocked(store, "closet")
     shown = {"piece": closet_open, "enter": closet_open and _unlocked(store, "clash")}

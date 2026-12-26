@@ -104,3 +104,21 @@ async def test_load_store_bounds_clashes_and_submissions_queries(settings):
 
     assert captured["clashes"].get("limit") == str(CLASH_FETCH_LIMIT)
     assert captured["submissions"].get("limit") == str(SUBMISSION_FETCH_LIMIT)
+
+
+def test_auth_cache_delete_and_erase_account_evict_token(client, supabase):
+    auth_route = supabase.get(f"{SUPABASE}/auth/v1/user").mock(
+        return_value=httpx.Response(200, json={"id": USER_ID, "email": "ana@example.com"})
+    )
+    supabase.post(f"{SUPABASE}/storage/v1/object/list/aura-media").mock(return_value=httpx.Response(200, json=[]))
+    supabase.patch(f"{SUPABASE}/rest/v1/outfits").mock(return_value=httpx.Response(200, json=[]))
+    supabase.delete(f"{SUPABASE}/rest/v1/royalties").mock(return_value=httpx.Response(200, json=[]))
+    supabase.delete(f"{SUPABASE}/auth/v1/admin/users/{USER_ID}").mock(return_value=httpx.Response(200, json={}))
+
+    # Prime AuthCache, then erase account -> next call must re-check /auth/v1/user rather than using stale cache.
+    assert client.get("/api/lessons", headers=AUTH).status_code == 200
+    assert auth_route.call_count == 1
+    assert client.post("/api/account/erase", headers=AUTH, json={"confirm": "ERASE"}).status_code == 200
+    auth_route.mock(return_value=httpx.Response(401, json={"msg": "user deleted"}))
+    assert client.get("/api/lessons", headers=AUTH).status_code == 401
+    assert auth_route.call_count == 2

@@ -133,6 +133,9 @@ class AuthCache:
         while len(self._entries) > self.max_entries:
             self._entries.popitem(last=False)
 
+    def delete(self, token: str) -> None:
+        self._entries.pop(self._key(token), None)
+
 
 async def current_player(
     request: Request,

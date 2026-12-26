@@ -60,8 +60,11 @@ class RemoveBg:
             log.warning("remove.bg free images used up; on-device cut-outs until next month")
             raise CutoutUnavailable("Free cloud cut-outs are used up for this month.")
         if response.status_code == 429:
-            wait = float(response.headers.get("Retry-After") or 60)
-            self.paused_until = self.clock() + min(wait, 3600)
+            try:
+                wait = float(response.headers.get("Retry-After") or 60)
+            except ValueError:
+                wait = 60.0
+            self.paused_until = self.clock() + min(max(wait, 0.0), 3600)
             raise CutoutUnavailable("remove.bg is rate limiting.")
         if response.status_code != 200 or not response.content.startswith(PNG_MAGIC):
             log.warning("remove.bg returned %s", response.status_code)

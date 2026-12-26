@@ -290,9 +290,9 @@ async def enter_challenge(
 
 
 class VoteIn(BaseModel):
-    left: str
-    right: str
-    winner: str
+    left: str = Field(..., min_length=1)
+    right: str = Field(..., min_length=1)
+    winner: str = Field(..., min_length=1)
 
 
 @router.post("/votes")
@@ -340,7 +340,7 @@ async def cast_practice_vote(
 
 
 class CritiqueIn(BaseModel):
-    vote_id: str
+    vote_id: str = Field(..., min_length=1)
     tags: list[str] = Field(default_factory=list, max_length=3)
     body: str | None = Field(None, max_length=300)
 
