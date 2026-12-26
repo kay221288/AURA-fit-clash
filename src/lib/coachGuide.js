@@ -22,9 +22,11 @@ function spotFor(aim, size, low, near) { // near: the model flies closer, so its
   const tx = aim.left + aim.width / 2; const ty = aim.top + aim.height / 2;
   // a comment: under Send, off the question and tags, where that clears the bars below
   const floor = Math.min(h, ...[...document.querySelectorAll('.coach-dock, .mobile-tabbar')].map((bar) => bar.getBoundingClientRect().top || h));
-  const form = document.querySelector('.is-comment .comment-form'); const comment = Boolean(form) && aim.bottom + 96 + size <= floor;
+  const form = document.querySelector('.is-comment .comment-form');
+  const formRect = form?.getBoundingClientRect();
+  const comment = Boolean(formRect) && formRect.bottom + 14 + size <= floor;
   const above = comment || (low && aim.bottom + size + 220 < h) ? false : aim.top > size + 80; // low: keep off the question
-  let y = above ? aim.top - size - (near ? 26 : 52) : aim.bottom + (comment ? 96 : near ? 18 : 40);
+  let y = comment ? formRect.bottom + 14 : (above ? aim.top - size - (near ? 26 : 52) : aim.bottom + (near ? 18 : 40));
   const reach = near ? Math.min(112, w * 0.27) : Math.min(150, w * 0.32);
   let x = (tx > w / 2 ? tx - reach : tx + reach) - size / 2;
   x = Math.max(2, Math.min(w - size - 2, x));
@@ -36,30 +38,48 @@ function spotFor(aim, size, low, near) { // near: the model flies closer, so its
     if (lifted + size < aim.top - PAD || lifted > aim.bottom + PAD) y = lifted;
     else x = Math.max(2, Math.min(w - size - 2, dock.right + 6));
   }
-  if (form && !comment) x = w - size - 2; // no room under Send: stand clear of it, at the side
-  // On Clash, never block any participant's mirror look (.duel-card): pick the clearest corner/margin.
-  const cards = [...document.querySelectorAll('.duel-card')].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
-  if (cards.length) {
-    const overlap = (cx, cy) => cards.reduce((sum, r) => {
+  if (formRect && !comment) x = Math.min(w - size - 6, Math.max(formRect.right + 14, w - size - 6)); // clear of comment form
+  // Avoid blocking open modal dialogs, Clash look mirrors, comment buttons, and wardrobe toolbar controls.
+  const dialog = document.querySelector('.modal-backdrop [role="dialog"]');
+  const dialogRect = dialog?.getBoundingClientRect();
+  const sideRight = (document.querySelector('.sidebar')?.getBoundingClientRect().right || 0) + 12;
+  if (dialogRect && dialogRect.width > 0 && dialogRect.height > 0) {
+    const pad = 10;
+    const candidates = [
+      { pos: [dialogRect.right + pad, Math.max(12, Math.min(floor - size - 12, ty - size / 2))], side: 0 },
+      { pos: [dialogRect.left - size - pad, Math.max(12, Math.min(floor - size - 12, ty - size / 2))], side: 0 },
+      { pos: [Math.max(sideRight, Math.min(w - size - 12, tx - size / 2)), dialogRect.top - size - 16], side: 1 },
+      { pos: [Math.max(sideRight, Math.min(w - size - 12, tx - size / 2)), dialogRect.bottom + 14], side: 2 },
+    ].filter(({ pos: [cx, cy] }) => cx >= 4 && cx + size <= w - 4 && cy >= 4 && cy + size <= floor - 4);
+    const dialogOverlap = (cx, cy) => {
+      const ox = Math.max(0, Math.min(cx + size + 6, dialogRect.right) - Math.max(cx - 6, dialogRect.left));
+      const oy = Math.max(0, Math.min(cy + size + 6, dialogRect.bottom) - Math.max(cy - 6, dialogRect.top));
+      return ox * oy;
+    };
+    if (candidates.length && dialogOverlap(x, y) > 0) {
+      candidates.sort((a, b) => (dialogOverlap(a.pos[0], a.pos[1]) - dialogOverlap(b.pos[0], b.pos[1])) || (a.side - b.side) || (Math.hypot(a.pos[0] - tx, a.pos[1] - ty) - Math.hypot(b.pos[0] - tx, b.pos[1] - ty)));
+      [x, y] = candidates[0].pos;
+    }
+  }
+  const blockers = [...document.querySelectorAll('.duel-card, .comment-form .button.primary, .wardrobe-toolbar')].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+  if (blockers.length && !dialogRect) {
+    const overlap = (cx, cy) => blockers.reduce((sum, r) => {
       const ox = Math.max(0, Math.min(cx + size + 8, r.right) - Math.max(cx - 8, r.left));
       const oy = Math.max(0, Math.min(cy + size + 8, r.bottom) - Math.max(cy - 8, r.top));
       return sum + ox * oy;
     }, 0);
     if (overlap(x, y) > 0) {
       const candidates = [
-        [w - size - 14, floor - size - 14],              // bottom-right corner
-        [w - size - 14, Math.max(10, aim.top - 10)],     // top-right beside theme header
-        [Math.max(10, (document.querySelector('.sidebar')?.getBoundingClientRect().right || 0) + 12), Math.max(10, aim.top - 10)], // top-left beside header
-        [Math.max(10, (document.querySelector('.sidebar')?.getBoundingClientRect().right || 0) + 12), floor - size - 14],          // bottom-left
-      ];
-      let best = [x, y]; let bestArea = overlap(x, y);
-      for (const [cx, cy] of candidates) {
-        const bx = Math.max(4, Math.min(w - size - 4, cx));
-        const by = Math.max(4, Math.min(floor - size - 4, cy));
-        const area = overlap(bx, by);
-        if (area < bestArea) { best = [bx, by]; bestArea = area; }
-      }
-      [x, y] = best;
+        [Math.max(10, sideRight), Math.max(10, aim.bottom + 14)], // near sidebar target
+        [Math.max(10, sideRight), Math.max(10, aim.top - 10)],   // top-left beside header
+        [Math.max(10, sideRight), floor - size - 14],            // bottom-left
+        [w - size - 14, Math.max(10, aim.top - 10)],             // top-right beside theme header
+        [w - size - 14, floor - size - 14],                      // bottom-right corner
+        [Math.max(10, Math.min(w - size - 10, tx - size / 2)), aim.bottom + 76], // below toolbar
+      ].map(([cx, cy]) => [Math.max(4, Math.min(w - size - 4, cx)), Math.max(4, Math.min(floor - size - 4, cy))]);
+      const dist = (cx, cy) => Math.hypot(cx + size / 2 - tx, cy + size / 2 - ty);
+      candidates.sort((a, b) => (overlap(a[0], a[1]) - overlap(b[0], b[1])) || (dist(a[0], a[1]) - dist(b[0], b[1])));
+      if (overlap(candidates[0][0], candidates[0][1]) < overlap(x, y)) [x, y] = candidates[0];
     }
   }
   return { x, y, tx, ty };

@@ -90,7 +90,8 @@
   @media (prefers-reduced-motion: reduce) {
     .app-shell .mobile-tabbar[data-js-ink="ready"] .nav-ink { transition: none; }
   }
-  .app-shell .mobile-tabbar > button .tab-lock { top: 4px; right: 6px; left: auto; width: auto; height: 15px; padding: 0 4px; gap: 2px; border-radius: 999px; font-size: 9px; }
+  .app-shell .mobile-tabbar > button .tab-lock { top: 2px; right: 2px; left: auto; width: auto; height: 14px; padding: 0 4px; gap: 2px; border-radius: 999px; font-size: 8.5px; }
+  .app-shell .mobile-tabbar > button.is-locked .sidebar-icon { margin-top: 6px; opacity: .72; }
   .app-shell .tab-closet { flex: 0 0 74px; position: relative; z-index: 2; display: flex; align-items: flex-end; justify-content: center; }
   .app-shell .tab-closet .closet-call {
     width: 100%; height: auto; min-height: 52px; padding: 0 2px 1px; border-radius: 12px;

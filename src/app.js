@@ -442,7 +442,10 @@ function openSheet(name, trigger, id = '') {
     S.view = 'Wardrobe';
     if (S.rackFor !== id) { S.rack = []; S.rackFor = id; }
     S.rackQuery = ''; S.rackCat = 'All pieces'; S.closetScan = null; S.challengeId = id; S.verifyDiary = false; S.verifyPickOpen = false; S.verifyWardrobeOpen = false;
-    if (URL_SHEETS.has(name)) { history.pushState({ sheet: true }, '', urlFor(S.view, name, id)); S.sheetPushed = true; }
+    if (URL_SHEETS.has(name)) {
+    if (S.sheetPushed) history.replaceState({ sheet: true }, '', urlFor(S.view, name, id));
+    else { history.pushState({ sheet: true }, '', urlFor(S.view, name, id)); S.sheetPushed = true; }
+  }
     const finishEnter = () => {
       verifyTransitioning = false;
       S.modal = name; S.sheetId = id;
@@ -461,7 +464,10 @@ function openSheet(name, trigger, id = '') {
   if (name === 'coin-shop') completeTutorialAct('coins');
   if (name === 'edit-profile') completeTutorialAct('profile');
   if (name === 'daily-fit' && tutorialOn() && !S.tutorial.star) saveTutorial({ ...S.tutorial, star: true }); // the tutorial's last step
-  if (URL_SHEETS.has(name)) { history.pushState({ sheet: true }, '', urlFor(S.view, name, id)); S.sheetPushed = true; }
+  if (URL_SHEETS.has(name)) {
+    if (S.sheetPushed) history.replaceState({ sheet: true }, '', urlFor(S.view, name, id));
+    else { history.pushState({ sheet: true }, '', urlFor(S.view, name, id)); S.sheetPushed = true; }
+  }
   grow(growSource(name, id), () => { S.modal = name; S.sheetId = id; render(); });
 }
 
@@ -653,7 +659,7 @@ function render() {
   if (!viewOpen(S.view)) { S.view = 'Learn'; history.replaceState(null, '', urlFor('Learn')); }
   if (S.modal || (S.view === 'Learn' && (S.lesson || S.exam))) S.closetCalled = false; // a sheet or a lesson takes over
   const firstPaint = !S.countersShown;
-  const verifying = S.modal === 'enter-challenge';
+  const verifying = S.modal === 'enter-challenge' && (enterOpen() || (S.verifyDiary && closetOpen()));
   if (!verifying && S.view === 'Wardrobe' && !isPhone()) ensureRackIdle();
   const verifyChallenge = verifying && S.challengeId
     ? (S.store.challenges || []).find((row) => row.id === S.challengeId) || null
@@ -699,6 +705,22 @@ function showCurrentTag() {
     if (tag) rail.scrollLeft += tag.getBoundingClientRect().left + tag.offsetWidth / 2 - (rail.getBoundingClientRect().left + rail.clientWidth / 2);
   });
   root.querySelectorAll('.learn-page .tags').forEach(syncRailFocus);
+  if (!S.modal) {
+    const chapters = [...root.querySelectorAll('.learn-page:not(.is-playing) .chapter')];
+    if (chapters.length) {
+      const fresh = chapters.some((ch) => !ch.dataset.jsPlaced);
+      const requested = S.learnUnit;
+      if (requested || fresh) {
+        chapters.forEach((ch) => { ch.dataset.jsPlaced = '1'; });
+        S.learnUnit = null;
+        const target = (requested && chapters.find((ch) => ch.getAttribute('aria-labelledby') === `unit-${requested}`))
+          || chapters.find((ch) => ch.querySelector('.tag.is-now, .tag.is-rest, .tag.is-current'));
+        if (target && (requested || target !== chapters[0])) {
+          window.scrollTo({ top: Math.max(0, Math.round(window.scrollY + target.getBoundingClientRect().top)), behavior: 'instant' });
+        }
+      }
+    }
+  }
 }
 
 // Days away, and the streak with them (the server calls him dramatic then): he sulks, once a visit.
@@ -1505,6 +1527,7 @@ async function actionClick(event, node) {
     startReplayGuide(topic.key);
     if (topic.key === 'menu') { S.closetMenuOpen = true; render(); }
     else if (topic.key === 'verify') { S.verifyPickOpen = false; S.verifyWardrobeOpen = false; openSheet('enter-challenge', node, ''); }
+    else if (topic.key === 'duel') { S.view = 'Battle'; openSheet('new-challenge', node); }
     else if (topic.view && S.view !== topic.view) go(topic.view);
     else render();
   }
@@ -2344,6 +2367,11 @@ function animateDashboard() {
 }
 
 window.addEventListener('keydown', (event) => {
+  if ((event.key === 'Enter' || event.key === ' ') && event.target instanceof Element && event.target.matches('[role="button"][data-action]')) {
+    event.preventDefault();
+    event.target.click();
+    return;
+  }
   if (S.modal) trapTab(event, root.querySelector('[role="dialog"]'));
   if (event.key !== 'Escape' || S.modal === 'calibrate') return; // the quiz has no way out but through
   if (S.verifyPickOpen) { animateVerifyOverlayExit(root, 'picker').then(() => { S.verifyPickOpen = false; render(); }); return; }

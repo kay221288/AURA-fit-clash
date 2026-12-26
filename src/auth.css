@@ -490,9 +490,9 @@
   position: fixed;
   top: max(16px, env(safe-area-inset-top));
   right: max(18px, env(safe-area-inset-right));
-  z-index: 4;
-  min-height: 36px;
-  padding: 6px 16px;
+  z-index: 12;
+  min-height: 44px;
+  padding: 6px 18px;
   border-radius: 999px;
   border: 1px solid rgba(228, 194, 132, 0.36);
   background: rgba(14, 10, 9, 0.72);

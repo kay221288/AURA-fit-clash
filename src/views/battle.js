@@ -155,7 +155,7 @@ function commentScene() {
 
 function lockedTutorialWall() {
   const mirror = '<div class="locked-mirror" aria-hidden="true"><span class="mirror-art"></span><span class="mirror-knobs"></span></div>';
-  return `<header class="duel-head" aria-hidden="true"></header><div class="locked-wall">${mirror}${mirror}</div>`;
+  return `<div class="locked-wall">${mirror}${mirror}</div>`;
 }
 
 function clashHubButton() {

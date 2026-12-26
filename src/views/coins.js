@@ -98,7 +98,7 @@ export function coinShopBody() {
       : pack.coins >= 5
         ? `<span class="coin-stack is-double" aria-hidden="true">${coinIcon(34)}${coinIcon(34)}</span>`
         : `<span class="coin-stack is-single" aria-hidden="true">${coinIcon(38)}</span>`;
-    return `<article class="coin-pack${popular ? ' is-popular' : ''}${best ? ' is-best' : ''}">
+    return `<article class="coin-pack${popular ? ' is-popular' : ''}${best ? ' is-best' : ''}" role="listitem">
       ${pack.badge ? `<span class="coin-pack-badge">${e(pack.badge)}</span>` : ''}
       ${stack}
       <div class="coin-pack-meta">

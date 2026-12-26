@@ -25,6 +25,7 @@ function loadLessons() {
 const allLessons = () => (S.lessons?.units || []).flatMap((unit) => unit.lessons || []);
 const findLesson = (id) => allLessons().find((lesson) => lesson.id === id);
 const findUnit = (id) => (S.lessons?.units || []).find((unit) => unit.id === id);
+const findUnitOfLesson = (id) => (S.lessons?.units || []).find((unit) => (unit.lessons || []).some((lesson) => lesson.id === id))?.id || null;
 const answerable = (stage) => stage.mechanic !== 'concept';
 
 // Same rule as aura/lessons.py stage_correct.
@@ -138,7 +139,7 @@ async function saveLesson() {
   try {
     if (isDemo) {
       const ref = `lesson:${run.lesson.id}`; const done = S.store.lessonRefs?.includes(ref);
-      if (!done && !S.store.school?.newLeft) throw new Error('Two new lessons a day. More tomorrow.');
+      if (!done && !S.store.school?.newLeft) throw new Error('One chapter a day. More tomorrow.');
       const before = S.store.auraPoints || 0; const wasKept = S.store.today?.streakPaid;
       S.store = demoLearn(S.store, ref, done ? 0 : 10);
       const kept = !wasKept && S.store.today?.streakPaid ? S.store.today.streakReward : 0; // its own reward, not the lesson's
@@ -162,8 +163,9 @@ async function startExam(unitId) {
   if (!S.lessons) await loadLessons();
   const unit = findUnit(unitId);
   if (!unit?.exam?.items?.length) { ctx.showError(new Error('That exam isn’t ready yet.')); return; }
+  const wasPassed = Boolean(S.store.school?.units?.find((row) => row.id === unitId)?.exam?.passed);
   await ctx.transition(() => {
-    S.exam = { unitId, exam: unit.exam, index: 0, answers: {}, stage: 'q', result: null, error: '' };
+    S.exam = { unitId, exam: unit.exam, wasPassed, index: 0, answers: {}, stage: 'q', result: null, error: '' };
     window.scrollTo(0, 0);
     ctx.render();
   });
@@ -201,7 +203,7 @@ async function submitExam() {
   try {
     if (isDemo) {
       const graded = gradeHere(run.exam, answers); const ref = `exam:${run.unitId}`;
-      const paid = graded.passed && !S.store.lessonRefs?.includes(ref) ? 10 : 0;
+      const paid = graded.passed && !S.store.lessonRefs?.includes(ref) ? 40 : 0;
       if (graded.passed) S.store = demoLearn(S.store, ref, paid);
       run.result = { ...graded, paid, streak: S.store.streak };
     } else {
@@ -226,14 +228,21 @@ function schoolAction(action, id) {
     'lesson-check': check,
     'lesson-next': next,
     'lesson-save': saveLesson,
-    'lesson-quit': () => ctx.transition(() => { S.lesson = null; ctx.render(); }),
+    'lesson-quit': () => {
+      const unitId = run && !run.practice ? findUnitOfLesson(run.lesson?.id) : null;
+      ctx.transition(() => { S.learnUnit = unitId; S.lesson = null; ctx.render(); });
+    },
     'exam-start': () => startExam(id),
     'exam-issue': () => examAnswer('issue', id),
     'exam-fix': () => examAnswer('fix', id),
     'exam-next': examNext,
     'exam-submit': submitExam,
     'exam-retry': () => { if (S.exam) { S.exam = { ...S.exam, index: 0, answers: {}, stage: 'q', result: null, error: '' }; ctx.render(); ctx.focus('.focus-title'); } },
-    'exam-quit': () => ctx.transition(() => { S.exam = null; ctx.render(); }),
+    'exam-quit': () => {
+      const examRun = S.exam;
+      const unitId = examRun?.result?.passed && !examRun?.wasPassed ? null : (examRun?.unitId || null);
+      ctx.transition(() => { S.learnUnit = unitId; S.exam = null; ctx.render(); });
+    },
   };
   const handler = handlers[action];
   if (!handler) return false;

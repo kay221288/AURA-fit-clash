@@ -83,6 +83,7 @@ button.name-rating-inline:hover { background: rgba(255, 255, 255, .14); }
   .diary-spread { height: auto; grid-template-columns: 1fr; border-radius: 11px; background: #fbf2e4; overflow: hidden; box-shadow: 0 4px 0 #e6d4bf, 0 8px 0 #d5bea4; }
   .diary-spine { height: 8px; background: linear-gradient(180deg, rgba(90, 48, 26, .22), rgba(45, 20, 12, .45) 50%, rgba(90, 48, 26, .22)); }
   .diary-leaf { padding: 14px 12px; }
+  .diary-left .diary-leaf-head { padding-right: 42px; }
   .diary-week-left { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .diary-week-right { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .diary-foot-desktop { display: none; }

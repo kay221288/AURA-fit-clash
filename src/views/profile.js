@@ -31,8 +31,12 @@ function profilePage() {
   ${thenVsNow(S.store.mirrors || [])}
   <div class="filter-pills profile-tabs" role="group" aria-label="Profile sections">${TABS.map((name) => `<button class="${tab === name ? 'chosen' : ''}" data-filter="${name}" aria-pressed="${tab === name}">${name === 'My looks' ? I('Trophy', 15) : I('Arrow', 15)} ${name === 'My looks' ? 'My looks &amp; results' : '7-day vote history'}</button>`).join('')}<span class="chip-ink" aria-hidden="true"></span></div>
   ${tab === 'My looks' ? looksPanel(mine) : historyPanel(votes)}
-  ${earn.length ? `<div class="subsection-head profile-subhead"><h2>How to earn AURA</h2></div><ul class="earn-list">${earn.map((row) => `<li><strong>${e(row.amount)}</strong><span>${e(row.label)}<small>${e(row.note)}</small></span></li>`).join('')}</ul>` : ''}
-  <div class="profile-signout"><button class="link-button" data-modal="how-to">${I('Help', 15)} How to play</button><button class="link-button" data-modal="ranks">${sparkle()} AURA levels</button><button class="button outline" data-modal="sign-out">${I('Profile', 16)} Sign out</button><button class="link-button erase-link" data-modal="erase-account">Erase account</button></div></div>`;
+  <div class="profile-signout"><button class="link-button" data-modal="how-to">${I('Help', 15)} How to play</button>${earn.length ? `<button class="link-button" data-modal="earn-aura">${sparkle()} How to earn AURA</button>` : ''}<button class="link-button" data-modal="ranks">${I('Trophy', 15)} AURA levels</button><button class="button outline" data-modal="sign-out">${I('Profile', 16)} Sign out</button><button class="link-button erase-link" data-modal="erase-account">Erase account</button></div></div>`;
+}
+
+function earnAuraBody() {
+  const earn = (S.store?.earn || []).filter((row) => !/taste match/i.test(row.label));
+  return `<span class="fit-eyebrow">AURA REWARDS</span><h2 id="earn-aura-title">How to earn AURA</h2><ul class="earn-list">${earn.map((row) => `<li><strong>${e(row.amount)}</strong><span>${e(row.label)}<small>${e(row.note)}</small></span></li>`).join('')}</ul>`;
 }
 
 // Your strongest entry: integrated directly into the red profile board (no hanging swing tag).
@@ -145,12 +149,6 @@ function styleDiary(now = new Date()) {
   </section>`;
 }
 
-// Fixed top-right Style Diary medallion button that sits alongside C.L.O.S.E.T.
-function diaryCallButton() {
-  if (S.view === 'Learn' && (S.lesson || S.exam)) return '';
-  return `<button type="button" class="diary-call" data-modal="style-diary" aria-label="Open Weekly Style Diary" title="Weekly Style Diary"><img src="/room/diary-button.webp" alt="" width="52" height="52" draggable="false" data-no-develop></button>`;
-}
-
 function historyPanel(votes) {
   if (!votes.length) return `<div class="empty-state profile-empty">${closet2dTag(EXPRESSIONS.empty, { kind: 'c2-spot' })}<strong>Your next favorite is one vote away.</strong><span>Last 7 days of picks.</span><button class="button primary" data-view="Battle">Judge clashes ${I('Arrow', 15)}</button></div>`;
   return `<div class="duel-feed">${votes.slice(0, 12).map((vote, index) => {
@@ -179,4 +177,4 @@ function looksPanel(mine) {
 }
 
 
-export { profilePage, styleDiary, diaryCallButton };
+export { earnAuraBody, profilePage, styleDiary };
