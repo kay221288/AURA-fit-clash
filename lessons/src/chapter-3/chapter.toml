@@ -17,8 +17,8 @@ title = "Stiff vs. Fluid"
 caption = "Stiff fabrics hold architectural shapes; fluid fabrics drape and follow the body."
 rule = "silhouette"
 concept = [
-  { photo = "skirt-stiff.png", label = "Stiff canvas · holds shape", mark = "yes" },
-  { photo = "skirt-fluid.png", label = "Fluid silk · drapes close", mark = "yes" },
+  { photo = "skirt-stiff.jpg", label = "Stiff canvas · holds shape", mark = "yes" },
+  { photo = "skirt-fluid.jpg", label = "Fluid silk · drapes close", mark = "yes" },
 ]
 
 [[lessons.stages]]
@@ -26,7 +26,7 @@ mechanic = "choice"
 kind = "diagnostic"
 prompt = "Which holds a sharp shape?"
 why = "Stiff cotton twill holds a knife-sharp crease; limp viscose collapses into soft folds."
-photos = ["trouser-crisp.png", "trouser-drape.png"]
+photos = ["trouser-crisp.jpg", "trouser-drape.jpg"]
 answer = "A"
 
 [[lessons.stages]]
@@ -48,9 +48,9 @@ title = "Weave & Shine"
 caption = "Weave controls light: twill adds matte grip, poplin stays flat and crisp, satin throws bright shine."
 rule = "silhouette"
 concept = [
-  { photo = "weave-twill.png", label = "Twill · diagonal matte" },
-  { photo = "weave-satin.png", label = "Satin · liquid shine" },
-  { photo = "weave-poplin.png", label = "Poplin · crisp matte" },
+  { photo = "weave-twill.jpg", label = "Twill · diagonal matte" },
+  { photo = "weave-satin.jpg", label = "Satin · liquid shine" },
+  { photo = "weave-poplin.jpg", label = "Poplin · crisp matte" },
 ]
 
 [[lessons.stages]]
@@ -58,7 +58,7 @@ mechanic = "choice"
 kind = "diagnostic"
 prompt = "Which catches the light?"
 why = "Satin's long floating threads reflect bright highlights; matte cotton poplin absorbs light flat."
-photos = ["slip-satin.png", "slip-matte.png"]
+photos = ["slip-satin.jpg", "slip-matte.jpg"]
 answer = "A"
 
 [[lessons.stages]]
@@ -80,8 +80,8 @@ title = "Knit Gauge"
 caption = "Fine knits skim close and layer cleanly; chunky cables add real volume and belong on top."
 rule = "fit"
 concept = [
-  { photo = "knit-fine.png", label = "Fine gauge · lies flat", mark = "yes" },
-  { photo = "knit-chunky.png", label = "Chunky cable · adds bulk" },
+  { photo = "knit-fine.jpg", label = "Fine gauge · lies flat", mark = "yes" },
+  { photo = "knit-chunky.jpg", label = "Chunky cable · adds bulk" },
 ]
 
 [[lessons.stages]]
@@ -89,7 +89,7 @@ mechanic = "choice"
 kind = "diagnostic"
 prompt = "Which layers under a blazer?"
 why = "A fine-gauge knit sits flat so the blazer drapes smoothly; chunky cables bulge the chest and arms."
-photos = ["layer-fine.png", "layer-chunky.png"]
+photos = ["layer-fine.jpg", "layer-chunky.jpg"]
 answer = "A"
 
 [[lessons.stages]]
@@ -111,8 +111,8 @@ title = "Season Weight"
 caption = "Match fabric weight head to toe—airy linen belongs with sandals, heavy wool with sturdy boots."
 rule = "occasion"
 concept = [
-  { photo = "season-summer.png", label = "Summer · airy linen", mark = "yes" },
-  { photo = "season-winter.png", label = "Winter · heavy wool", mark = "yes" },
+  { photo = "season-summer.jpg", label = "Summer · airy linen", mark = "yes" },
+  { photo = "season-winter.jpg", label = "Winter · heavy wool", mark = "yes" },
 ]
 
 [[lessons.stages]]
@@ -120,7 +120,7 @@ mechanic = "choice"
 kind = "diagnostic"
 prompt = "Which weights agree?"
 why = "A heavy wool coat and knit balance flannel trousers and boots; sheer linen shorts collapse underneath."
-photos = ["weight-match.png", "weight-clash.png"]
+photos = ["weight-match.jpg", "weight-clash.jpg"]
 answer = "A"
 
 [[lessons.stages]]
@@ -142,8 +142,8 @@ title = "Collars & Necklines"
 caption = "Collars frame the face: keep both points symmetrical and never crowd three necklines at once."
 rule = "fit"
 concept = [
-  { photo = "collar-clean.png", label = "Clean & symmetrical", mark = "yes" },
-  { photo = "collar-messy.png", label = "Escaping & trapped", mark = "no" },
+  { photo = "collar-clean.jpg", label = "Clean & symmetrical", mark = "yes" },
+  { photo = "collar-messy.jpg", label = "Escaping & trapped", mark = "no" },
 ]
 
 [[lessons.stages]]
@@ -151,7 +151,7 @@ mechanic = "choice"
 kind = "diagnostic"
 prompt = "Which collars stack cleanly?"
 why = "One flat shirt collar sits neatly inside blazer lapels; a bulky hood piles fabric around the neck."
-photos = ["stack-clean.png", "stack-crowded.png"]
+photos = ["stack-clean.jpg", "stack-crowded.jpg"]
 answer = "A"
 
 [[lessons.stages]]
@@ -173,8 +173,8 @@ title = "Layered Hems"
 caption = "Stagger layer lengths so each hem gets its own step—colliding hems bunch at the hip."
 rule = "proportion"
 concept = [
-  { photo = "hem-stagger.png", label = "Stepped hems", mark = "yes" },
-  { photo = "hem-collide.png", label = "Colliding hems", mark = "no" },
+  { photo = "hem-stagger.jpg", label = "Stepped hems", mark = "yes" },
+  { photo = "hem-collide.jpg", label = "Colliding hems", mark = "no" },
 ]
 
 [[lessons.stages]]
@@ -182,7 +182,7 @@ mechanic = "choice"
 kind = "diagnostic"
 prompt = "Which hems step cleanly?"
 why = "A clean hand-wide tee band steps naturally below the cropped bomber; an overly long tee drags the line."
-photos = ["tee-step.png", "tee-sliver.png"]
+photos = ["tee-step.jpg", "tee-sliver.jpg"]
 answer = "A"
 
 [[lessons.stages]]
@@ -211,7 +211,7 @@ issues = [
 
 [[exam.items]]
 id = "c3-x1"
-photo = "x-limp-tailoring.png"
+photo = "x-limp-tailoring.jpg"
 issue = "Limp tailoring"
 fixes = [
   "Switch to crisp wool or cotton twill",
@@ -223,7 +223,7 @@ why = "Structured tailoring needs fabric with body; thin jersey collapses at the
 
 [[exam.items]]
 id = "c3-x2"
-photo = "x-shine-pile.png"
+photo = "x-shine-pile.jpg"
 issue = "Too much shine"
 fixes = [
   "Keep one glossy piece and anchor with matte fabrics",
@@ -235,7 +235,7 @@ why = "Satin, patent, and a glossy bomber all reflect light at once; matte piece
 
 [[exam.items]]
 id = "c3-x3"
-photo = "x-bulk-under.png"
+photo = "x-bulk-under.jpg"
 issue = "Bulk under a jacket"
 fixes = [
   "Swap to a fine-gauge knit underneath",
@@ -247,7 +247,7 @@ why = "A thick cable knit forces a slim blazer to bulge at the chest and strain 
 
 [[exam.items]]
 id = "c3-x4"
-photo = "x-season.png"
+photo = "x-season.jpg"
 issue = "Season weight clash"
 fixes = [
   "Pair the coat with wool flannel trousers and boots",
@@ -259,7 +259,7 @@ why = "A heavy shearling winter coat overwhelms sheer linen shorts and flat sand
 
 [[exam.items]]
 id = "c3-x5"
-photo = "x-collar.png"
+photo = "x-collar.jpg"
 issue = "Trapped collar"
 fixes = [
   "Set both collar points neatly inside or flat and even",
