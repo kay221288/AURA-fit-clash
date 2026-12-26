@@ -30,6 +30,22 @@
   align-items: flex-end;
   justify-content: center;
   gap: clamp(8px, 1.8vw, 22px);
+  animation: sanctum-stage-in 360ms var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.sanctum-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  animation: sanctum-fields-in 260ms var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+@keyframes sanctum-stage-in {
+  from { opacity: 0; transform: translateY(10px); }
+}
+
+@keyframes sanctum-fields-in {
+  from { opacity: 0; transform: translateY(6px); }
 }
 
 @media (min-width: 1120px) {
@@ -975,7 +991,9 @@
 @media (prefers-reduced-motion: reduce) {
   .contract-seal,
   .sanctum-speech,
-  .sanctum-submit {
+  .sanctum-submit,
+  .sanctum-stage,
+  .sanctum-fields {
     transition: none;
     animation: none;
   }

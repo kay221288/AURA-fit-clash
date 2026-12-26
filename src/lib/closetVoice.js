@@ -28,6 +28,42 @@ export function toggleMute() {
   for (const node of document.querySelectorAll('.closet-mute')) node.setAttribute('aria-pressed', muted);
 }
 
+export function speakLineAndWait(line, { minMs = 2100, fallbackMs = 3200, maxMs = 9500, tailMs = 320 } = {}) {
+  const minDelay = new Promise((resolve) => setTimeout(resolve, minMs));
+  const src = EXTRA_CLIPS[line] || (RECORDED.has(line) ? file(line) : '');
+  said = line;
+  clip?.pause();
+  if (!src || muted || navigator.userActivation?.hasBeenActive === false) {
+    return Promise.all([minDelay, new Promise((resolve) => setTimeout(resolve, fallbackMs))]).then(() => {});
+  }
+  const speechDone = new Promise((resolve) => {
+    let settled = false;
+    const finish = (delay = 0) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(cap);
+      if (delay > 0) setTimeout(resolve, delay);
+      else resolve();
+    };
+    let cap = setTimeout(() => finish(0), maxMs);
+    const audio = new Audio(src);
+    clip = audio;
+    audio.addEventListener('loadedmetadata', () => {
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        clearTimeout(cap);
+        cap = setTimeout(() => finish(0), Math.max(maxMs, Math.ceil(audio.duration * 1000) + 2500));
+      }
+    }, { once: true });
+    audio.addEventListener('ended', () => finish(tailMs), { once: true });
+    audio.addEventListener('error', () => finish(0), { once: true });
+    audio.play().catch(() => {
+      clearTimeout(cap);
+      setTimeout(() => finish(0), Math.max(0, fallbackMs - minMs));
+    });
+  });
+  return Promise.all([minDelay, speechDone]).then(() => {});
+}
+
 function listen() {
   const line = (document.querySelector('.coach-guide.is-saying .closet-line') || document.querySelector('.closet-stage .closet-line') || document.querySelector('.closet-called .closet-line') || document.querySelector('.sanctum-speech.is-visible'))?.textContent || '';
   if (line === said) return;

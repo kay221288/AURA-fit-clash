@@ -362,6 +362,7 @@ def shape_store(
                 "winnerImage": winner.get("image") or "",
                 "winnerPieces": winner.get("pieces") or [],
                 "loser": loser.get("name") or "AURA member",
+                "loserImage": loser.get("image") or "",
                 "loserPieces": loser.get("pieces") or [],
                 # Which clash and looks: the same two players can meet again in another one.
                 "theme": winner.get("theme") or loser.get("theme") or "",

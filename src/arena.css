@@ -65,15 +65,15 @@ body { font-size: 14px; }
   transform: translate(-50%, -50%) rotate(45deg);
   border: 1px solid #d6ae62; background: #26160f;
 }
-.side-nav { gap: 8px; margin: 0 2px; }
+.side-nav { position: relative; isolation: isolate; gap: 8px; margin: 0 2px; }
 .nav-item {
-  position: relative; min-height: 44px; padding: 0 14px; gap: 13px; border-radius: 9px;
+  position: relative; z-index: 1; min-height: 44px; padding: 0 14px; gap: 13px; border-radius: 9px;
   border: 1px solid transparent; background: transparent;
   color: #eadbd1; font: 500 14.5px/1.2 var(--font-ui); letter-spacing: .01em;
   transition: background .2s, color .2s, border-color .2s;
 }
 .nav-item::after { display: none; }
-.nav-item .sidebar-icon { color: #d9b26a; flex: none; }
+.nav-item .sidebar-icon { color: #d9b26a; flex: none; transition: color .2s; }
 .nav-item:hover {
   background: rgba(255, 232, 194, .07); border-color: rgba(214, 174, 98, .22); color: #fff6ee; box-shadow: none;
 }
@@ -92,6 +92,37 @@ body { font-size: 14px; }
   content: ""; position: absolute; right: 13px; top: 50%; width: 6px; height: 6px;
   background: #f5d38c; transform: translateY(-50%) rotate(45deg);
   box-shadow: 0 0 6px rgba(245, 211, 140, .65);
+}
+.side-nav .nav-ink {
+  position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none;
+  width: var(--ink-w, 0px); height: var(--ink-h, 0px);
+  border-radius: 9px;
+  background: linear-gradient(180deg, #9d1e3b 0%, #751128 56%, #560b1c 100%);
+  border: 1.5px solid #d5ab60;
+  box-shadow: 0 6px 18px rgba(110, 14, 34, .58), inset 0 1px 0 rgba(255, 224, 170, .35);
+  transform: translate3d(var(--ink-x, 0px), var(--ink-y, 0px), 0);
+  opacity: 0;
+}
+.side-nav .nav-ink::after {
+  content: ''; position: absolute; inset: 3px; border-radius: 6px; pointer-events: none;
+  border: 1px dashed rgba(240, 200, 128, .48);
+}
+.side-nav .nav-ink::before {
+  content: ''; position: absolute; right: 13px; top: 50%; width: 6px; height: 6px;
+  background: #f5d38c; transform: translateY(-50%) rotate(45deg);
+  box-shadow: 0 0 6px rgba(245, 211, 140, .65);
+}
+.side-nav[data-js-ink] .nav-ink { opacity: 1; }
+.side-nav[data-js-ink="ready"] .nav-ink {
+  transition: transform 340ms var(--ease-out), width 340ms var(--ease-out), height 340ms var(--ease-out), opacity 180ms ease;
+}
+.side-nav[data-js-ink] .nav-item.active {
+  background: transparent; border-color: transparent; box-shadow: none;
+}
+.side-nav[data-js-ink] .nav-item.active::before,
+.side-nav[data-js-ink] .nav-item.active::after { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .side-nav[data-js-ink="ready"] .nav-ink { transition: none; }
 }
 
 /* Transparent status column holding both AURA Level & Day Streak directly on the walnut wood */

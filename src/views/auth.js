@@ -137,7 +137,9 @@ export function authFormView({ showPasswordReset = false, showLanding = false } 
             <img class="sanctum-title" src="/auth/login-title.webp" alt="AURA Fit &amp; Clash — The Order of the Golden Eye" draggable="false">
           </div>
           <form id="auth-form" class="sanctum-form" novalidate>
-            ${login ? loginFields : signupFields}
+            <div class="sanctum-fields" id="auth-fields-${login ? 'login' : 'signup'}">
+              ${login ? loginFields : signupFields}
+            </div>
             ${passwordField}
             <div class="sanctum-alert" id="auth-error" role="alert" hidden></div>
             <button class="sanctum-submit" type="submit" aria-label="${login ? 'Sign in and enter the Order' : 'Enter the Order'}">
@@ -147,8 +149,8 @@ export function authFormView({ showPasswordReset = false, showLanding = false } 
           </form>
           <div class="sanctum-links">
             ${login
-              ? `<button type="button" class="sanctum-link" data-auth-mode="signup">New to the Order? <strong>Sign Up</strong></button>`
-              : `<button type="button" class="sanctum-link" data-auth-mode="login">Already an Initiate? <strong>Log In</strong></button>`}
+              ? `<button type="button" class="sanctum-link" id="auth-switch-signup" data-auth-mode="signup">New to the Order? <strong>Sign Up</strong></button>`
+              : `<button type="button" class="sanctum-link" id="auth-switch-login" data-auth-mode="login">Already an Initiate? <strong>Log In</strong></button>`}
             ${forgotLink}
             ${showLanding ? '<span class="sanctum-dot" aria-hidden="true">·</span><a class="sanctum-link" href="/about">What\'s AURA?</a>' : ''}
           </div>

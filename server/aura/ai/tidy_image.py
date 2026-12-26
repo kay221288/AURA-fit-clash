@@ -273,9 +273,37 @@ def strip_studio_background(image_bytes: bytes) -> bytes:
     alpha_img = Image.fromarray(alpha.astype(np.uint8), mode="L").filter(ImageFilter.GaussianBlur(radius=0.6))
     arr[:, :, 3] = np.where(exterior, 0, np.array(alpha_img))
 
+    result = _tight_frame_rgba(Image.fromarray(arr, mode="RGBA"))
     out = io.BytesIO()
-    Image.fromarray(arr, mode="RGBA").save(out, format="PNG")
+    result.save(out, format="PNG")
     return out.getvalue()
+
+
+def _tight_frame_rgba(image: Image.Image, target_fill: float = 0.90, max_scale: float = 2.2) -> Image.Image:
+    """Scale and center a transparent garment cutout so it fills ``target_fill`` of its canvas."""
+    alpha = np.array(image.getchannel("A"))
+    ys, xs = np.where(alpha >= 24)
+    if ys.size == 0 or xs.size == 0:
+        return image
+    left, right = int(xs.min()), int(xs.max()) + 1
+    top, bottom = int(ys.min()), int(ys.max()) + 1
+    bw, bh = right - left, bottom - top
+    w, h = image.size
+    if bw <= 0 or bh <= 0:
+        return image
+    current_fill = max(bw / w, bh / h)
+    if current_fill >= target_fill - 0.04:
+        return image
+    scale = min(max_scale, (w * target_fill) / bw, (h * target_fill) / bh)
+    if scale <= 1.04:
+        return image
+    cropped = image.crop((left, top, right, bottom))
+    nw = max(1, min(w, round(bw * scale)))
+    nh = max(1, min(h, round(bh * scale)))
+    resized = cropped.resize((nw, nh), Image.Resampling.LANCZOS)
+    canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    canvas.paste(resized, ((w - nw) // 2, (h - nh) // 2), resized)
+    return canvas
 
 
 async def generate_with_server_key(http: httpx.AsyncClient, settings: Settings, photo: bytes) -> bytes:

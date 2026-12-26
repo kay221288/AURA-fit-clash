@@ -1,7 +1,8 @@
-# FashionCLIP catalog
+# FashionCLIP catalog (optional fallback)
 
-Tidy Check swaps a messy wardrobe photo for the closest clean image in this
-catalog. The images and embeddings are built locally and are not committed.
+> **Note:** Clean Fit studio garment regeneration now uses the **paid Google Gemini Image API** (`server/aura/ai/tidy_image.py`, `gemini-2.5-flash-image`, gated by Clean Fit Coins) to regenerate each player's exact garment into a studio cutout.
+
+This optional local catalog lets Tidy Check suggest a lookalike clean image when a messy upload is flagged. The images and embeddings are built locally and are not committed.
 
 ```
 catalog/

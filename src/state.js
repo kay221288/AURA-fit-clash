@@ -52,6 +52,7 @@ export const S = {
   // async work in flight
   voteBusy: false,
   tidyingPieceId: '',
+  revealedPieceId: '',
   coinBusyPack: '',
   searchTimer: null,
   subscription: null,
@@ -66,6 +67,7 @@ export const S = {
   rackQuery: '',      // what the player is searching the entry sheet for
   rackCat: 'All pieces', // and the category chip there
   verifyPickOpen: false, // clash-picker window opened by clicking the red theme plaque
+  verifyWardrobeOpen: false, // enlarged My Wardrobe window inside Verify Outfit
   addFor: false,      // add-piece was opened from the entry sheet, so it goes back there
   closetCalled: false, // C.L.O.S.E.T. summoned from the top bar, on this page
   closetPos: null,    // { left, top } viewport px when dragged and placed by the user
@@ -91,6 +93,7 @@ export const S = {
   combo: 0,            // picks in a row that agree with the crowd
   commentPick: null,   // { voteId, winner, tags, body }: a real pick waiting for its comment (Send or Skip)
   tutorial: { mode: '', skip: [], clash: 0 }, // first-run tutorial: mode '' (not asked) | on | off (skipped) | done
+  tutorialActs: { done: [], beat: {} },       // 4-Act contextual micro-tutorials (Me, Coins, Menu, Verify, Clash extras, Leaderboard, Exams)
   tutorialFor: '',     // the user id S.tutorial was read for
   lessons: null,       // GET /api/lessons: units, lessons with questions and answers, exams
   lesson: null,        // the lesson being played (src/lib/school.js)

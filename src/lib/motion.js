@@ -30,12 +30,17 @@ function develop(scope) {
     const key = photoKey(img);
     if (!key || img.dataset.jsKey === key || img.closest(SKIP)) continue;
     img.dataset.jsKey = key;
-    if (developed.has(key) || reduced() && img.complete) { img.dataset.jsDev = 'in'; continue; }
+    // Already-cached photos appear immediately instead of artificially blurring/re-fading like a refresh.
+    if (developed.has(key) || (img.complete && img.naturalWidth > 0) || reduced()) {
+      developed.add(key);
+      img.dataset.jsDev = 'in';
+      continue;
+    }
     developed.add(key);
     img.dataset.jsDev = 'wait';
     const reveal = () => nextFrame().then(() => { if (img.dataset.jsKey === key) img.dataset.jsDev = 'in'; });
-    if (img.complete) reveal();
-    else { img.addEventListener('load', reveal, { once: true }); img.addEventListener('error', reveal, { once: true }); }
+    img.addEventListener('load', reveal, { once: true });
+    img.addEventListener('error', reveal, { once: true });
   }
 }
 
@@ -99,18 +104,24 @@ function touchTilt(root) {
 // `change` must show/hide items (hidden attribute) rather than remove them, so leavers can animate out.
 
 async function flip(scope, selector, change) {
-  if (reduced() || !gsapLoad) { change(); return; }
+  if (reduced()) { change(); return; }
   let gsap, Flip;
   try { ({ gsap, Flip } = await loadGsap()); } catch { change(); return; } // the change must land even without GSAP
-  const state = Flip.getState(scope().querySelectorAll(selector));
+  const rootEl = scope();
+  const prevNodes = rootEl.querySelectorAll(selector);
+  // Prevent CSS entrance animations (.deal-tilt / .deal) from re-firing on cards un-hidden during a filter switch.
+  prevNodes.forEach((node) => { node.dataset.jsDone = '1'; });
+  const state = Flip.getState(prevNodes);
   change();
+  const nextNodes = scope().querySelectorAll(selector);
+  nextNodes.forEach((node) => { node.dataset.jsDone = '1'; });
   Flip.from(state, {
-    targets: scope().querySelectorAll(selector),
-    duration: 0.45,
+    targets: nextNodes,
+    duration: 0.28,
     ease: 'power3.out',
-    absolute: true,
-    onEnter: (items) => gsap.fromTo(items, { opacity: 0, scale: 0.9 }, { opacity: 1, scale: 1, duration: 0.45, ease: 'power3.out' }),
-    onLeave: (items) => gsap.to(items, { opacity: 0, scale: 0.9, duration: 0.25, ease: 'power2.in' }),
+    absoluteOnLeave: true,
+    onEnter: (items) => gsap.fromTo(items, { opacity: 0, scale: 0.96 }, { opacity: 1, scale: 1, duration: 0.22, ease: 'power2.out', clearProps: 'transform,opacity' }),
+    onLeave: (items) => gsap.to(items, { opacity: 0, scale: 0.96, duration: 0.16, ease: 'power2.in' }),
   });
 }
 
@@ -199,4 +210,342 @@ async function flyAura(from, to) {
   });
 }
 
-export { crownBeat, develop, flip, fly, flyAura, forecast, loadGsap, pointerEffects, reduced, touchTilt };
+// -- Wardrobe <-> Verify Outfit atelier room choreography -----------------------------
+
+let activeVerifyTl = null;
+
+function snapRect(el) {
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 ? { left: r.left, top: r.top, width: r.width, height: r.height } : null;
+}
+
+function captureWardrobeOrigin(scope) {
+  return {
+    box: snapRect(scope?.querySelector('.wardrobe-page .wall-case')),
+    board: snapRect(scope?.querySelector('.wardrobe-head .room-board')),
+  };
+}
+
+function captureVerifyOrigin(scope) {
+  return {
+    box: snapRect(scope?.querySelector('.verify-wardrobe')),
+    board: snapRect(scope?.querySelector('.verify-plaque')),
+  };
+}
+
+function morphFrom(gsap, tl, el, fromRect, duration, position = 0) {
+  if (!el || !fromRect) return;
+  const toRect = snapRect(el);
+  if (!toRect) return;
+  const dx = fromRect.left - toRect.left;
+  const dy = fromRect.top - toRect.top;
+  const sx = fromRect.width / toRect.width;
+  const sy = fromRect.height / toRect.height;
+  tl.fromTo(
+    el,
+    { x: dx, y: dy, scaleX: sx, scaleY: sy, transformOrigin: '0 0' },
+    { x: 0, y: 0, scaleX: 1, scaleY: 1, duration, ease: 'power3.out', clearProps: 'transform,transformOrigin' },
+    position,
+  );
+}
+
+async function animateWardrobeLeave(scope) {
+  if (reduced() || !scope) return;
+  let gsap;
+  try { ({ gsap } = await loadGsap()); } catch { return; }
+  activeVerifyTl?.kill();
+  const headerExtras = scope.querySelectorAll('.wardrobe-search-toggle, .wardrobe-search, .wardrobe-head .coin-pill, .wardrobe-closet-host');
+  const cards = scope.querySelectorAll('.wardrobe-page .wardrobe-card');
+  if (!headerExtras.length && !cards.length) return;
+  await new Promise((resolve) => {
+    const tl = gsap.timeline({ onComplete: resolve });
+    activeVerifyTl = tl;
+    if (headerExtras.length) tl.to(headerExtras, { y: -10, opacity: 0, duration: 0.16, ease: 'power2.in' }, 0);
+    if (cards.length) tl.to(cards, { opacity: 0.25, scale: 0.97, duration: 0.16, ease: 'power2.in' }, 0);
+  });
+}
+
+async function animateVerifyEnter(scope, origin) {
+  if (reduced() || !scope) return;
+  let gsap;
+  try { ({ gsap } = await loadGsap()); } catch { return; }
+  activeVerifyTl?.kill();
+  const phone = window.matchMedia('(max-width: 920px)').matches;
+  const box = scope.querySelector('.verify-wardrobe');
+  const plaque = scope.querySelector('.verify-plaque');
+  const closeBtn = scope.querySelector('.verify-close');
+  const rail = scope.querySelector('.verify-rail');
+  const slots = scope.querySelectorAll('.verify-slot:not(.is-empty), .verify-slot');
+  const visibleSlots = [...slots].filter((el) => getComputedStyle(el).display !== 'none');
+  const mirror = scope.querySelector('.verify-mirror-area');
+  const cta = scope.querySelector('.verify-cta-slot');
+
+  const tl = gsap.timeline({ onComplete: () => { if (activeVerifyTl === tl) activeVerifyTl = null; } });
+  activeVerifyTl = tl;
+
+  if (origin?.box && box) {
+    morphFrom(gsap, tl, box, origin.box, 0.46, 0);
+  } else if (box) {
+    tl.fromTo(box, { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.42, ease: 'power3.out', clearProps: 'transform,opacity' }, 0.04);
+  }
+
+  if (origin?.board && plaque) {
+    morphFrom(gsap, tl, plaque, origin.board, 0.42, 0);
+  } else if (plaque) {
+    tl.fromTo(plaque, { y: -18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.38, ease: 'power3.out', clearProps: 'transform,opacity' }, 0);
+  }
+
+  if (closeBtn) {
+    tl.fromTo(closeBtn, { scale: 0.7, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.3, ease: 'back.out(1.6)', clearProps: 'transform,opacity' }, 0.1);
+  }
+  if (rail) {
+    tl.fromTo(rail, { scaleX: 0.12, opacity: 0, transformOrigin: '50% 50%' }, { scaleX: 1, opacity: 1, duration: 0.42, ease: 'power3.out', clearProps: 'transform,opacity,transformOrigin' }, 0.04);
+  }
+  if (visibleSlots.length) {
+    tl.fromTo(
+      visibleSlots,
+      { y: -22, rotation: -3.5, opacity: 0, transformOrigin: '50% 0%' },
+      { y: 0, rotation: 0, opacity: 1, duration: 0.44, stagger: 0.045, ease: 'back.out(1.25)', clearProps: 'transform,opacity,transformOrigin' },
+      0.08,
+    );
+  }
+  if (mirror) {
+    tl.fromTo(
+      mirror,
+      { x: phone ? -72 : 92, opacity: 0 },
+      { x: 0, opacity: 1, duration: 0.48, ease: 'power3.out', clearProps: 'transform,opacity' },
+      0.06,
+    );
+  }
+  if (cta) {
+    tl.fromTo(cta, { y: 16, opacity: 0 }, { y: 0, opacity: 1, duration: 0.34, ease: 'power2.out', clearProps: 'transform,opacity' }, 0.16);
+  }
+}
+
+async function animateVerifyExit(scope) {
+  if (reduced() || !scope) return null;
+  const origin = captureVerifyOrigin(scope);
+  let gsap;
+  try { ({ gsap } = await loadGsap()); } catch { return origin; }
+  activeVerifyTl?.kill();
+  const phone = window.matchMedia('(max-width: 920px)').matches;
+  const mirror = scope.querySelector('.verify-mirror-area');
+  const rack = scope.querySelector('.verify-rack-area');
+  const cta = scope.querySelector('.verify-cta-slot');
+  const closeBtn = scope.querySelector('.verify-close');
+  const scrim = scope.querySelector('.verify-wardrobe-scrim');
+
+  await new Promise((resolve) => {
+    const tl = gsap.timeline({ onComplete: resolve });
+    activeVerifyTl = tl;
+    if (mirror) tl.to(mirror, { x: phone ? -70 : 88, opacity: 0, duration: 0.22, ease: 'power2.in' }, 0);
+    if (rack) tl.to(rack, { y: -22, opacity: 0, duration: 0.2, ease: 'power2.in' }, 0);
+    if (cta) tl.to(cta, { y: 14, opacity: 0, duration: 0.18, ease: 'power2.in' }, 0);
+    if (closeBtn) tl.to(closeBtn, { scale: 0.72, opacity: 0, duration: 0.16, ease: 'power2.in' }, 0);
+    if (scrim) tl.to(scrim, { opacity: 0, duration: 0.18, ease: 'power2.in' }, 0);
+  });
+  return origin;
+}
+
+async function animateWardrobeReturn(scope, origin) {
+  if (reduced() || !scope) return;
+  let gsap;
+  try { ({ gsap } = await loadGsap()); } catch { return; }
+  activeVerifyTl?.kill();
+  const surface = scope.querySelector('.wardrobe-page .wall-case');
+  const board = scope.querySelector('.wardrobe-head .room-board');
+  const headerExtras = scope.querySelectorAll('.wardrobe-search-toggle, .wardrobe-head .coin-pill');
+  const cards = scope.querySelectorAll('.wardrobe-page .wardrobe-card');
+  const rackIdle = scope.querySelector('.wardrobe-closet-host');
+
+  const tl = gsap.timeline({ onComplete: () => { if (activeVerifyTl === tl) activeVerifyTl = null; } });
+  activeVerifyTl = tl;
+
+  if (origin?.box && surface) {
+    morphFrom(gsap, tl, surface, origin.box, 0.44, 0);
+  } else if (surface) {
+    tl.fromTo(surface, { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.4, ease: 'power3.out', clearProps: 'transform,opacity' }, 0);
+  }
+  if (origin?.board && board) {
+    morphFrom(gsap, tl, board, origin.board, 0.4, 0);
+  }
+  if (headerExtras.length) {
+    tl.fromTo(headerExtras, { y: -10, opacity: 0 }, { y: 0, opacity: 1, duration: 0.32, stagger: 0.04, ease: 'power2.out', clearProps: 'transform,opacity' }, 0.08);
+  }
+  if (cards.length) {
+    tl.fromTo(cards, { y: 14, opacity: 0 }, { y: 0, opacity: 1, duration: 0.34, stagger: 0.025, ease: 'power2.out', clearProps: 'transform,opacity' }, 0.08);
+  }
+  if (rackIdle) {
+    tl.fromTo(rackIdle, { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.38, ease: 'power2.out', clearProps: 'transform,opacity' }, 0.14);
+  }
+}
+
+// -- Modal & overlay exit animations --------------------------------------------------
+
+function animateModalExit(scope, duration = 185) {
+  if (reduced() || !scope) return Promise.resolve();
+  const backdrop = scope.querySelector('.modal-backdrop');
+  if (!backdrop || backdrop.classList.contains('is-closing')) return Promise.resolve();
+  backdrop.classList.add('is-closing');
+  return new Promise((resolve) => setTimeout(resolve, duration));
+}
+
+function animateVerifyOverlayExit(scope, kind, duration = 190) {
+  if (reduced() || !scope) return Promise.resolve();
+  if (kind === 'picker') {
+    const el = scope.querySelector('.verify-picker-backdrop');
+    if (!el || el.classList.contains('is-closing')) return Promise.resolve();
+    el.classList.add('is-closing');
+    return new Promise((resolve) => setTimeout(resolve, duration));
+  }
+  if (kind === 'wardrobe') {
+    const scrim = scope.querySelector('.verify-wardrobe-scrim');
+    const win = scope.querySelector('.verify-wardrobe.is-window');
+    if (!scrim && !win) return Promise.resolve();
+    scrim?.classList.add('is-closing');
+    win?.classList.add('is-closing');
+    return new Promise((resolve) => setTimeout(resolve, duration));
+  }
+  return Promise.resolve();
+}
+
+// -- Verify Outfit: garment flight onto wooden hanger + damped pendulum sway ----------
+
+function swayHanger(gsap, slot, deg = 5.5) {
+  if (!slot || !slot.isConnected) return;
+  gsap.killTweensOf(slot);
+  const tl = gsap.timeline({ onComplete: () => gsap.set(slot, { clearProps: 'transform,transformOrigin' }) });
+  tl.set(slot, { transformOrigin: '50% 4px' })
+    .to(slot, { rotation: -deg, duration: 0.11, ease: 'power2.out' })
+    .to(slot, { rotation: deg * 0.62, duration: 0.15, ease: 'sine.inOut' })
+    .to(slot, { rotation: -deg * 0.3, duration: 0.15, ease: 'sine.inOut' })
+    .to(slot, { rotation: 0, duration: 0.18, ease: 'sine.out' });
+}
+
+async function flyToHanger(ghost, fromRect, targetCard, targetSlot, shiftedSlot = null) {
+  if (reduced() || !ghost || !fromRect || !targetCard) return;
+  let gsap;
+  try { ({ gsap } = await loadGsap()); } catch { return; }
+  const toRect = snapRect(targetCard);
+  if (!toRect) return;
+  if (shiftedSlot?.el && shiftedSlot.el.isConnected && Math.abs(shiftedSlot.dx) >= 1) {
+    gsap.fromTo(
+      shiftedSlot.el,
+      { x: shiftedSlot.dx, opacity: 0.72 },
+      { x: 0, opacity: 1, duration: 0.3, ease: 'power3.out', clearProps: 'transform,opacity' },
+    );
+  }
+  Object.assign(ghost.style, {
+    position: 'fixed',
+    left: `${fromRect.left}px`,
+    top: `${fromRect.top}px`,
+    width: `${fromRect.width}px`,
+    height: `${fromRect.height}px`,
+    margin: '0',
+    zIndex: '92',
+    pointerEvents: 'none',
+    willChange: 'transform, opacity',
+  });
+  ghost.removeAttribute('id');
+  ghost.setAttribute('aria-hidden', 'true');
+  ghost.classList.add('fly-ghost', 'verify-fly-ghost');
+  document.body.appendChild(ghost);
+  targetCard.style.opacity = '0';
+  const dx = toRect.left - fromRect.left;
+  const dy = toRect.top - fromRect.top;
+  const sx = toRect.width / fromRect.width;
+  const sy = toRect.height / fromRect.height;
+  const dir = dx >= 0 ? 1 : -1;
+  const finish = () => {
+    ghost.remove();
+    if (targetCard.isConnected) targetCard.style.opacity = '';
+  };
+  const tl = gsap.timeline({
+    onComplete: () => {
+      finish();
+      swayHanger(gsap, targetSlot, 5.5 * dir);
+    },
+    onInterrupt: finish,
+  });
+  tl.to(ghost, {
+    x: dx,
+    y: dy,
+    scaleX: sx,
+    scaleY: sy,
+    rotation: dir * 3,
+    transformOrigin: '0 0',
+    duration: 0.36,
+    ease: 'power3.out',
+  }).to(ghost, { rotation: 0, duration: 0.06, ease: 'power1.out' }, '-=0.06');
+}
+
+async function animateRackRemove(ghost, fromRect, backTarget, shiftedSlots = [], trailingEmpty = null) {
+  if (reduced()) return;
+  let gsap;
+  try { ({ gsap } = await loadGsap()); } catch { return; }
+  if (ghost && fromRect) {
+    const toRect = snapRect(backTarget);
+    Object.assign(ghost.style, {
+      position: 'fixed',
+      left: `${fromRect.left}px`,
+      top: `${fromRect.top}px`,
+      width: `${fromRect.width}px`,
+      height: `${fromRect.height}px`,
+      margin: '0',
+      zIndex: '92',
+      pointerEvents: 'none',
+    });
+    ghost.removeAttribute('id');
+    ghost.setAttribute('aria-hidden', 'true');
+    ghost.classList.add('verify-slot-ghost');
+    ghost.querySelectorAll('button').forEach((btn) => { btn.tabIndex = -1; });
+    document.body.appendChild(ghost);
+    const hasTarget = toRect && toRect.top > fromRect.top && toRect.top < window.innerHeight;
+    const dropX = hasTarget ? (toRect.left + toRect.width / 2 - (fromRect.left + fromRect.width / 2)) * 0.45 : 0;
+    const dropY = hasTarget ? Math.min(140, Math.max(84, toRect.top - fromRect.top)) : 104;
+    const tilt = dropX < -10 ? -7 : 7;
+    const tl = gsap.timeline({ onComplete: () => ghost.remove() });
+    tl.set(ghost, { transformOrigin: '50% 4px' })
+      .to(ghost, { y: -6, rotation: -tilt * 0.5, duration: 0.06, ease: 'power2.out' })
+      .to(ghost, { x: dropX, y: dropY, rotation: tilt, scale: 0.84, opacity: 0, duration: 0.3, ease: 'power2.in' });
+  }
+  shiftedSlots.forEach(({ el, dx }, idx) => {
+    if (!el || !el.isConnected || Math.abs(dx) < 1) return;
+    gsap.fromTo(
+      el,
+      { x: dx, rotation: dx > 0 ? 2.4 : -2.4, transformOrigin: '50% 4px' },
+      { x: 0, rotation: 0, duration: 0.3, delay: idx * 0.025, ease: 'power3.out', clearProps: 'transform,transformOrigin' },
+    );
+  });
+  if (trailingEmpty && trailingEmpty.isConnected) {
+    gsap.fromTo(
+      trailingEmpty,
+      { opacity: 0, y: -8 },
+      { opacity: 1, y: 0, duration: 0.24, delay: 0.1, ease: 'power2.out', clearProps: 'transform,opacity' },
+    );
+  }
+}
+
+export {
+  animateModalExit,
+  animateRackRemove,
+  animateVerifyEnter,
+  animateVerifyExit,
+  animateVerifyOverlayExit,
+  animateWardrobeLeave,
+  animateWardrobeReturn,
+  captureVerifyOrigin,
+  captureWardrobeOrigin,
+  crownBeat,
+  develop,
+  flip,
+  fly,
+  flyAura,
+  flyToHanger,
+  forecast,
+  loadGsap,
+  pointerEffects,
+  reduced,
+  touchTilt,
+};

@@ -178,6 +178,30 @@ AUTH_LINES: dict[str, tuple[str, ...]] = {
     ),
 }
 
+# 4-Act C.L.O.S.E.T. tutorial guide lines (pending Higgsfield voice clips until recorded).
+TUTORIAL_LINES: dict[str, tuple[str, ...]] = {
+    "verify_plaque": ("Tap the red plaque, darling. Pick a clash first.",),
+    "verify_rack": ("Hang at least two pieces on my rail. No half-looks.",),
+    "verify_mirror": ("Now the mirror shot. Head to toe, no mystery shoes.",),
+    "verify_submit": ("Hit Run Fit-Check. My laser sees everything.",),
+    "menu_stylist": ("My atelier tools: Dress me, Weather, Audit, Color critic, Diary.",),
+    "menu_atelier": ("Music sets the mood. Tap Voice and just say 'Hey CLOSET'.",),
+    "coins_pill": ("One free Clean Fit coin daily—turns messy uploads into studio pieces.",),
+    "coins_tidy": ("Tap Tidy photo to press this piece into studio perfection.",),
+    "school_exam": ("The chapter exam. Spot the flaw, fix it, and unlock Clash entries.",),
+    "school_practice": ("Missed a detail? Practice drills your weak spots.",),
+    "clash_tags": ("Tag why it won—Color, Fit, Silhouette—for bonus AURA.",),
+    "clash_mirror": ("No duels waiting? Open the mirror and shoot your own fit.",),
+    "clash_invite": ("Waiting on a rival? Tap here to invite a challenger.",),
+    "lb_podium": ("The podium. Every look starts at 1000 Rating and climbs on votes.",),
+    "lb_standing": ("Your standing lives down here. Five matches puts you on the board.",),
+    "profile_cabinet": ("Your Winner's Cabinet. Win a Clash to claim a gilt niche.",),
+    "profile_stats": ("Track your Look Rating, past looks, and 7-day vote history here.",),
+    "profile_edit": ("Edit your name, avatar, or Clash division anytime.",),
+}
+
+PENDING_TUTORIAL_VOICE: frozenset[str] = frozenset(TUTORIAL_LINES)
+
 LINE_MAX = 70  # characters, after {piece} is filled in with a short label
 
 
@@ -248,8 +272,10 @@ def client_payload() -> dict[str, Any]:
         "call": {key: list(bank) for key, bank in CALL_LINES.items()},
         "day": {key: list(bank) for key, bank in DAY_LINES.items()},
         "auth": {key: list(bank) for key, bank in AUTH_LINES.items()},
+        "tutorial": {key: list(bank) for key, bank in TUTORIAL_LINES.items()},
         "pendingVoice": [
-            line for bank in sorted(PENDING_VOICE_BANKS) for line in DAY_LINES[bank]
+            *(line for bank in sorted(PENDING_VOICE_BANKS) for line in DAY_LINES[bank]),
+            *(line for bank in sorted(PENDING_TUTORIAL_VOICE) for line in TUTORIAL_LINES[bank]),
         ],
     }
 

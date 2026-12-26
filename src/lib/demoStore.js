@@ -93,8 +93,11 @@ export function demoStore() {
     game.lobby = { ...game.lobby, [mine]: { ...game.lobby[mine], entered: true, looks: 1, needed: 1 } };
     game.challenges = game.challenges.map((row) => (row.id === mine ? { ...row, entries_close_at: new Date(Date.now() + 2 * 86400000).toISOString() } : row));
   }
-  // ?seed=won: your look just won a duel, so the win celebration plays
-  if (new URLSearchParams(location.search).get('seed') === 'won') game.settledResults = game.settledResults.map((row) => ({ ...row, mine: true, winner: game.name || row.winner }));
+  // ?seed=won: your look just won a duel, so the win celebration plays (and Lesson 1 + settled clash milestones are met)
+  if (new URLSearchParams(location.search).get('seed') === 'won') {
+    game.settledResults = game.settledResults.map((row) => ({ ...row, mine: true, winner: game.name || row.winner }));
+    game.lessonRefs = ['lesson:c1-l1'];
+  }
   // ?seed=enter: first duel judged and a piece added, so the next move is entering this week's challenge
   if (new URLSearchParams(location.search).get('seed') === 'enter') game.votes = ['e0:e1'];
   // ?seed=duel: level 2 with no duel of their own yet, so the clash tutorial is offered
@@ -202,7 +205,18 @@ function withGuide(store) {
     ...(canEnter ? [{ key: 'enter', done: starter[2].done || entered, enter: openNow[0]?.id || null, create: !openNow.length && unlocks.duel }] : []),
   ];
   const current = steps.find((row) => !row.done)?.key || null;
-  const tutorial = { steps, current };
+  const uid = store.userId;
+  const myEntries = (store.entries || []).filter((row) => (uid && row.user_id === uid) || row.isOwn);
+  const byId = new Map((store.challenges || []).map((row) => [row.id, row]));
+  const milestones = {
+    lessonDone: school.lessonsDone >= 1,
+    examReady: (school.units || []).some((u) => u.exam?.unlocked && u.exam?.ready && !u.exam?.passed),
+    wardrobeReady: unlocks.closet && Boolean((store.wardrobe || []).length),
+    clashSettled: myEntries.some((row) => row.challenge_status === 'settled') || (store.settledResults || []).some((row) => row.mine),
+    clashPending: myEntries.some((row) => row.challenge_status !== 'settled' && !byId.get(row.challenge_id)?.live),
+    hasOwnWin: (store.settledResults || []).some((row) => row.mine),
+  };
+  const tutorial = { steps, current, milestones };
   // server/aura/guide.py duel_tutorial(): from the duel level, create a duel, then enter it.
   const made = (store.challenges || []).filter((row) => row.mine);
   const duelSteps = [

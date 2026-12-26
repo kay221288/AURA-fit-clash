@@ -88,3 +88,19 @@ def test_browser_json_is_current():
     assert json.loads(path.read_text(encoding="utf-8")) == stylist.client_payload(), (
         "run: cd server && .venv/bin/python -m aura.stylist > ../src/lib/closetLines.json"
     )
+
+
+def test_tutorial_lines_are_present_and_pending_voice():
+    payload = stylist.client_payload()
+    expected = {
+        "verify_plaque", "verify_rack", "verify_mirror", "verify_submit",
+        "menu_stylist", "menu_atelier", "coins_pill", "coins_tidy",
+        "school_exam", "school_practice", "clash_tags", "clash_mirror",
+        "clash_invite", "lb_podium", "lb_standing",
+        "profile_cabinet", "profile_stats", "profile_edit",
+    }
+    assert set(payload["tutorial"]) == expected
+    assert all(len(bank) >= 1 for bank in payload["tutorial"].values())
+    for bank in payload["tutorial"].values():
+        for line in bank:
+            assert line in payload["pendingVoice"]

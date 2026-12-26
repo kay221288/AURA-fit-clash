@@ -11,7 +11,7 @@ const MODEL = 'onnx-community/ormbg-ONNX';
 const TIMEOUT_MS = 45000;
 const MIN_COVER = 0.02; // a mask covering less than 2% of the photo means the model found no garment
 const SQUARE = 800; // every cut-out is saved as the same square, like a shop's product shot
-const FILL = 0.86; // the garment's longer side fills 86% of the square
+const FILL = 0.92; // the garment's longer side fills 92% of the square
 
 env.allowLocalModels = false; // otherwise it asks our own server for /models/... first
 env.useWasmCache = false; // a blob: URL import would need script-src blob:

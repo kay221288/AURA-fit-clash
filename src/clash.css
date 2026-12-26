@@ -143,22 +143,12 @@ html:has(.battle-page), body:has(.battle-page) { overflow: hidden; height: 100dv
 .big-mirror { container-type: inline-size; position: relative; width: calc(var(--mirror-h) * .62); max-width: 100%; height: var(--mirror-h); }
 /* Easter egg: asked who is the most stylish, the glass ponders (app.js mirrorSecret). */
 .big-mirror.is-pondering .mirror-glass::after { content: ''; position: absolute; inset: 0; z-index: 4; pointer-events: none; border-radius: inherit; background: linear-gradient(115deg, transparent 30%, rgba(255, 244, 226, .55) 46%, rgba(255, 214, 160, .25) 52%, transparent 68%) 0 0 / 300% 100%; animation: mirror-ponder 1.6s ease-in-out infinite; }
-.clash-verify-pill {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px;
-  border-radius: 999px; border: 1.5px solid #d9ad52;
-  background: rgba(110, 19, 32, 0.9); color: #fff5ea;
-  font: 600 12.5px/1 var(--font-ui); letter-spacing: 0.02em;
-  box-shadow: 0 6px 14px rgba(42, 12, 10, .28); cursor: pointer;
-  transition: transform 150ms var(--ease-out), background 150ms ease;
-}
-.clash-verify-pill:hover { background: #8a192a; transform: translateY(-1px); }
 .clash-vote-hint {
   margin: 4px auto 0; text-align: center;
   font: italic 600 13px/1.2 var(--font-display); color: rgba(66, 28, 18, 0.78);
   letter-spacing: 0.02em;
 }
 @media (max-width: 920px) {
-  .clash-verify-pill { padding: 0 11px; font-size: 12px; }
   .clash-vote-hint { margin-top: 8px; font-size: 13px; }
 }
 @keyframes mirror-ponder { from { background-position: 100% 0; } to { background-position: -100% 0; } }
@@ -169,6 +159,8 @@ html:has(.battle-page), body:has(.battle-page) { overflow: hidden; height: 100dv
 .mirror-glass video { transform: scaleX(-1); } /* a mirror shows you flipped; the saved shot is flipped the same way (liveMirror.js) */
 .mirror-count { position: absolute; z-index: 6; inset: 0; display: grid; place-items: center; font: italic 600 40cqw/1 var(--font-display); color: var(--bone); text-shadow: 0 4px 18px rgba(0, 0, 0, .6); pointer-events: none; }
 .mirror-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
+.mirror-cap-btn { position: relative; overflow: hidden; cursor: pointer; }
+.mirror-cap-btn input[type="file"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .mirror-off { flex-basis: 100%; margin: 0; text-align: center; font: italic 600 15px var(--font-display); }
 .battle-page .arena-scene.is-mirror .scene-copy { order: 0; grid-column: auto; padding: 0; text-align: center; }
 .battle-page .arena-scene.is-mirror .scene-copy h2 { color: var(--leather); font-style: italic; }
@@ -212,7 +204,7 @@ html:has(.battle-page), body:has(.battle-page) { overflow: hidden; height: 100dv
   .battle-page .arena-scene.is-mirror .clash-open { grid-area: 1 / 3; align-self: start; justify-self: start; margin-top: calc(var(--mirror-h) * .26); }
 }
 
-/* compact upper-left Clash hub button (Leaderboard + Outfit builder), just right of the sidebar */
+/* compact upper-left Clash Leaderboard medallion, just right of the sidebar */
 .clash-hub-wrap { position: fixed; z-index: 35; top: 12px; left: calc(var(--sidebar-width) + 24px); display: flex; flex-direction: row; align-items: center; gap: 8px; }
 .clash-hub-btn {
   width: 52px; height: 52px; padding: 0; border-radius: 50%; cursor: pointer;
@@ -225,21 +217,6 @@ html:has(.battle-page), body:has(.battle-page) { overflow: hidden; height: 100dv
 }
 .clash-hub-btn:hover { transform: translateY(-1px) scale(1.04); filter: brightness(1.08); }
 .clash-hub-btn:active { transform: scale(.96); }
-.clash-hub-btn[aria-expanded="true"] { box-shadow: 0 0 0 3px var(--gold-light), 0 0 0 5px var(--leather); }
-.clash-hub-menu {
-  margin-top: 8px; min-width: 174px; padding: 6px; border-radius: 14px;
-  border: 1px solid var(--gold-light, #d8b56c); background: var(--card, #f8ede7);
-  box-shadow: 0 14px 28px rgba(32, 10, 8, .35);
-  display: flex; flex-direction: column; gap: 2px;
-}
-.clash-hub-menu[hidden] { display: none; }
-.clash-hub-item {
-  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 8px 12px;
-  border: 0; border-radius: 10px; background: transparent; color: var(--wall-ink, #2b1815);
-  font: 600 13px/1.2 var(--font-ui); text-align: left; cursor: pointer;
-}
-.clash-hub-item:hover, .clash-hub-item:focus-visible { background: rgba(127, 34, 56, .1); color: var(--crimson); }
-.clash-hub-item .icon { color: var(--crimson); flex: none; }
 @media (max-width: 920px) {
   .clash-hub-wrap { top: calc(env(safe-area-inset-top) + 22px); left: 12px; }
   .clash-hub-btn { width: 48px; height: 48px; }
