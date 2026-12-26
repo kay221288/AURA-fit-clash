@@ -26,38 +26,6 @@ button.name-rating-inline:hover { background: rgba(255, 255, 255, .14); }
 .name-edit:hover { background: rgba(255, 255, 255, .12); }
 .name-board :focus-visible { outline: 2px solid var(--gold-light); outline-offset: 3px; }
 
-/* A wide swing tag that turns over. The hanger belongs to the card and stays still; .flip turns, and both
-   faces share one grid cell, so they are always the same height. */
-.stat-card { container-type: inline-size; position: relative; display: grid; color: var(--wall-ink); text-align: center; perspective: 900px; }
-.stat-card::before { content: ''; position: absolute; z-index: 3; left: 50%; top: calc(1.83cqw - 61px); width: 24px; aspect-ratio: 64 / 169; translate: -50% 0; background: url(/room/tag-ring.webp) center / contain no-repeat; pointer-events: none; }
-.flip { display: grid; transform-style: preserve-3d; transition: transform 600ms var(--ease-expo); }
-.stat-card.is-flipped .flip { transform: rotateY(180deg); }
-/* the body is nine-sliced so its corners keep their shape; the eyelet tab sits on top at its own proportion */
-.face { grid-area: 1 / 1; position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; min-height: 52.4cqw; padding: max(20px, 7cqw) 14px 16px; border-style: solid; border-width: 0; border-image: url(/room/tag-wide-body.webp) 70 fill / 8.75cqw stretch; backface-visibility: hidden; -webkit-backface-visibility: hidden; filter: drop-shadow(0 11px 10px rgba(96, 38, 14, .24)); }
-.face::before { content: ''; position: absolute; z-index: -1; left: 35cqw; top: -8.33cqw; width: 30cqw; aspect-ratio: 240 / 133; background: url(/room/tag-wide-tab.webp) center / 100% 100% no-repeat; }
-.face-back { justify-content: center; transform: rotateY(180deg); }
-.stat-card .card-hit { z-index: 1; border-radius: 8cqw; }
-.stat-card .card-hit:focus-visible { outline: 3px solid var(--leather); outline-offset: 2px; }
-.stat-card h2 { margin: 0; font: italic 700 22px var(--font-display); }
-.stat-card p { margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.stat-card .face-text { font-size: 13px; line-height: 1.45; color: var(--wall-ink); text-wrap: pretty; }
-.face > .button { position: relative; z-index: 2; margin-top: auto; min-height: 44px; }
-.stat-big { font: 700 44px/1 var(--font-display); font-variant-numeric: lining-nums; }
-.stat-big small { font-size: 18px; }
-.stat-chip { display: inline-flex; align-items: center; gap: 5px; padding: 5px 12px; border: 1px solid #b8764e; border-radius: var(--r-pill); font-size: 12px; font-weight: 700; color: var(--leather); }
-.stat-card .meter-track { width: 100%; height: 10px; border-radius: var(--r-pill); background: rgba(143, 76, 38, .2); overflow: hidden; }
-.stat-card .meter-track i { display: block; height: 100%; border-radius: inherit; background: var(--leather); }
-.stat-card .week { gap: 4px; }
-.stat-card .week li { letter-spacing: 0; font-size: 10px; }
-.stat-card .sew { width: 28px; height: 28px; }
-@media (prefers-reduced-motion: reduce) {
-  .flip, .stat-card.is-flipped .flip { transform: none; transition: none; transform-style: flat; }
-  .face { transition: opacity 200ms ease; backface-visibility: visible; -webkit-backface-visibility: visible; }
-  .face-back { transform: none; opacity: 0; }
-  .stat-card.is-flipped .face-front { opacity: 0; }
-  .stat-card.is-flipped .face-back { opacity: 1; }
-}
-
 /* Style Diary modal: the illustrated open hardcover book itself is the dialog */
 .diary-modal { position: relative; width: min(880px, 94vw); max-height: 94dvh; overflow-y: auto; padding: 14px 14px 0; background: none; border: 0; box-shadow: none; }
 .diary-modal > .modal-close { position: absolute; z-index: 5; top: 4px; right: 4px; width: 44px; height: 44px; border-radius: 50%; background: var(--card); color: var(--leather); border: 1.5px solid #d9ad52; box-shadow: 0 6px 14px rgba(30, 8, 8, .35); }
@@ -205,21 +173,7 @@ button.name-rating-inline:hover { background: rgba(255, 255, 255, .14); }
   .app-shell .content-wrap > .profile-page { padding-top: 56px; }
   .name-board { padding-block: 16px; }
   .name-avatar { width: 76px; height: 76px; }
-  .me-rail { margin-top: 12px; }
-  .me-rail .face { gap: 8px; padding-bottom: 12px; }
 }
-
-/* The rating tag: a small swing tag hung on the name board, left of Edit profile. It still turns over. */
-.name-rating { flex: none; width: 92px; align-self: center; }
-.name-rating .stat-card::before { content: none; }
-.name-rating .face { gap: 3px; min-height: 84px; padding: 16px 5px 7px; }
-.name-rating .face::before { content: none; }
-.name-rating h2 { font-size: 11px; line-height: 1.1; }
-.name-rating .stat-big { font-size: 22px; }
-.name-rating .stat-chip { padding: 2px 5px; font-size: 9px; line-height: 1.2; }
-.name-rating .face-text { font-size: 9.5px; line-height: 1.3; }
-.name-rating .face > .button { min-height: 28px; padding: 2px 8px; font-size: 10px; }
-.name-rating .card-hit { border-radius: 12px; }
 
 /* The Winner's Cabinet: the brass case with four arched niches. Each win hangs in a niche; its brass plate sits below. */
 .win-cabinet { margin-top: 30px; }

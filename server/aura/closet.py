@@ -231,22 +231,6 @@ MENU_COPY: dict[str, tuple[str, str]] = {
         "music_off.mp3",
         "Silence in the atelier? Very minimalist. Very tortured genius. Bring me better tracks soon, darling.",
     ),
-    "dark_mode_on": (
-        "dark_mode_on.mp3",
-        "Dimming the lights? Oh, dramatic. After-hours couture—now the silhouettes really whisper.",
-    ),
-    "dark_mode_off": (
-        "dark_mode_off.mp3",
-        "Back to full gallery lighting, darling. Nowhere to hide a bad seam now.",
-    ),
-    "dark_already_on": (
-        "dark_already_on.mp3",
-        "Already in dark mode, darling.",
-    ),
-    "dark_already_off": (
-        "dark_already_off.mp3",
-        "Already in full gallery light, darling.",
-    ),
     "voice_wake": (
         "voice_wake.mp3",
         "You rang? What's the fashion emergency?",
@@ -257,7 +241,7 @@ MENU_COPY: dict[str, tuple[str, str]] = {
     ),
     "voice_unknown": (
         "voice_unknown.mp3",
-        "Speak clearly, darling—ask me for weather, an outfit, music, or dark mode.",
+        "Speak clearly, darling—ask me for weather, an outfit, or music.",
     ),
     "nav_wardrobe": (
         "nav_wardrobe.mp3",
@@ -351,10 +335,6 @@ def parse_voice_command(transcript: str) -> dict[str, Any]:
 
     if any(word in text for word in ("bye", "go away", "dismiss", "leave", "shoo", "close closet", "shut up")):
         return {"intent": "dismiss"}
-    if any(phrase in text for phrase in ("dark mode", "lights off", "dim the lights", "night mode")):
-        return {"intent": "dark", "value": True}
-    if any(phrase in text for phrase in ("light mode", "lights on", "day mode", "bright mode")):
-        return {"intent": "dark", "value": False}
     if any(word in text for word in ("music", "song", "track", "playlist", "soundtrack", "beat", "audio")):
         padded_m = f" {text} "
         if any(f" {w} " in padded_m for w in ("stop", "close", "shut", "pause", "off", "mute", "quiet", "silence", "kill", "end")):

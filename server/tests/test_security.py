@@ -31,9 +31,9 @@ def test_security_headers_on_every_response(client):
     assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
     # Home's weather card asks for the player's location, so the site itself may use it.
     assert "geolocation=(self)" in response.headers["permissions-policy"]
-    # The Clash tab's live mirror shows the player's own camera; no sound is ever asked for.
+    # The Clash tab's live mirror uses the camera, and C.L.O.S.E.T. voice commands use the microphone.
     assert "camera=(self)" in response.headers["permissions-policy"]
-    assert "microphone=()" in response.headers["permissions-policy"]
+    assert "microphone=(self)" in response.headers["permissions-policy"]
     assert "strict-transport-security" not in response.headers
 
 
@@ -45,6 +45,7 @@ def test_hsts_behind_an_https_proxy(client):
 def test_csp_allows_supabase_fonts_and_the_cutout_model_only():
     csp = content_security_policy("https://abc.supabase.co")
     assert "connect-src 'self' https://abc.supabase.co wss://abc.supabase.co https://huggingface.co https://*.hf.co https://api.open-meteo.com;" in csp
+    assert "media-src 'self' blob:;" in csp
     # WebAssembly may compile, but no eval, inline or blob: scripts
     assert "script-src 'self' 'wasm-unsafe-eval';" in csp
     assert "https://fonts.gstatic.com" in csp
@@ -96,6 +97,7 @@ def test_bucket_for_routes():
     assert bucket_for("POST", "/api/items") == "upload"
     assert bucket_for("POST", "/api/items/cutout") == "cutout"
     assert bucket_for("GET", "/api/weather") == "weather"
+    assert bucket_for("GET", "/api/closet/tts") == "tts"
     assert bucket_for("DELETE", "/api/items/x") == "write"
     assert bucket_for("POST", "/assets/x.js") is None
 

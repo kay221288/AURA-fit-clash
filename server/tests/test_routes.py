@@ -1315,3 +1315,11 @@ def test_app_routes_still_get_index(built, client):
 def test_about_ignores_unknown_forwarded_proto(client):
     response = client.get("/about", headers={"x-forwarded-proto": "javascript", "host": "aura.example"})
     assert "javascript://" not in response.text and "http://aura.example/about" in response.text
+
+
+def test_empty_uuids_rejected_on_vote_and_critique(client, supabase):
+    vote_rpc = supabase.post(f"{REST}/rpc/aura_cast_vote").mock(return_value=httpx.Response(200, json={}))
+    critique_rpc = supabase.post(f"{REST}/rpc/aura_add_vote_critique").mock(return_value=httpx.Response(200, json={}))
+    assert client.post("/api/votes", headers=AUTH, json={"left": "", "right": ITEM_ID, "winner": ITEM_ID}).status_code == 422
+    assert client.post("/api/critiques", headers=AUTH, json={"vote_id": "", "tags": ["color"]}).status_code == 422
+    assert vote_rpc.call_count == 0 and critique_rpc.call_count == 0

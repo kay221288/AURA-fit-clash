@@ -199,6 +199,7 @@ def test_the_picture_order_is_per_player_and_stable(client, supabase):
         ({"skill_level": None}, []),
         ({"skill_level": 4, "placement_taken_at": "2026-11-25T00:00:00Z", "placement_passed": False}, []),
         ({"skill_level": 4}, [{"ref": "lesson:c1-l1"}]),
+        ({"skill_level": 4}, [{"ref": "exam:c1"}]),
         ({"skill_level": 4}, [{"ref": "exam:c1-exam"}]),
     ],
 )
@@ -260,6 +261,7 @@ def test_placement_state_rules():
     done = [{"ref": "lesson:c1-l1"}]
     assert onboarding.placement_state({"skill_level": rules.PLACEMENT_MIN_SKILL}, [])["eligible"] is True
     assert onboarding.placement_state({"skill_level": 3}, ["lesson:c1-l2"])["eligible"] is False
+    assert onboarding.placement_state({"skill_level": 4}, ["exam:c1"])["eligible"] is False
     assert onboarding.placement_state({"skill_level": 3}, ["starter:vote", "lesson:c2-l1"])["eligible"] is True
     assert onboarding.placement_state(None, [])["eligible"] is False
     assert done  # keep the fixture shape documented

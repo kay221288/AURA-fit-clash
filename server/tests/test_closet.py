@@ -124,8 +124,10 @@ def test_weather_stylist_classification_and_matching():
     assert no_general["audio"].endswith("weather_missing_general.mp3") and "Groundbreaking" in no_general["line"]
 
 
-def test_menu_reactions_cover_music_and_dark_mode():
+def test_menu_reactions_cover_menu_clips():
     menu_dir = ROOT / "public" / "audio" / "closet" / "menu"
+    for removed in ("dark_mode_on", "dark_mode_off", "dark_already_on", "dark_already_off"):
+        assert removed not in closet.MENU_COPY
     for kind, (clip, _) in closet.MENU_COPY.items():
         out = closet.menu_reaction(kind)
         assert out["line"] and out["audio"] == f"/audio/closet/menu/{clip}"
@@ -147,7 +149,8 @@ def test_parse_voice_command_handles_natural_phrasing_and_color():
     coat = closet.parse_voice_command("hey closet find me a black jacket")
     assert coat == {"intent": "dress", "color": "black", "category": "outerwear"}
     assert closet.parse_voice_command("hey closet is it raining outside")["intent"] == "weather"
-    assert closet.parse_voice_command("hey closet dim the lights") == {"intent": "dark", "value": True}
+    assert closet.parse_voice_command("hey closet dim the lights")["intent"] == "unknown"
+    assert closet.parse_voice_command("hey closet dark mode")["intent"] == "unknown"
     assert closet.parse_voice_command("hey closet switch the song") == {"intent": "music"}
     assert closet.parse_voice_command("hey closet stop music") == {"intent": "music", "action": "stop"}
     assert closet.parse_voice_command("hey closest turn off the music") == {"intent": "music", "action": "stop"}
@@ -232,3 +235,33 @@ async def test_tts_falls_back_gracefully_when_empty_or_unavailable(monkeypatch):
         return real_import(name, *a, **kw)
     monkeypatch.setattr(builtins, "__import__", no_edge)
     assert await tts.synthesize_speech("Fresh unique line for test 999") is None
+
+
+async def test_tts_disk_hit_bounds_mem_cache_and_stream_times_out(tmp_path, monkeypatch):
+    import asyncio
+    import sys
+    import types
+    from aura import tts
+
+    monkeypatch.setattr(tts, "_CACHE_DIR", tmp_path)
+    monkeypatch.setattr(tts, "_MEM_MAX", 2)
+    tts._MEM_CACHE.clear()
+
+    for idx in range(3):
+        line = f"Cached line {idx}"
+        (tmp_path / f"{tts._cache_key(line)}.mp3").write_bytes(f"mp3-{idx}".encode())
+        assert await tts.synthesize_speech(line) == f"mp3-{idx}".encode()
+    assert len(tts._MEM_CACHE) <= 2
+
+    class HangingCommunicate:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def stream(self):
+            await asyncio.Event().wait()
+            yield {"type": "audio", "data": b"never"}
+
+    fake_edge = types.SimpleNamespace(Communicate=HangingCommunicate)
+    monkeypatch.setitem(sys.modules, "edge_tts", fake_edge)
+    monkeypatch.setattr(tts, "TTS_TIMEOUT_S", 0.05)
+    assert await tts.synthesize_speech("Line that hangs edge tts") is None

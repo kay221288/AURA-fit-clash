@@ -2,13 +2,13 @@ import { Idiomorph } from 'idiomorph';
 import { readLocation, urlFor } from './lib/router.js';
 import { enterDialog, leaveDialog, trapTab } from './lib/a11y.js';
 import { hideVeil, showVeil } from './lib/coachVeil.js';
-import { CLASH_ROUNDS, activeMicroGuide, advanceTutorialAct, coachDialogue, coachDock, coachPlan, completeTutorialAct, currentStep, duelStep, duelTutorialOn, readDuelTutorial, readTutorial, readTutorialActs, saveDuelTutorial, saveTutorial, saveTutorialActs, tutorialOn } from './views/tutorial.js';
+import { CLASH_ROUNDS, HOWTO_TUTORIALS, activeMicroGuide, advanceReplayGuide, advanceTutorialAct, coachDialogue, coachDock, coachPlan, completeTutorialAct, currentStep, duelStep, duelTutorialOn, readDuelTutorial, readTutorial, readTutorialActs, saveDuelTutorial, saveTutorial, saveTutorialActs, startReplayGuide, stopReplayGuide, tutorialOn } from './views/tutorial.js';
 import { animateModalExit, animateRackRemove, animateVerifyEnter, animateVerifyExit, animateVerifyOverlayExit, animateWardrobeLeave, animateWardrobeReturn, captureVerifyOrigin, captureWardrobeOrigin, crownBeat, develop, flip, fly, flyAura, flyToHanger, forecast, pointerEffects, reduced, touchTilt } from './lib/motion.js';
 import { hasSupabaseConfig, supabase } from './lib/supabase.js';
-import { api, apiBlob, apiBlobMeta, loadAuraState, subscribeToAura } from './lib/api.js';
+import { accessToken, api, apiBlob, apiBlobMeta, loadAuraState, subscribeToAura } from './lib/api.js';
 import { demoGrant, demoSplit, demoStore, isDemo } from './lib/demoStore.js';
 import { alreadyHere, arrive, dayAction, sendAway, wearLine } from './lib/closetDay.js';
-import { initTheme, menuAudio, nextMusic, playMenuVoice, prevMusic, speakClosetLine, stopMusic, toggleDarkMode, toggleMusic } from './lib/closetMenu.js';
+import { menuAudio, nextMusic, playMenuVoice, prevMusic, speakClosetLine, stopMusic, toggleMusic } from './lib/closetMenu.js';
 import { lookGreeting } from './lib/closetLooks.js';
 import { VOICE_REPLY, initVoiceCommands, pickStyledLook, showPill, toggleVoiceListening, voiceSupported } from './lib/closetVoiceCmd.js';
 import { loadWardrobeWeather, playWeatherAudio, toggleWeatherMute } from './lib/wardrobeWeather.js';
@@ -54,9 +54,9 @@ import { wardrobePage, wardrobeFloatingCloset } from './views/wardrobe.js';
 import { countdown } from './views/challenges.js';
 import { battlePage, clashHubButton, getMatchup } from './views/battle.js';
 import { leaderboardPage, historyPage } from './views/ranked.js';
-import { profilePage, flipCard, unflipCards } from './views/profile.js';
+import { profilePage } from './views/profile.js';
 import { learnPage } from './views/school.js';
-import { closetCallButton, closetCallPopover, closetCalled, closetForm, closetPicker, closetStage, rackReady } from './views/closet.js';
+import { closetCallButton, closetCallPopover, closetCalled, rackReady } from './views/closet.js';
 import { RACK_MAX, closetBot, demoScan, rackPieces } from './lib/closet.js';
 import { initSchool, loadLessons, schoolAction, schoolInput, schoolKey } from './lib/school.js';
 import { fitReport, renderModal } from './views/modals.js';
@@ -91,9 +91,41 @@ window.addEventListener('lore-landscape-change', syncPortraitLockAria);
 let refreshInFlight = false;
 let realtimeTimer = null;
 
+const SIGNED_REFRESH_MARGIN_S = 300;
+const SIGNED_FALLBACK_MAX_MS = 45 * 60 * 1000;
+const signedSeenAt = new Map();
+function signedUrlExpired(url) {
+  const query = String(url || '').split('?')[1];
+  if (!query) return false;
+  const token = new URLSearchParams(query).get('token');
+  if (!token) return false;
+  const parts = token.split('.');
+  if (parts.length === 3) {
+    try {
+      const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const pad = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+      const { exp } = JSON.parse(atob(pad));
+      if (typeof exp === 'number') return Date.now() / 1000 >= exp - SIGNED_REFRESH_MARGIN_S;
+    } catch { /* fall through to timestamp fallback */ }
+  }
+  const first = signedSeenAt.get(url);
+  if (!first) {
+    if (signedSeenAt.size > 1000) signedSeenAt.clear();
+    signedSeenAt.set(url, Date.now());
+    return false;
+  }
+  return Date.now() - first >= SIGNED_FALLBACK_MAX_MS;
+}
+
 const baseUrl = (url = '') => String(url || '').split('?')[0];
-const reuseUrl = (nextUrl, prevUrl) =>
-  nextUrl && prevUrl && baseUrl(nextUrl) === baseUrl(prevUrl) ? prevUrl : nextUrl;
+const reuseUrl = (nextUrl, prevUrl) => {
+  if (nextUrl && prevUrl && baseUrl(nextUrl) === baseUrl(prevUrl) && !signedUrlExpired(prevUrl)) return prevUrl;
+  if (nextUrl && nextUrl.includes('?token=')) {
+    if (signedSeenAt.size > 1000) signedSeenAt.clear();
+    signedSeenAt.set(nextUrl, Date.now());
+  }
+  return nextUrl;
+};
 
 function stabilizeImages(nextData, prevStore) {
   if (!prevStore || prevStore.userId !== nextData.userId) return nextData;
@@ -285,10 +317,12 @@ async function boot() {
   }
   if (!hasSupabaseConfig) { renderAuth(); return; }
   const { data: { session } } = await supabase.auth.getSession();
+  S.session = session || null;
   S.user = session?.user || null;
   S.oathSigned = hasSignedOath(S.user);
   supabase.auth.onAuthStateChange((event, nextSession) => {
     const hadUser = Boolean(S.user);
+    S.session = nextSession || null;
     S.user = nextSession?.user || null;
     S.oathSigned = hasSignedOath(S.user);
     // Back from a reset email: signed in by the link, so ask for the new password once the app is up.
@@ -309,7 +343,7 @@ async function boot() {
 // forget it on this device and show the sign-in page instead of a dead end.
 async function sessionLost(error) {
   if (error?.status !== 401 || isDemo || !supabase) return false;
-  S.user = null; S.store = null; S.modal = ''; S.opener = null; shownModal = ''; S.authStage = 'form';
+  S.session = null; S.user = null; S.store = null; S.modal = ''; S.opener = null; shownModal = ''; S.authStage = 'form';
   await supabase.auth.signOut({ scope: 'local' }).catch(() => { });
   renderAuth();
   return true;
@@ -649,7 +683,7 @@ function coachAfterRender() {
     const target = micro.point ? root.querySelector(micro.point) : null;
     if (target) {
       const options = micro.nextLabel
-        ? { nextLabel: micro.nextLabel, onNext: () => { advanceTutorialAct(micro.act, micro.totalBeats); render(); } }
+        ? { nextLabel: micro.nextLabel, onNext: () => { if (micro.replay) advanceReplayGuide(micro.totalBeats); else advanceTutorialAct(micro.act, micro.totalBeats); render(); } }
         : {};
       showVeil(target, micro.line, options);
       root.querySelectorAll('[data-js-coach]').forEach((node) => { if (node !== target) delete node.dataset.jsCoach; });
@@ -1163,16 +1197,6 @@ root.addEventListener('input', (event) => {
   if (id === 'wardrobe-sort') { const pick = () => { S.wardrobeSort = value; render(); }; flip(() => root, '.wardrobe-card', pick); }
 });
 
-// Auth tabs follow the ARIA tabs pattern: arrow keys move between them.
-root.addEventListener('keydown', (event) => {
-  const tab = event.target.closest?.('[role="tab"]');
-  if (!tab || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
-  event.preventDefault();
-  S.authMode = S.authMode === 'login' ? 'signup' : 'login';
-  renderAuth();
-  root.querySelector(`#tab-${S.authMode}`)?.focus();
-});
-
 async function actionClick(event, node) {
   const action = node.dataset.action;
   const id = node.dataset.id;
@@ -1228,7 +1252,6 @@ async function actionClick(event, node) {
     return;
   }
   if (calibrationAction(action, id)) return; // the first-run quiz and placement check (src/views/calibration.js)
-  if (action === 'flip-card') { flipCard(node.closest('.stat-card')); return; }
   if (action === 'self-check') { // Then vs Now: tags kept in this browser only
     const key = `aura-selfcheck:${id}`; const tag = node.dataset.tag;
     let tags = []; try { tags = JSON.parse(localStorage.getItem(key) || '[]'); } catch { /* bad JSON */ }
@@ -1308,20 +1331,19 @@ async function actionClick(event, node) {
   }
   else if (action === 'closet-menu-diary') {
     S.closetMenuOpen = false;
+    S.diaryGuidePending = false;
+    if (tutorialOn() && !S.tutorial.diary) saveTutorial({ ...S.tutorial, diary: true });
     S.modal = 'style-diary';
     render();
+  }
+  else if (action === 'closet-menu-streak') {
+    S.closetMenuOpen = false;
+    if (S.replayGuide?.key === 'streak') { stopReplayGuide(); completeTutorialAct('streak'); }
+    openSheet('daily-fit', node);
   }
   else if (action === 'closet-menu-music') {
     S.closetMenuOpen = false;
     const reply = toggleMusic();
-    S.closetDay = null;
-    S.closetGreet = { line: reply.line, face: reply.face };
-    if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; }
-    render();
-  }
-  else if (action === 'closet-menu-dark') {
-    S.closetMenuOpen = false;
-    const reply = toggleDarkMode();
     S.closetDay = null;
     S.closetGreet = { line: reply.line, face: reply.face };
     if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; }
@@ -1345,19 +1367,35 @@ async function actionClick(event, node) {
   else if (action === 'weather-audio-play') {
     if (node.dataset.audio) {
       playWeatherAudio(node.dataset.audio, render);
-    } else if (node.dataset.line && !isDemo && S.session?.access_token) {
-      speakClosetLine(node.dataset.line, null, S.session.access_token);
+    } else if (node.dataset.line && !isDemo && S.user) {
+      sayWithVoice(node.dataset.line);
     }
   }
   else if (action === 'weather-audio-mute') toggleWeatherMute(node.dataset.audio, render);
   else if (action === 'weather-refresh') loadWardrobeWeather(render, { force: true });
   else if (action === 'profile') go('Profile');
   else if (action === 'tutorial-start') {
-    saveTutorial({ mode: 'on', skip: [], clash: 0, closet: false, star: false });
+    stopReplayGuide();
+    S.diaryGuidePending = false;
+    saveTutorial({ mode: 'on', skip: [], clash: 0, closet: false, star: false, diary: false });
     saveTutorialActs({ done: [], beat: {} });
     const step = currentStep(); S.modal = '';
     if (location.search) history.replaceState(null, '', urlFor(S.view)); // a sheet opened from How to play
     if (step?.view) go(step.view); else render();
+  }
+  else if (action === 'tutorial-replay') {
+    const topic = HOWTO_TUTORIALS.find((t) => t.key === id);
+    if (!topic) return;
+    if (topic.need === 'closet' && !closetOpen()) { toast('Finish 1 lesson (Level 1) to unlock this guide.'); return; }
+    if (topic.need === 'enter' && !enterOpen()) { toast(COPY.entryLock); return; }
+    S.modal = '';
+    S.closetMenuOpen = false;
+    if (location.search) history.replaceState(null, '', urlFor(S.view));
+    startReplayGuide(topic.key);
+    if (topic.key === 'menu') { S.closetMenuOpen = true; render(); }
+    else if (topic.key === 'verify') { S.verifyPickOpen = false; S.verifyWardrobeOpen = false; openSheet('enter-challenge', node, ''); }
+    else if (topic.view && S.view !== topic.view) go(topic.view);
+    else render();
   }
   else if (action === 'tutorial-chip') {
     const box = root.querySelector('#tutorial-comment');
@@ -1399,7 +1437,11 @@ async function actionClick(event, node) {
     }
   }
   else if (action === 'verify-select-clash') {
-    animateVerifyOverlayExit(root, 'picker').then(() => { S.challengeId = id; S.rackFor = id; S.verifyPickOpen = false; render(); });
+    animateVerifyOverlayExit(root, 'picker').then(() => {
+      S.challengeId = id; S.sheetId = id; S.rackFor = id; S.verifyPickOpen = false;
+      if (S.sheetPushed && history.state?.sheet) history.replaceState(history.state, '', urlFor(S.view, 'enter-challenge', id));
+      render();
+    });
   }
   else if (action === 'verify-close') { S.verifyPickOpen = false; S.verifyWardrobeOpen = false; closeSheet(); }
   else if (action === 'verify-search-toggle') {
@@ -1444,6 +1486,7 @@ function leaveTo(view) {
 
 // After a sheet's form succeeds: drop its URL entry without waiting for popstate.
 function dismissSheet() {
+  if ((S.modal === 'style-diary' && S.replayGuide?.key === 'diary') || (S.modal === 'enter-challenge' && S.replayGuide?.key === 'verify')) stopReplayGuide();
   S.modal = '';
   if (S.sheetPushed && history.state?.sheet) { S.dismissing = true; history.back(); }
   else if (location.search) history.replaceState(null, '', urlFor(S.view));
@@ -1824,13 +1867,18 @@ async function postMirror(event) {
     const streak = kept ? before : before + 1; const reward = 5 * Math.min(Math.max(streak, 1), 7);
     let store = { ...S.store, mirrors: [photo, ...(S.store.mirrors || [])], mirrorToday: true, streak, weekActivity: kept ? S.store.weekActivity : [...(S.store.weekActivity || []), photo] };
     if (!kept) { store = demoGrant(store, 'streak', reward, `streak:${date}`); store.today = { ...store.today, streakPaid: true, streakReward: reward }; }
-    S.store = store; if (!picked) clearShot(); dismissSheet(); render(); if (!kept) rewardToast(`+${reward} AURA · Day ${streak}`);
+    S.store = store; if (!picked) clearShot();
+    if (tutorialOn() && !S.tutorial.star) saveTutorial({ ...S.tutorial, star: true });
+    if (!(S.tutorialActs?.done || []).includes('diary')) S.diaryGuidePending = true;
+    dismissSheet(); render(); if (!kept) rewardToast(`+${reward} AURA · Day ${streak}`);
     return;
   }
   await submitting(formNode, async () => {
     const form = new FormData(); form.set('photo', file, file.name || 'mirror.jpg');
     const made = await api('/mirror', { method: 'POST', form });
     if (!picked) clearShot();
+    if (tutorialOn() && !S.tutorial.star) saveTutorial({ ...S.tutorial, star: true });
+    if (!(S.tutorialActs?.done || []).includes('diary')) S.diaryGuidePending = true;
     dismissSheet(); await refresh();
     if (!kept) rewardToast(`Day ${Number(made?.streak) || before + 1}`);
   });
@@ -2117,7 +2165,6 @@ window.addEventListener('keydown', (event) => {
   if (S.modal) closeSheet();
   else if (S.closetMenuOpen || S.clashHubOpen) { S.closetMenuOpen = false; S.clashHubOpen = false; render(); }
   else if (S.closetCalled) dismissCloset();
-  else unflipCards();
 });
 document.addEventListener('click', (event) => {
   if (S.closetMenuOpen && !event.target.closest?.('.closet-call-wrap, .closet-popover-host')) { S.closetMenuOpen = false; render(); }
@@ -2178,7 +2225,7 @@ initCalibration({
 });
 
 function sayWithVoice(line, fallbackAudio = null) {
-  speakClosetLine(line, fallbackAudio, isDemo ? null : S.session?.access_token);
+  speakClosetLine(line, fallbackAudio, isDemo || !S.user ? null : () => accessToken());
 }
 
 function demoAudit(wardrobe) {
@@ -2192,8 +2239,8 @@ function demoAudit(wardrobe) {
 
 async function runAuditAction() {
   let res;
-  if (!isDemo && S.session?.access_token) {
-    try { res = await api('/api/closet/audit'); } catch { res = demoAudit(S.store?.wardrobe); }
+  if (!isDemo && S.user) {
+    try { res = await api('/closet/audit'); } catch { res = demoAudit(S.store?.wardrobe); }
   } else {
     res = demoAudit(S.store?.wardrobe);
   }
@@ -2230,8 +2277,8 @@ async function runCriticCheck() {
   if (ids.length < 2) return;
   const wardrobe = S.store?.wardrobe || [];
   let res;
-  if (!isDemo && S.session?.access_token) {
-    try { res = await api('/api/closet/critic', { method: 'POST', body: { item_ids: ids } }); } catch { res = null; }
+  if (!isDemo && S.user) {
+    try { res = await api('/closet/critic', { method: 'POST', json: { item_ids: ids } }); } catch { res = null; }
   }
   if (!res) {
     const selected = ids.map((id) => wardrobe.find((w) => w.id === id)).filter(Boolean);
@@ -2248,8 +2295,8 @@ async function runCriticCheck() {
 async function runHistoryAction(mode = 'auto') {
   const wardrobe = S.store?.wardrobe || [];
   let res;
-  if (!isDemo && S.session?.access_token) {
-    try { res = await api(`/api/closet/history?mode=${encodeURIComponent(mode)}`); } catch { res = null; }
+  if (!isDemo && S.user) {
+    try { res = await api(`/closet/history?mode=${encodeURIComponent(mode)}`); } catch { res = null; }
   }
   if (!res) {
     const hero = wardrobe[wardrobe.length - 1];
@@ -2346,24 +2393,15 @@ async function runVoiceCommand(cmd) {
     else render();
     return;
   }
-  if (cmd.intent === 'dark') {
-    const already = cmd.value === S.darkMode;
-    const reply = already ? { line: S.darkMode ? 'Already in dark mode, darling.' : 'Already in full gallery light, darling.', face: 'idle' } : toggleDarkMode();
-    if (already) playMenuVoice(menuAudio(S.darkMode ? 'dark_already_on' : 'dark_already_off'));
-    S.closetDay = null; S.closetGreet = { line: reply.line, face: reply.face };
-    if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; }
-    render();
-    return;
-  }
   if (cmd.intent === 'dress') {
     if (cmd.mood || cmd.color || cmd.category) {
       let picked;
-      if (!isDemo && S.session?.access_token) {
+      if (!isDemo && S.user) {
         const qs = new URLSearchParams();
         if (cmd.mood) qs.set('mood', cmd.mood);
         if (cmd.color) qs.set('color', cmd.color);
         if (cmd.category) qs.set('category', cmd.category);
-        try { picked = await api(`/api/closet/style?${qs.toString()}`); } catch { picked = null; }
+        try { picked = await api(`/closet/style?${qs.toString()}`); } catch { picked = null; }
       }
       if (!picked) picked = pickStyledLook(S.store?.wardrobe, cmd);
       S.closetDay = { turn: 0, itemIds: picked.itemIds, line: picked.line, reason: picked.ok ? 'voice' : 'weather_missing' };
@@ -2384,7 +2422,6 @@ async function runVoiceCommand(cmd) {
   render();
 }
 
-initTheme();
 initSfx();
 initVoiceCommands(runVoiceCommand, render);
 boot().catch((error) => { root.innerHTML = `<div class="auth-loading"><span class="loading-mark">AURA</span><span>${e(error.message || 'Could not open AURA.')}</span></div>`; });

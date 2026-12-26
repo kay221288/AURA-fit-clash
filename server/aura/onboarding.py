@@ -25,7 +25,7 @@ def skill_of(profile: Mapping[str, Any] | None) -> int:
 
 def started_chapter_one(paid_refs: Iterable[str]) -> bool:
     """Has the player been paid for any Chapter I lesson or exam? Then placement is closed."""
-    return any(isinstance(ref, str) and ref.startswith(C1_PREFIXES) for ref in paid_refs)
+    return any(isinstance(ref, str) and (ref == "exam:c1" or ref.startswith(C1_PREFIXES)) for ref in paid_refs)
 
 
 def calibration(profile: Mapping[str, Any] | None) -> dict[str, Any]:

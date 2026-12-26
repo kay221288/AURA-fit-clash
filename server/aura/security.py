@@ -47,6 +47,7 @@ def content_security_policy(supabase_url: str) -> str:
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
         "font-src 'self' https://fonts.gstatic.com",
         f"img-src 'self' data: blob: {supabase}".rstrip(),
+        "media-src 'self' blob:",
         f"connect-src 'self' {supabase}{realtime} https://huggingface.co https://*.hf.co https://api.open-meteo.com",
         "object-src 'none'",
         "base-uri 'self'",
@@ -94,7 +95,7 @@ class SecurityHeaders:
             (b"x-content-type-options", b"nosniff"),
             (b"x-frame-options", b"DENY"),
             (b"referrer-policy", b"strict-origin-when-cross-origin"),
-            (b"permissions-policy", b"camera=(self), microphone=(), geolocation=(self)"),
+            (b"permissions-policy", b"camera=(self), microphone=(self), geolocation=(self)"),
             (b"content-security-policy", content_security_policy(supabase_url).encode()),
         ]
 
@@ -202,6 +203,8 @@ DEFAULT_RULES: dict[str, RateRule] = {
     "webhook": RateRule(120),
     # GET /api/weather: cached per ~1 km, so this only stops someone sweeping coordinates.
     "weather": RateRule(20),
+    # GET /api/closet/tts: edge-tts external synthesis, cached in memory and /tmp.
+    "tts": RateRule(30),
     "vote": RateRule(90),
     "write": RateRule(40),
     # GET /api/state: the client reloads after each vote and on live updates, so leave room.
@@ -220,6 +223,8 @@ def bucket_for(method: str, path: str) -> str | None:
         return "read"
     if method == "GET" and path == "/api/weather":
         return "weather"
+    if method == "GET" and path == "/api/closet/tts":
+        return "tts"
     if method not in {"POST", "PUT", "PATCH", "DELETE"}:
         return None
     if not path.startswith(("/api/", "/internal/")):

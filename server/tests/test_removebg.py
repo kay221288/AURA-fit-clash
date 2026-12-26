@@ -52,3 +52,9 @@ async def test_rate_limit_and_bad_replies_are_unavailable():
         with pytest.raises(CutoutUnavailable):
             await client.remove(b"jpeg")
         assert client.paused_until == 130.0
+        # Non-numeric HTTP-date Retry-After must fall back to 60s instead of crashing with ValueError.
+        respx.post(API_URL).mock(return_value=httpx.Response(429, headers={"Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT"}))
+        client2 = RemoveBg("k", http, clock=lambda: 200.0)
+        with pytest.raises(CutoutUnavailable):
+            await client2.remove(b"jpeg")
+        assert client2.paused_until == 260.0

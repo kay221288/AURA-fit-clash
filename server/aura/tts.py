@@ -7,6 +7,7 @@ or offline, returns None so the UI falls back silently to text.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 from collections import OrderedDict
@@ -17,13 +18,39 @@ log = logging.getLogger(__name__)
 VOICE = "en-GB-RyanNeural"
 RATE = "+6%"
 MAX_CHARS = 260
+TTS_TIMEOUT_S = 10.0
 _CACHE_DIR = Path("/tmp/aura_tts_cache")
 _MEM_CACHE: OrderedDict[str, bytes] = OrderedDict()
 _MEM_MAX = 80
+_DISK_MAX = 200
 
 
 def _cache_key(text: str) -> str:
     return hashlib.sha256(f"{VOICE}|{RATE}|{text}".encode("utf-8")).hexdigest()[:24]
+
+
+def _remember_mem(key: str, data: bytes) -> None:
+    _MEM_CACHE[key] = data
+    _MEM_CACHE.move_to_end(key)
+    while len(_MEM_CACHE) > _MEM_MAX:
+        _MEM_CACHE.popitem(last=False)
+
+
+def _prune_disk_cache() -> None:
+    try:
+        files = sorted(_CACHE_DIR.glob("*.mp3"), key=lambda p: p.stat().st_mtime)
+        for stale in files[: max(0, len(files) - _DISK_MAX)]:
+            stale.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+async def _collect_audio(communicate) -> bytes:
+    chunks: list[bytes] = []
+    async for chunk in communicate.stream():
+        if chunk.get("type") == "audio" and chunk.get("data"):
+            chunks.append(chunk["data"])
+    return b"".join(chunks)
 
 
 async def synthesize_speech(text: str) -> bytes | None:
@@ -41,7 +68,7 @@ async def synthesize_speech(text: str) -> bytes | None:
     if disk_path.is_file():
         data = disk_path.read_bytes()
         if data:
-            _MEM_CACHE[key] = data
+            _remember_mem(key, data)
             return data
 
     try:
@@ -52,19 +79,14 @@ async def synthesize_speech(text: str) -> bytes | None:
 
     try:
         communicate = edge_tts.Communicate(clean, voice=VOICE, rate=RATE)
-        chunks: list[bytes] = []
-        async for chunk in communicate.stream():
-            if chunk.get("type") == "audio" and chunk.get("data"):
-                chunks.append(chunk["data"])
-        audio = b"".join(chunks)
+        audio = await asyncio.wait_for(_collect_audio(communicate), timeout=TTS_TIMEOUT_S)
         if not audio:
             return None
-        _MEM_CACHE[key] = audio
-        if len(_MEM_CACHE) > _MEM_MAX:
-            _MEM_CACHE.popitem(last=False)
+        _remember_mem(key, audio)
         try:
             _CACHE_DIR.mkdir(parents=True, exist_ok=True)
             disk_path.write_bytes(audio)
+            _prune_disk_cache()
         except OSError:
             pass
         return audio

@@ -48,7 +48,7 @@ export function authGateView() {
       <h1 class="lore-gate-question">Have you heard about The Order of the Golden Eye?</h1>
       <div class="sanctum-gate-actions">
         <button type="button" class="sanctum-gate-btn sanctum-gate-yes" data-action="gate-yes">Yes (Log in)</button>
-        <button type="button" class="sanctum-gate-btn sanctum-gate-no" data-action="gate-no">No (Sign in)</button>
+        <button type="button" class="sanctum-gate-btn sanctum-gate-no" data-action="gate-no">No (Sign up)</button>
       </div>
     </section>
   </main>`;

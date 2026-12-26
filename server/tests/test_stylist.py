@@ -98,6 +98,7 @@ def test_tutorial_lines_are_present_and_pending_voice():
         "school_exam", "school_practice", "clash_tags", "clash_mirror",
         "clash_invite", "lb_podium", "lb_standing",
         "profile_cabinet", "profile_stats", "profile_edit",
+        "diary_call", "diary_btn", "diary_book",
     }
     assert set(payload["tutorial"]) == expected
     assert all(len(bank) >= 1 for bank in payload["tutorial"].values())

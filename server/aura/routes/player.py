@@ -9,7 +9,7 @@ import uuid
 from datetime import datetime, timezone
 
 import httpx
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 
 from ..ai.gemini import CATEGORIES, Gemini, GeminiUnavailable
@@ -164,6 +164,8 @@ async def tidy_existing_item(
         raise HTTPException(422, "This piece has no photo to tidy.")
     if not settings.has_tidy_ai:
         raise HTTPException(503, "Clean Fit AI is not connected yet.")
+    if not settings.has_service_role:
+        raise HTTPException(503, "Coin ledger is not configured on this server yet.")
 
     raw_bytes = await db.download(source_path, player.token)
     prepared = await prepare(raw_bytes, settings)
@@ -180,12 +182,16 @@ async def tidy_existing_item(
         cut = await asyncio.to_thread(strip_studio_background, made)
         result = await prepare(cut, settings)
         uploaded = await store_image(db, result, player.id, "wardrobe", player.token)
-        await db.update(
+        # public.items intentionally has no FOR UPDATE RLS policy for authenticated so players
+        # cannot PATCH arbitrary URLs directly; update via service_role after verifying ownership above.
+        updated = await db.update(
             "items",
-            player.token,
+            settings.service_role_key,
             {"image_url": uploaded, "photo_url": source_path},
             {"id": item_id, "user_id": player.id},
         )
+        if not updated:
+            raise HTTPException(404, "That piece is not in your wardrobe.")
     except TidyImageError as exc:
         await discard_image(db, uploaded, player.token)
         await coins.refund_tidy_coin(db, settings, player.id, ref)
@@ -573,6 +579,7 @@ class EraseBody(BaseModel):
 @router.post("/account/erase")
 async def erase_account(
     body: EraseBody,
+    request: Request,
     player: Player = Depends(current_player),
     db: Supabase = Depends(get_db),
     settings: Settings = Depends(get_settings),
@@ -599,4 +606,7 @@ async def erase_account(
     except SupabaseError as exc:
         log.error("Erase: could not delete account %s: %s", uid, exc.message)
         raise HTTPException(502, "We couldn't erase your account. Try again.") from exc
+    auth_cache = getattr(request.app.state, "auth_cache", None)
+    if auth_cache is not None:
+        auth_cache.delete(player.token)
     return {"erased": True}

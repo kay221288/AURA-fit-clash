@@ -7,7 +7,7 @@ import { coinIcon, coinShopBody, coinState, coinStrip } from './coins.js';
 import { confetti, howToBody } from './guide.js';
 import { duelDoneBody, duelUnlockBody, tutorialDoneBody, tutorialOn, tutorialPair } from './tutorial.js';
 import { COPY, calibrationBody } from './calibration.js';
-import { closetSheetBody, heldShot } from './closet.js';
+import { heldShot } from './closet.js';
 import { styleDiary } from './profile.js';
 import { weatherStylistCard } from './wardrobe.js';
 import { keptToday } from '../lib/seal.js';
@@ -143,12 +143,6 @@ function renderModal() {
     const mine = S.store.gender === 'male' || S.store.gender === 'female' ? S.store.gender : '';
     const divisions = mine ? [[mine, `${mine[0].toUpperCase()}${mine.slice(1)} only`], ['all', 'All genders']] : [['all', 'All genders']];
     return sheet('form-modal', 'new-challenge-title', `<h2 id="new-challenge-title">Create a clash</h2><form class="form-stack" id="new-challenge-form">${duelLocked() ? `<div class="tidy-note">${I('Trophy', 16)}<span><strong>${e(enterOpen() ? COPY.duelLock : COPY.entryLock)}</strong>You can still judge.</span></div>` : ''}<div class="form-row"><label>Theme<input name="theme" type="text" required maxlength="40" placeholder="e.g. Night out, Vintage denim" list="clash-theme-ideas" autocomplete="off"><datalist id="clash-theme-ideas"><option value="Night out"></option><option value="Street style"></option><option value="Everyday"></option><option value="Color story"></option></datalist></label><label>Players<select name="max_players">${Array.from({ length: 9 }, (_, index) => `<option value="${index + 2}">${index + 2}${index ? '' : ' (1v1)'}</option>`).join('')}</select></label></div><fieldset class="length-chips"><legend>Division</legend>${divisions.map(([val, label], index) => `<label><input type="radio" name="gender_scope" value="${val}" ${index === 0 ? 'checked' : ''}><span>${label}</span></label>`).join('')}</fieldset><fieldset class="length-chips"><legend>Clash length</legend>${[[1, '1h'], [6, '6h'], [24, '24h'], [72, '3 days'], [168, '7 days']].map(([hours, label]) => `<label><input type="radio" name="hours" value="${hours}" ${hours === 24 ? 'checked' : ''}><span>${label}</span></label>`).join('')}</fieldset><div class="tidy-note">${I('Trophy', 16)}<span>The clock starts when the duel fills.</span></div><button class="button primary" type="submit" ${duelLocked() ? 'disabled' : ''}>Create duel ${I('Arrow', 16)}</button></form>`);
-  }
-  if (S.modal === 'enter-challenge') {
-    const challenge = S.store.challenges.find((row) => row.id === S.challengeId);
-    if (!challenge) return sheet('detail-sheet', 'entry-title', '<div class="detail-body"><h2 id="entry-title">That challenge has closed.</h2></div>');
-    // C.L.O.S.E.T.: hang wardrobe pieces on the rack, then a mirror selfie unlocks the scan (views/closet.js).
-    return sheet('form-modal entry-modal closet-modal', 'entry-title', closetSheetBody(challenge));
   }
   if (S.modal === 'fit-result') {
     const job = (S.fitJobs || []).find((row) => row.key === S.sheetId);
