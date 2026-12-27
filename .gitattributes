@@ -1,0 +1,3 @@
+# Exclude stylesheets and SQL migrations from GitHub's language bar
+*.css linguist-detectable=false
+supabase/migrations/*.sql linguist-detectable=false
