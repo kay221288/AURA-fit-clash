@@ -618,7 +618,7 @@ async def fetch_raw(db: Supabase, token: str, user_id: str, today: date) -> dict
 async def load_store(db: Supabase, token: str, user: Mapping[str, Any], now: datetime | None = None) -> dict[str, Any]:
     now = now or datetime.now(timezone.utc)
     raw = await fetch_raw(db, token, user["id"], now.date())
-    signed = await db.sign_many(collect_image_paths(raw), token)
+    signed = await db.sign_many(collect_image_paths(raw), token, cache_scope=user["id"])
     return shape_store(
         raw,
         user,

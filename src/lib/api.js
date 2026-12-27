@@ -3,9 +3,20 @@ import { supabase } from './supabase.js';
 // Every data call goes through the Python server (server/aura). The browser
 // keeps Supabase only for sign-in and realtime change notifications.
 
+let cachedSession = null;
+
+export function setSession(session) {
+  cachedSession = session || null;
+}
+
 export async function accessToken() {
+  if (cachedSession?.access_token) {
+    const exp = Number(cachedSession.expires_at || 0);
+    if (!exp || exp - Date.now() / 1000 > 60) return cachedSession.access_token;
+  }
   const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token;
+  cachedSession = data.session || null;
+  const token = cachedSession?.access_token;
   if (!token) throw Object.assign(new Error('Sign in again to continue.'), { status: 401 });
   return token;
 }

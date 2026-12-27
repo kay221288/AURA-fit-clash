@@ -245,7 +245,6 @@ function handleTranscript(transcript) {
 export function initVoiceCommands(onCommand, paint) {
   handlerRef = onCommand;
   paintRef = paint;
-  preloadMenuVoice(VOICE_REPLY.wake.audio, VOICE_REPLY.unknown.audio, VOICE_REPLY.colorMissing.audio);
   if (typeof window !== 'undefined') {
     window.__closetVoiceSimulate = (text) => handleTranscript(text);
   }
@@ -265,6 +264,7 @@ export function stopVoiceListening() {
 
 function startRecognizer(onError, retryMs = 260) {
   if (!S.voiceListening) return false;
+  preloadMenuVoice(VOICE_REPLY.wake.audio, VOICE_REPLY.unknown.audio, VOICE_REPLY.colorMissing.audio);
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const rec = new SR();
   rec.continuous = true;

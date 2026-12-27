@@ -485,6 +485,26 @@ function ensureModel() {
   }).catch((error) => { modelLoading = false; modelFailed = true; console.warn('closet-3d: the model did not load.', error); });
 }
 
+let modelSchedule = 0;
+function scheduleModelLoad() {
+  if (model || modelLoading || modelFailed || webglLost || !wantsModel()) return;
+  if (typeof document !== 'undefined' && document.readyState === 'complete') {
+    if (modelSchedule) return;
+    const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 120));
+    modelSchedule = idle(() => { modelSchedule = 0; ensureModel(); }, { timeout: 600 });
+    return;
+  }
+  if (modelSchedule) return;
+  const kick = () => {
+    if (!modelSchedule) return;
+    clearTimeout(modelSchedule);
+    modelSchedule = 0;
+    requestAnimationFrame(() => ensureModel());
+  };
+  window.addEventListener('load', kick, { once: true });
+  modelSchedule = setTimeout(kick, 1500);
+}
+
 const mounted = new Set();
 const live = new Set();
 const memory = new Map(); // keeps his pose across the app's innerHTML repaints
@@ -497,7 +517,7 @@ export const canCloset3D = () => Boolean(renderer());
 export const modelReady = () => Boolean(model);
 // True while the 3D GLB model is available or still loading, so the guide never flashes a 2D SVG arm.
 export const expectingModel = () => canCloset3D() && wantsModel() && !modelFailed;
-export const preloadCloset3D = () => { if (canCloset3D()) ensureModel(); };
+export const preloadCloset3D = () => { if (canCloset3D()) scheduleModelLoad(); };
 
 function visibleDirectCount() {
   let count = 0;
@@ -529,7 +549,7 @@ class Closet3D extends Base {
 
   connectedCallback() {
     mounted.add(this);
-    ensureModel();
+    scheduleModelLoad();
     if (!renderer()) return;
     this.mount3d();
   }

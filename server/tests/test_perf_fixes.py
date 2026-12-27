@@ -250,3 +250,104 @@ def test_enter_challenge_shares_precomputed_ai_photo(client, supabase, monkeypat
     assert len(for_ai_calls) == 1
     assert seen["verify_ai_photo"] == for_ai_calls[0]
     assert seen["blur_ai_photo"] == for_ai_calls[0]
+
+
+@pytest.mark.anyio
+async def test_signed_url_cache_reuses_isolates_and_invalidates(settings):
+    from aura.supabase import SignedUrlCache
+
+    cache = SignedUrlCache(max_entries=16, margin_seconds=10.0)
+    with respx.mock(assert_all_called=False) as mock:
+        sign_route = mock.post(f"{SUPABASE}/storage/v1/object/sign/aura-media").mock(
+            side_effect=lambda req: httpx.Response(
+                200,
+                json=[
+                    {"path": p, "signedURL": f"/object/sign/aura-media/{p}?tok={req.headers['authorization'][-4:]}"}
+                    for p in json.loads(req.content)["paths"]
+                ],
+            )
+        )
+        del_route = mock.delete(f"{SUPABASE}/storage/v1/object/aura-media").mock(
+            return_value=httpx.Response(200, json=[])
+        )
+        async with httpx.AsyncClient() as http:
+            db = Supabase(settings, http, sign_cache=cache)
+            first = await db.sign_many(["u1/wardrobe/a.jpg", "u1/wardrobe/b.jpg"], "tok-aaa1", cache_scope="u1")
+            assert sign_route.call_count == 1
+            # Second call with same paths hits cache: zero Storage HTTP requests.
+            second = await db.sign_many(["u1/wardrobe/a.jpg", "u1/wardrobe/b.jpg"], "tok-aaa1", cache_scope="u1")
+            assert second == first
+            assert sign_route.call_count == 1
+            # Different user scope never inherits u1's cached signed URL.
+            other = await db.sign_many(["u1/wardrobe/a.jpg"], "tok-bbb2", cache_scope="u2")
+            assert sign_route.call_count == 2
+            assert other["u1/wardrobe/a.jpg"].endswith("bbb2")
+            # Removing a path invalidates it from cache so a later call re-signs.
+            await db.remove(["u1/wardrobe/a.jpg"], "tok-aaa1")
+            assert del_route.call_count == 1
+            await db.sign_many(["u1/wardrobe/a.jpg", "u1/wardrobe/b.jpg"], "tok-aaa1", cache_scope="u1")
+            assert sign_route.call_count == 3
+            last_req = json.loads(sign_route.calls[-1].request.content)
+            assert last_req["paths"] == ["u1/wardrobe/a.jpg"]
+
+
+def test_precompressed_static_assets_and_woff2_not_recompressed(settings, supabase):
+    from fastapi.testclient import TestClient
+    from aura.main import create_app
+    from aura.static_compress import precompress_dir
+
+    dist = settings.static_dir
+    (dist / "assets").mkdir(parents=True)
+    (dist / "fonts").mkdir(parents=True)
+    (dist / "index.html").write_text("<html>AURA</html>")
+    bundle = "console.log('aura');\n" * 200
+    (dist / "assets" / "app.js").write_text(bundle)
+    (dist / "fonts" / "dm-sans.woff2").write_bytes(b"wOF2" + bytes(range(256)) * 10)
+
+    assert precompress_dir(dist) >= 1
+    assert (dist / "assets" / "app.js.gz").is_file()
+    assert not (dist / "fonts" / "dm-sans.woff2.gz").exists()
+
+    app = create_app(settings, start_jobs=False)
+    with TestClient(app) as client:
+        gz_resp = client.get("/assets/app.js", headers={"Accept-Encoding": "gzip"})
+        assert gz_resp.status_code == 200
+        assert gz_resp.headers.get("content-encoding") == "gzip"
+        assert "immutable" in gz_resp.headers["cache-control"]
+        assert gz_resp.text == bundle
+
+        plain_resp = client.get("/assets/app.js", headers={"Accept-Encoding": "identity"})
+        assert plain_resp.status_code == 200
+        assert plain_resp.headers.get("content-encoding") is None
+        assert plain_resp.text == bundle
+
+        # Direct requests to build-generated .gz sidecars are not exposed.
+        assert client.get("/assets/app.js.gz").status_code == 404
+
+        # WOFF2 is recognized as font/woff2 and never re-compressed by GZipMiddleware.
+        font_resp = client.get("/fonts/dm-sans.woff2", headers={"Accept-Encoding": "gzip"})
+        assert font_resp.status_code == 200
+        assert font_resp.headers["content-type"].startswith("font/woff2")
+        assert font_resp.headers.get("content-encoding") is None
+
+
+def test_lessons_endpoint_supports_etag_304_and_cache_control(client, supabase):
+    first = client.get("/api/lessons", headers={**AUTH, "Accept-Encoding": "gzip"})
+    assert first.status_code == 200
+    etag = first.headers.get("etag")
+    assert etag
+    assert "max-age=3600" in first.headers.get("cache-control", "")
+    assert first.headers.get("content-encoding") == "gzip"
+
+    second = client.get("/api/lessons", headers={**AUTH, "If-None-Match": etag})
+    assert second.status_code == 304
+    assert second.content == b""
+
+
+def test_tidy_image_import_does_not_load_cv2_eagerly():
+    import subprocess
+    import sys
+
+    code = "import sys, aura.ai.tidy_image; assert 'cv2' not in sys.modules, 'cv2 imported eagerly'"
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, proc.stderr

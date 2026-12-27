@@ -176,9 +176,14 @@ async def run_tick(db: Supabase, settings: Settings, gemini: Gemini | None, now:
     return TickReport(created, sorted(have), themes_from=source)
 
 
-async def job_loop(app_state) -> None:
+STARTUP_DELAY_S = 30.0  # let the waking user request finish before running startup jobs
+
+
+async def job_loop(app_state, *, startup_delay: float = STARTUP_DELAY_S) -> None:
     """Background loop used by the web server. Never raises."""
     settings: Settings = app_state.settings
+    if startup_delay > 0:
+        await asyncio.sleep(startup_delay)
     while True:
         try:
             report = await run_tick(app_state.db, settings, getattr(app_state, "gemini", None))

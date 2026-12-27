@@ -26,6 +26,7 @@ COPY server/pyproject.toml server/
 COPY server/aura server/aura
 RUN pip install ./server
 COPY --from=web /app/dist ./dist
+RUN python -m aura.static_compress /app/dist
 # Optional FashionCLIP catalog (images + embeddings + ONNX encoder).
 COPY catalog ./catalog
 # AI-generated practice looks for new players.

@@ -7,7 +7,7 @@ const finePointer = () => window.matchMedia('(hover: hover) and (pointer: fine)'
 const coarsePointer = () => window.matchMedia('(hover: none) and (pointer: coarse)').matches;
 const nextFrame = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
 
-// GSAP + Flip load on first use (and at idle), so they never sit in the first paint.
+// GSAP + Flip load on first use (or warmed once signed in), so they never sit in first paint or logged-out views.
 let gsapLoad = null;
 function loadGsap() {
   gsapLoad ||= Promise.all([import('gsap'), import('gsap/Flip')]).then(([{ gsap }, { Flip }]) => {
@@ -16,7 +16,13 @@ function loadGsap() {
   }).catch((error) => { gsapLoad = null; throw error; }); // a failed chunk load can be retried
   return gsapLoad;
 }
-(window.requestIdleCallback || ((work) => setTimeout(work, 1500)))(() => loadGsap().catch(() => {}));
+let gsapWarmed = false;
+function warmGsap() {
+  if (gsapWarmed || reduced()) return;
+  gsapWarmed = true;
+  const schedule = window.requestIdleCallback || ((work) => setTimeout(work, 1800));
+  schedule(() => loadGsap().catch(() => { gsapWarmed = false; }));
+}
 
 // -- develop: a photo's first appearance this session --------------------------------
 
@@ -548,4 +554,5 @@ export {
   pointerEffects,
   reduced,
   touchTilt,
+  warmGsap,
 };

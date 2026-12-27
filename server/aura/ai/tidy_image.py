@@ -16,7 +16,6 @@ import io
 import logging
 from typing import TYPE_CHECKING, Any
 
-import cv2
 import httpx
 import numpy as np
 from PIL import Image
@@ -323,6 +322,8 @@ def _strip_studio_arr(arr: np.ndarray) -> np.ndarray | Image.Image | None:
     dist2 = lut0[arr[:, :, 0]] + lut1[arr[:, :, 1]] + lut2[arr[:, :, 2]]
     cand = (dist2 <= _DIST2_THRESHOLD).astype(np.uint8)
 
+    import cv2
+
     num_labels, labels = cv2.connectedComponents(cand, connectivity=4)
     ext_lut = np.zeros(num_labels, dtype=bool)
     ext_lut[labels[0, :]] = True
@@ -378,6 +379,8 @@ def strip_studio_background(image_bytes: bytes) -> bytes:
     stripped = _strip_studio_arr(np.asarray(rgba))
     if stripped is None:
         return image_bytes
+
+    import cv2
 
     bgra = cv2.cvtColor(np.asarray(stripped), cv2.COLOR_RGBA2BGRA)
     ok, encoded = cv2.imencode(".png", bgra, [cv2.IMWRITE_PNG_COMPRESSION, 1])

@@ -235,7 +235,7 @@ async def tidy_existing_item(
         if not in_use:
             await discard_image(db, old_image, player.token)
 
-    signed = await db.sign_many([uploaded], player.token)
+    signed = await db.sign_many([uploaded], player.token, cache_scope=player.id)
     return {
         "item": {
             "id": item_id,

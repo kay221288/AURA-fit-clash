@@ -3,9 +3,9 @@ import { readLocation, urlFor } from './lib/router.js';
 import { enterDialog, leaveDialog, trapTab } from './lib/a11y.js';
 import { hideVeil, showVeil } from './lib/coachVeil.js';
 import { CLASH_ROUNDS, HOWTO_TUTORIALS, activeMicroGuide, advanceReplayGuide, advanceTutorialAct, coachDialogue, coachDock, coachPlan, completeTutorialAct, currentStep, duelStep, duelTutorialOn, readDuelTutorial, readTutorial, readTutorialActs, saveDuelTutorial, saveTutorial, saveTutorialActs, startReplayGuide, stopReplayGuide, tutorialOn } from './views/tutorial.js';
-import { animateModalExit, animateRackRemove, animateVerifyEnter, animateVerifyExit, animateVerifyOverlayExit, animateWardrobeLeave, animateWardrobeReturn, captureVerifyOrigin, captureWardrobeOrigin, crownBeat, develop, flip, fly, flyAura, flyToHanger, forecast, pointerEffects, reduced, touchTilt } from './lib/motion.js';
+import { animateModalExit, animateRackRemove, animateVerifyEnter, animateVerifyExit, animateVerifyOverlayExit, animateWardrobeLeave, animateWardrobeReturn, captureVerifyOrigin, captureWardrobeOrigin, crownBeat, develop, flip, fly, flyAura, flyToHanger, forecast, pointerEffects, reduced, touchTilt, warmGsap } from './lib/motion.js';
 import { hasSupabaseConfig, supabase } from './lib/supabase.js';
-import { api, apiBlob, apiBlobMeta, loadAuraState, subscribeToAura } from './lib/api.js';
+import { api, apiBlob, apiBlobMeta, loadAuraState, setSession, subscribeToAura } from './lib/api.js';
 import { demoGrant, demoSplit, demoStore, isDemo } from './lib/demoStore.js';
 import { alreadyHere, arrive, dayAction, openDressMe, sendAway, shuffleDressLook, toggleDressLock, wearLine } from './lib/closetDay.js';
 import { menuAudio, nextMusic, playMenuVoice, prevMusic, stopMusic, toggleMusic } from './lib/closetMenu.js';
@@ -90,6 +90,13 @@ PORTRAIT_LOCK.addEventListener('change', syncPortraitLockAria);
 window.addEventListener('lore-landscape-change', syncPortraitLockAria);
 let refreshInFlight = false;
 let realtimeTimer = null;
+let realtimeDirty = false;
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && realtimeDirty) {
+    realtimeDirty = false;
+    refresh(true).catch(() => { });
+  }
+});
 
 const SIGNED_REFRESH_MARGIN_S = 300;
 const SIGNED_FALLBACK_MAX_MS = 45 * 60 * 1000;
@@ -166,7 +173,7 @@ const withoutRemoving = (store) => (removing.size ? {
   ...store,
   wardrobe: store.wardrobe.filter((item) => !removing.has(item.id)),
 } : store);
-async function refresh(isBackground = false) {
+async function refresh(isBackground = false, { paint: shouldPaint = true } = {}) {
   if (isDemo || !S.user || !supabase || refreshInFlight) return;
   if (isBackground && (S.modal || S.voteBusy || document.activeElement?.matches('input, textarea, select'))) return;
 
@@ -197,7 +204,7 @@ async function refresh(isBackground = false) {
     const win = unseenWin();
     if (win) { S.win = win; S.modal = 'win'; }
 
-    if (!isBackground || JSON.stringify(S.store) !== prevSnapshot) {
+    if (shouldPaint && (!isBackground || JSON.stringify(S.store) !== prevSnapshot)) {
       // Leaderboard rows glide to their new ranks instead of jumping.
       if (S.view === 'Leaderboard' && !S.modal) await flip(() => root, '.leader-row', render); else render();
     }
@@ -250,10 +257,15 @@ function celebrate(gain, prevLevel, prevRefs) {
 }
 
 function subscribe() {
+  warmGsap();
   if (S.subscription && supabase) supabase.removeChannel(S.subscription);
   S.subscription = subscribeToAura(S.user?.id, (personal) => {
+    if (document.hidden) { realtimeDirty = true; return; }
     clearTimeout(realtimeTimer);
-    realtimeTimer = setTimeout(() => refresh(true).catch(showError), personal ? 800 : 2500);
+    realtimeTimer = setTimeout(() => {
+      if (document.hidden) { realtimeDirty = true; return; }
+      refresh(true).catch(showError);
+    }, personal ? 800 : 2500);
   });
   if (S.refreshTimer) clearInterval(S.refreshTimer);
   S.refreshTimer = setInterval(() => {
@@ -318,21 +330,33 @@ async function boot() {
   if (!hasSupabaseConfig) { renderAuth(); return; }
   const { data: { session } } = await supabase.auth.getSession();
   S.session = session || null;
+  setSession(S.session);
   S.user = session?.user || null;
   S.oathSigned = hasSignedOath(S.user);
   supabase.auth.onAuthStateChange((event, nextSession) => {
     const hadUser = Boolean(S.user);
     S.session = nextSession || null;
+    setSession(S.session);
     S.user = nextSession?.user || null;
     S.oathSigned = hasSignedOath(S.user);
     // Back from a reset email: signed in by the link, so ask for the new password once the app is up.
     if (event === 'PASSWORD_RECOVERY') S.pendingSheet = 'new-password';
-    if (S.user && !hadUser) refresh().then(() => { subscribe(); openPendingSheet(); maybePromptMic(); authTransition(() => render()); }).catch(showError);
+    if (S.user && !hadUser) {
+      if (S.view === 'Learn') loadLessons({ quiet: true });
+      refresh(false, { paint: false }).then(() => { subscribe(); openPendingSheet(); maybePromptMic(); authTransition(() => render()); }).catch(showError);
+    }
     else if (event === 'PASSWORD_RECOVERY') openPendingSheet();
     else if (!S.user && hadUser) { S.store = null; S.oathSigned = false; S.oathSealing = false; S.micPrompted = false; S.commentPick = null; S.lastPick = null; S.modal = ''; S.opener = null; shownModal = ''; S.authStage = 'form'; authTransition(() => renderAuth()); }
   });
   if (S.user) {
-    try { await refresh(); } catch (error) { if (await sessionLost(error)) return; throw error; }
+    const wakeNote = setTimeout(() => {
+      const note = root.querySelector('.auth-loading span:last-child');
+      if (note) note.textContent = 'Waking up the atelier…';
+    }, 2500);
+    if (S.view === 'Learn') loadLessons({ quiet: true });
+    try { await refresh(false, { paint: false }); }
+    catch (error) { clearTimeout(wakeNote); if (await sessionLost(error)) return; throw error; }
+    clearTimeout(wakeNote);
     subscribe(); openPendingSheet(); maybePromptMic(); render();
     if (coinsParam === 'success') toast('Clean Fit coins added to your wallet.');
     else if (coinsParam === 'cancel') toast('Coin checkout canceled.');
@@ -343,7 +367,7 @@ async function boot() {
 // forget it on this device and show the sign-in page instead of a dead end.
 async function sessionLost(error) {
   if (error?.status !== 401 || isDemo || !supabase) return false;
-  S.session = null; S.user = null; S.store = null; S.modal = ''; S.opener = null; shownModal = ''; S.authStage = 'form';
+  S.session = null; setSession(null); S.user = null; S.store = null; S.modal = ''; S.opener = null; shownModal = ''; S.authStage = 'form';
   await supabase.auth.signOut({ scope: 'local' }).catch(() => { });
   renderAuth();
   return true;
@@ -644,7 +668,8 @@ let rackIdleLoaded = false;
 function ensureRackIdle() {
   if (rackIdleLoaded) return;
   rackIdleLoaded = true;
-  import('./lib/closetRackIdle.js').catch(() => { rackIdleLoaded = false; });
+  const load = () => import('./lib/closetRackIdle.js').catch(() => { rackIdleLoaded = false; });
+  requestAnimationFrame(() => setTimeout(load, 250));
 }
 
 function render() {

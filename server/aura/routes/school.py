@@ -6,11 +6,12 @@ import re
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from .. import lessons, rules
 from ..deps import Player, current_player, get_db, service_db
+from ..static_compress import accepts_gzip
 from ..supabase import Supabase
 
 router = APIRouter(prefix="/api", tags=["school"])
@@ -87,10 +88,33 @@ async def _grant(service: tuple[Supabase, str], player: Player, ref: str, amount
     )
 
 
+LESSONS_CACHE = "private, max-age=3600"
+
+
+def _etag_matches(header: str | None, etag: str) -> bool:
+    if not header:
+        return False
+    for raw in header.split(","):
+        tag = raw.strip()
+        if tag == "*" or tag == etag or tag == f"W/{etag}":
+            return True
+    return False
+
+
 @router.get("/lessons")
-async def get_lessons(player: Player = Depends(current_player)) -> dict:
+async def get_lessons(request: Request, player: Player = Depends(current_player)) -> Response:
     """The chapters and lessons with their answers: the client gives instant feedback."""
-    return lessons.public_manifest(lessons.load_manifest())
+    raw, gz, etag = lessons.public_manifest_payload(lessons.load_manifest())
+    base_headers = {"ETag": etag, "Cache-Control": LESSONS_CACHE, "Vary": "Accept-Encoding"}
+    if _etag_matches(request.headers.get("if-none-match"), etag):
+        return Response(status_code=304, headers=base_headers)
+    if len(raw) >= 1000 and accepts_gzip(request.headers.get("accept-encoding")):
+        return Response(
+            content=gz,
+            media_type="application/json",
+            headers={**base_headers, "Content-Encoding": "gzip"},
+        )
+    return Response(content=raw, media_type="application/json", headers=base_headers)
 
 
 @router.post("/lessons/{lesson_id}/complete")

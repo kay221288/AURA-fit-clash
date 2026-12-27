@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import importlib.util
 import logging
 import mimetypes
 from collections.abc import AsyncIterator
@@ -33,15 +34,31 @@ from .jobs import job_loop
 from .landing import find_challenge, load_assets, render_page
 from .routes import arena, coins, onboarding, player, school, system
 from .security import BodySizeLimit, CatchErrors, RateLimit, RateLimiter, SecurityHeaders
+from .static_compress import accepts_gzip, is_sidecar_gz, precompressed_path
 from .weather import WeatherService
-from .supabase import Supabase, SupabaseError
+from .supabase import SignedUrlCache, Supabase, SupabaseError
 
 log = logging.getLogger("aura")
 BODY_OVERHEAD = 1024 * 1024  # form fields and multipart framing around one image
+_HAS_HTTP2 = importlib.util.find_spec("h2") is not None
 
 NO_CACHE = {"Cache-Control": "no-cache"}
-# Some hosts have no .webp entry in their MIME tables, which serves images as octet-stream.
-mimetypes.add_type("image/webp", ".webp")
+# Slim Linux containers omit many modern web MIME types; without them StaticFiles/FileResponse
+# falls back to octet-stream and GZipMiddleware wastes CPU re-compressing binary fonts and media.
+for _mime, _ext in (
+    ("image/webp", ".webp"),
+    ("image/avif", ".avif"),
+    ("font/woff2", ".woff2"),
+    ("font/woff", ".woff"),
+    ("model/gltf-binary", ".glb"),
+    ("application/wasm", ".wasm"),
+    ("audio/mp4", ".m4a"),
+    ("audio/mpeg", ".mp3"),
+    ("video/webm", ".webm"),
+    ("video/mp4", ".mp4"),
+    ("video/quicktime", ".mov"),
+):
+    mimetypes.add_type(_mime, _ext)
 
 IMMUTABLE = {"Cache-Control": "public, max-age=31536000, immutable"}
 MEDIA_CACHE = {"Cache-Control": "public, max-age=604800, stale-while-revalidate=86400"}
@@ -132,7 +149,7 @@ def install_site(
         return HTMLResponse(page, headers=NO_CACHE)
 
     @app.get("/{path:path}", include_in_schema=False)
-    async def site(path: str):
+    async def site(request: Request, path: str):
         if path.startswith(API_PREFIXES):
             raise HTTPException(404, "Not found.")
         if not index.is_file():
@@ -142,13 +159,22 @@ def install_site(
             )
         if path:
             candidate = (static_dir / path).resolve()
-            if root in candidate.parents and candidate.is_file():
+            if root in candidate.parents and candidate.is_file() and not is_sidecar_gz(candidate):
                 if path.startswith("assets/"):
                     headers = IMMUTABLE
                 elif candidate.suffix.lower() in MEDIA_EXTS:
                     headers = MEDIA_CACHE
                 else:
                     headers = NO_CACHE
+                if accepts_gzip(request.headers.get("accept-encoding")):
+                    gz = precompressed_path(candidate)
+                    if gz is not None:
+                        media_type = mimetypes.guess_type(str(candidate))[0] or "application/octet-stream"
+                        return FileResponse(
+                            gz,
+                            media_type=media_type,
+                            headers={**headers, "Content-Encoding": "gzip", "Vary": "Accept-Encoding"},
+                        )
                 return FileResponse(candidate, headers=headers)
         # A missing file (robots.txt, /.well-known/...) is a real 404, not the app page in disguise.
         if path.startswith(".well-known/") or "." in path.rsplit("/", 1)[-1]:
@@ -163,9 +189,14 @@ def create_app(settings: Settings | None = None, *, start_jobs: bool | None = No
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        http = httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=5.0))
+        http = httpx.AsyncClient(
+            timeout=httpx.Timeout(20.0, connect=5.0),
+            limits=httpx.Limits(max_connections=40, max_keepalive_connections=20, keepalive_expiry=60.0),
+            http2=_HAS_HTTP2,
+        )
         app.state.http = http
-        app.state.db = Supabase(settings, http) if settings.configured else None
+        app.state.sign_cache = SignedUrlCache()
+        app.state.db = Supabase(settings, http, sign_cache=app.state.sign_cache) if settings.configured else None
         backup = Groq(settings.groq_api_key, settings.groq_model, http) if settings.groq_api_key else None
         app.state.gemini = (
             Gemini(settings.gemini_api_key, settings.gemini_model, http, backup=backup) if settings.has_gemini else None
@@ -201,7 +232,7 @@ def create_app(settings: Settings | None = None, *, start_jobs: bool | None = No
         message=f"Images must be smaller than {settings.max_upload_bytes // (1024 * 1024)} MB.",
     )
     app.add_middleware(DecoyTrap)  # AI scrapers that ignore robots.txt get fake build notes (decoy.py)
-    app.add_middleware(GZipMiddleware, minimum_size=1000)
+    app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=4)
     app.add_middleware(SecurityHeaders, supabase_url=settings.supabase_url)
     if settings.cors_origins:
         app.add_middleware(

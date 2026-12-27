@@ -46,6 +46,8 @@ from __future__ import annotations
 import argparse
 import copy
 import csv
+import gzip
+import hashlib
 import json
 import math
 import os
@@ -461,15 +463,16 @@ def validate(data: Any, images_dir: Path | None) -> tuple[dict[str, Any], list[s
 # -- loading ----------------------------------------------------------------
 
 
-@lru_cache(maxsize=4)
-def _read_manifest(path: str) -> str:
-    """The validated manifest as JSON text (cached, so the file is read once)."""
+@lru_cache(maxsize=8)
+def _load_cached_manifest(path: str, mtime_ns: int) -> dict[str, Any]:
+    """The validated manifest dict, cached per file path and mtime."""
+    del mtime_ns
     try:
         data = json.loads(Path(path).read_text())
     except (OSError, ValueError):
-        return json.dumps(EMPTY)
+        return copy.deepcopy(EMPTY)
     clean, _errors = validate(data, Path(path).parent / "images")
-    return json.dumps(clean)
+    return clean
 
 
 def load_manifest(path: Path | None = None) -> dict[str, Any]:
@@ -478,7 +481,32 @@ def load_manifest(path: Path | None = None) -> dict[str, Any]:
         from .config import get_settings
 
         path = get_settings().lessons_dir / "manifest.json"
-    return json.loads(_read_manifest(str(path)))
+    try:
+        mtime_ns = path.stat().st_mtime_ns
+    except OSError:
+        mtime_ns = -1
+    return _load_cached_manifest(str(path), mtime_ns)
+
+
+_PUBLIC_PAYLOAD_CACHE: tuple[Mapping[str, Any], bytes, bytes, str] | None = None
+
+
+def public_manifest_payload(manifest: Mapping[str, Any]) -> tuple[bytes, bytes, str]:
+    """Pre-serialized ``(json_bytes, gzip_bytes, etag)`` for ``GET /api/lessons``.
+
+    Reuses the last built payload when ``manifest`` is the same cached object,
+    avoiding repeated 460 KB JSON encoding and zlib work on every request while
+    staying transparent to tests that monkeypatch ``load_manifest``.
+    """
+    global _PUBLIC_PAYLOAD_CACHE
+    cached = _PUBLIC_PAYLOAD_CACHE
+    if cached is not None and cached[0] is manifest:
+        return cached[1], cached[2], cached[3]
+    raw = json.dumps(public_manifest(manifest), separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    gz = gzip.compress(raw, compresslevel=6, mtime=0)
+    etag = f'"{hashlib.sha256(raw).hexdigest()[:16]}"'
+    _PUBLIC_PAYLOAD_CACHE = (manifest, raw, gz, etag)
+    return raw, gz, etag
 
 
 def find_lesson(manifest: Mapping[str, Any], lesson_id: str) -> dict[str, Any] | None:

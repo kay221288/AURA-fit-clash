@@ -13,11 +13,11 @@ let ctx = { render: () => {}, transition: (fn) => fn(), refresh: async () => {},
 const initSchool = (hooks) => { ctx = { ...ctx, ...hooks }; };
 
 let loading = null;
-function loadLessons() {
+function loadLessons({ quiet = false } = {}) {
   if (S.lessons || loading) return loading;
   loading = (isDemo ? loadDemoLessons() : api('/lessons'))
-    .then((data) => { S.lessons = data; ctx.render(); })
-    .catch((error) => ctx.showError(error))
+    .then((data) => { S.lessons = data; if (S.store) ctx.render(); })
+    .catch((error) => { if (!quiet) ctx.showError(error); })
     .finally(() => { loading = null; });
   return loading;
 }

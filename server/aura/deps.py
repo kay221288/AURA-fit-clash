@@ -72,7 +72,7 @@ def bearer_token(authorization: str | None) -> str:
     return token.strip()
 
 
-AUTH_CACHE_TTL_S = 30.0
+AUTH_CACHE_TTL_S = 180.0
 AUTH_CACHE_MAX = 512
 
 

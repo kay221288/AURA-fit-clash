@@ -8,6 +8,9 @@ Scheduled jobs pass the service-role key instead.
 
 from __future__ import annotations
 
+import hashlib
+import time
+from collections import OrderedDict
 from collections.abc import Iterable, Mapping
 from typing import Any
 from urllib.parse import quote
@@ -115,12 +118,68 @@ def object_path(path: str) -> str:
 
 
 LIST_PAGE = 1000
+SIGNED_URL_MARGIN_S = 600.0  # stop reusing a signed URL 10 min before it expires
+SIGNED_CACHE_MAX = 4096
+
+
+class SignedUrlCache:
+    """Bounded per-caller cache of Supabase Storage signed URLs.
+
+    Keyed by ``(scope, path)`` so one player never receives a URL signed under
+    another player's RLS context. Avoids an extra sequential Storage round-trip
+    on repeated ``/api/state`` refreshes while signed URLs stay fresh.
+    """
+
+    def __init__(self, max_entries: int = SIGNED_CACHE_MAX, margin_seconds: float = SIGNED_URL_MARGIN_S) -> None:
+        self.max_entries = max_entries
+        self.margin_seconds = margin_seconds
+        self._entries: OrderedDict[tuple[str, str], tuple[float, str]] = OrderedDict()
+
+    def get(self, scope: str, path: str) -> str | None:
+        key = (scope, path)
+        item = self._entries.get(key)
+        if item is None:
+            return None
+        expires_at, url = item
+        if time.monotonic() >= expires_at:
+            self._entries.pop(key, None)
+            return None
+        self._entries.move_to_end(key)
+        return url
+
+    def set(self, scope: str, path: str, url: str, expires_in: float) -> None:
+        ttl = expires_in - self.margin_seconds
+        if ttl <= 0:
+            return
+        key = (scope, path)
+        self._entries[key] = (time.monotonic() + ttl, url)
+        self._entries.move_to_end(key)
+        while len(self._entries) > self.max_entries:
+            self._entries.popitem(last=False)
+
+    def invalidate_paths(self, paths: Iterable[str]) -> None:
+        dead = set(paths)
+        if not dead:
+            return
+        for key in [k for k in self._entries if k[1] in dead]:
+            self._entries.pop(key, None)
+
+    def invalidate_scope(self, scope: str) -> None:
+        for key in [k for k in self._entries if k[0] == scope]:
+            self._entries.pop(key, None)
 
 
 class Supabase:
-    def __init__(self, settings: Settings, http: httpx.AsyncClient) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        http: httpx.AsyncClient,
+        *,
+        sign_cache: SignedUrlCache | None = None,
+    ) -> None:
         self.settings = settings
         self.http = http
+        self.sign_cache = sign_cache
         self.rest = f"{settings.supabase_url}/rest/v1"
         self.storage = f"{settings.supabase_url}/storage/v1"
         self.auth = f"{settings.supabase_url}/auth/v1"
@@ -259,6 +318,8 @@ class Supabase:
             token,
             json={"prefixes": prefixes},
         )
+        if self.sign_cache is not None:
+            self.sign_cache.invalidate_paths(prefixes)
 
     async def list_objects(self, prefix: str, token: str) -> list[str]:
         """Full paths of every file under a storage prefix (folder placeholders skipped)."""
@@ -281,8 +342,16 @@ class Supabase:
     async def delete_user(self, user_id: str) -> None:
         """Delete an auth user with the service key; their profile and data cascade."""
         await self._send("DELETE", f"{self.auth}/admin/users/{user_id}", self.settings.service_role_key)
+        if self.sign_cache is not None:
+            self.sign_cache.invalidate_scope(user_id)
 
-    async def sign_many(self, paths: Iterable[str], token: str) -> dict[str, str]:
+    async def sign_many(
+        self,
+        paths: Iterable[str],
+        token: str,
+        *,
+        cache_scope: str | None = None,
+    ) -> dict[str, str]:
         """Sign many private object paths in one request.
 
         Returns ``{path: absolute signed URL}``. Paths the caller may not read
@@ -292,19 +361,36 @@ class Supabase:
         unique = sorted({path for path in paths if is_storage_path(path)})
         if not unique:
             return {}
+        signed: dict[str, str] = {}
+        scope = cache_scope or hashlib.sha256(token.encode("utf-8")).hexdigest()
+        if self.sign_cache is not None:
+            missing: list[str] = []
+            for path in unique:
+                cached = self.sign_cache.get(scope, path)
+                if cached is not None:
+                    signed[path] = cached
+                else:
+                    missing.append(path)
+            if not missing:
+                return signed
+            to_sign = missing
+        else:
+            to_sign = unique
         response = await self._send(
             "POST",
             f"{self.storage}/object/sign/{self.settings.bucket}",
             token,
-            json={"expiresIn": self.settings.signed_url_seconds, "paths": unique},
+            json={"expiresIn": self.settings.signed_url_seconds, "paths": to_sign},
         )
-        signed: dict[str, str] = {}
         rows = response.json()
         for row in rows if isinstance(rows, list) else []:
             relative = row.get("signedURL") or row.get("signedUrl")
             if row.get("error") or not relative or not row.get("path"):
                 continue
-            signed[row["path"]] = f"{self.storage}{relative}"
+            url = f"{self.storage}{relative}"
+            signed[row["path"]] = url
+            if self.sign_cache is not None:
+                self.sign_cache.set(scope, row["path"], url, self.settings.signed_url_seconds)
         return signed
 
 

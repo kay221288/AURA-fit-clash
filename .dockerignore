@@ -13,3 +13,13 @@ supabase/.temp
 Outfit
 Outfit.zip
 practice/upload_cache
+practice/renders
+lessons/src
+blender
+video
+deck
+poster_concept
+creative
+_to_delete
+/*.mp4
+!public/lore/lore.mp4
