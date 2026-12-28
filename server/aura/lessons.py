@@ -603,18 +603,30 @@ def grade_lesson(lesson: Mapping[str, Any], answers: Mapping[str, str]) -> dict[
 def grade_exam(exam: Mapping[str, Any], answers: Mapping[str, Mapping[str, str]]) -> dict[str, Any]:
     """Grade each item on its issue and its fix; an item counts only when both are right.
 
-    Each result carries the item's key (issue, fix, why), which the public manifest leaves out.
+    Each result carries the item's key (issue, fix, why), which the public manifest leaves out,
+    plus ``whyZh`` when a Traditional Mandarin explanation exists in server-only exam keys.
     """
+    from . import i18n
+
     results = []
     for item in exam.get("items", []):
         given = answers.get(item["id"])
         given = given if isinstance(given, Mapping) else {}
         issue_ok = given.get("issue") == item["issue"]
         fix_ok = given.get("fix") == item["fix"]
-        results.append(
-            {"id": item["id"], "issueOk": issue_ok, "fixOk": fix_ok, "ok": issue_ok and fix_ok,
-             "issue": item["issue"], "fix": item["fix"], "why": item["why"]}
-        )
+        why_zh = i18n.exam_why_zh(item["id"])
+        row: dict[str, Any] = {
+            "id": item["id"],
+            "issueOk": issue_ok,
+            "fixOk": fix_ok,
+            "ok": issue_ok and fix_ok,
+            "issue": item["issue"],
+            "fix": item["fix"],
+            "why": item["why"],
+        }
+        if why_zh:
+            row["whyZh"] = why_zh
+        results.append(row)
     correct = sum(1 for result in results if result["ok"])
     total = len(results)
     return {

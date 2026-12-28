@@ -2,6 +2,7 @@
 // to use, and his arm stretches out from the shoulder until the finger is on it.
 import { canCloset3D, expectingModel, modelReady, preloadCloset3D } from './closet3d.js';
 import { EXPRESSIONS } from './closet2d.js';
+import { t, tDynamic } from './i18n.js';
 
 const PAD = 8;
 const HAND = 55; // wrist to fingertip
@@ -252,10 +253,13 @@ export function createGuide({ drawn = !canCloset3D(), gasp = false } = {}) {
 
   const say = (line, { nextLabel = '', onNext = null } = {}) => {
     const slot = talk.querySelector('.closet-line');
-    if (slot) slot.textContent = line || '';
+    if (slot) {
+      slot.dataset.voiceLine = line || '';
+      slot.textContent = line ? tDynamic(line) : '';
+    }
     nextCb = onNext;
     if (nextLabel && onNext) {
-      nextBtn.textContent = nextLabel;
+      nextBtn.textContent = nextLabel === 'Next →' ? t('tutorial.nextArrow', 'Next →') : nextLabel === 'Got it' ? t('tutorial.gotIt', 'Got it') : tDynamic(nextLabel);
       nextBtn.hidden = false;
     } else {
       nextBtn.hidden = true;

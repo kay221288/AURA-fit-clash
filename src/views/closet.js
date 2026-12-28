@@ -1,6 +1,7 @@
 // C.L.O.S.E.T. button, popover controls, summoned overlay, and shared rack/selfie helpers.
 import { S } from '../state.js';
 import { e, I } from '../lib/ui.js';
+import { t, tDynamic } from '../lib/i18n.js';
 import { MOOD_FACES, closet2dTag } from '../lib/closet2d.js';
 import { callLine, rackBlocked, rackPieces } from '../lib/closet.js';
 import '../lib/closet3d.js';
@@ -9,7 +10,6 @@ import { muteButton } from '../lib/closetVoice.js';
 import { voiceSupported } from '../lib/closetVoiceCmd.js';
 import { isGuiding } from './tutorial.js';
 
-// The drawn one stays inside as the fallback where WebGL is off.
 const bot = (mood, who) => `<closet-3d mood="${mood}" data-who="${who}" aria-hidden="true">${closet2dTag(MOOD_FACES[mood] || 'idle', { play: true, who: `2d-${who}` })}</closet-3d>`;
 
 const MENU_ICONS = {
@@ -24,7 +24,6 @@ const MENU_ICONS = {
   voice: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5 10.5a7 7 0 0 0 14 0M12 17.5v4M8.5 21.5h7"/></svg>',
 };
 
-// A lesson or exam keeps its own top bar clear: he isn't offered while one is playing.
 export const closetCallButton = ({ dock = 'floating' } = {}) => {
   if (S.view === 'Learn' && (S.lesson || S.exam)) return '';
   const open = Boolean(S.closetMenuOpen);
@@ -36,10 +35,9 @@ export const closetCallButton = ({ dock = 'floating' } = {}) => {
     : dock === 'tabbar'
       ? '<span class="closet-tab-orb"><img src="/room/robot-button.webp" alt="" width="48" height="48" draggable="false" data-no-develop></span><span class="closet-call-caption">C.L.O.S.E.T.</span>'
       : '<img src="/room/robot-button.webp" alt="" width="52" height="53" draggable="false" data-no-develop>';
-  return `<div class="closet-call-wrap is-dock-${e(dock)}${open ? ' is-open' : ''}${listening ? ' is-listening' : ''}${awake ? ' is-awake' : ''}${playingMusic ? ' is-playing-music' : ''}"><button type="button" class="closet-call" data-action="closet-call" aria-label="C.L.O.S.E.T. menu" title="C.L.O.S.E.T." aria-haspopup="menu" aria-expanded="${open}">${inner}</button></div>`;
+  return `<div class="closet-call-wrap is-dock-${e(dock)}${open ? ' is-open' : ''}${listening ? ' is-listening' : ''}${awake ? ' is-awake' : ''}${playingMusic ? ' is-playing-music' : ''}"><button type="button" class="closet-call" data-action="closet-call" aria-label="${e(t('closet.menuAria', 'C.L.O.S.E.T. menu'))}" title="C.L.O.S.E.T." aria-haspopup="menu" aria-expanded="${open}">${inner}</button></div>`;
 };
 
-// Rendered outside .sidebar / .mobile-tabbar so contain:layout + overflow:hidden can never clip it.
 export const closetCallPopover = () => {
   if (S.view === 'Learn' && (S.lesson || S.exam)) return '';
   const open = Boolean(S.closetMenuOpen);
@@ -48,33 +46,33 @@ export const closetCallPopover = () => {
   const playingMusic = S.musicTrack >= 0;
   const streakCount = Number(S.store?.streak) || 0;
   const streakKept = Boolean(S.store?.mirrorToday);
-  const streakLabel = streakCount > 0 ? `Streak · ${streakCount}` : "Today's fit";
-  const item = (key, label, pressed = null, i = 0) => `<button type="button" class="closet-menu-item${pressed ? ' is-on' : ''}" role="menuitem" style="--i:${i}" data-action="closet-menu-${key}"${pressed != null ? ` aria-pressed="${pressed}"` : ''}>${MENU_ICONS[key]}<span>${label}</span></button>`;
-  const voiceItem = voiceSupported() ? item('voice', listening ? 'Voice: On' : 'Voice', listening, 7) : '';
-  const pill = S.voiceHeard ? `<span class="closet-voice-pill" role="status">“${e(S.voiceHeard)}”</span>` : awake ? '<span class="closet-voice-pill is-awake" role="status">Listening…</span>' : '';
-  return `<div class="closet-popover-host${open ? ' is-open' : ''}">${pill}<div class="closet-menu" role="menu" aria-label="C.L.O.S.E.T. controls"${open ? '' : ' hidden'}><div class="closet-menu-group"><span class="closet-menu-label">Stylist</span><div class="closet-menu-grid">${item('dress', 'Dress me', null, 0)}${item('weather', 'Weather', null, 1)}${item('audit', 'Audit closet', null, 2)}${item('critic', 'Color critic', Boolean(S.criticMode), 3)}${item('diary', 'Style diary', null, 4)}${item('streak', streakLabel, streakKept, 5)}</div></div><div class="closet-menu-group"><span class="closet-menu-label">Atelier</span><div class="closet-menu-row">${item('music', 'Music', playingMusic, 6)}${voiceItem}</div></div></div></div>`;
+  const streakLabel = streakCount > 0
+    ? t('closet.streak', 'Streak · {n}', { n: streakCount })
+    : t('closet.todaysFit', "Today's fit");
+  const item = (key, label, pressed = null, i = 0) => `<button type="button" class="closet-menu-item${pressed ? ' is-on' : ''}" role="menuitem" style="--i:${i}" data-action="closet-menu-${key}"${pressed != null ? ` aria-pressed="${pressed}"` : ''}>${MENU_ICONS[key]}<span>${e(label)}</span></button>`;
+  const voiceItem = voiceSupported() ? item('voice', listening ? t('closet.voiceOn', 'Voice: On') : t('closet.voice', 'Voice'), listening, 7) : '';
+  const pill = S.voiceHeard
+    ? `<span class="closet-voice-pill" role="status">“${e(S.voiceHeard)}”</span>`
+    : awake
+      ? `<span class="closet-voice-pill is-awake" role="status">${e(t('closet.listening', 'Listening…'))}</span>`
+      : '';
+  return `<div class="closet-popover-host${open ? ' is-open' : ''}">${pill}<div class="closet-menu" role="menu" aria-label="${e(t('closet.controlsAria', 'C.L.O.S.E.T. controls'))}"${open ? '' : ' hidden'}><div class="closet-menu-group"><span class="closet-menu-label">${e(t('closet.groupStylist', 'Stylist'))}</span><div class="closet-menu-grid">${item('dress', t('closet.dressMe', 'Dress me'), null, 0)}${item('weather', t('closet.weather', 'Weather'), null, 1)}${item('audit', t('closet.audit', 'Audit closet'), null, 2)}${item('critic', t('closet.critic', 'Color critic'), Boolean(S.criticMode), 3)}${item('diary', t('closet.diary', 'Style diary'), null, 4)}${item('streak', streakLabel, streakKept, 5)}</div></div><div class="closet-menu-group"><span class="closet-menu-label">${e(t('closet.groupAtelier', 'Atelier'))}</span><div class="closet-menu-row">${item('music', t('closet.music', 'Music'), playingMusic, 6)}${voiceItem}</div></div></div></div>`;
 };
 
-// C.L.O.S.E.T. when called, outside the entry sheet. The live region stays in the page while he
-// is away, so a screen reader hears the line when he arrives.
 export function closetCalled() {
-  // Never duplicate C.L.O.S.E.T. while a tutorial guide step or a modal sheet is on screen. A
-  // tutorial saved as "on" with no step to show has no guide, so he must still come when called.
   const guiding = isGuiding();
   if (!S.closetCalled) { S.closetSaid = ''; S.closetHome = null; } else if (S.closetHome == null) S.closetHome = S.view === 'Wardrobe' ? ' is-on-wardrobe' : '';
   if (guiding || S.modal) {
     return '<div class="closet-summon"><span class="closet-said" role="status"></span></div>';
   }
   const line = S.closetCalled ? S.closetDay?.line || S.closetGreet?.line || (S.closetSaid ||= callLine(S.view, S.closetTurn)) : '';
-  // He stays as he is across pages: no new line, no fresh entrance, no second copy of him
+  const shown = line ? tDynamic(line) : '';
   const home = S.closetHome ?? '';
   const placed = S.closetPos ? ' is-placed' : '';
   const posStyle = S.closetPos ? ` style="left:${Math.round(S.closetPos.left)}px;top:${Math.round(S.closetPos.top)}px"` : '';
-  const panel = line ? `<div class="closet-called${home}${placed}" data-turn="${S.closetTurn}"${posStyle}><span class="closet-swoop-rail" aria-hidden="true"></span><div class="closet-bot">${bot(S.closetGreet?.face || 'idle', 'called')}</div><p class="closet-bubble"><span class="closet-name">C.L.O.S.E.T.</span><span class="closet-line" aria-hidden="true">${e(line)}</span></p><button type="button" class="closet-dismiss" data-action="closet-dismiss" aria-label="Send C.L.O.S.E.T. away">${I('Close', 16)}</button>${muteButton()}${dayPanel()}</div>` : '';
-  return `<div class="closet-summon"><span class="closet-said" role="status">${e(line)}</span>${panel}</div>`;
+  const panel = line ? `<div class="closet-called${home}${placed}" data-turn="${S.closetTurn}"${posStyle}><span class="closet-swoop-rail" aria-hidden="true"></span><div class="closet-bot">${bot(S.closetGreet?.face || 'idle', 'called')}</div><p class="closet-bubble"><span class="closet-name">C.L.O.S.E.T.</span><span class="closet-line" data-voice-line="${e(line)}" aria-hidden="true">${e(shown)}</span></p><button type="button" class="closet-dismiss" data-action="closet-dismiss" aria-label="${e(t('closet.dismissAria', 'Send C.L.O.S.E.T. away'))}">${I('Close', 16)}</button>${muteButton()}${dayPanel()}</div>` : '';
+  return `<div class="closet-summon"><span class="closet-said" role="status">${e(shown)}</span>${panel}</div>`;
 }
 
 export const rackReady = () => !rackBlocked(rackPieces(S.rack, S.store.wardrobe || []).map((p) => p.category));
-
-// A snapshot from the Clash mirror stands in for a chosen file until the player picks another.
 export const heldShot = () => (S.mirrorShot ? `<img src="${e(S.mirrorShotUrl)}" alt="" data-no-develop>` : '');

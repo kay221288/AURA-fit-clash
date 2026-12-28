@@ -61,6 +61,7 @@ import { RACK_MAX, closetBot, demoScan, rackPieces } from './lib/closet.js';
 import { initSchool, loadLessons, schoolAction, schoolInput, schoolKey } from './lib/school.js';
 import { fitReport, renderModal } from './views/modals.js';
 import { COPY, calibrationAction, calibrationKey, calibrationOpen, initCalibration, startCalibration } from './views/calibration.js';
+import { getLang, hasStoredLang, initLang, isZh, setLang, t, tCount, tDynamic, tNavLabel, tText } from './lib/i18n.js';
 
 const root = document.querySelector('#root');
 // ?seed in demo mode previews a populated state without forcing the fresh-user auto-start.
@@ -302,7 +303,31 @@ function maybePromptMic() {
   S.modal = 'mic-prompt';
 }
 
+function repaintCurrentScreen() {
+  if (!S.user || !S.store) renderAuth();
+  else if (!S.oathSigned) renderContract();
+  else render();
+}
+
+function hydrateLangFromUser(user) {
+  const metaLang = user?.user_metadata?.lang;
+  if (!hasStoredLang() && (metaLang === 'en' || metaLang === 'zh-Hant')) {
+    setLang(metaLang, { persist: false, onLessonReady: repaintCurrentScreen });
+  }
+}
+
+function switchLanguage(code) {
+  setLang(code, { persist: true, onLessonReady: repaintCurrentScreen });
+  if (!isDemo && supabase && S.user) {
+    supabase.auth.updateUser({ data: { lang: getLang() } }).catch(() => {});
+  }
+  repaintCurrentScreen();
+}
+
 async function boot() {
+  initLang(repaintCurrentScreen);
+  const bootNote = root?.querySelector('.auth-loading span:last-child');
+  if (bootNote && isZh()) bootNote.textContent = t('shell.loadingWardrobe', 'Getting your wardrobe ready…');
   if (RECOVERING) { S.pendingSheet = 'new-password'; S.authStage = 'form'; }
   applyLocation();
   const authParam = new URLSearchParams(location.search).get('auth');
@@ -332,12 +357,14 @@ async function boot() {
   S.session = session || null;
   setSession(S.session);
   S.user = session?.user || null;
+  hydrateLangFromUser(S.user);
   S.oathSigned = hasSignedOath(S.user);
   supabase.auth.onAuthStateChange((event, nextSession) => {
     const hadUser = Boolean(S.user);
     S.session = nextSession || null;
     setSession(S.session);
     S.user = nextSession?.user || null;
+    hydrateLangFromUser(S.user);
     S.oathSigned = hasSignedOath(S.user);
     // Back from a reset email: signed in by the link, so ask for the new password once the app is up.
     if (event === 'PASSWORD_RECOVERY') S.pendingSheet = 'new-password';
@@ -694,14 +721,14 @@ function render() {
   if (!verifying) visitedPages.add(currentKey);
   // A new id per page means the page's nodes are new, so its entrance plays once; re-renders morph in place.
   paint(`<div class="app-shell${verifying ? ' is-verifying' : ''}" data-section="${verifying ? 'wardrobe' : section()}">
-    <a class="skip-link" href="#main-content">Skip to content</a>
+    <a class="skip-link" href="#main-content">${e(t('shell.skipToContent', 'Skip to content'))}</a>
     ${roomLayer()}
     ${isPhone() ? '' : sidebar(firstPaint)}
     <main class="main-area" id="main-content"><header class="topbar">
 
       <span class="mobile-brand">AURA <i>Fit &amp; Clash</i></span><div class="topbar-spacer"></div>
-      <button class="spark-button" aria-label="Play a round" title="Play a round" data-view="Battle">${sparkle()}</button>
-      <span class="avatar-wrap"><button class="avatar-button" data-action="profile" aria-label="Open profile, level ${levelOf(S.store).level}">${avatar(S.store.avatarPath, S.store.name)}</button><span class="level-pip" aria-hidden="true">${levelOf(S.store).level}</span></span>
+      <button class="spark-button" aria-label="${e(t('shell.playRound', 'Play a round'))}" title="${e(t('shell.playRound', 'Play a round'))}" data-view="Battle">${sparkle()}</button>
+      <span class="avatar-wrap"><button class="avatar-button" data-action="profile" aria-label="${e(t('shell.openProfile', 'Open profile, level {level}', { level: levelOf(S.store).level }))}">${avatar(S.store.avatarPath, S.store.name)}</button><span class="level-pip" aria-hidden="true">${levelOf(S.store).level}</span></span>
     </header><div class="content-wrap view-enter${seenBefore ? ' is-visited' : ''}" id="page-${currentKey}">${verifying ? verifyPage(verifyChallenge) : renderPage()}</div>${!verifying && S.view === 'Battle' ? clashHubButton() : ''}${closetCallPopover()}${closetCalled()}${!verifying && S.view === 'Wardrobe' && !isPhone() ? wardrobeFloatingCloset() : ''}${coachDock()}${mobileTabs()}</main>
     ${fitNotices()}${S.modal && !verifying ? renderModal() : ''}<div id="toast-region" aria-live="polite" data-keep></div>
   </div>`);
@@ -884,15 +911,14 @@ const SIDEBAR_ICONS = {
 
 function sidebar(firstPaint = false) {
   const nav = views().map((label) => {
-    const locked = tabLocked(label); const name = NAV_LABELS[label] || label;
+    const locked = tabLocked(label); const name = tNavLabel(label);
     const icon = SIDEBAR_ICONS[label] || I(label, 22);
-    const badge = locked ? `<i class="nav-lock" aria-hidden="true">${I('Lock', 11)}<b>${e(COPY.lockBadge)}</b></i>` : '';
-    // a locked tab only says why
-    if (locked) return `<button class="nav-item is-locked" data-action="tab-locked" aria-disabled="true" title="Reach Level 1 (finish 1 lesson) to unlock ${e(name)}" aria-label="${e(COPY.lockedLabel(name))}">${icon}<span>${name}</span>${badge}</button>`;
-    return `<button class="nav-item ${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${icon}<span>${name}</span></button>`;
+    const badge = locked ? `<i class="nav-lock" aria-hidden="true">${I('Lock', 11)}<b>${e(t('calibration.lockBadge', COPY.lockBadge))}</b></i>` : '';
+    if (locked) return `<button class="nav-item is-locked" data-action="tab-locked" aria-disabled="true" title="${e(t('shell.unlockTitle', 'Reach Level 1 (finish 1 lesson) to unlock {name}', { name }))}" aria-label="${e(t('calibration.lockedLabel', '{name}, locked until level 1', { name }))}">${icon}<span>${e(name)}</span>${badge}</button>`;
+    return `<button class="nav-item ${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${icon}<span>${e(name)}</span></button>`;
   }).join('');
   const closetDock = !isPhone() ? closetCallButton({ dock: 'sidebar' }) : '';
-  return `<aside id="side-menu" class="sidebar ${firstPaint ? 'is-first' : ''}"><div class="sidebar-brand"><span class="sidebar-wordmark">AURA</span><span class="sidebar-rule" aria-hidden="true"></span></div><nav class="side-nav" aria-label="Main navigation"><span class="nav-ink" aria-hidden="true"></span>${nav}</nav><div class="sidebar-plaque">${auraMeter()}${streakSeal(S.store.streak || 0)}</div>${closetDock ? `<div class="sidebar-bottom sidebar-closet-dock">${closetDock}</div>` : ''}</aside>`;
+  return `<aside id="side-menu" class="sidebar ${firstPaint ? 'is-first' : ''}"><div class="sidebar-brand"><span class="sidebar-wordmark">AURA</span><span class="sidebar-rule" aria-hidden="true"></span></div><nav class="side-nav" aria-label="${e(t('shell.mainNav', 'Main navigation'))}"><span class="nav-ink" aria-hidden="true"></span>${nav}</nav><div class="sidebar-plaque">${auraMeter()}${streakSeal(S.store.streak || 0)}</div>${closetDock ? `<div class="sidebar-bottom sidebar-closet-dock">${closetDock}</div>` : ''}</aside>`;
 }
 
 // The Wardrobe is a locked slot below level 1: it keeps its place, muted, and only says why.
@@ -901,21 +927,24 @@ const tabLocked = (label) => Boolean(TAB_FEATURE[label]) && !featureOpen(TAB_FEA
 // Lifetime AURA as a level: the ring fills toward the next level (full, with no "x / y", at the top level).
 function auraMeter() {
   const level = levelOf(S.store);
-  return `<button class="aura-meter-side" data-modal="ranks" aria-label="AURA level ${level.level}, ${e(level.rank)}. See all AURA levels"><div class="meter-ring" role="img" aria-label="${atTop(level) ? `Level ${level.level}, top level` : `Level ${level.level}, ${level.into} of ${level.cost} AURA to the next level`}" data-aura="${S.store.aura || 0}" data-level="${level.level}" style="--aura-pct:${S.auraShown ?? 0}"><em class="meter-level" aria-hidden="true">Level</em><span data-count="${level.level}">${S.countersShown ? level.level : 0}</span></div>${atTop(level) ? '' : `<small>${level.into} / ${level.cost}</small>`}<p>${e(level.rank)}</p></button>`;
+  const rank = tText(level.rank);
+  const ringAria = atTop(level)
+    ? t('shell.levelTopAria', 'Level {level}, top level', { level: level.level })
+    : t('shell.levelProgressAria', 'Level {level}, {into} of {cost} AURA to the next level', { level: level.level, into: level.into, cost: level.cost });
+  return `<button class="aura-meter-side" data-modal="ranks" aria-label="${e(t('shell.levelAria', 'AURA level {level}, {rank}. See all AURA levels', { level: level.level, rank }))}"><div class="meter-ring" role="img" aria-label="${e(ringAria)}" data-aura="${S.store.aura || 0}" data-level="${level.level}" style="--aura-pct:${S.auraShown ?? 0}"><em class="meter-level" aria-hidden="true">${e(t('shell.level', 'Level'))}</em><span data-count="${level.level}">${S.countersShown ? level.level : 0}</span></div>${atTop(level) ? '' : `<small>${level.into} / ${level.cost}</small>`}<p>${e(rank)}</p></button>`;
 }
 
 // Phones: Learn · Clash · C.L.O.S.E.T. · Wardrobe · Me. Locked tabs hold their slot, so C.L.O.S.E.T. stays centred.
 function mobileTabs() {
   if (!isPhone()) return '';
   const tab = (label) => {
-    const locked = tabLocked(label); const name = NAV_LABELS[label] || label;
-    const badge = locked ? `<i class="tab-lock" aria-hidden="true">${I('Lock', 10)}<b>${e(COPY.lockBadge)}</b></i>` : '';
-    // a locked tab only says why
+    const locked = tabLocked(label); const name = tNavLabel(label);
+    const badge = locked ? `<i class="tab-lock" aria-hidden="true">${I('Lock', 10)}<b>${e(t('calibration.lockBadge', COPY.lockBadge))}</b></i>` : '';
     const icon = SIDEBAR_ICONS[label] || I(label, 21);
-    if (locked) return `<button class="is-locked" data-action="tab-locked" aria-disabled="true" title="Reach Level 1 (finish 1 lesson) to unlock ${e(name)}" aria-label="${e(COPY.lockedLabel(name))}">${icon}${badge}<span>${name}</span></button>`;
-    return `<button class="${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${icon}<span>${name}</span></button>`;
+    if (locked) return `<button class="is-locked" data-action="tab-locked" aria-disabled="true" title="${e(t('shell.unlockTitle', 'Reach Level 1 (finish 1 lesson) to unlock {name}', { name }))}" aria-label="${e(t('calibration.lockedLabel', '{name}, locked until level 1', { name }))}">${icon}${badge}<span>${e(name)}</span></button>`;
+    return `<button class="${isActiveView(label) ? 'active' : ''}" data-view="${label}" aria-current="${isActiveView(label) ? 'page' : 'false'}">${icon}<span>${e(name)}</span></button>`;
   };
-  return `<nav class="mobile-tabbar" aria-label="Main navigation"><span class="nav-ink" aria-hidden="true"></span>${tab('Learn')}${tab('Battle')}<div class="tab-closet">${closetCallButton({ dock: 'tabbar' })}</div>${tab('Wardrobe')}${tab('Profile')}</nav>`;
+  return `<nav class="mobile-tabbar" aria-label="${e(t('shell.mainNav', 'Main navigation'))}"><span class="nav-ink" aria-hidden="true"></span>${tab('Learn')}${tab('Battle')}<div class="tab-closet">${closetCallButton({ dock: 'tabbar' })}</div>${tab('Wardrobe')}${tab('Profile')}</nav>`;
 }
 
 function renderPage() {
@@ -950,7 +979,7 @@ function renderAuth() {
   clearShot(); // a snapshot never outlives its player
   stopLore();
   if (!hasSupabaseConfig && !isDemo) {
-    paint(`<main class="auth-shell"><section class="auth-screen setup-screen"><div class="auth-card"><h2>Connect Supabase to start.</h2><p>Copy <code>.env.example</code> to <code>.env.local</code>, add your project URL and publishable key, then restart the dev server.</p><div class="auth-demo-note">Previewing the interface only? Run with <code>VITE_DEMO=1</code>.</div></div></section></main>`);
+    paint(`<main class="auth-shell"><section class="auth-screen setup-screen"><div class="auth-card"><h2>${e(t('auth.setupTitle', 'Connect Supabase to start.'))}</h2><p>${t('auth.setupBody', 'Copy <code>.env.example</code> to <code>.env.local</code>, add your project URL and publishable key, then restart the dev server.')}</p><div class="auth-demo-note">${t('auth.setupDemo', 'Previewing the interface only? Run with <code>VITE_DEMO=1</code>.')}</div></div></section></main>`);
     return;
   }
   if (S.authStage === 'gate') {
@@ -1083,15 +1112,15 @@ const placeTabInk = () => {
 };
 
 const AUTH_RULES = {
-  display_name: (value) => (value.trim() ? '' : 'Tell us what to call you.'),
-  email: (value) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()) ? '' : 'Enter an email like you@example.com.'),
+  display_name: (value) => (value.trim() ? '' : t('auth.errName', 'Tell us what to call you.')),
+  email: (value) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()) ? '' : t('auth.errEmail', 'Enter an email like you@example.com.')),
   age: (value) => {
     const raw = String(value || '').trim();
     if (!raw) return '';
     const num = Number(raw);
-    return Number.isInteger(num) && num >= 13 && num <= 120 ? '' : 'Enter an age between 13 and 120.';
+    return Number.isInteger(num) && num >= 13 && num <= 120 ? '' : t('auth.errAge', 'Enter an age between 13 and 120.');
   },
-  password: (value) => (value.length >= 8 ? '' : 'Use at least 8 characters.'),
+  password: (value) => (value.length >= 8 ? '' : t('auth.errPassword', 'Use at least 8 characters.')),
 };
 
 function fieldError(input, message) {
@@ -1164,13 +1193,13 @@ async function authSubmit(event) {
     const rawAge = String(form.get('age') || '').trim();
     const parsedAge = rawAge ? Number(rawAge) : NaN;
     const age = Number.isInteger(parsedAge) && parsedAge >= 13 && parsedAge <= 120 ? parsedAge : undefined;
-    const meta = { display_name: String(form.get('display_name') || '').trim(), gender: String(form.get('gender') || 'unspecified'), ...(age != null ? { age } : {}) };
+    const meta = { display_name: String(form.get('display_name') || '').trim(), gender: String(form.get('gender') || 'unspecified'), lang: getLang(), ...(age != null ? { age } : {}) };
     const result = S.authMode === 'login'
       ? await supabase.auth.signInWithPassword({ email, password })
       : await supabase.auth.signUp({ email, password, options: { data: meta } });
     if (result.error) throw result.error;
     if (S.authMode === 'signup' && !result.data.session) {
-      authMessage('Check your email to verify your account, then sign in.', 'note'); button.disabled = false;
+      authMessage(t('auth.checkEmailConfirm', 'Check your email to verify your account, then sign in.'), 'note'); button.disabled = false;
     }
   } catch (error) { authMessage(error.message || 'Could not sign in.'); button.disabled = false; }
 }
@@ -1203,9 +1232,10 @@ root.addEventListener('click', (event) => {
   const node = event.target.closest('[data-auth-mode], [data-view], [data-modal], [data-filter], [data-action]');
   if (!node || !root.contains(node)) return;
   if (node.dataset.authMode) { S.authMode = node.dataset.authMode; renderAuth(); }
+  else if (node.dataset.action === 'toggle-lang') { switchLanguage(node.dataset.lang || (isZh() ? 'en' : 'zh-Hant')); }
   else if (node.dataset.action === 'toggle-password') {
     const input = node.parentElement.querySelector('input'); const show = input.type === 'password';
-    input.type = show ? 'text' : 'password'; node.setAttribute('aria-pressed', String(show)); node.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    input.type = show ? 'text' : 'password'; node.setAttribute('aria-pressed', String(show)); node.setAttribute('aria-label', show ? t('auth.hidePassword', 'Hide password') : t('auth.showPassword', 'Show password'));
   }
   else if (node.dataset.action === 'auth-forgot' && SHOW_PASSWORD_RESET) sendPasswordReset();
   else if (node.dataset.action === 'gate-yes') { S.authStage = 'form'; S.authMode = 'login'; authTransition(() => renderAuth()); }
@@ -1279,6 +1309,10 @@ const aiTidy = async (file, category = '') => {
   }
 };
 root.addEventListener('change', (event) => {
+  if (event.target.matches?.('[data-action="set-lang"]')) {
+    switchLanguage(event.target.value);
+    return;
+  }
   if (!event.target.matches?.('[data-mirror-input], [name="worn_photo"]')) return;
   const file = event.target.files?.[0];
   if (!file) return;
@@ -1976,11 +2010,11 @@ function toggleRack(id) {
 }
 
 const FIT_NOTE = {
-  checking: (job) => ['Checking your fit…', `For ${job.title}. Keep playing: we'll tell you when it's done.`],
-  entered: (job) => [job.v?.status === 'pass' ? 'Fit verified' : "You're in", `Your look is in ${job.title}.`],
-  rejected: (job) => ['Fit not accepted', `${job.title}: see what didn't match.`],
-  busy: () => ['Verification was busy', 'Nothing was saved. Try again in a minute.'],
-  error: (job) => ['Not entered', job.message],
+  checking: (job) => [t('modals.fitCheckBadgeChecking', 'Checking your fit…'), t('modals.stillChecking', `For ${tDynamic(job.title)}. Keep playing: we'll tell you when it's done.`)],
+  entered: (job) => [job.v?.status === 'pass' ? t('modals.badgeVerified', 'Fit verified') : t('modals.fitCheckBadgeEntered', "You're in"), tDynamic(job.title)],
+  rejected: (job) => [t('modals.fitCheckBadgeRejected', 'Fit not accepted'), `${tDynamic(job.title)}`],
+  busy: () => [t('modals.fitCheckBadgeBusy', 'Verification was busy'), t('modals.fitBusyBody', 'Nothing was saved. Try again in a minute.')],
+  error: (job) => [t('modals.badgeRejected', 'Not entered'), tDynamic(job.message)],
 };
 
 const FIT_FACE = { checking: EXPRESSIONS.scanning, entered: EXPRESSIONS.correct, rejected: EXPRESSIONS.wrong };
@@ -2004,11 +2038,11 @@ function dismissFit(key, repaint = true) {
 function fitNotices() {
   const jobs = S.fitJobs.filter((job) => !closetWatching(job));
   if (!jobs.length) return '';
-  const close = (job) => (job.status === 'checking' ? '' : `<button class="fit-notice-close" data-action="dismiss-fit" data-id="${e(job.key)}" aria-label="Dismiss">${I('Close', 15)}</button>`);
+  const close = (job) => (job.status === 'checking' ? '' : `<button class="fit-notice-close" data-action="dismiss-fit" data-id="${e(job.key)}" aria-label="${e(t('shell.close', 'Dismiss'))}">${I('Close', 15)}</button>`);
   const actions = (job) => ({
-    entered: `<button class="link-button" data-modal="fit-result" data-id="${e(job.key)}">Report</button><button class="link-button" data-action="watch-challenge" data-id="${e(job.challengeId)}">Go to Battle</button>`,
-    rejected: `<button class="link-button" data-modal="fit-result" data-id="${e(job.key)}">See why</button>`,
-    busy: `<button class="link-button" data-action="fit-retry" data-id="${e(job.key)}">Try again</button>`,
+    entered: `<button class="link-button" data-modal="fit-result" data-id="${e(job.key)}">${e(t('modals.fitCheckTapView', 'Report'))}</button><button class="link-button" data-action="watch-challenge" data-id="${e(job.challengeId)}">${e(t('verify.goToBattle', 'Go to Battle'))}</button>`,
+    rejected: `<button class="link-button" data-modal="fit-result" data-id="${e(job.key)}">${e(t('modals.fitCheckTapView', 'See why'))}</button>`,
+    busy: `<button class="link-button" data-action="fit-retry" data-id="${e(job.key)}">${e(t('school.tryAgain', 'Try again'))}</button>`,
   }[job.status] || '');
   return `<div class="fit-notices" role="status" aria-live="polite">${jobs.map((job) => { const [title, line] = FIT_NOTE[job.status](job); return `<article class="fit-notice is-${job.status}" id="${e(job.key)}"><span class="fit-notice-shot"><img src="${e(job.photo)}" alt="">${job.status === 'checking' ? '<i class="scan-line" aria-hidden="true"></i>' : ''}</span>${FIT_FACE[job.status] ? closet2dTag(FIT_FACE[job.status], { kind: 'c2-toast' }) : ''}<div class="fit-notice-copy"><strong>${e(title)}</strong><small>${e(line)}</small><span class="fit-notice-actions">${actions(job)}</span></div>${close(job)}</article>`; }).join('')}</div>`;
 }
@@ -2318,7 +2352,7 @@ window.addEventListener('keydown', (event) => {
 
 function rewardToast(message) {
   const region = root.querySelector('#toast-region'); if (!region) return;
-  region.innerHTML = `<div class="toast reward-toast" role="status">${closet2dTag(EXPRESSIONS.correct, { kind: 'c2-toast' })}<span>${e(message)}</span><i class="toast-timer" aria-hidden="true"></i></div>`;
+  region.innerHTML = `<div class="toast reward-toast" role="status">${closet2dTag(EXPRESSIONS.correct, { kind: 'c2-toast' })}<span>${e(tDynamic(message))}</span><i class="toast-timer" aria-hidden="true"></i></div>`;
   setTimeout(() => { if (region.isConnected) region.innerHTML = ''; }, 3000);
 }
 
@@ -2326,8 +2360,8 @@ function rewardToast(message) {
 let liveToast = null;
 function toast(message, mascot = '', undo = null) {
   const region = root.querySelector('#toast-region'); if (!region) return;
-  const btn = undo ? `<button type="button" class="toast-undo" data-action="${e(undo.action)}" data-id="${e(undo.id)}">${e(undo.label || 'Undo')}</button>` : '';
-  const shown = { html: `<div class="toast" role="status">${mascot ? closet2dTag(mascot, { kind: 'c2-toast' }) : I('Check', 17)}<span>${e(message)}</span>${btn}<i class="toast-timer" aria-hidden="true"></i></div>` };
+  const btn = undo ? `<button type="button" class="toast-undo" data-action="${e(undo.action)}" data-id="${e(undo.id)}">${e(undo.label ? t('shell.undo', undo.label) : t('shell.undo', 'Undo'))}</button>` : '';
+  const shown = { html: `<div class="toast" role="status">${mascot ? closet2dTag(mascot, { kind: 'c2-toast' }) : I('Check', 17)}<span>${e(tDynamic(message))}</span>${btn}<i class="toast-timer" aria-hidden="true"></i></div>` };
   liveToast = shown; region.innerHTML = shown.html;
   setTimeout(() => { if (liveToast !== shown) return; liveToast = null; const now = root.querySelector('#toast-region'); if (now) now.innerHTML = ''; }, undo?.ms || 3000);
 }
@@ -2362,12 +2396,17 @@ function tween(from, to, duration, paint) {
 // The sidebar & mobile-bar streak: a wax seal that opens Today's fit (lib/seal.js draws and moves it).
 function streakSeal(streak) {
   const kept = keptToday(); const face = sealFace(streak, kept);
-  // Below level 1 the mirror fit is locked with the Wardrobe: the seal leads to a lesson, which keeps the streak too.
-  const open = closetOpen(); const count = `${streak} day streak`;
+  const open = closetOpen(); const count = tCount(streak, 'day', 'day');
   const needsFit = !kept && open;
-  const label = streak && kept ? count : !open ? `${streak ? `${count}. ` : ''}${COPY.streakLearn}` : streak ? `${count}. Post today’s fit to keep it` : 'Start a streak: post today’s fit';
+  const label = streak && kept
+    ? t('school.streakInRow', '{days} in a row', { days: count })
+    : !open
+      ? `${streak ? `${count}. ` : ''}${t('calibration.streakLearn', COPY.streakLearn)}`
+      : streak
+        ? t('shell.streakDayTitle', '{days}. Post today’s fit to keep it', { n: streak, days: count })
+        : t('shell.streakStartTitle', 'Start a streak: post today’s fit');
   const pip = needsFit ? '<i class="seal-pip" aria-hidden="true">+</i>' : '';
-  return `<button type="button" class="streak-orbit is-${face.state}${face.gold ? ' is-milestone' : ''}${needsFit ? ' needs-fit' : ''}" ${open ? 'data-modal="daily-fit"' : 'data-view="Learn"'} aria-label="${e(label)}">${sealArt(face.count)}${pip}<small aria-hidden="true">${needsFit ? 'Today’s fit' : 'Day Streak'}</small><span class="seal-bar-label" aria-hidden="true">${needsFit ? 'Add fit' : 'Streak'}</span></button>`;
+  return `<button type="button" class="streak-orbit is-${face.state}${face.gold ? ' is-milestone' : ''}${needsFit ? ' needs-fit' : ''}" ${open ? 'data-modal="daily-fit"' : 'data-view="Learn"'} aria-label="${e(label)}">${sealArt(face.count)}${pip}<small aria-hidden="true">${e(needsFit ? t('modals.dailyFitTitle', 'Today’s fit') : t('school.streak', 'Day Streak'))}</small><span class="seal-bar-label" aria-hidden="true">${e(needsFit ? t('profile.addFit', 'Add fit') : t('school.streak', 'Streak'))}</span></button>`;
 }
 
 // The sidebar AURA ring fills whenever the value changes; totals count up on first paint.

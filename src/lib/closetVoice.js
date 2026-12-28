@@ -1,6 +1,7 @@
 // C.L.O.S.E.T.'s voice: a recorded clip per fixed line (scripts/closet_voice.py), played when the
 // line appears. No clip (a line naming a piece, or written live by a scan) means he stays quiet.
 import CLOSET from './closetLines.json';
+import { t } from './i18n.js';
 
 // Only fixed lines are recorded; asking for any other clip would log a 404.
 const strings = (node) => (typeof node === 'string' ? [node] : Object.entries(node).filter(([k]) => k !== 'pendingVoice').flatMap(([, v]) => strings(v)));
@@ -31,7 +32,7 @@ const file = (line) => { let h = 0; for (const ch of line) h = (h * 31 + ch.code
 
 // A speaker: waves while he talks, a cross while muted (closet.css reads aria-pressed).
 const SPEAKER = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3L12 5v14l-5-4.5H4z"/><path class="mute-waves" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/><path class="mute-cross" d="m16 9.5 5 5m0-5-5 5"/></svg>';
-export const muteButton = () => `<button type="button" class="closet-mute" data-action="closet-mute" aria-label="Mute C.L.O.S.E.T." aria-pressed="${muted}">${SPEAKER}</button>`;
+export const muteButton = () => `<button type="button" class="closet-mute" data-action="closet-mute" aria-label="${t('closet.muteAria', 'Mute C.L.O.S.E.T.')}" aria-pressed="${muted}">${SPEAKER}</button>`;
 
 export function toggleMute() {
   muted = !muted;
@@ -77,7 +78,8 @@ export function speakLineAndWait(line, { minMs = 2100, fallbackMs = 3200, maxMs 
 }
 
 function listen() {
-  const line = (document.querySelector('.coach-guide.is-saying .closet-line') || document.querySelector('.closet-stage .closet-line') || document.querySelector('.closet-called .closet-line') || document.querySelector('.sanctum-speech.is-visible'))?.textContent || '';
+  const node = document.querySelector('.coach-guide.is-saying .closet-line') || document.querySelector('.closet-stage .closet-line') || document.querySelector('.closet-called .closet-line') || document.querySelector('.sanctum-speech.is-visible');
+  const line = node?.dataset?.voiceLine || node?.textContent || '';
   if (line === said) return;
   said = line; clip?.pause();
   const src = EXTRA_CLIPS[line] || (RECORDED.has(line) ? file(line) : '');
@@ -88,5 +90,5 @@ function listen() {
 }
 
 if (typeof MutationObserver === 'function' && typeof document !== 'undefined') {
-  new MutationObserver(listen).observe(document.documentElement, { subtree: true, childList: true, characterData: true });
+  new MutationObserver(listen).observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['data-voice-line', 'class'] });
 }

@@ -1,8 +1,12 @@
 import { S, enterOpen } from '../state.js';
-import { e, I, sparkle, plural } from '../lib/ui.js';
-import { COPY } from './calibration.js';
+import { e, I, sparkle } from '../lib/ui.js';
+import { t, tCount, tDynamic, tText } from '../lib/i18n.js';
 
-const KIND = { duel: '1V1 CLASH', theme: 'WEEKLY THEME' };
+const kindLabel = (type) => (type === 'duel'
+  ? t('challenges.kindDuel', '1V1 CLASH')
+  : type === 'theme'
+    ? t('challenges.kindTheme', 'WEEKLY THEME')
+    : t('challenges.kindCommunity', 'COMMUNITY CHALLENGE'));
 
 // "04d : 18h : 31m : 45s" until an ISO time; app.js re-runs it every second on [data-ends].
 function countdown(iso) {
@@ -13,17 +17,20 @@ function countdown(iso) {
 
 const lobbyOf = (id) => (S.store.lobby || {})[id] || { canEnter: false, label: 'Enter a look' };
 
-// Enter when entries are open; otherwise go judge (or watch) this challenge's duel. A fit still being checked blocks a second entry.
+// Enter when entries are open; otherwise go judge (or watch) this challenge's duel.
 function lobbyButton(challenge, cls) {
   const lobby = lobbyOf(challenge.id);
   const job = (S.fitJobs || []).find((row) => row.challengeId === challenge.id && ['checking', 'entered'].includes(row.status));
-  if (job?.status === 'checking') return `<button class="button ${cls}" disabled>Checking your fit…</button>`;
-  const entered = lobby.entered || Boolean(job); // a passed check counts before the next refresh lands
-  // Before Chapter I an open clash offers the locked card; watching and judging stay open.
-  if (!enterOpen() && lobby.canEnter && !entered && !lobby.watch) return `<button class="button ${cls}" data-modal="locked-entry">${I('Lock', 15)} ${e(COPY.entryBadge)}</button>`;
+  if (job?.status === 'checking') return `<button class="button ${cls}" disabled>${e(t('challenges.checkingFit', 'Checking your fit…'))}</button>`;
+  const entered = lobby.entered || Boolean(job);
+  if (!enterOpen() && lobby.canEnter && !entered && !lobby.watch) return `<button class="button ${cls}" data-modal="locked-entry">${I('Lock', 15)} ${e(t('calibration.entryBadge', 'Ch I'))}</button>`;
   const action = lobby.canEnter && !entered && enterOpen() ? 'enter-challenge' : lobby.watch || entered ? 'watch-challenge' : '';
-  const judgeOnly = !enterOpen() && lobby.canEnter && lobby.watch; // the server's label would offer an entry
-  const label = entered ? 'Your look is in' : judgeOnly ? 'Vote in this battle' : lobby.label;
+  const judgeOnly = !enterOpen() && lobby.canEnter && lobby.watch;
+  const label = entered
+    ? t('challenges.yourLookIsIn', 'Your look is in')
+    : judgeOnly
+      ? t('challenges.voteInBattle', 'Vote in this battle')
+      : tDynamic(lobby.label);
   return `<button class="button ${cls}" ${action ? `data-action="${action}" data-id="${e(challenge.id)}"` : 'disabled'}>${e(label)} ${I('Arrow', 15)}</button>`;
 }
 
@@ -32,36 +39,31 @@ function ranksPanel() {
   const ranks = S.store.ranks || []; if (!ranks.length) return '';
   const level = S.store.level?.level ?? 0;
   const win = (S.store.earn || []).find((row) => row.label === 'Win a clash');
-  return `<aside class="tier-panel" aria-labelledby="tier-title"><div class="tier-head"><i aria-hidden="true"></i><h2 id="tier-title">AURA level</h2><span>YOU · LV ${level}</span></div><ol class="tier-list">${ranks.map((rank, index) => {
+  return `<aside class="tier-panel" aria-labelledby="tier-title"><div class="tier-head"><i aria-hidden="true"></i><h2 id="tier-title">${e(t('challenges.auraLevelTitle', 'AURA level'))}</h2><span>${e(t('challenges.youLv', 'YOU · LV {level}', { level }))}</span></div><ol class="tier-list">${ranks.map((rank, index) => {
     const next = ranks[index + 1]; const reached = level >= rank.level; const yours = reached && (!next || level < next.level);
-    return `<li class="tier ${yours ? 'is-you' : reached ? 'is-reached' : ''}" ${yours ? 'aria-current="true"' : ''}><i aria-hidden="true"></i><span><strong>${e(rank.name)}${yours ? ` ${sparkle()}` : ''}</strong><small>${yours ? 'Your rank' : reached ? 'Reached' : 'Not yet'}</small></span><b>LV ${rank.level}</b></li>`;
-  }).join('')}</ol><p class="tier-note">Level up with AURA from votes, critiques and entries.${win ? ` A challenge win pays ${e(win.amount)}.` : ''}</p></aside>`;
+    return `<li class="tier ${yours ? 'is-you' : reached ? 'is-reached' : ''}" ${yours ? 'aria-current="true"' : ''}><i aria-hidden="true"></i><span><strong>${e(tText(rank.name))}${yours ? ` ${sparkle()}` : ''}</strong><small>${e(yours ? t('challenges.yourRank', 'Your rank') : reached ? t('challenges.reached', 'Reached') : t('challenges.notYet', 'Not yet'))}</small></span><b>LV ${rank.level}</b></li>`;
+  }).join('')}</ol><p class="tier-note">${e(t('challenges.tierNote', 'Level up with AURA from votes, critiques and entries.'))}${win ? ` ${e(t('challenges.tierWinBonus', 'A challenge win pays {amount}.', { amount: win.amount }))}` : ''}</p></aside>`;
 }
 
-
-// A challenge's cover is a collage of the looks entered so far, or a typographic poster before any arrive.
 function challengeCover(challenge, size = 'card') {
   const photos = (S.store.entries || [])
     .filter((entry) => entry.challenge_id === challenge.id)
     .flatMap((entry) => entry.pieces || [])
     .filter((piece) => piece.image_url)
     .slice(0, 4);
-  if (!photos.length) return `<div class="cover cover-poster cover-${size}" ${size === 'card' ? 'data-grow' : ''}><span aria-hidden="true">${sparkle()}</span><strong>${e(challenge.theme)}</strong></div>`;
-  return `<div class="cover cover-collage collage-${photos.length} cover-${size}" ${size === 'card' ? 'data-grow' : ''}>${photos.map((piece) => `<img src="${e(piece.image_url)}" alt="${e(piece.name)}, ${e(piece.category || 'piece')}" loading="lazy">`).join('')}</div>`;
+  if (!photos.length) return `<div class="cover cover-poster cover-${size}" ${size === 'card' ? 'data-grow' : ''}><span aria-hidden="true">${sparkle()}</span><strong>${e(tDynamic(challenge.theme))}</strong></div>`;
+  return `<div class="cover cover-collage collage-${photos.length} cover-${size}" ${size === 'card' ? 'data-grow' : ''}>${photos.map((piece) => `<img src="${e(piece.image_url)}" alt="${e(piece.name)}" loading="lazy">`).join('')}</div>`;
 }
 
-// Read-only detail: the cover grown large, the facts, and the looks entered so far.
 function challengeSheetBody(challenge) {
   const looks = (S.store.entries || []).filter((entry) => entry.challenge_id === challenge.id);
-  return `<div class="detail-photo grow-target">${challengeCover(challenge, 'sheet')}</div><div class="detail-body"><span class="detail-eyebrow">${e(challenge.theme)} · ${KIND[challenge.type] || 'COMMUNITY CHALLENGE'}</span><h2 id="challenge-title">${e(challenge.title)}</h2><dl class="detail-facts"><div><dt>Prize</dt><dd>${e(challenge.prize)}</dd></div><div><dt>Entries</dt><dd>${e(challenge.entries)}</dd></div><div><dt>Time</dt><dd>${e(challenge.time)}</dd></div></dl>${looks.length ? `<p class="detail-note">${plural(looks.length, 'look')} on the runway: ${looks.slice(0, 4).map((entry) => e(entry.name)).join(', ')}${looks.length > 4 ? '…' : ''}</p>` : '<p class="detail-note">No looks yet. Be the first on the runway.</p>'}${lobbyButton(challenge, 'primary')}</div>`;
+  const names = looks.slice(0, 4).map((entry) => entry.name).join(', ') + (looks.length > 4 ? '…' : '');
+  return `<div class="detail-photo grow-target">${challengeCover(challenge, 'sheet')}</div><div class="detail-body"><span class="detail-eyebrow">${e(tDynamic(challenge.theme))} · ${e(kindLabel(challenge.type))}</span><h2 id="challenge-title">${e(tDynamic(challenge.title))}</h2><dl class="detail-facts"><div><dt>${e(t('challenges.prize', 'Prize'))}</dt><dd>${e(tDynamic(challenge.prize))}</dd></div><div><dt>${e(t('challenges.entries', 'Entries'))}</dt><dd>${e(tDynamic(challenge.entries))}</dd></div><div><dt>${e(t('challenges.time', 'Time'))}</dt><dd>${e(tDynamic(challenge.time))}</dd></div></dl>${looks.length ? `<p class="detail-note">${e(t('challenges.onRunway', '{count} on the runway: {names}', { count: tCount(looks.length, 'look', 'look'), names }))}</p>` : `<p class="detail-note">${e(t('challenges.noLooksYet', 'No looks yet. Be the first on the runway.'))}</p>`}${lobbyButton(challenge, 'primary')}</div>`;
 }
 
-// A settled battle: the winner's photo and, now that it's over, the pieces they wore.
 function settledCard(row, iconSize = 21) {
   const pieces = (row.winnerPieces || []).map((piece) => `<li>${piece.image_url ? `<img src="${e(piece.image_url)}" alt="" loading="lazy" decoding="async">` : ''}<small>${e(piece.name)}</small></li>`).join('');
-  return `<article class="settled-card"><div class="settled-icon">${row.winnerImage ? `<img src="${e(row.winnerImage)}" alt="" loading="lazy" decoding="async">` : I('Trophy', iconSize)}</div><div><strong>${e(row.challenge)}</strong><small>Winner: ${e(row.winner)}${row.winnerOutfit ? ` · ${e(row.winnerOutfit)}` : ''}</small>${pieces ? `<ul class="winner-pieces" aria-label="Winning outfit">${pieces}</ul>` : ''}</div></article>`;
+  return `<article class="settled-card"><div class="settled-icon">${row.winnerImage ? `<img src="${e(row.winnerImage)}" alt="" loading="lazy" decoding="async">` : I('Trophy', iconSize)}</div><div><strong>${e(tDynamic(row.challenge))}</strong><small>${e(t('challenges.winnerPrefix', 'Winner: {winner}', { winner: row.winner }))}${row.winnerOutfit ? ` · ${e(row.winnerOutfit)}` : ''}</small>${pieces ? `<ul class="winner-pieces" aria-label="${e(t('challenges.winningOutfitAria', 'Winning outfit'))}">${pieces}</ul>` : ''}</div></article>`;
 }
-
-
 
 export { challengeSheetBody, countdown, lobbyButton, lobbyOf, ranksPanel, settledCard };

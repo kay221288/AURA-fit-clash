@@ -6,13 +6,18 @@ import { api } from './api.js';
 import { isDemo } from './demoStore.js';
 import CLOSET from './closetLines.json';
 import { e, I } from './ui.js';
+import { isZh, t, tCategory, tCount, tDynamic } from './i18n.js';
 
 const dayLine = (bank, n = 0) => CLOSET.day[bank][n % CLOSET.day[bank].length];
-// One <i> per letter, so it types out (game.css) while the text itself is whole for the voice.
+// One <i> per letter, so it types out (game.css) while data-voice-line keeps canonical English for voice audio.
 const say = (node, text) => {
+  const shown = tDynamic(text);
   const heard = node?.matches('.closet-called') && node.parentElement.querySelector('.closet-said');
-  if (heard) heard.textContent = text; // the called one's line is read out from here
-  node?.querySelector('.closet-line')?.replaceChildren(...[...text].map((letter, at) => { const i = document.createElement('i'); i.style.setProperty('--c', at); i.textContent = letter; return i; }));
+  if (heard) heard.textContent = shown;
+  const slot = node?.querySelector('.closet-line');
+  if (!slot) return;
+  slot.dataset.voiceLine = text || '';
+  slot.replaceChildren(...[...shown].map((letter, at) => { const i = document.createElement('i'); i.style.setProperty('--c', at); i.textContent = letter; return i; }));
 };
 // Tapped: the next thing on his mind, about this page first. Only recorded lines, so he is heard.
 const pokeLine = (n) => {
@@ -362,16 +367,18 @@ export function shuffleDressLook(paint) {
 export function dressMeBoard() {
   const wardrobe = S.store?.wardrobe || [];
   const day = S.closetDay;
-  const header = `<header class="dress-board-head"><img class="dress-flourish" src="/dress/flourish-left.webp" alt="" aria-hidden="true" draggable="false" data-no-develop><h2 class="dress-board-title">Dress Me</h2><img class="dress-flourish" src="/dress/flourish-right.webp" alt="" aria-hidden="true" draggable="false" data-no-develop></header>`;
+  const zh = isZh();
+  const dressTitle = t('closet.dressTitle', 'Dress Me');
+  const header = `<header class="dress-board-head"><img class="dress-flourish" src="/dress/flourish-left.webp" alt="" aria-hidden="true" draggable="false" data-no-develop><h2 class="dress-board-title">${e(dressTitle)}</h2><img class="dress-flourish" src="/dress/flourish-right.webp" alt="" aria-hidden="true" draggable="false" data-no-develop></header>`;
   if (!day || day.busy) {
-    return `<section class="dress-board is-loading" aria-label="Dress Me"><img class="dress-board-frame" src="/dress/board.webp" alt="" aria-hidden="true" draggable="false" data-no-develop><div class="dress-board-inner">${header}<div class="dress-board-empty"><p>C.L.O.S.E.T. is pulling pieces from your archive…</p></div></div></section>`;
+    return `<section class="dress-board is-loading" aria-label="${e(dressTitle)}"><img class="dress-board-frame" src="/dress/board.webp" alt="" aria-hidden="true" draggable="false" data-no-develop><div class="dress-board-inner">${header}<div class="dress-board-empty"><p>${e(t('closet.dressLoading', 'C.L.O.S.E.T. is pulling pieces from your archive…'))}</p></div></div></section>`;
   }
   const pieces = sortOutfit((day.itemIds || []).map((id) => wardrobe.find((item) => item.id === id)).filter(Boolean));
   if (!pieces.length) {
-    return `<section class="dress-board is-empty" aria-label="Dress Me"><img class="dress-board-frame" src="/dress/board.webp" alt="" aria-hidden="true" draggable="false" data-no-develop><div class="dress-board-inner">${header}<div class="dress-board-empty"><p>${e(day.note || day.line || 'Add a few pieces to your wardrobe so I can style you, darling.')}</p><button type="button" class="button primary dress-add-cta" data-modal="add-item">${I('Plus', 15)} Add a piece</button></div></div></section>`;
+    return `<section class="dress-board is-empty" aria-label="${e(dressTitle)}"><img class="dress-board-frame" src="/dress/board.webp" alt="" aria-hidden="true" draggable="false" data-no-develop><div class="dress-board-inner">${header}<div class="dress-board-empty"><p>${e(tDynamic(day.note || day.line) || t('closet.dressNeedPieces', 'Add a few pieces to your wardrobe so I can style you, darling.'))}</p><button type="button" class="button primary dress-add-cta" data-modal="add-item">${I('Plus', 15)} ${e(t('wardrobe.addPiece', 'Add a piece'))}</button></div></div></section>`;
   }
   if (!pieces.some((item) => kindOf(item) === 'shoes')) {
-    return `<section class="dress-board is-empty" aria-label="Dress Me"><img class="dress-board-frame" src="/dress/board.webp" alt="" aria-hidden="true" draggable="false" data-no-develop><div class="dress-board-inner">${header}<div class="dress-board-empty"><p>No shoes? Add a pair of shoes to your wardrobe so every look finishes at the ankle.</p><button type="button" class="button primary dress-add-cta" data-modal="add-item" data-id="shoes">${I('Plus', 15)} Add shoes</button></div></div></section>`;
+    return `<section class="dress-board is-empty" aria-label="${e(dressTitle)}"><img class="dress-board-frame" src="/dress/board.webp" alt="" aria-hidden="true" draggable="false" data-no-develop><div class="dress-board-inner">${header}<div class="dress-board-empty"><p>${e(t('closet.dressNeedShoes', 'No shoes? Add a pair of shoes to your wardrobe so every look finishes at the ankle.'))}</p><button type="button" class="button primary dress-add-cta" data-modal="add-item" data-id="shoes">${I('Plus', 15)} ${e(t('closet.addShoes', 'Add shoes'))}</button></div></div></section>`;
   }
   const lockedSet = new Set(S.dressLocked || []);
   const slotsHtml = pieces.map((item) => {
@@ -381,8 +388,8 @@ export function dressMeBoard() {
     const photo = item.image_url
       ? `<img src="${e(item.image_url)}" alt="${e(item.name)}" loading="lazy" decoding="async">`
       : `<span class="dress-piece-fallback">${I('Wardrobe', 28)}</span>`;
-    const sub = [item.category ? item.category[0].toUpperCase() + item.category.slice(1) : '', item.color || ''].filter(Boolean).join(' · ');
-    const toggle = `<button type="button" class="dress-lock-switch${locked ? ' is-locked' : ''}" data-action="dress-lock-toggle" data-id="${e(item.id)}" aria-pressed="${locked}" aria-label="${locked ? `Unlock ${e(item.name)}` : `Lock ${e(item.name)}`}" title="${locked ? 'Locked — stays on shuffle' : 'Unlocked — shuffles'}"><span class="dress-lock-lbl is-lock-lbl">Lock</span><span class="dress-lock-pill" aria-hidden="true"><img class="dress-lock-img is-locked-img" src="/dress/toggle-locked.webp" alt="" draggable="false" data-no-develop><img class="dress-lock-img is-unlocked-img" src="/dress/toggle-unlocked.webp" alt="" draggable="false" data-no-develop></span><span class="dress-lock-lbl is-unlock-lbl">Unlocked</span></button>`;
+    const sub = [item.category ? tCategory(item.category[0].toUpperCase() + item.category.slice(1)) : '', item.color || ''].filter(Boolean).join(' · ');
+    const toggle = `<button type="button" class="dress-lock-switch${locked ? ' is-locked' : ''}" data-action="dress-lock-toggle" data-id="${e(item.id)}" aria-pressed="${locked}" aria-label="${e(locked ? t('closet.unlockPieceAria', 'Unlock {name}', { name: item.name }) : t('closet.lockPieceAria', 'Lock {name}', { name: item.name }))}" title="${e(locked ? t('closet.lockedTitle', 'Locked — stays on shuffle') : t('closet.unlockedTitle', 'Unlocked — shuffles'))}"><span class="dress-lock-lbl is-lock-lbl">${e(t('closet.lock', 'Lock'))}</span><span class="dress-lock-pill" aria-hidden="true"><img class="dress-lock-img is-locked-img" src="/dress/toggle-locked.webp" alt="" draggable="false" data-no-develop><img class="dress-lock-img is-unlocked-img" src="/dress/toggle-unlocked.webp" alt="" draggable="false" data-no-develop></span><span class="dress-lock-lbl is-unlock-lbl">${e(t('closet.unlocked', 'Unlocked'))}</span></button>`;
     const display = isShoes
       ? `<div class="dress-shoe-stage${swing}"><div class="dress-garment-photo is-shoe">${photo}</div><span class="dress-brass-shelf" aria-hidden="true"></span></div>`
       : `<div class="dress-garment-hang${swing}"><img class="dress-hanger" src="/room/hanger.webp" alt="" aria-hidden="true" draggable="false" data-no-develop><div class="dress-garment-photo">${photo}</div></div>`;
@@ -391,12 +398,17 @@ export function dressMeBoard() {
 
   const score = dressHarmonyScore(pieces);
   const openClash = (S.store?.challenges || []).find((row) => row.status !== 'settled' && S.store?.lobby?.[row.id]?.canEnter);
-  const themeNote = openClash?.theme ? `Ready for '${openClash.theme}'` : (day.line || 'Styled from your archive');
-  const countPrefix = pieces.length > 4 ? `${pieces.length} pieces · ` : '';
-  const foot = `${countPrefix}Atelier Score: ${score}% Harmony · ${themeNote}`;
+  const themeNote = openClash?.theme
+    ? t('closet.readyForTheme', "Ready for '{theme}'", { theme: tDynamic(openClash.theme) })
+    : (day.line ? tDynamic(day.line) : t('closet.styledFromArchive', 'Styled from your archive'));
+  const countPrefix = pieces.length > 4 ? `${tCount(pieces.length, 'piece', 'piece')} · ` : '';
+  const foot = `${countPrefix}${t('closet.atelierScore', 'Atelier Score: {score}% Harmony · {note}', { score, note: themeNote })}`;
   const scrollable = pieces.length > 4;
+  const actionsHtml = zh
+    ? `<button type="button" class="dress-zh-btn is-shuffle" data-action="dress-shuffle" aria-label="${e(t('closet.shuffleAria', 'Shuffle unlocked pieces'))}"><span>${e(t('closet.shuffleBtn', 'Shuffle Look'))}</span><span aria-hidden="true">↻</span></button><button type="button" class="dress-zh-btn is-lock-in" data-action="dress-lock-in" aria-label="${e(t('closet.lockInAria', 'Lock in fit and verify'))}"><span>${e(t('closet.lockInBtn', 'Lock In Fit'))}</span>${I('Arrow', 16)}</button>`
+    : `<button type="button" class="dress-img-btn" data-action="dress-shuffle" aria-label="Shuffle unlocked pieces"><img src="/dress/btn-shuffle.webp" alt="Shuffle Look" draggable="false" data-no-develop></button><button type="button" class="dress-img-btn" data-action="dress-lock-in" aria-label="Lock in fit and verify"><img src="/dress/btn-lock-in.webp" alt="Lock In Fit" draggable="false" data-no-develop></button>`;
 
-  return `<section class="dress-board" aria-label="Dress Me"><img class="dress-board-frame" src="/dress/board.webp" alt="" aria-hidden="true" draggable="false" data-no-develop><div class="dress-board-inner">${header}<div class="dress-rail-stage${scrollable ? ' is-scrollable' : ''}"><div class="dress-rail" aria-hidden="true"></div><div class="dress-rail-scroll"><div class="dress-rail-track"><ul class="dress-slots" style="--slots:${pieces.length}" aria-label="Outfit slots, ${pieces.length} of ${DRESS_MAX} pieces">${slotsHtml}</ul></div></div></div><div class="dress-board-actions"><button type="button" class="dress-img-btn" data-action="dress-shuffle" aria-label="Shuffle unlocked pieces"><img src="/dress/btn-shuffle.webp" alt="Shuffle Look" draggable="false" data-no-develop></button><button type="button" class="dress-img-btn" data-action="dress-lock-in" aria-label="Lock in fit and verify"><img src="/dress/btn-lock-in.webp" alt="Lock In Fit" draggable="false" data-no-develop></button></div><p class="dress-board-foot">${e(foot)}</p></div></section>`;
+  return `<section class="dress-board" aria-label="${e(dressTitle)}"><img class="dress-board-frame" src="/dress/board.webp" alt="" aria-hidden="true" draggable="false" data-no-develop><div class="dress-board-inner">${header}<div class="dress-rail-stage${scrollable ? ' is-scrollable' : ''}"><div class="dress-rail" aria-hidden="true"></div><div class="dress-rail-scroll"><div class="dress-rail-track"><ul class="dress-slots" style="--slots:${pieces.length}" aria-label="${e(t('closet.outfitSlotsAria', 'Outfit slots, {n} of {max} pieces', { n: pieces.length, max: DRESS_MAX }))}">${slotsHtml}</ul></div></div></div><div class="dress-board-actions">${actionsHtml}</div><p class="dress-board-foot">${e(foot)}</p></div></section>`;
 }
 
 async function dress(turn, paint) {
@@ -427,7 +439,7 @@ async function checkWeather(paint) {
       ...(found.place && { place: found.place }),
     };
     await dress(day.turn || 0, paint);
-  } catch (error) { day.busy = false; day.note = error.code ? 'Location is off, so no weather.' : error.message; paint(); }
+  } catch (error) { day.busy = false; day.note = error.code ? t('closet.locationOff', 'Location is off, so no weather.') : error.message; paint(); }
 }
 
 export const wearLine = async (ids) => (isDemo ? dayLine('worn', ids.length) : (await api('/wears', { method: 'POST', json: { item_ids: ids } })).line);
@@ -449,8 +461,8 @@ export async function dayAction(action, paint) {
 function weatherBadge(weather) {
   if (!weather || weather.temp == null) return '';
   const parts = [`${Math.round(weather.temp)}°C`];
-  if (weather.label) parts.push(weather.label);
-  if (weather.rain != null && weather.rain >= 20) parts.push(`${Math.round(weather.rain)}% rain`);
+  if (weather.label) parts.push(tDynamic(weather.label));
+  if (weather.rain != null && weather.rain >= 20) parts.push(t('weather.rainChance', '{n}% rain', { n: Math.round(weather.rain) }));
   if (weather.place) parts.push(weather.place);
   return `<p class="closet-weather">${e(parts.join(' · '))}</p>`;
 }
@@ -460,17 +472,17 @@ export function dayPanel() {
   const day = S.closetDay;
   const off = day?.busy ? 'disabled' : '';
   const button = (action, label, extra = off, kind = '') => `<button type="button" class="button ${kind}" data-action="closet-day-${action}" ${extra}>${label}</button>`;
-  const note = day?.note ? `<p role="alert">${e(day.note)}</p>` : '';
+  const note = day?.note ? `<p role="alert">${e(tDynamic(day.note))}</p>` : '';
   if (S.criticMode) {
     const swap = S.criticResult?.swap;
     const canWear = Boolean(S.criticResult && (S.criticPick || []).length >= 2);
     const wearBtn = canWear
-      ? '<button type="button" class="button primary" data-action="critic-wear">Wearing this</button>'
+      ? `<button type="button" class="button primary" data-action="critic-wear">${e(t('weather.wearingThis', 'Wearing this'))}</button>`
       : '';
     const swapBtn = swap
-      ? `<button type="button" class="button" data-action="critic-swap" data-replace="${e(swap.replaceId)}" data-with="${e(swap.withId)}">Swap ${e(swap.replaceName)} → ${e(swap.withName)}</button>`
+      ? `<button type="button" class="button" data-action="critic-swap" data-replace="${e(swap.replaceId)}" data-with="${e(swap.withId)}">${e(t('closet.swapBtn', 'Swap {replace} → {withName}', { replace: swap.replaceName, withName: swap.withName }))}</button>`
       : '';
-    return `<div class="closet-day"><div>${wearBtn}${swapBtn}<button type="button" class="button" data-action="closet-critic-toggle">Done</button></div></div>`;
+    return `<div class="closet-day"><div>${wearBtn}${swapBtn}<button type="button" class="button" data-action="closet-critic-toggle">${e(t('closet.done', 'Done'))}</button></div></div>`;
   }
   if (!day?.itemIds) {
     return note ? `<div class="closet-day">${note}</div>` : '';
@@ -479,6 +491,6 @@ export function dayPanel() {
   const weather = weatherBadge(day.weather);
   const missing = ['cold_missing', 'rain_missing', 'weather_missing'].includes(day.reason);
   return `<div class="closet-day is-look">${weather}${pieces.length ? `<ul>${pieces.map((item) => `<li>${item.image_url ? `<img src="${e(item.image_url)}" alt="">` : I('Wardrobe', 22)}<small>${e(item.name)}</small></li>`).join('')}</ul>` : ''}
-  ${[day.memory, day.gap?.line].filter(Boolean).map((text) => `<p>${e(text)}</p>`).join('')}${note}
-  <div>${pieces.length ? button('wear', day.worn ? `${I('Check', 14)} Noted` : 'Wearing this', day.worn ? 'disabled' : off, 'primary') + button('another', 'Another') : ''}${missing ? '<button type="button" class="button primary" data-modal="add-item">Add a piece</button>' : ''}</div></div>`;
+  ${[day.memory, day.gap?.line].filter(Boolean).map((text) => `<p>${e(tDynamic(text))}</p>`).join('')}${note}
+  <div>${pieces.length ? button('wear', day.worn ? `${I('Check', 14)} ${e(t('closet.wornLogged', 'Noted'))}` : e(t('weather.wearingThis', 'Wearing this')), day.worn ? 'disabled' : off, 'primary') + button('another', e(t('closet.anotherLook', 'Another'))) : ''}${missing ? `<button type="button" class="button primary" data-modal="add-item">${e(t('wardrobe.addPiece', 'Add a piece'))}</button>` : ''}</div></div>`;
 }

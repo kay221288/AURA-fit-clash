@@ -5,6 +5,7 @@ import { demoCalibrate, demoPlacement, isDemo } from '../lib/demoStore.js';
 import { loadDemoPlacement } from '../lib/demoLessons.js';
 import { art } from './school.js';
 import { EXPRESSIONS, closet2dTag } from '../lib/closet2d.js';
+import { t, tPlacementPrompt } from '../lib/i18n.js';
 
 // ------------------------------------------------------------------------------------------------
 // Every string the first-run quiz, the placement check and the level locks show lives here, so a
@@ -64,33 +65,48 @@ const TOTAL_CHECK = 3;
 
 // -- view -------------------------------------------------------------------------------------------
 
-const bar = (now, of) => `<div class="calib-bar" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="${of}" aria-valuenow="${now}"><i style="--p:${(100 * now / of).toFixed(1)}%"></i></div>`;
-const back = (show) => `<button type="button" class="calib-back" data-action="calib-back" ${show ? '' : 'hidden'} aria-label="${COPY.back}">${I('Arrow', 18, 'flip')}</button>`;
+const bar = (now, of) => `<div class="calib-bar" role="progressbar" aria-label="${e(t('calibration.progressAria', 'Progress'))}" aria-valuemin="0" aria-valuemax="${of}" aria-valuenow="${now}"><i style="--p:${(100 * now / of).toFixed(1)}%"></i></div>`;
+const back = (show) => `<button type="button" class="calib-back" data-action="calib-back" ${show ? '' : 'hidden'} aria-label="${e(t('calibration.back', COPY.back))}">${I('Arrow', 18, 'flip')}</button>`;
 const head = (title) => `<h2 id="calib-title" class="calib-title" tabindex="-1" autofocus>${e(title)}</h2>`;
 const frame = (inner, now, of, showBack) => `<section class="calib-screen" role="dialog" aria-modal="true" aria-labelledby="calib-title">${bar(now, of)}<div class="calib-top">${back(showBack)}</div><div class="calib-body">${inner}</div></section>`;
 
+const QUIZ_KEYS = [
+  { title: 'calibration.q1Title', opts: [['calibration.q1o1Label', 'calibration.q1o1Note'], ['calibration.q1o2Label', 'calibration.q1o2Note'], ['calibration.q1o3Label', 'calibration.q1o3Note'], ['calibration.q1o4Label', 'calibration.q1o4Note']] },
+  { title: 'calibration.q2Title', opts: [['calibration.q2o1'], ['calibration.q2o2'], ['calibration.q2o3'], ['calibration.q2o4']] },
+  { title: 'calibration.q3Title', opts: [['calibration.q3o1'], ['calibration.q3o2'], ['calibration.q3o3'], ['calibration.q3o4']] },
+  { title: 'calibration.q4Title', opts: [['calibration.q4o1Label', 'calibration.q4o1Note'], ['calibration.q4o2Label', 'calibration.q4o2Note'], ['calibration.q4o3Label', 'calibration.q4o3Note']] },
+];
+
 function quizBody(c) {
   const step = COPY.quiz[c.step]; const chosen = c.answers[step.key];
-  const opts = step.options.map((opt, index) => `<button type="button" class="calib-opt${step.key === 'skill' ? ' is-skill' : ''}" data-action="calib-pick" data-id="${e(opt.value)}" aria-pressed="${chosen === opt.value}" ${c.busy ? 'disabled' : ''}><kbd aria-hidden="true">${step.key === 'skill' ? String(index + 1).padStart(2, '0') : index + 1}</kbd><span class="calib-opt-text"><strong>${e(opt.label)}</strong>${opt.note ? `<small>${e(opt.note)}</small>` : ''}</span></button>`).join('');
+  const keys = QUIZ_KEYS[c.step];
+  const opts = step.options.map((opt, index) => {
+    const [lk, nk] = keys?.opts?.[index] || [];
+    const label = lk ? t(lk, opt.label) : opt.label;
+    const note = opt.note ? (nk ? t(nk, opt.note) : opt.note) : '';
+    return `<button type="button" class="calib-opt${step.key === 'skill' ? ' is-skill' : ''}" data-action="calib-pick" data-id="${e(opt.value)}" aria-pressed="${chosen === opt.value}" ${c.busy ? 'disabled' : ''}><kbd aria-hidden="true">${step.key === 'skill' ? String(index + 1).padStart(2, '0') : index + 1}</kbd><span class="calib-opt-text"><strong>${e(label)}</strong>${note ? `<small>${e(note)}</small>` : ''}</span></button>`;
+  }).join('');
   const hello = c.step ? '' : closet2dTag(EXPRESSIONS.firstVisit, { play: true, who: 'first-visit', kind: 'c2-spot' });
-  return frame(`${hello}${head(step.title)}<div class="calib-opts" role="group" aria-labelledby="calib-title">${opts}</div>`, c.step + (c.busy ? 1 : 0), COPY.quiz.length, c.step > 0 && !c.busy);
+  const title = keys ? t(keys.title, step.title) : step.title;
+  return frame(`${hello}${head(title)}<div class="calib-opts" role="group" aria-labelledby="calib-title">${opts}</div>`, c.step + (c.busy ? 1 : 0), COPY.quiz.length, c.step > 0 && !c.busy);
 }
 
 function forkBody() {
-  return frame(`${head(COPY.forkTitle)}<div class="calib-actions"><button type="button" class="button primary calib-go" data-action="calib-check"><kbd aria-hidden="true">1</kbd>${e(COPY.forkCheck)} ${I('Arrow', 16)}</button><button type="button" class="button outline calib-go" data-action="calib-skip"><kbd aria-hidden="true">2</kbd>${e(COPY.forkSkip)}</button></div>`, COPY.quiz.length, COPY.quiz.length, false);
+  return frame(`${head(t('calibration.forkTitle', COPY.forkTitle))}<div class="calib-actions"><button type="button" class="button primary calib-go" data-action="calib-check"><kbd aria-hidden="true">1</kbd>${e(t('calibration.forkCheck', COPY.forkCheck))} ${I('Arrow', 16)}</button><button type="button" class="button outline calib-go" data-action="calib-skip"><kbd aria-hidden="true">2</kbd>${e(t('calibration.forkSkip', COPY.forkSkip))}</button></div>`, COPY.quiz.length, COPY.quiz.length, false);
 }
 
 function checkBody(c) {
-  if (!c.items) return frame(`${head(c.prompt || COPY.checkPrompt)}<p class="calib-wait" role="status">${closet2dTag(EXPRESSIONS.scanning, { kind: 'c2-spot' })}<span class="sr-only">Loading</span></p>`, 0, TOTAL_CHECK, true);
+  const prompt = tPlacementPrompt(c.prompt || COPY.checkPrompt);
+  if (!c.items) return frame(`${head(prompt)}<p class="calib-wait" role="status">${closet2dTag(EXPRESSIONS.scanning, { kind: 'c2-spot' })}<span class="sr-only">${e(t('calibration.loading', 'Loading'))}</span></p>`, 0, TOTAL_CHECK, true);
   const item = c.items[c.at]; const chosen = c.picks[item.id];
   const pics = item.options.map((opt, index) => `<button type="button" class="calib-pic" data-action="check-pick" data-id="${e(opt.id)}" aria-pressed="${chosen === opt.id}" aria-label="${index + 1}" ${c.busy ? 'disabled' : ''}>${art(opt.image, '')}<kbd aria-hidden="true">${index + 1}</kbd></button>`).join('');
-  return frame(`${head(c.prompt || COPY.checkPrompt)}<div class="calib-pair" role="group" aria-labelledby="calib-title">${pics}</div>`, c.at + (c.busy ? 1 : 0), c.items.length, c.at > 0 && !c.busy);
+  return frame(`${head(prompt)}<div class="calib-pair" role="group" aria-labelledby="calib-title">${pics}</div>`, c.at + (c.busy ? 1 : 0), c.items.length, c.at > 0 && !c.busy);
 }
 
 function resultBody(c) {
   const { score, total, passed, paid } = c.result;
   const reward = passed ? `<p class="calib-reward">${sparkle()} ${e(COPY.passReward(paid ?? 100))}</p>` : '';
-  const go = passed ? COPY.openCloset : COPY.startChapter;
+  const go = passed ? t('calibration.openCloset', COPY.openCloset) : t('calibration.startChapter', COPY.startChapter);
   return frame(`${closet2dTag(passed ? EXPRESSIONS.perfect : EXPRESSIONS.judged, { kind: 'c2-result' })}<h2 id="calib-title" class="calib-title calib-score" tabindex="-1" autofocus>${score}/${total}</h2>${reward}<div class="calib-actions"><button type="button" class="button primary calib-go" data-action="calib-done">${e(go)} ${I('Arrow', 16)}</button></div>`, TOTAL_CHECK, TOTAL_CHECK, false);
 }
 

@@ -4,16 +4,18 @@
 // 3. Black screen + epilogue.mp3 + timed typewriter dialogue
 // 4. Automatically enter the Sign-In / Sign-Up screen
 
-const PRELUDE_CUES = [
-  { at: 0.0, text: 'Unfamiliar with the Golden Eye?' },
-  { at: 3.4, text: 'Then you arrive at the dusk of a forgotten era.' },
-  { at: 7.0, text: 'Listen closely.' },
+import { t } from './i18n.js';
+
+const preludeCues = () => [
+  { at: 0.0, text: t('lore.prelude0', 'Unfamiliar with the Golden Eye?') },
+  { at: 3.4, text: t('lore.prelude1', 'Then you arrive at the dusk of a forgotten era.') },
+  { at: 7.0, text: t('lore.prelude2', 'Listen closely.') },
 ];
 
-const EPILOGUE_CUES = [
-  { at: 0.0, text: 'Yet even in the dark, I saw a rare potential in you.' },
-  { at: 4.2, text: 'Let me mentor what the world overlooked.' },
-  { at: 8.0, text: 'Leave your name, and enter the Order.' },
+const epilogueCues = () => [
+  { at: 0.0, text: t('lore.epilogue0', 'Yet even in the dark, I saw a rare potential in you.') },
+  { at: 4.2, text: t('lore.epilogue1', 'Let me mentor what the world overlooked.') },
+  { at: 8.0, text: t('lore.epilogue2', 'Leave your name, and enter the Order.') },
 ];
 
 let activeSession = null;
@@ -194,7 +196,7 @@ export function startLoreSequence(root, { onComplete }) {
     // 1. Prelude audio + black screen typewriter -> wait 0.5s
     playTypedAudio(session, stage, {
       src: '/lore/prelude.mp3',
-      cues: PRELUDE_CUES,
+      cues: preludeCues(),
       fallbackMs: 11200,
       afterMs: 500,
       onDone: () => {
@@ -204,7 +206,7 @@ export function startLoreSequence(root, { onComplete }) {
             // 3. Epilogue audio + black screen typewriter -> enter sign-in screen
             playTypedAudio(session, stage, {
               src: '/lore/epilogue.mp3',
-              cues: EPILOGUE_CUES,
+              cues: epilogueCues(),
               fallbackMs: 11800,
               afterMs: 500,
               onDone: () => {

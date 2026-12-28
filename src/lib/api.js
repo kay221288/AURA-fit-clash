@@ -1,4 +1,5 @@
 import { supabase } from './supabase.js';
+import { getLang } from './i18n.js';
 
 // Every data call goes through the Python server (server/aura). The browser
 // keeps Supabase only for sign-in and realtime change notifications.
@@ -22,7 +23,7 @@ export async function accessToken() {
 }
 
 export async function api(path, { method = 'GET', json, form } = {}) {
-  const headers = { Authorization: `Bearer ${await accessToken()}` };
+  const headers = { Authorization: `Bearer ${await accessToken()}`, 'Accept-Language': getLang() };
   let body;
   if (json !== undefined) { headers['Content-Type'] = 'application/json'; body = JSON.stringify(json); }
   else if (form) body = form;
@@ -47,7 +48,7 @@ export async function apiBlob(path, form, headers = {}) {
 }
 
 export async function apiBlobMeta(path, form, headers = {}) {
-  const response = await fetch(`/api${path}`, { method: 'POST', headers: { Authorization: `Bearer ${await accessToken()}`, ...headers }, body: form });
+  const response = await fetch(`/api${path}`, { method: 'POST', headers: { Authorization: `Bearer ${await accessToken()}`, 'Accept-Language': getLang(), ...headers }, body: form });
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
     throw Object.assign(new Error(typeof data.detail === 'string' ? data.detail : `HTTP ${response.status}`), { status: response.status, data });
