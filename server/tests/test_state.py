@@ -370,6 +370,7 @@ async def test_load_store_end_to_end(settings):
         rewards = rows("aura_rewards", [])
         rows("aura_practice_votes", [{"pair_key": "met-01:met-02"}])
         rows("aura_coin_wallets", [{"user_id": "u1", "paid_coins": 3, "last_free_used_on": None}])
+        rows("aura_wears", [])
         mock.post(f"{URL}/rest/v1/rpc/aura_public_vote_totals").mock(
             return_value=httpx.Response(200, json=[{"submission_id": "s1", "vote_count": 2}])
         )
@@ -398,6 +399,20 @@ async def test_load_store_end_to_end(settings):
     # Lesson and exam refs come in one ledger query.
     assert any(call.request.url.params.get("kind") == 'in.("lesson","exam")' for call in rewards.calls)
     assert store["practiceVotes"] == ["met-01:met-02"]
+    assert isinstance(store["closetToday"], dict) and "itemIds" in store["closetToday"]
+
+
+def test_shape_store_precomputes_closet_today():
+    store = shape({
+        "items": [
+            {"id": "t1", "name": "Silk blouse", "category": "top"},
+            {"id": "b1", "name": "Wool trousers", "category": "bottom"},
+            {"id": "s1", "name": "Loafers", "category": "shoes"},
+        ],
+        "wears": [],
+    })
+    assert sorted(store["closetToday"]["itemIds"]) == ["b1", "s1", "t1"]
+    assert store["closetToday"]["reason"] == "today"
 
 
 def test_starter_quests_come_from_the_ledger_and_the_earn_table_lists_them():

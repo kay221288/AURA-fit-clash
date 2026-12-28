@@ -877,10 +877,15 @@ function coachAfterRender() {
   // The page is never locked: he only points and speaks via his own dialogue bubble.
   // Called while he is guiding: there is one of him, so the guide says the reply, then goes back
   // to the step's line (views/closet.js keeps the second C.L.O.S.E.T. off the page).
-  const reply = S.closetCalled ? S.closetDay?.line || S.closetGreet?.line || '' : '';
+  const reply = S.closetCalled && S.modal !== 'dress-me' ? S.closetDay?.line || S.closetGreet?.line || '' : '';
   if (reply && step) {
     clearTimeout(guideReplyTimer);
-    guideReplyTimer = setTimeout(() => { S.closetCalled = false; S.closetDay = null; S.closetGreet = null; render(); }, 5000);
+    guideReplyTimer = setTimeout(() => {
+      S.closetCalled = false;
+      if (S.modal !== 'dress-me') S.closetDay = null;
+      S.closetGreet = null;
+      render();
+    }, 5000);
   }
   if (plan && (holes.length || !plan.holes)) showVeil(target, (step && reply) || coachDialogue()); else hideVeil();
   // data-js-* survives morphs, so the ring's pulse keeps going across re-renders
@@ -1484,6 +1489,7 @@ async function actionClick(event, node) {
     }
   }
   else if (action === 'closet-menu-dress') {
+    clearTimeout(guideReplyTimer);
     S.closetMenuOpen = false;
     S.modal = 'dress-me';
     openDressMe(render);
@@ -2679,6 +2685,7 @@ async function runVoiceCommand(cmd) {
       if (!S.closetCalled) { S.closetCalled = true; S.closetTurn += 1; }
       render();
     } else {
+      clearTimeout(guideReplyTimer);
       S.closetMenuOpen = false;
       S.modal = 'dress-me';
       openDressMe(render);

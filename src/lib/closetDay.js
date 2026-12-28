@@ -284,39 +284,57 @@ function sample(turn, weather) {
 
 let shuffleTimer = 0;
 
+function enrichServerLook(serverLook, wardrobe) {
+  const byId = new Map((wardrobe || []).map((item) => [item.id, item]));
+  const pieces = (serverLook?.itemIds || []).map((id) => byId.get(id)).filter(Boolean);
+  if (pieces.length && pieces.length < DRESS_MAX && !pieces.some((p) => kindOf(p) === 'outerwear')) {
+    const coat = wardrobe.find((item) => kindOf(item) === 'outerwear');
+    if (coat) pieces.push(coat);
+  }
+  if (pieces.length && pieces.length < DRESS_MAX && !pieces.some((p) => kindOf(p) === 'shoes')) {
+    const shoe = wardrobe.find((item) => kindOf(item) === 'shoes');
+    if (shoe) pieces.push(shoe);
+  }
+  for (const acc of (wardrobe || []).filter((item) => kindOf(item) === 'accessory')) {
+    if (pieces.length >= DRESS_MAX) break;
+    if (!pieces.some((p) => p.id === acc.id)) pieces.push(acc);
+  }
+  return { ...serverLook, itemIds: sortOutfit(pieces).slice(0, DRESS_MAX).map((p) => p.id) };
+}
+
+function usablePrecomputedLook(look, wardrobe) {
+  if (!look || !Array.isArray(look.itemIds)) return false;
+  const ids = new Set((wardrobe || []).map((item) => item.id));
+  if (!look.itemIds.length) return dressCandidates(wardrobe).length === 0;
+  return look.itemIds.every((id) => ids.has(id));
+}
+
 export async function openDressMe(paint) {
   S.dressLocked = [];
   S.dressShuffling = false;
-  const day = { turn: 0, busy: true, worn: false, note: '', itemIds: [] };
+  const wardrobe = S.store?.wardrobe || [];
+  const precomputed = !isDemo && usablePrecomputedLook(S.store?.closetToday, wardrobe)
+    ? enrichServerLook(S.store.closetToday, wardrobe)
+    : null;
+  const initial = precomputed || sample(0, S.closetDay?.weather);
+  const day = { turn: 0, busy: false, worn: false, note: '', ...initial };
   S.closetDay = day;
   paint();
+  // Already have a server-computed look from /api/state (or running in demo mode): zero network wait.
+  if (isDemo || precomputed || !wardrobe.length) return;
+  // Legacy fallback if the server hasn't attached closetToday to /api/state yet: refine quietly without blocking UI.
   try {
-    if (isDemo) {
-      Object.assign(day, sample(0, day.weather));
-    } else {
-      const serverLook = await api('/closet/today?turn=0');
-      const wardrobe = S.store.wardrobe || [];
-      const byId = new Map(wardrobe.map((item) => [item.id, item]));
-      const pieces = (serverLook.itemIds || []).map((id) => byId.get(id)).filter(Boolean);
-      if (pieces.length && pieces.length < DRESS_MAX && !pieces.some((p) => kindOf(p) === 'outerwear')) {
-        const coat = wardrobe.find((item) => kindOf(item) === 'outerwear');
-        if (coat) pieces.push(coat);
-      }
-      if (pieces.length && pieces.length < DRESS_MAX && !pieces.some((p) => kindOf(p) === 'shoes')) {
-        const shoe = wardrobe.find((item) => kindOf(item) === 'shoes');
-        if (shoe) pieces.push(shoe);
-      }
-      for (const acc of wardrobe.filter((item) => kindOf(item) === 'accessory')) {
-        if (pieces.length >= DRESS_MAX) break;
-        if (!pieces.some((p) => p.id === acc.id)) pieces.push(acc);
-      }
-      Object.assign(day, serverLook, { itemIds: sortOutfit(pieces).slice(0, DRESS_MAX).map((p) => p.id) });
+    const serverLook = await api('/closet/today?turn=0', { timeoutMs: 4000 });
+    if (S.store) S.store.closetToday = serverLook;
+    if (S.closetDay !== day || day.turn !== 0 || (S.dressLocked || []).length) return;
+    const enriched = enrichServerLook(serverLook, S.store?.wardrobe || wardrobe);
+    if (enriched.itemIds.length) {
+      Object.assign(day, enriched);
+      paint();
     }
-  } catch (error) {
-    day.note = error.message;
+  } catch {
+    // Keep the instant local look already on screen; never block Dress Me on network hiccups.
   }
-  day.busy = false;
-  if (S.closetDay === day) paint();
 }
 
 export function toggleDressLock(id, paint) {
@@ -386,7 +404,7 @@ export function dressMeBoard() {
     const isShoes = kindOf(item) === 'shoes';
     const swing = S.dressShuffling && !locked ? ' is-shuffling' : '';
     const photo = item.image_url
-      ? `<img src="${e(item.image_url)}" alt="${e(item.name)}" loading="lazy" decoding="async">`
+      ? `<img src="${e(item.image_url)}" alt="${e(item.name)}" loading="eager" decoding="async">`
       : `<span class="dress-piece-fallback">${I('Wardrobe', 28)}</span>`;
     const sub = [item.category ? tCategory(item.category[0].toUpperCase() + item.category.slice(1)) : '', item.color || ''].filter(Boolean).join(' · ');
     const toggle = `<button type="button" class="dress-lock-switch${locked ? ' is-locked' : ''}" data-action="dress-lock-toggle" data-id="${e(item.id)}" aria-pressed="${locked}" aria-label="${e(locked ? t('closet.unlockPieceAria', 'Unlock {name}', { name: item.name }) : t('closet.lockPieceAria', 'Lock {name}', { name: item.name }))}" title="${e(locked ? t('closet.lockedTitle', 'Locked — stays on shuffle') : t('closet.unlockedTitle', 'Unlocked — shuffles'))}"><span class="dress-lock-lbl is-lock-lbl">${e(t('closet.lock', 'Lock'))}</span><span class="dress-lock-pill" aria-hidden="true"><img class="dress-lock-img is-locked-img" src="/dress/toggle-locked.webp" alt="" draggable="false" data-no-develop><img class="dress-lock-img is-unlocked-img" src="/dress/toggle-unlocked.webp" alt="" draggable="false" data-no-develop></span><span class="dress-lock-lbl is-unlock-lbl">${e(t('closet.unlocked', 'Unlocked'))}</span></button>`;

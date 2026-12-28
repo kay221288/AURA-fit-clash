@@ -22,14 +22,17 @@ export async function accessToken() {
   return token;
 }
 
-export async function api(path, { method = 'GET', json, form } = {}) {
+export async function api(path, { method = 'GET', json, form, timeoutMs = 0 } = {}) {
   const headers = { Authorization: `Bearer ${await accessToken()}`, 'Accept-Language': getLang() };
   let body;
   if (json !== undefined) { headers['Content-Type'] = 'application/json'; body = JSON.stringify(json); }
   else if (form) body = form;
+  const controller = timeoutMs > 0 ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : 0;
   let response;
-  try { response = await fetch(`/api${path}`, { method, headers, body }); }
+  try { response = await fetch(`/api${path}`, { method, headers, body, signal: controller?.signal }); }
   catch { throw new Error('Could not reach AURA. Check your connection and try again.'); }
+  finally { if (timer) clearTimeout(timer); }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const error = new Error(typeof data.detail === 'string' ? data.detail : 'Something went wrong.');

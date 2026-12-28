@@ -48,6 +48,7 @@ SUBMISSION_COLUMNS = (
 )
 REWARD_COLUMNS = "kind,amount,ref,created_at"
 MIRROR_GALLERY_SIZE = 60  # newest mirror photos on the profile
+WEAR_HISTORY = 120  # days of wear records for Dress Me precomputation
 CLASH_FETCH_LIMIT = 200  # cap global clash scan on /api/state
 SUBMISSION_FETCH_LIMIT = 400  # cap global submission scan on /api/state
 VOTE_COLUMNS = "id,pair_key,winner_submission_id,loser_submission_id,history_visible_until,created_at"
@@ -529,6 +530,8 @@ def shape_store(
             max(filter(None, (last_mirror, parse_day(profile.get("last_activity_on")))), default=None),
             today,
         ),
+        # Precomputed Dress Me look so the board opens instantly without a blocking /closet/today round-trip.
+        "closetToday": closet.today_look(raw.get("items", []), raw.get("wears", []), today, turn=0, seed=user["id"]),
     }
 
 
@@ -561,6 +564,7 @@ async def fetch_raw(db: Supabase, token: str, user_id: str, today: date) -> dict
         school,
         practice_votes,
         coin_wallets,
+        wears,
     ) = await asyncio.gather(
         db.select("profiles", token, PROFILE_COLUMNS, {"id": user_id}),
         db.select("items", token, filters={"user_id": user_id}, order="created_at.desc"),
@@ -591,6 +595,15 @@ async def fetch_raw(db: Supabase, token: str, user_id: str, today: date) -> dict
             "user_id,paid_coins,last_free_used_on",
             {"user_id": user_id},
         ),
+        optional_select(
+            db,
+            "aura_wears",
+            token,
+            "worn_on,item_ids",
+            {"user_id": user_id},
+            order="worn_on.desc",
+            extra={"limit": str(WEAR_HISTORY)},
+        ),
     )
     author_ids = sorted({row.get("user_id") for row in submissions if row.get("user_id")})
     authors = await db.select("profiles", token, "id,username,gender", {"id": author_ids}) if author_ids else []
@@ -610,6 +623,7 @@ async def fetch_raw(db: Supabase, token: str, user_id: str, today: date) -> dict
         "school": school,
         "practice_votes": practice_votes,
         "coin_wallet": coin_wallets[0] if coin_wallets else None,
+        "wears": wears,
         "usernames": {row["id"]: row.get("username") for row in authors},
         "genders": {row["id"]: row.get("gender") or "unspecified" for row in authors},
     }
