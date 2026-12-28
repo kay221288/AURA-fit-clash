@@ -195,10 +195,10 @@ def validate_catalogs(root: Path = REPO_ROOT) -> list[str]:
                             errors.append(f"Missing hotspot translation: {sid}.{spot['id']}")
                 if params.get("options"):
                     non_letter = [o for o in params["options"] if o not in ("A", "B", "C", "D")]
-                    zh_opts = ov.get("options") or {}
-                    for opt in non_letter:
-                        if not str(zh_opts.get(opt) or "").strip():
-                            errors.append(f"Missing stage option translation: {sid} -> {opt!r}")
+                    if non_letter:
+                        zh_opts = ov.get("options") or []
+                        if not isinstance(zh_opts, list) or len(zh_opts) != len(params["options"]) or any(not str(x).strip() for x in zh_opts):
+                            errors.append(f"Missing/mismatched stage.options translation: {sid}")
                 if params.get("rack"):
                     zh_rack = ov.get("rack") or {}
                     for piece in params["rack"]:

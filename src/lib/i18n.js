@@ -288,9 +288,14 @@ export function tStage(stage) {
   };
 }
 
-export function tStageOption(stageId, option) {
-  if (!isZh()) return option;
-  return lessonZh?.stages?.[stageId]?.options?.[option] || option;
+export function tStageOption(stage, option) {
+  if (!isZh() || !stage) return option;
+  const opts = lessonZh?.stages?.[stage.id]?.options;
+  if (Array.isArray(opts)) {
+    const idx = (stage.params?.options || []).indexOf(option);
+    return (idx >= 0 && opts[idx]) || option;
+  }
+  return opts?.[option] || option;
 }
 
 export function tExamTitle(exam) {

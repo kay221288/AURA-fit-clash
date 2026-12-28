@@ -161,7 +161,7 @@ function choiceStage(stage, run) {
       return `<button class="pick-card ${markState(option, stage.answer, run)}" data-action="lesson-option" data-id="${e(option)}" aria-pressed="${option === run.picked}" ${checked ? 'disabled' : ''} aria-label="${e(optAria)}">${art(image, optAria)}<kbd aria-hidden="true">${index + 1}</kbd></button>`;
     }).join('')}</div>`;
   }
-  return `<div class="lesson-art">${params.images.map((image) => art(image, stage.prompt)).join('')}</div><div class="option-list">${ordered(params.options, stage.id).map((option, index) => `<button class="option-button ${markState(option, stage.answer, run)}" data-action="lesson-option" data-id="${e(option)}" aria-pressed="${option === run.picked}" ${checked ? 'disabled' : ''}><kbd aria-hidden="true">${index + 1}</kbd>${e(tStageOption(stage.id, option))}</button>`).join('')}</div>`;
+  return `<div class="lesson-art">${params.images.map((image) => art(image, stage.prompt)).join('')}</div><div class="option-list">${ordered(params.options, stage.id).map((option, index) => `<button class="option-button ${markState(option, stage.answer, run)}" data-action="lesson-option" data-id="${e(option)}" aria-pressed="${option === run.picked}" ${checked ? 'disabled' : ''}><kbd aria-hidden="true">${index + 1}</kbd>${e(tStageOption(stage, option))}</button>`).join('')}</div>`;
 }
 
 function loupeStage(stage, run) {

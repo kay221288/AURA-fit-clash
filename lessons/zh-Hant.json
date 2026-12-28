@@ -250,11 +250,11 @@
     "c2-l1-q3": {
       "prompt": "駝色屬於……",
       "why": "駝色與黑、海軍藍同屬百搭基底色。",
-      "options": {
-        "A neutral": "中性色",
-        "An accent colour": "點綴亮色",
-        "A pastel": "粉彩色"
-      }
+      "options": [
+        "中性色",
+        "點綴亮色",
+        "粉彩色"
+      ]
     },
     "c2-l1-q4": {
       "prompt": "哪一套穿搭具備中性基底？",
@@ -263,11 +263,11 @@
     "c2-l1-q5": {
       "prompt": "這套穿搭少了什麼？",
       "why": "三個亮色疊在一起又沒有中性色，視覺上完全沒有安定點。",
-      "options": {
-        "A neutral anchor": "穩住視覺的中性色",
-        "More colour": "更多色彩",
-        "A bigger bag": "更大的包包"
-      }
+      "options": [
+        "穩住視覺的中性色",
+        "更多色彩",
+        "更大的包包"
+      ]
     },
     "c2-l2-s0": {
       "title": "單一色系，多重深淺",
@@ -284,11 +284,11 @@
     "c2-l2-q3": {
       "prompt": "從頭到腳貫徹單一色系的穿法稱為……",
       "why": "Mono 意為「單一」，指從上衣到鞋履皆採同一色系。",
-      "options": {
-        "Monochrome": "單色系穿搭（Monochrome）",
-        "Colour blocking": "撞色色塊",
-        "Complementary": "互補配色"
-      }
+      "options": [
+        "單色系穿搭（Monochrome）",
+        "撞色色塊",
+        "互補配色"
+      ]
     },
     "c2-l2-q4": {
       "prompt": "哪一套全米色穿搭看起來更有質感？",
@@ -297,11 +297,11 @@
     "c2-l2-q5": {
       "prompt": "要怎麼讓這套造型更有層次？",
       "why": "每件單品都落在相同中間調，只要拉開一階深或淺就能跳出來。",
-      "options": {
-        "A lighter or darker shade": "加入更淺或更深的同色階",
-        "A second bright colour": "再加第二個高飽和亮色",
-        "Nothing to change": "不需要調整"
-      }
+      "options": [
+        "加入更淺或更深的同色階",
+        "再加第二個高飽和亮色",
+        "不需要調整"
+      ]
     },
     "c2-l3-s0": {
       "title": "對比色與鄰近色",
@@ -318,11 +318,11 @@
     "c2-l3-q3": {
       "prompt": "紫色與黃色屬於……",
       "why": "兩者在色環上正好位於正對面。",
-      "options": {
-        "Complementary": "互補色",
-        "Analogous": "類似色",
-        "Neutral": "中性色"
-      }
+      "options": [
+        "互補色",
+        "類似色",
+        "中性色"
+      ]
     },
     "c2-l3-q4": {
       "prompt": "哪一套更適合悠閒的週日早午餐？",
@@ -331,11 +331,11 @@
     "c2-l3-q5": {
       "prompt": "這套配色哪裡不對勁？",
       "why": "互補色應讓其中一色主導，另一色退居點綴。",
-      "options": {
-        "Two opposites at full strength": "兩個互補色同時全飽和硬碰硬",
-        "Too many neutrals": "中性色太多",
-        "Shoes too dark": "鞋子顏色太深"
-      }
+      "options": [
+        "兩個互補色同時全飽和硬碰硬",
+        "中性色太多",
+        "鞋子顏色太深"
+      ]
     },
     "c2-l4-s0": {
       "title": "60 · 30 · 10",
@@ -348,11 +348,11 @@
     "c2-l4-q2": {
       "prompt": "這裡的紅色扮演的是……",
       "why": "占比最小的就是點綴色，專門用來抓住目光。",
-      "options": {
-        "Base": "主色（60%）",
-        "Secondary": "輔色（30%）",
-        "Accent": "點綴色（10%）"
-      }
+      "options": [
+        "主色（60%）",
+        "輔色（30%）",
+        "點綴色（10%）"
+      ]
     },
     "c2-l4-q3": {
       "prompt": "哪一組有清晰的點綴色？",
@@ -365,11 +365,11 @@
     "c2-l4-q5": {
       "prompt": "最適合這套的 10% 點綴是？",
       "why": "小面積暖色點綴能喚醒中性基底；花俏印花則會喧賓奪主。",
-      "options": {
-        "A rust scarf": "一條鐵鏽紅圍巾",
-        "Another beige layer": "再疊一件米色單品",
-        "A multi-colour print jacket": "一件多色印花外套"
-      }
+      "options": [
+        "一條鐵鏽紅圍巾",
+        "再疊一件米色單品",
+        "一件多色印花外套"
+      ]
     },
     "c2-l5-s0": {
       "title": "暖色與冷色",
@@ -382,10 +382,10 @@
     "c2-l5-q2": {
       "prompt": "這個顏色屬於……",
       "why": "岩灰色帶有藍色底韻，屬於冷色調。",
-      "options": {
-        "Warm": "暖色調",
-        "Cool": "冷色調"
-      }
+      "options": [
+        "暖色調",
+        "冷色調"
+      ]
     },
     "c2-l5-q3": {
       "prompt": "哪一套適合求職面試？",
@@ -398,11 +398,11 @@
     "c2-l5-q5": {
       "prompt": "場合規定：求職面試。哪裡不合宜？",
       "why": "螢光色像要去跑趴，面試配色應保持沉穩克制。",
-      "options": {
-        "Colour too loud for the occasion": "色彩對場合來說過於張揚",
-        "Too many neutrals": "中性色太多",
-        "Nothing": "沒有問題"
-      }
+      "options": [
+        "色彩對場合來說過於張揚",
+        "中性色太多",
+        "沒有問題"
+      ]
     },
     "c3-l1-s1": {
       "title": "硬挺與垂墜",
@@ -419,11 +419,11 @@
     "c3-l1-s3": {
       "prompt": "你想穿出一件翻領挺拔的結構感西裝外套，哪種布料撐得起剪裁？",
       "why": "正裝剪裁需要帶挺度的布料；薄針織或透膚雪紡會在肩線與翻領處軟塌。",
-      "options": {
-        "Heavy wool twill or cotton canvas": "厚磅羊毛斜紋布或純棉帆布",
-        "Thin draped viscose jersey": "輕薄垂墜人造絲針織布",
-        "Sheer silk chiffon": "透膚真絲雪紡"
-      }
+      "options": [
+        "厚磅羊毛斜紋布或純棉帆布",
+        "輕薄垂墜人造絲針織布",
+        "透膚真絲雪紡"
+      ]
     },
     "c3-l2-s1": {
       "title": "織紋與光澤",
@@ -441,11 +441,11 @@
     "c3-l2-s3": {
       "prompt": "你穿了一件亮面緞面襯衫，搭哪種下身最能平衡光澤？",
       "why": "單一亮面焦點配上霧面布料最顯高級；全身反光只會互相搶戲。",
-      "options": {
-        "Matte wool or cotton twill trousers": "霧面羊毛或純棉斜紋長褲",
-        "Glossy patent leather trousers": "亮面漆皮長褲",
-        "Shiny metallic satin joggers": "金屬光澤緞面縮口褲"
-      }
+      "options": [
+        "霧面羊毛或純棉斜紋長褲",
+        "亮面漆皮長褲",
+        "金屬光澤緞面縮口褲"
+      ]
     },
     "c3-l3-s1": {
       "title": "針織粗細度",
@@ -462,11 +462,11 @@
     "c3-l3-s3": {
       "prompt": "如何穿厚實粗麻花毛衣才不會把袖子撐爆？",
       "why": "粗針織本身就有份量，要嘛外罩寬鬆大衣留出餘裕，要嘛直接單穿當主角。",
-      "options": {
-        "Under a roomy overcoat, or as the outer layer": "穿在寬鬆大衣裡面，或直接當作外層",
-        "Under a slim tailored blazer": "塞進合身正裝西裝外套裡",
-        "Stuffed under a fitted denim jacket": "硬塞進貼身牛仔外套裡面"
-      }
+      "options": [
+        "穿在寬鬆大衣裡面，或直接當作外層",
+        "塞進合身正裝西裝外套裡",
+        "硬塞進貼身牛仔外套裡面"
+      ]
     },
     "c3-l4-s1": {
       "title": "季節份量感",
@@ -483,11 +483,11 @@
     "c3-l4-s3": {
       "prompt": "套上厚重翻毛羊皮冬裝大衣時，哪種下身最能穩住視覺重心？",
       "why": "厚實外套需要具份量的下身與靴履支撐，才不會顯得頭重腳輕。",
-      "options": {
-        "Heavy wool flannel trousers and leather boots": "厚磅羊毛法蘭絨長褲與皮靴",
-        "Sheer white linen shorts and flip-flops": "輕薄白亞麻短褲與夾腳拖",
-        "Paper-thin cotton shorts and flat sandals": "超薄棉質短褲與平底涼鞋"
-      }
+      "options": [
+        "厚磅羊毛法蘭絨長褲與皮靴",
+        "輕薄白亞麻短褲與夾腳拖",
+        "超薄棉質短褲與平底涼鞋"
+      ]
     },
     "c3-l5-s1": {
       "title": "領型與領口",
@@ -504,11 +504,11 @@
     "c3-l5-s3": {
       "prompt": "圓領毛衣內搭尖領襯衫時，領尖該怎麼整理？",
       "why": "對稱才有刻意打理的質感；一邊翹出來、一邊皺在裡面立刻顯得倉促。",
-      "options": {
-        "Both points tucked neatly inside, or both flat and even": "兩側領尖整齊收進領內，或雙雙平順對稱翻出",
-        "One point sticking out and one crumpled inside": "一側領尖翹出、另一側皺在裡面",
-        "Stacked between a hoodie and a blazer": "夾在連帽衫與西裝外套之間堆疊"
-      }
+      "options": [
+        "兩側領尖整齊收進領內，或雙雙平順對稱翻出",
+        "一側領尖翹出、另一側皺在裡面",
+        "夾在連帽衫與西裝外套之間堆疊"
+      ]
     },
     "c3-l6-s1": {
       "title": "層次下擺",
@@ -525,11 +525,11 @@
     "c3-l6-s3": {
       "prompt": "針織衫、襯衫和大衣全卡在臀部中段擠成一團，該怎麼救？",
       "why": "讓每層各自停在不同的垂直高度——及腰針織、微露襯衫擺、過膝大衣——輪廓瞬間俐落。",
-      "options": {
-        "Stagger lengths: shorter knit, crisp shirt peek, longer coat": "拉開長度層次：短版針織、微露挺括襯衫擺、加長大衣",
-        "Add another hip-length jacket over the top": "外面再多疊一件齊臀外套",
-        "Pull the shirt tail down to mid-thigh": "把襯衫下擺硬拉到大腿中段"
-      }
+      "options": [
+        "拉開長度層次：短版針織、微露挺括襯衫擺、加長大衣",
+        "外面再多疊一件齊臀外套",
+        "把襯衫下擺硬拉到大腿中段"
+      ]
     }
   },
   "exams": {
