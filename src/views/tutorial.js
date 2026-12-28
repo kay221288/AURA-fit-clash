@@ -1,6 +1,7 @@
 import { S, enterOpen, closetOpen } from '../state.js';
 import { COPY } from './calibration.js';
 import { e, I, sparkle } from '../lib/ui.js';
+import { t, tRule } from '../lib/i18n.js';
 import CLOSET_LINES from '../lib/closetLines.json';
 
 // The 4-Act C.L.O.S.E.T. tutorial flow:
@@ -145,8 +146,8 @@ function tutorialPair() {
 // After a pick: the chosen look and a comment on why. Chips fill the box; Send moves on.
 function tutorialCommentScene(board) {
   const pick = S.tutorialPick; if (!pick) return '';
-  const chips = COMMENT_CHIPS.map((chip) => `<button type="button" data-action="tutorial-chip" data-tag="${chip}">${chip}</button>`).join('');
-  return `<div class="arena-scene is-waiting is-comment"><div class="duel-lane lane-left">${board(pick.winner, 'back')}</div><div class="scene-copy"><h2>Why ${e(pick.winner.name)}’s look?</h2><form class="comment-form" id="tutorial-comment-form"><div class="comment-chips" role="group" aria-label="Quick reasons">${chips}</div><label class="sr-only" for="tutorial-comment">Your comment</label><textarea id="tutorial-comment" name="comment" rows="2" maxlength="140" required placeholder="e.g. The coat makes it"></textarea><button class="button primary" type="submit">Send ${I('Arrow', 15)}</button></form></div></div>`;
+  const chips = COMMENT_CHIPS.map((chip) => `<button type="button" data-action="tutorial-chip" data-tag="${e(tRule(chip))}">${e(tRule(chip))}</button>`).join('');
+  return `<div class="arena-scene is-waiting is-comment"><div class="duel-lane lane-left">${board(pick.winner, 'back')}</div><div class="scene-copy"><h2>${e(t('battle.whyLook', 'Why {name}’s look?', { name: pick.winner.name }))}</h2><form class="comment-form" id="tutorial-comment-form"><div class="comment-chips" role="group" aria-label="${e(t('battle.quickReasonsAria', 'Quick reasons'))}">${chips}</div><label class="sr-only" for="tutorial-comment">${e(t('battle.yourCommentSr', 'Your comment'))}</label><textarea id="tutorial-comment" name="comment" rows="2" maxlength="140" required placeholder="${e(t('battle.commentPlaceholder', 'e.g. The coat makes it'))}"></textarea><button class="button primary" type="submit">${e(t('battle.send', 'Send'))} ${I('Arrow', 15)}</button></form></div></div>`;
 }
 
 const sameView = (view) => !view || S.view === view;
@@ -487,10 +488,10 @@ function duelDock() {
 }
 
 function duelUnlockBody() {
-  return `<span class="fit-eyebrow">LEVEL ${S.store.duelMinLevel || 2}</span><h2 id="duel-unlock-title">Start your own clash.</h2><p class="reward-gain">${sparkle()} Theme · Players · Length</p><button class="button primary" data-action="duel-tutorial-start">Show me ${I('Arrow', 16)}</button>`;
+  return `<span class="fit-eyebrow">${e(t('tutorial.duelLevelEyebrow', 'LEVEL {level}', { level: S.store.duelMinLevel || 2 }))}</span><h2 id="duel-unlock-title">${e(t('tutorial.duelUnlockTitle', 'Start your own clash.'))}</h2><p class="reward-gain">${sparkle()} ${e(t('tutorial.duelUnlockGain', 'Theme · Players · Length'))}</p><button class="button primary" data-action="duel-tutorial-start">${e(t('tutorial.showMe', 'Show me'))} ${I('Arrow', 16)}</button>`;
 }
 function duelDoneBody() {
-  return `<span class="fit-eyebrow">YOUR CLASH</span><h2 id="duel-done-title">It’s live.</h2><p class="reward-gain">${sparkle()} Create · Enter · Win</p><button class="button primary" data-action="close-modal">Keep playing ${I('Arrow', 16)}</button>`;
+  return `<span class="fit-eyebrow">${e(t('tutorial.yourClashEyebrow', 'YOUR CLASH'))}</span><h2 id="duel-done-title">${e(t('tutorial.duelDoneTitle', 'It’s live.'))}</h2><p class="reward-gain">${sparkle()} ${e(t('tutorial.duelDoneGain', 'Create · Enter · Win'))}</p><button class="button primary" data-action="close-modal">${e(t('modals.keepPlaying', 'Keep playing'))} ${I('Arrow', 16)}</button>`;
 }
 
 // Tutorial window (.coach-dock) is replaced by C.L.O.S.E.T.'s own dialogue bubble (.coach-say).
@@ -530,7 +531,7 @@ function coachDialogue() {
 }
 
 function tutorialDoneBody() {
-  return `<span class="fit-eyebrow">TUTORIAL</span><h2 id="tutorial-done-title">You're in the game.</h2><p class="reward-gain">${sparkle()} Learn · Wardrobe · Streak · Diary · Judge · C.L.O.S.E.T. · Enter</p><button class="button primary" data-action="close-modal">Keep playing ${I('Arrow', 16)}</button>`;
+  return `<span class="fit-eyebrow">${e(t('tutorial.tutEyebrow', 'TUTORIAL'))}</span><h2 id="tutorial-done-title">${e(t('tutorial.tutDoneTitle', "You're in the game."))}</h2><p class="reward-gain">${sparkle()} ${e(t('tutorial.tutDoneGain', 'Learn · Wardrobe · Streak · Diary · Judge · C.L.O.S.E.T. · Enter'))}</p><button class="button primary" data-action="close-modal">${e(t('modals.keepPlaying', 'Keep playing'))} ${I('Arrow', 16)}</button>`;
 }
 
 export {

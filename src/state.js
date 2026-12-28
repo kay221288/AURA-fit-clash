@@ -21,6 +21,7 @@ export const views = () => ['Learn', 'Battle', 'Wardrobe', 'Profile'];
 
 export const S = {
   // session
+  lang: 'en',
   user: null,
   session: null,
   store: null,

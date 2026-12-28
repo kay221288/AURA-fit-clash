@@ -22,8 +22,15 @@ button.name-rating-inline:hover { background: rgba(255, 255, 255, .14); }
 .profile-signout .link-button, .profile-signout .erase-link { min-height: 44px; padding-inline: 8px; }
 .name-quote { margin: 8px 0 0; font: italic 15px/1.5 var(--font-display); color: #f3dfd3; }
 .badges { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.name-board-actions { flex: none; display: flex; align-items: center; gap: 10px; }
 .name-edit { flex: none; min-height: 44px; border: 1px solid #d9ad52; background: transparent; color: var(--bone); }
 .name-edit:hover { background: rgba(255, 255, 255, .12); }
+.lang-picker { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border: 1px solid #d9ad52; border-radius: var(--r-pill); background: rgba(25, 6, 10, .36); color: var(--bone); font: 600 13px/1 var(--font-ui); cursor: pointer; transition: background 160ms ease, border-color 160ms ease; }
+.lang-picker:hover { background: rgba(255, 255, 255, .12); border-color: var(--gold-light); }
+.lang-picker .icon { flex: none; color: var(--gold-light); pointer-events: none; }
+.lang-select { appearance: none; -webkit-appearance: none; border: 0; background: transparent; color: var(--bone); font: inherit; padding: 10px 18px 10px 0; cursor: pointer; outline: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23ecd3a2' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 0 center; }
+.lang-select option { background: #3b080d; color: #f8efe9; }
+.lang-picker:focus-within { outline: 2px solid var(--gold-light); outline-offset: 3px; }
 .name-board :focus-visible { outline: 2px solid var(--gold-light); outline-offset: 3px; }
 
 /* Style Diary modal: the illustrated open hardcover book itself is the dialog */
@@ -209,7 +216,9 @@ button.name-rating-inline:hover { background: rgba(255, 255, 255, .14); }
   .name-who { flex: 1 1 0; min-width: 0; }
   .name-row { justify-content: flex-start; }
   .name-quote { display: none; }
-  .name-edit { flex-basis: 100%; }
+  .name-board-actions { flex-basis: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .name-board-actions .lang-picker { justify-content: center; width: 100%; box-sizing: border-box; }
+  .name-board-actions .name-edit { width: 100%; }
   .win-scroll { display: none; }
   .win-one { display: block; container-type: inline-size; width: min(100%, 330px); margin: 12px auto 0; }
   .win-one .win-case { aspect-ratio: 746 / 470; background-image: url(/room/win-cabinet-one.webp); }

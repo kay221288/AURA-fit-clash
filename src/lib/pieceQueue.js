@@ -3,6 +3,7 @@
 // prefilled from /api/items/detect, and saved only when the player taps Save.
 import { e } from './ui.js';
 import { cropPhoto } from './photo.js';
+import { t, tCategory, tDynamic } from './i18n.js';
 
 export const MAX_PHOTOS = 10;
 export const CATEGORIES = ['top', 'bottom', 'dress', 'shoes', 'outerwear', 'accessory'];
@@ -47,26 +48,26 @@ export function releasePiece(id) {
   pieces.delete(id);
 }
 
-const categoryOptions = (chosen) => CATEGORIES.map((c) => `<option value="${c}" ${c === chosen ? 'selected' : ''}>${c[0].toUpperCase() + c.slice(1)}</option>`).join('');
+const categoryOptions = (chosen) => CATEGORIES.map((c) => `<option value="${c}" ${c === chosen ? 'selected' : ''}>${e(tCategory(c[0].toUpperCase() + c.slice(1)))}</option>`).join('');
 
 const CURTAIN_HTML = '<span class="garment-curtain" aria-hidden="true"><span class="garment-curtain-rod"></span><span class="garment-curtain-panel curtain-left"></span><span class="garment-curtain-panel curtain-right"></span><span class="garment-curtain-valance"></span></span>';
 
 function rowHtml(id, url, guess, fallbackCategory) {
   const category = CATEGORIES.includes(guess.category) ? guess.category : fallbackCategory;
   return `<li class="queue-row" data-piece="${id}">
-    <button type="button" class="queue-thumb is-working" aria-pressed="false" aria-label="Show the original photo" disabled><img src="${url}" alt="">${CURTAIN_HTML}</button>
+    <button type="button" class="queue-thumb is-working" aria-pressed="false" aria-label="${e(t('pieceQueue.showOriginal', 'Show the original photo'))}" disabled><img src="${url}" alt="">${CURTAIN_HTML}</button>
     <div class="queue-fields">
-      <label class="queue-keep"><input type="checkbox" checked> Save this piece</label>
-      <input name="piece_name" required maxlength="80" placeholder="Piece name" aria-label="Piece name" value="${e(guess.name || '')}">
-      <div class="form-row"><select name="piece_category" aria-label="Category">${categoryOptions(category)}</select><input name="piece_color" maxlength="50" placeholder="Color" aria-label="Color" value="${e(guess.color || '')}"></div>
-      <small class="queue-status" role="status">${FIRST_RUN}</small>
+      <label class="queue-keep"><input type="checkbox" checked> ${e(t('pieceQueue.saveThisPiece', 'Save this piece'))}</label>
+      <input name="piece_name" required maxlength="80" placeholder="${e(t('modals.pieceName', 'Piece name'))}" aria-label="${e(t('modals.pieceName', 'Piece name'))}" value="${e(guess.name || '')}">
+      <div class="form-row"><select name="piece_category" aria-label="${e(t('modals.category', 'Category'))}">${categoryOptions(category)}</select><input name="piece_color" maxlength="50" placeholder="${e(t('modals.color', 'Color'))}" aria-label="${e(t('modals.color', 'Color'))}" value="${e(guess.color || '')}"></div>
+      <small class="queue-status" role="status">${e(t('pieceQueue.firstRun', FIRST_RUN))}</small>
     </div>
   </li>`;
 }
 
 function tidyButtonHtml(done = false) {
-  const label = done ? 'Regenerate' : 'Tidy photo';
-  return `<button type="button" class="queue-tidy-btn${done ? ' is-done' : ''}" data-queue-tidy><span>${label}</span><span class="coin-cost-chip"><img class="coin-art" src="${COIN_ART}" alt="" width="16" height="16">1</span></button>`;
+  const label = done ? t('pieceQueue.regenerate', 'Regenerate') : t('pieceQueue.tidyPhoto', 'Tidy photo');
+  return `<button type="button" class="queue-tidy-btn${done ? ' is-done' : ''}" data-queue-tidy><span>${e(label)}</span><span class="coin-cost-chip"><img class="coin-art" src="${COIN_ART}" alt="" width="16" height="16">1</span></button>`;
 }
 
 function cutRow(id, row, remote, aiTidy) {
@@ -82,10 +83,10 @@ function cutRow(id, row, remote, aiTidy) {
       thumb.disabled = false;
       // A worn piece is cut out with the body around it; a flat-lay photo is the clean fix.
       status.textContent = piece.fromOutfit
-        ? 'Cut from your outfit photo. Use 1 Clean Fit coin for a studio shot.'
-        : 'Background removed. Tap the photo to compare, or tidy with 1 coin.';
+        ? t('pieceQueue.cutFromOutfit', 'Cut from your outfit photo. Use 1 Clean Fit coin for a studio shot.')
+        : t('pieceQueue.bgRemoved', 'Background removed. Tap the photo to compare, or tidy with 1 coin.');
     } catch {
-      status.textContent = "Couldn't remove the background, so the original photo will be saved.";
+      status.textContent = t('pieceQueue.bgFailed', "Couldn't remove the background, so the original photo will be saved.");
     } finally {
       thumb.classList.remove('is-working');
       if (aiTidy && pieces.has(id) && !row.querySelector('[data-queue-tidy]')) {
@@ -104,9 +105,9 @@ async function tidyRow(id, row, aiTidy) {
   const btn = row.querySelector('[data-queue-tidy]');
   const before = status.textContent;
   piece.tidying = true;
-  if (btn) { btn.disabled = true; btn.querySelector('span').textContent = 'Tidying…'; }
+  if (btn) { btn.disabled = true; btn.querySelector('span').textContent = t('pieceQueue.tidying', 'Tidying…'); }
   thumb.classList.add('is-working');
-  status.textContent = 'Making the Clean Fit studio photo… this can take up to a minute.';
+  status.textContent = t('pieceQueue.makingStudio', 'Making the Clean Fit studio photo… this can take up to a minute.');
   const work = (async () => {
     try {
       const realSource = piece.cut || piece.crop;
@@ -123,19 +124,19 @@ async function tidyRow(id, row, aiTidy) {
       thumb.disabled = false; thumb.classList.add('is-ai');
       row.querySelector('.queue-pick')?.remove();
       // AI can invent details (an exposed button fly, a new pocket), so the player picks with both in view.
-      const pick = `<div class="queue-pick" role="group" aria-label="Photo to show">${[['ai', url, 'AI photo', true], ['mine', thumb.dataset.original, 'My photo', false]]
-        .map(([choice, src, label, on]) => `<button type="button" class="queue-choice" data-choice="${choice}" aria-pressed="${on}"><img src="${src}" alt="">${label}</button>`).join('')}</div>`;
+      const pick = `<div class="queue-pick" role="group" aria-label="${e(t('pieceQueue.photoToShowAria', 'Photo to show'))}">${[['ai', url, t('pieceQueue.aiPhoto', 'AI photo'), true], ['mine', thumb.dataset.original, t('pieceQueue.myPhoto', 'My photo'), false]]
+        .map(([choice, src, label, on]) => `<button type="button" class="queue-choice" data-choice="${choice}" aria-pressed="${on}"><img src="${src}" alt="">${e(label)}</button>`).join('')}</div>`;
       status.insertAdjacentHTML('beforebegin', pick);
       if (btn) {
         btn.classList.add('is-done');
-        btn.querySelector('span').textContent = 'Regenerate';
+        btn.querySelector('span').textContent = t('pieceQueue.regenerate', 'Regenerate');
       }
-      status.textContent = 'Same piece? Pick one. Your real photo is kept for checks.';
+      status.textContent = t('pieceQueue.samePiecePrompt', 'Same piece? Pick one. Your real photo is kept for checks.');
     } catch (error) {
       status.textContent = error?.status === 402
-        ? 'No Clean Fit coins left. Top up to tidy this piece.'
-        : `${before} (${error.message || 'Could not tidy right now.'})`;
-      if (btn) btn.querySelector('span').textContent = piece.ai ? 'Regenerate' : 'Tidy photo';
+        ? t('pieceQueue.noCoins', 'No Clean Fit coins left. Top up to tidy this piece.')
+        : `${before} (${tDynamic(error.message) || t('pieceQueue.couldNotTidy', 'Could not tidy right now.')})`;
+      if (btn) btn.querySelector('span').textContent = piece.ai ? t('pieceQueue.regenerate', 'Regenerate') : t('pieceQueue.tidyPhoto', 'Tidy photo');
     } finally {
       piece.tidying = false;
       thumb.classList.remove('is-working');
@@ -152,7 +153,7 @@ async function addPhoto(file, list, { detect, remote, aiTidy, fallbackCategory }
   const holder = document.createElement('li');
   holder.className = 'queue-row is-finding';
   const preview = URL.createObjectURL(file);
-  holder.innerHTML = `<span class="queue-thumb is-working"><img src="${preview}" alt="">${CURTAIN_HTML}</span><small class="queue-status" role="status">Finding the pieces in this photo…</small>`;
+  holder.innerHTML = `<span class="queue-thumb is-working"><img src="${preview}" alt="">${CURTAIN_HTML}</span><small class="queue-status" role="status">${e(t('pieceQueue.findingPieces', 'Finding the pieces in this photo…'))}</small>`;
   list.append(holder);
   let guesses = [];
   const status = holder.querySelector('.queue-status');
@@ -162,11 +163,11 @@ async function addPhoto(file, list, { detect, remote, aiTidy, fallbackCategory }
   if (!readable) {
     URL.revokeObjectURL(preview);
     holder.className = 'queue-row is-note';
-    holder.innerHTML = `<small class="queue-status" role="status">${NOT_A_PHOTO}</small>`;
+    holder.innerHTML = `<small class="queue-status" role="status">${e(t('pieceQueue.notAPhoto', NOT_A_PHOTO))}</small>`;
     return;
   }
   const small = await cropPhoto(file, [0, 0, 1, 1]).catch(() => file); // ~1024 px: a fraction of a phone photo's upload
-  try { guesses = await withRetry(() => detect(small), (s) => { status.textContent = `Busy, trying again in ${s} s…`; }); } catch { guesses = []; }
+  try { guesses = await withRetry(() => detect(small), (s) => { status.textContent = t('pieceQueue.busyRetry', 'Busy, trying again in {s} s…', { s }); }); } catch { guesses = []; }
   if (mine !== batch) { URL.revokeObjectURL(preview); return; }
   if (!guesses.length) guesses = [{ name: '', category: null, color: '', box: null }];
   let usedPreview = false;
@@ -199,7 +200,7 @@ async function fill(files, list, { detect, remote, aiTidy = null, fallbackCatego
     // The big thumb toggles; on an AI row the two choice buttons set it directly and stay in sync.
     const showOriginal = (thumb, original) => {
       thumb.setAttribute('aria-pressed', String(original));
-      thumb.setAttribute('aria-label', original ? 'Show the clean cut-out' : 'Show the original photo');
+      thumb.setAttribute('aria-label', original ? t('pieceQueue.showCutout', 'Show the clean cut-out') : t('pieceQueue.showOriginal', 'Show the original photo'));
       thumb.classList.toggle('is-original', original);
       thumb.querySelector('img').src = original ? thumb.dataset.original : thumb.dataset.cut;
       thumb.closest('.queue-row')?.querySelectorAll('.queue-choice').forEach((button) => {

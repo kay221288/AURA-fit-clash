@@ -1,0 +1,701 @@
+{
+  "units": {
+    "c1": {
+      "title": "剪裁工坊"
+    },
+    "c2": {
+      "title": "染坊色域"
+    },
+    "c3": {
+      "title": "織品工坊"
+    }
+  },
+  "lessons": {
+    "c1-l1": {
+      "title": "線條畫布"
+    },
+    "c1-l2": {
+      "title": "三等分比例"
+    },
+    "c1-l3": {
+      "title": "肩線剪裁"
+    },
+    "c1-l4": {
+      "title": "褲腳垂墜"
+    },
+    "c1-l5": {
+      "title": "量感平衡"
+    },
+    "c1-l6": {
+      "title": "視覺份量"
+    },
+    "c2-l1": {
+      "title": "中性基底色"
+    },
+    "c2-l2": {
+      "title": "同色與深淺層次"
+    },
+    "c2-l3": {
+      "title": "色環配色組合"
+    },
+    "c2-l4": {
+      "title": "60-30-10 法則"
+    },
+    "c2-l5": {
+      "title": "冷暖色調與場合"
+    },
+    "c3-l1": {
+      "title": "硬挺與垂墜"
+    },
+    "c3-l2": {
+      "title": "織紋與光澤"
+    },
+    "c3-l3": {
+      "title": "針織粗細度"
+    },
+    "c3-l4": {
+      "title": "季節份量感"
+    },
+    "c3-l5": {
+      "title": "領型與領口"
+    },
+    "c3-l6": {
+      "title": "層次下擺"
+    }
+  },
+  "stages": {
+    "c1-l1-s1": {
+      "title": "線條畫布",
+      "caption": "敞開的縱向線條能拉長身形；橫向斷點則會截斷視線並標出腰線。",
+      "panels": [
+        "縱向線條（顯高）",
+        "橫向截斷（分割）"
+      ]
+    },
+    "c1-l1-s2": {
+      "prompt": "點出讓 A 看起來更高的關鍵。",
+      "why": "敞開的前襟從肩部延伸到下擺，畫出兩道俐落的縱向線條。",
+      "hotspots": {
+        "coat-edge": "敞開的大衣前襟",
+        "collar": "衣領",
+        "cuff": "袖口",
+        "shoe": "鞋履"
+      }
+    },
+    "c1-l1-s3": {
+      "prompt": "哪一套看起來更高挑？",
+      "why": "單一色調讓視線自然上下延伸，不被打斷。"
+    },
+    "c1-l1-s4": {
+      "prompt": "加上一層單品，拉長這套高對比內搭的身形。",
+      "why": "敞開的長大衣在前身拉出兩道連續縱線，即使內搭黑白高對比也能顯高。",
+      "rack": {
+        "open-coat": "敞開長大衣",
+        "closed-blazer": "扣起短版西裝外套",
+        "short-cardigan": "扣起短版針織開襟衫"
+      }
+    },
+    "c1-l2-s1": {
+      "title": "三等分比例",
+      "caption": "將上下身切分在約三分之一處最顯修長——五五分會壓扁整體線條。"
+    },
+    "c1-l2-s2": {
+      "prompt": "把上衣紮到三分之一的位置。",
+      "why": "縮短上半身比例，雙腿自然顯得更修長。"
+    },
+    "c1-l2-s3": {
+      "prompt": "提高腰線位置。",
+      "why": "無論上衣落在哪裡，褲頭位置決定了比例的分割點。"
+    },
+    "c1-l2-s4": {
+      "prompt": "替這件裙子換一件上衣，找回三等分比例。",
+      "why": "同樣的 ⅓ · ⅔ 比例也適用裙裝與針織：露出腰線就能拉長下半身。",
+      "rack": {
+        "tucked-knit": "紮進腰線的海軍藍針織",
+        "long-hoodie": "長版連帽上衣",
+        "long-tee": "未紮進褲頭的 T 恤"
+      }
+    },
+    "c1-l3-s1": {
+      "title": "肩線剪裁",
+      "caption": "經典正裝肩線應落在肩骨上；落肩與插肩則是刻意的寬鬆剪裁。",
+      "panels": [
+        "自然肩線（正裝）",
+        "墊肩",
+        "插肩袖（寬鬆）",
+        "落肩（寬鬆）"
+      ]
+    },
+    "c1-l3-s2": {
+      "prompt": "點出 A 版型合身的關鍵。",
+      "why": "經典正裝唯有肩縫對齊肩骨，袖子才能筆直俐落地垂落。",
+      "hotspots": {
+        "shoulder-seam": "肩縫線",
+        "lapel": "翻領",
+        "button": "鈕扣",
+        "cuff": "袖口"
+      }
+    },
+    "c1-l3-s3": {
+      "prompt": "哪一件大衣的肩線最合身？",
+      "why": "同樣的肩線法則，套用在厚重布料上依然成立。"
+    },
+    "c1-l3-s4": {
+      "prompt": "拯救這件經典西裝外套下垂的肩線。",
+      "why": "將正裝肩縫對齊肩骨即可消除袖口凹陷；落肩設計請留給休閒寬鬆版型。",
+      "rack": {
+        "natural-blazer": "合肩西裝外套",
+        "wide-blazer": "過寬肩線西裝外套",
+        "narrow-blazer": "過窄肩線西裝外套"
+      }
+    },
+    "c1-l4-s1": {
+      "title": "褲腳垂墜",
+      "caption": "合身褲腳應俐落輕觸鞋面；寬褲則能駕馭更有份量的自然垂摺。"
+    },
+    "c1-l4-s2": {
+      "prompt": "將褲腳調整至微摺長度。",
+      "why": "合身褲管在幾乎無摺或微摺時，能展現最俐落的腿部線條。"
+    },
+    "c1-l4-s3": {
+      "prompt": "點出 A 勝出的細節。",
+      "why": "多餘布料堆積在窄褲腳踝處會起皺，並讓腿看起來更短。",
+      "hotspots": {
+        "hem": "褲腳下擺",
+        "lapel": "翻領",
+        "cuff": "袖口",
+        "waist": "腰線"
+      }
+    },
+    "c1-l4-s4": {
+      "prompt": "哪一種褲腳垂摺最符合褲管寬度？",
+      "why": "寬褲管能自然垂墜出半摺層次；窄褲管則沒有空間容納多餘布料。"
+    },
+    "c1-l5-s1": {
+      "title": "量感平衡",
+      "caption": "一件寬鬆單品搭配一條俐落線條——上下皆寬時，需要結構感或腰線來定錨。",
+      "panels": [
+        "上寬 · 下窄",
+        "上窄 · 下寬",
+        "失去定錨"
+      ]
+    },
+    "c1-l5-s2": {
+      "prompt": "換掉一件單品來拯救這套穿搭。",
+      "why": "俐落窄管線條能替寬鬆上衣撐出清晰的輪廓框架。",
+      "rack": {
+        "slim-jeans": "修身直筒牛仔褲",
+        "wide-trousers": "寬版長褲",
+        "wide-cargo": "寬鬆工裝褲"
+      }
+    },
+    "c1-l5-s3": {
+      "prompt": "哪一件上衣最能平衡下身？",
+      "why": "下半身已有份量感，上身保持貼合才能勾勒出清楚輪廓。"
+    },
+    "c1-l5-s4": {
+      "prompt": "點出替 A 的寬褲穩住結構的關鍵。",
+      "why": "紮進褲頭的明確腰線能替寬褲建立視覺支點，不至於顯得鬆垮漂浮。",
+      "hotspots": {
+        "waist": "紮進褲頭的腰線",
+        "collar": "衣領",
+        "cuff": "袖口",
+        "knee": "膝部"
+      }
+    },
+    "c1-l6-s1": {
+      "title": "視覺份量",
+      "caption": "鞋履的視覺份量要與褲腳呼應——厚重寬褲需要紮實的鞋款撐住重心。",
+      "panels": [
+        "厚重",
+        "輕盈",
+        "俐落"
+      ]
+    },
+    "c1-l6-s2": {
+      "prompt": "點出替 A 平衡重心的細節。",
+      "why": "鞋履穩穩撐住了褲管的視覺份量。",
+      "hotspots": {
+        "shoe": "鞋履",
+        "hem": "褲腳下擺",
+        "waist": "腰線",
+        "collar": "衣領"
+      }
+    },
+    "c1-l6-s3": {
+      "prompt": "換一雙更合適的鞋。",
+      "why": "讓鞋履的視覺份量與褲腳寬度相呼應。",
+      "rack": {
+        "lug-loafer": "厚齒底樂福鞋",
+        "strappy-sandal": "細帶涼鞋",
+        "thin-slide": "薄底拖鞋"
+      }
+    },
+    "c1-l6-s4": {
+      "prompt": "哪一雙鞋最能撐住寬版丹寧的份量？",
+      "why": "厚磅丹寧自帶視覺重量；厚底鞋能穩住重心，不會被褲管吞沒。"
+    },
+    "c2-l1-s0": {
+      "title": "中性色是穿搭基底",
+      "caption": "黑、白、灰、海軍藍、駝色與丹寧幾乎能與所有色彩和諧共處。"
+    },
+    "c2-l1-q1": {
+      "prompt": "哪一組色盤全是中性色？",
+      "why": "海軍藍、駝色與白色都是中性色；橘色則屬於彩色。"
+    },
+    "c2-l1-q2": {
+      "prompt": "亮紅色上衣最適合搭哪一組基底？",
+      "why": "中性色能讓單一亮色成為主角；再加兩個彩色只會互相搶戲。"
+    },
+    "c2-l1-q3": {
+      "prompt": "駝色屬於……",
+      "why": "駝色與黑、海軍藍同屬百搭基底色。",
+      "options": {
+        "A neutral": "中性色",
+        "An accent colour": "點綴亮色",
+        "A pastel": "粉彩色"
+      }
+    },
+    "c2-l1-q4": {
+      "prompt": "哪一套穿搭具備中性基底？",
+      "why": "中性基底能讓那一件亮色單品脫穎而出。"
+    },
+    "c2-l1-q5": {
+      "prompt": "這套穿搭少了什麼？",
+      "why": "三個亮色疊在一起又沒有中性色，視覺上完全沒有安定點。",
+      "options": {
+        "A neutral anchor": "穩住視覺的中性色",
+        "More colour": "更多色彩",
+        "A bigger bag": "更大的包包"
+      }
+    },
+    "c2-l2-s0": {
+      "title": "單一色系，多重深淺",
+      "caption": "混搭淺、中、深色階，並加入材質變化，避免整體顯得平淡。"
+    },
+    "c2-l2-q1": {
+      "prompt": "哪一組屬於同色階搭配（單色不同深淺）？",
+      "why": "深、中、淺藍：同一個色相，三種深淺層次。"
+    },
+    "c2-l2-q2": {
+      "prompt": "哪一組同色階色盤更有層次深度？",
+      "why": "同色階搭配需要從深到淺的明顯跨度，才會顯得立體。"
+    },
+    "c2-l2-q3": {
+      "prompt": "從頭到腳貫徹單一色系的穿法稱為……",
+      "why": "Mono 意為「單一」，指從上衣到鞋履皆採同一色系。",
+      "options": {
+        "Monochrome": "單色系穿搭（Monochrome）",
+        "Colour blocking": "撞色色塊",
+        "Complementary": "互補配色"
+      }
+    },
+    "c2-l2-q4": {
+      "prompt": "哪一套全米色穿搭看起來更有質感？",
+      "why": "針織、麂皮與棉質的紋理對比，補上了色彩留白的層次感。"
+    },
+    "c2-l2-q5": {
+      "prompt": "要怎麼讓這套造型更有層次？",
+      "why": "每件單品都落在相同中間調，只要拉開一階深或淺就能跳出來。",
+      "options": {
+        "A lighter or darker shade": "加入更淺或更深的同色階",
+        "A second bright colour": "再加第二個高飽和亮色",
+        "Nothing to change": "不需要調整"
+      }
+    },
+    "c2-l3-s0": {
+      "title": "對比色與鄰近色",
+      "caption": "色環對角（藍＋橘）張力十足；相鄰色（藍＋綠）則柔和協調。"
+    },
+    "c2-l3-q1": {
+      "prompt": "哪一組是互補色（色環正對面）？",
+      "why": "藍色與橘色位於色環兩端，形成大膽鮮明的對比。"
+    },
+    "c2-l3-q2": {
+      "prompt": "哪一組是類似色（色環相鄰）？",
+      "why": "黃色與橘色相鄰排列，視覺上自然又舒服。"
+    },
+    "c2-l3-q3": {
+      "prompt": "紫色與黃色屬於……",
+      "why": "兩者在色環上正好位於正對面。",
+      "options": {
+        "Complementary": "互補色",
+        "Analogous": "類似色",
+        "Neutral": "中性色"
+      }
+    },
+    "c2-l3-q4": {
+      "prompt": "哪一套更適合悠閒的週日早午餐？",
+      "why": "鄰近色顯得輕鬆愜意；高張力互補色則過於搶眼。"
+    },
+    "c2-l3-q5": {
+      "prompt": "這套配色哪裡不對勁？",
+      "why": "互補色應讓其中一色主導，另一色退居點綴。",
+      "options": {
+        "Two opposites at full strength": "兩個互補色同時全飽和硬碰硬",
+        "Too many neutrals": "中性色太多",
+        "Shoes too dark": "鞋子顏色太深"
+      }
+    },
+    "c2-l4-s0": {
+      "title": "60 · 30 · 10",
+      "caption": "主色基底、次要輔色，再加上一點畫龍點睛的點綴色。"
+    },
+    "c2-l4-q1": {
+      "prompt": "哪一組符合 60-30-10 比例？",
+      "why": "60% 主色、30% 輔助色、10% 點綴色。"
+    },
+    "c2-l4-q2": {
+      "prompt": "這裡的紅色扮演的是……",
+      "why": "占比最小的就是點綴色，專門用來抓住目光。",
+      "options": {
+        "Base": "主色（60%）",
+        "Secondary": "輔色（30%）",
+        "Accent": "點綴色（10%）"
+      }
+    },
+    "c2-l4-q3": {
+      "prompt": "哪一組有清晰的點綴色？",
+      "why": "芥末黃在灰白基底上格外亮眼；淺灰則容易融進背景裡。"
+    },
+    "c2-l4-q4": {
+      "prompt": "哪一套只有一個明確焦點色？",
+      "why": "單一紅色點綴能聚焦視線；全身都是紅反而失去主角。"
+    },
+    "c2-l4-q5": {
+      "prompt": "最適合這套的 10% 點綴是？",
+      "why": "小面積暖色點綴能喚醒中性基底；花俏印花則會喧賓奪主。",
+      "options": {
+        "A rust scarf": "一條鐵鏽紅圍巾",
+        "Another beige layer": "再疊一件米色單品",
+        "A multi-colour print jacket": "一件多色印花外套"
+      }
+    },
+    "c2-l5-s0": {
+      "title": "暖色與冷色",
+      "caption": "暖色：紅、橘、黃、駝。冷色：藍、綠、紫、灰。面試宜沉穩，派對可更奔放。"
+    },
+    "c2-l5-q1": {
+      "prompt": "哪一組色盤全是暖色調？",
+      "why": "鐵鏽紅、芥末黃與駝色全數偏向暖調。"
+    },
+    "c2-l5-q2": {
+      "prompt": "這個顏色屬於……",
+      "why": "岩灰色帶有藍色底韻，屬於冷色調。",
+      "options": {
+        "Warm": "暖色調",
+        "Cool": "冷色調"
+      }
+    },
+    "c2-l5-q3": {
+      "prompt": "哪一套適合求職面試？",
+      "why": "海軍藍、白與灰傳遞沉穩且值得信賴的專業印象。"
+    },
+    "c2-l5-q4": {
+      "prompt": "哪一套適合夜晚派對？",
+      "why": "深邃寶石色配上金色點綴，自帶夜晚華麗氛圍。"
+    },
+    "c2-l5-q5": {
+      "prompt": "場合規定：求職面試。哪裡不合宜？",
+      "why": "螢光色像要去跑趴，面試配色應保持沉穩克制。",
+      "options": {
+        "Colour too loud for the occasion": "色彩對場合來說過於張揚",
+        "Too many neutrals": "中性色太多",
+        "Nothing": "沒有問題"
+      }
+    },
+    "c3-l1-s1": {
+      "title": "硬挺與垂墜",
+      "caption": "硬挺布料撐得起建築感輪廓；垂墜布料則順著身形自然流動。",
+      "panels": [
+        "硬挺帆布 · 撐起廓形",
+        "垂墜真絲 · 貼合流動"
+      ]
+    },
+    "c3-l1-s2": {
+      "prompt": "哪一件能維持俐落廓形？",
+      "why": "硬挺斜紋棉能壓出刀鋒般的俐落褲線；柔軟人造絲則會自然塌成軟摺。"
+    },
+    "c3-l1-s3": {
+      "prompt": "你想穿出一件翻領挺拔的結構感西裝外套，哪種布料撐得起剪裁？",
+      "why": "正裝剪裁需要帶挺度的布料；薄針織或透膚雪紡會在肩線與翻領處軟塌。",
+      "options": {
+        "Heavy wool twill or cotton canvas": "厚磅羊毛斜紋布或純棉帆布",
+        "Thin draped viscose jersey": "輕薄垂墜人造絲針織布",
+        "Sheer silk chiffon": "透膚真絲雪紡"
+      }
+    },
+    "c3-l2-s1": {
+      "title": "織紋與光澤",
+      "caption": "織法決定光感：斜紋呈現霧面肌理，府綢平整俐落，緞面則帶出流動光澤。",
+      "panels": [
+        "斜紋 · 霧面斜向肌理",
+        "緞面 · 絲滑流動光澤",
+        "府綢 · 平整挺括霧面"
+      ]
+    },
+    "c3-l2-s2": {
+      "prompt": "哪一件布料最能捕捉光線？",
+      "why": "緞面長浮線能反射明亮高光；霧面純棉府綢則會柔順吸光。"
+    },
+    "c3-l2-s3": {
+      "prompt": "你穿了一件亮面緞面襯衫，搭哪種下身最能平衡光澤？",
+      "why": "單一亮面焦點配上霧面布料最顯高級；全身反光只會互相搶戲。",
+      "options": {
+        "Matte wool or cotton twill trousers": "霧面羊毛或純棉斜紋長褲",
+        "Glossy patent leather trousers": "亮面漆皮長褲",
+        "Shiny metallic satin joggers": "金屬光澤緞面縮口褲"
+      }
+    },
+    "c3-l3-s1": {
+      "title": "針織粗細度",
+      "caption": "細針織服貼好當內搭；粗麻花自帶份量感，適合放在最外層。",
+      "panels": [
+        "細針織 · 平整服貼",
+        "粗麻花 · 增加體積"
+      ]
+    },
+    "c3-l3-s2": {
+      "prompt": "哪一件適合疊穿在西裝外套裡？",
+      "why": "細針織能服貼打底，讓西裝外套平順垂落；粗麻花會把胸口和手臂撐得鼓脹。"
+    },
+    "c3-l3-s3": {
+      "prompt": "如何穿厚實粗麻花毛衣才不會把袖子撐爆？",
+      "why": "粗針織本身就有份量，要嘛外罩寬鬆大衣留出餘裕，要嘛直接單穿當主角。",
+      "options": {
+        "Under a roomy overcoat, or as the outer layer": "穿在寬鬆大衣裡面，或直接當作外層",
+        "Under a slim tailored blazer": "塞進合身正裝西裝外套裡",
+        "Stuffed under a fitted denim jacket": "硬塞進貼身牛仔外套裡面"
+      }
+    },
+    "c3-l4-s1": {
+      "title": "季節份量感",
+      "caption": "從頭到腳的布料份量應保持一致——輕盈亞麻配涼鞋，厚實羊毛配硬挺靴款。",
+      "panels": [
+        "夏季 · 輕盈亞麻",
+        "冬季 · 厚磅羊毛"
+      ]
+    },
+    "c3-l4-s2": {
+      "prompt": "哪一套的季節份量最協調？",
+      "why": "厚重羊毛大衣與針織搭法蘭絨長褲和靴子才穩重；透薄亞麻短褲會顯得頭重腳輕。"
+    },
+    "c3-l4-s3": {
+      "prompt": "套上厚重翻毛羊皮冬裝大衣時，哪種下身最能穩住視覺重心？",
+      "why": "厚實外套需要具份量的下身與靴履支撐，才不會顯得頭重腳輕。",
+      "options": {
+        "Heavy wool flannel trousers and leather boots": "厚磅羊毛法蘭絨長褲與皮靴",
+        "Sheer white linen shorts and flip-flops": "輕薄白亞麻短褲與夾腳拖",
+        "Paper-thin cotton shorts and flat sandals": "超薄棉質短褲與平底涼鞋"
+      }
+    },
+    "c3-l5-s1": {
+      "title": "領型與領口",
+      "caption": "領口是臉部的畫框：雙側領尖務必對稱，也別讓三層領口擠在一起。",
+      "panels": [
+        "俐落對稱",
+        "外翹與卡領"
+      ]
+    },
+    "c3-l5-s2": {
+      "prompt": "哪一組領口疊穿最俐落？",
+      "why": "平整的襯衫領能乖乖收進西裝翻領內；厚重連帽會把布料全堆在脖子上。"
+    },
+    "c3-l5-s3": {
+      "prompt": "圓領毛衣內搭尖領襯衫時，領尖該怎麼整理？",
+      "why": "對稱才有刻意打理的質感；一邊翹出來、一邊皺在裡面立刻顯得倉促。",
+      "options": {
+        "Both points tucked neatly inside, or both flat and even": "兩側領尖整齊收進領內，或雙雙平順對稱翻出",
+        "One point sticking out and one crumpled inside": "一側領尖翹出、另一側皺在裡面",
+        "Stacked between a hoodie and a blazer": "夾在連帽衫與西裝外套之間堆疊"
+      }
+    },
+    "c3-l6-s1": {
+      "title": "層次下擺",
+      "caption": "錯開各層衣長，讓每道下擺都有專屬階梯——長度撞在一起只會在臀部擠成一團。",
+      "panels": [
+        "階梯層次下擺",
+        "擠成一團的下擺"
+      ]
+    },
+    "c3-l6-s2": {
+      "prompt": "哪一套的下擺層次最俐落？",
+      "why": "短版飛行外套下露出約一掌寬的 T 恤邊最自然；過長的下擺會拖垮整體線條。"
+    },
+    "c3-l6-s3": {
+      "prompt": "針織衫、襯衫和大衣全卡在臀部中段擠成一團，該怎麼救？",
+      "why": "讓每層各自停在不同的垂直高度——及腰針織、微露襯衫擺、過膝大衣——輪廓瞬間俐落。",
+      "options": {
+        "Stagger lengths: shorter knit, crisp shirt peek, longer coat": "拉開長度層次：短版針織、微露挺括襯衫擺、加長大衣",
+        "Add another hip-length jacket over the top": "外面再多疊一件齊臀外套",
+        "Pull the shirt tail down to mid-thigh": "把襯衫下擺硬拉到大腿中段"
+      }
+    }
+  },
+  "exams": {
+    "c1-exam": {
+      "title": "綜合實戰考",
+      "issues": {
+        "Broken vertical": "縱向線條被截斷",
+        "Halves, not thirds": "變成五五身，非三等分",
+        "Seam off the shoulder": "肩縫滑落肩骨外",
+        "Puddling hem": "褲腳布料堆積",
+        "Volume everywhere": "上下身全寬失去重心",
+        "Shoe too light": "鞋履視覺過輕"
+      }
+    },
+    "c2-exam": {
+      "title": "色彩測驗",
+      "issues": {
+        "No neutral anchor": "缺少中性色定錨",
+        "Flat tonal (one shade only)": "同色過於扁平（缺乏深淺差）",
+        "Opposites fighting 50/50": "互補色五五對撞互搶",
+        "Too many accents": "點綴色過多失焦",
+        "Wrong colour for the occasion": "配色不符場合氛圍"
+      }
+    },
+    "c3-exam": {
+      "title": "織品測驗",
+      "issues": {
+        "Limp tailoring": "正裝布料過軟塌陷",
+        "Too much shine": "全身反光過度",
+        "Bulk under a jacket": "外套內搭過厚鼓脹",
+        "Season weight clash": "上下季節份量衝突",
+        "Trapped collar": "領尖卡住不對稱"
+      }
+    }
+  },
+  "examItems": {
+    "c1-x1": {
+      "prompt": "評斷這套穿搭",
+      "fixes": {
+        "Front-tuck at the waist": "將上衣前擺紮進腰線",
+        "Add a longer coat": "多加一件長大衣",
+        "Swap to chunkier shoes": "換上更厚重的鞋款"
+      }
+    },
+    "c1-x2": {
+      "prompt": "評斷這套穿搭",
+      "fixes": {
+        "Size down or tailor the shoulder": "換小一號或修改肩線",
+        "Roll the sleeves": "把袖子捲起來",
+        "Add a belt": "加上一條皮帶"
+      }
+    },
+    "c1-x3": {
+      "prompt": "評斷這套穿搭",
+      "fixes": {
+        "Hem to a slight break": "改短褲長至微摺",
+        "Wear a longer top": "換一件更長的上衣",
+        "Add a wide belt": "繫上一條寬腰帶"
+      }
+    },
+    "c1-x4": {
+      "prompt": "評斷這套穿搭",
+      "fixes": {
+        "Swap to slim straight trousers": "換成修身直筒長褲",
+        "Add a puffer on top": "上身再疊一件羽絨外套",
+        "Swap to wider trousers": "換成更寬的褲子"
+      }
+    },
+    "c1-x5": {
+      "prompt": "評斷這套穿搭",
+      "fixes": {
+        "Swap to a lug-sole loafer": "換上厚齒底樂福鞋",
+        "Swap to a thinner sandal": "換成更薄的涼鞋",
+        "Untuck the tee": "把 T 恤拉出來不紮"
+      }
+    },
+    "c1-x6": {
+      "prompt": "目標：拉長整體身形",
+      "fixes": {
+        "Add an open long coat or drop the contrast belt": "外搭敞開長大衣，或拿掉高對比腰帶",
+        "Add a wider contrast belt": "換上一條更寬的高對比腰帶",
+        "Cuff the trousers higher": "把褲腳捲得更高"
+      }
+    },
+    "c2-x1": {
+      "prompt": "評斷這套穿搭",
+      "fixes": {
+        "Swap the trousers for black or denim": "把褲子換成黑色或丹寧",
+        "Add another bright bag": "再背一個亮色包包",
+        "Change the shoes to neon": "把鞋子換成螢光色"
+      }
+    },
+    "c2-x2": {
+      "prompt": "評斷這套穿搭",
+      "fixes": {
+        "Add a lighter or darker layer or a textured knit": "加入更深或更淺的層次，或改搭有紋理的針織",
+        "Add a red and a green piece": "各加一件紅色與綠色單品",
+        "Make every piece the exact same grey": "把每件單品都換成一模一樣的灰"
+      }
+    },
+    "c2-x3": {
+      "prompt": "評斷這套穿搭",
+      "fixes": {
+        "Swap the trousers for a neutral and keep green as a small accent": "將長褲換成中性色，只留綠色當小面積點綴",
+        "Add a bright red hat": "加一頂亮紅色帽子",
+        "Add bright green shoes": "換上亮綠色鞋子"
+      }
+    },
+    "c2-x4": {
+      "prompt": "評斷這套穿搭",
+      "fixes": {
+        "Keep the red tie and swap the rest to neutrals": "保留紅領帶當主角，其餘配件換回中性色",
+        "Add a red belt too": "再多加一條紅色皮帶",
+        "Swap the navy suit for red": "把海軍藍西裝換成全紅"
+      }
+    },
+    "c2-x5": {
+      "prompt": "場合規定：求職面試",
+      "fixes": {
+        "Swap to navy, grey or white with one subtle accent": "改穿海軍藍、灰或白，搭配一處低調點綴",
+        "Add neon sneakers": "換上螢光球鞋",
+        "Add a second neon top": "再多疊一件螢光上衣"
+      }
+    },
+    "c3-x1": {
+      "prompt": "評斷這套穿搭",
+      "fixes": {
+        "Switch to crisp wool or cotton twill": "改穿挺括羊毛或純棉斜紋布",
+        "Add a glossy satin scarf": "多配一條亮面緞面絲巾",
+        "Size down the jersey jacket": "把軟針織外套換小一號"
+      }
+    },
+    "c3-x2": {
+      "prompt": "評斷這套穿搭",
+      "fixes": {
+        "Keep one glossy piece and anchor with matte fabrics": "只保留一件亮面單品，其餘改用霧面材質定錨",
+        "Swap the shoes for metallic silver": "把鞋子換成金屬銀色",
+        "Add a patent leather trench coat": "再外罩一件漆皮風衣"
+      }
+    },
+    "c3-x3": {
+      "prompt": "評斷這套穿搭",
+      "fixes": {
+        "Swap to a fine-gauge knit underneath": "內搭換成服貼細針織",
+        "Button the slim blazer tighter": "把合身西裝外套扣得更緊",
+        "Add a second chunky scarf": "再多圍一條粗針織圍巾"
+      }
+    },
+    "c3-x4": {
+      "prompt": "評斷這套穿搭",
+      "fixes": {
+        "Pair the coat with wool flannel trousers and boots": "改搭羊毛法蘭絨長褲與靴款",
+        "Swap the sandals for thinner flip-flops": "把涼鞋換成更薄的夾腳拖",
+        "Add a heavier wool scarf with the linen shorts": "配亞麻短褲再加一條厚羊毛圍巾"
+      }
+    },
+    "c3-x5": {
+      "prompt": "評斷這套穿搭",
+      "fixes": {
+        "Set both collar points neatly inside or flat and even": "將兩側領尖整齊收進領內，或平順對稱擺好",
+        "Pull the second collar point higher up": "把另一邊領尖拉得更高",
+        "Layer a bulky hoodie under the sweater": "毛衣裡面再塞一件厚連帽衫"
+      }
+    }
+  },
+  "placement": {
+    "prompt": "哪一套更成立？"
+  }
+}

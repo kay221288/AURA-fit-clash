@@ -1,8 +1,9 @@
 import { S } from '../state.js';
 import { api } from './api.js';
 import { demoLearn, isDemo } from './demoStore.js';
-import { loadDemoLessons } from './demoLessons.js';
+import { loadDemoExamKeysZh, loadDemoLessons } from './demoLessons.js';
 import { playSfx } from './sfx.js';
+import { ensureLessonI18n, isZh, t } from './i18n.js';
 
 // The Style Academy controller: loads the lessons once, runs a lesson (a concept plate, then
 // stages; a wrong answer comes back at the end), a practice round of missed stages, and a chapter
@@ -56,9 +57,10 @@ function newRun(lesson, practice = false) {
 }
 
 async function startLesson(id) {
+  if (isZh()) await ensureLessonI18n();
   if (!S.lessons) await loadLessons();
   const lesson = findLesson(id);
-  if (!lesson?.stages?.length) { ctx.showError(new Error('That lesson isn’t ready yet.')); return; }
+  if (!lesson?.stages?.length) { ctx.showError(new Error(t('school.lessonNotReady', 'That lesson isn’t ready yet.'))); return; }
   await ctx.transition(() => {
     S.lesson = newRun(lesson);
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -189,8 +191,14 @@ function examNext() {
 }
 
 // Grades locally in demo mode with the same rule as aura/lessons.py grade_exam.
-function gradeHere(exam, answers) {
-  const results = exam.items.map((item) => { const a = answers[item.id] || {}; const issueOk = a.issue === item.issue; const fixOk = a.fix === item.fix; return { id: item.id, issueOk, fixOk, ok: issueOk && fixOk, issue: item.issue, fix: item.fix, why: item.why }; });
+function gradeHere(exam, answers, whyZhMap = null) {
+  const results = exam.items.map((item) => {
+    const a = answers[item.id] || {};
+    const issueOk = a.issue === item.issue;
+    const fixOk = a.fix === item.fix;
+    const whyZh = whyZhMap?.[item.id];
+    return { id: item.id, issueOk, fixOk, ok: issueOk && fixOk, issue: item.issue, fix: item.fix, why: item.why, ...(whyZh ? { whyZh } : {}) };
+  });
   const correct = results.filter((row) => row.ok).length;
   return { results, correct, total: results.length, passed: correct >= Math.min(4, results.length) };
 }
@@ -200,9 +208,12 @@ async function submitExam() {
   run.result = null; run.error = ''; ctx.render(); ctx.focus('.focus-title');
   const prevLevel = S.store.level?.level || 0;
   const answers = Object.fromEntries(Object.entries(run.answers).map(([id, a]) => [id, { issue: a.issue, fix: a.fix }]));
+  // Chosen outside try so Rollup drops demo exam keys from production builds (mirrors calibration.js).
+  const loadDemoKeys = isDemo ? loadDemoExamKeysZh : null;
   try {
     if (isDemo) {
-      const graded = gradeHere(run.exam, answers); const ref = `exam:${run.unitId}`;
+      const whyZhMap = loadDemoKeys ? await loadDemoKeys().catch(() => null) : null;
+      const graded = gradeHere(run.exam, answers, whyZhMap); const ref = `exam:${run.unitId}`;
       const paid = graded.passed && !S.store.lessonRefs?.includes(ref) ? 40 : 0;
       if (graded.passed) S.store = demoLearn(S.store, ref, paid);
       run.result = { ...graded, paid, streak: S.store.streak };
@@ -212,7 +223,7 @@ async function submitExam() {
     }
     const leveledUp = (S.store.level?.level || 0) > prevLevel;
     if (S.modal !== 'reward') playSfx(run.result.passed ? (leveledUp ? 'fanfare' : 'chapterPass') : 'examRetry');
-    if (run.result.paid) ctx.rewardToast(`+${run.result.paid} AURA · Exam passed`);
+    if (run.result.paid) ctx.rewardToast(isZh() ? `+${run.result.paid} AURA · 通過測驗` : `+${run.result.paid} AURA · Exam passed`);
   } catch (error) { run.error = error.message || 'Could not grade the exam.'; }
   if (S.exam === run) { ctx.render(); ctx.focus('.focus-title'); }
 }

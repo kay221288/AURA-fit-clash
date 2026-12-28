@@ -1,6 +1,7 @@
 // Clean Fit Coins: HUD pill, inline wardrobe strip, and Coin Shop modal.
 import { S } from '../state.js';
 import { e, I } from '../lib/ui.js';
+import { isZh, t, tCount } from '../lib/i18n.js';
 
 export const COIN_ART = '/room/tidy-coin.webp';
 
@@ -11,6 +12,18 @@ export const DEFAULT_COIN_PACKS = [
   { id: 'coin-40', name: 'Full Atelier', coins: 40, priceCents: 999, price: '$9.99', perCoin: '$0.25/coin', currency: 'usd', badge: 'Best Value' },
   { id: 'coin-100', name: 'Runway Vault', coins: 100, priceCents: 1999, price: '$19.99', perCoin: '$0.20/coin', currency: 'usd', badge: '' },
 ];
+
+const PACK_NAMES = {
+  'Capsule Pack': 'coins.packCapsule',
+  'Closet Refresh': 'coins.packRefresh',
+  'Full Atelier': 'coins.packAtelier',
+  'Runway Vault': 'coins.packVault',
+};
+const PACK_BADGES = {
+  Starter: 'coins.badgeStarter',
+  'Most Popular': 'coins.badgePopular',
+  'Best Value': 'coins.badgeBest',
+};
 
 export function coinState(store = S.store) {
   const raw = store?.coins;
@@ -49,65 +62,72 @@ export function coinIcon(size = 20, cls = '') {
 export function resetCountdown(iso) {
   if (!iso) return '00:00 UTC';
   const ms = Date.parse(iso) - Date.now();
-  if (!Number.isFinite(ms) || ms <= 0) return 'soon';
+  if (!Number.isFinite(ms) || ms <= 0) return t('coins.soon', 'soon');
   const totalMin = Math.max(1, Math.ceil(ms / 60000));
   const h = Math.floor(totalMin / 60);
   const m = totalMin % 60;
-  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+  return isZh()
+    ? (h > 0 ? `${h} 小時 ${m} 分` : `${m} 分鐘`)
+    : (h > 0 ? `${h}h ${m}m` : `${m}m`);
 }
 
 // Compact gilded pill showing live Clean Fit Coin count + '+' trigger for the Coin Shop.
 export function coinPill({ variant = 'sidebar' } = {}) {
   const c = coinState();
-  const label = `${c.total} Clean Fit ${c.total === 1 ? 'coin' : 'coins'}. Open Clean Fit coin shop`;
-  const freeDot = c.freeToday > 0 ? '<span class="coin-free-dot" title="Daily free coin ready" aria-hidden="true"></span>' : '';
-  return `<button type="button" class="coin-pill is-${e(variant)}" data-modal="coin-shop" aria-label="${e(label)}" title="Clean Fit Coins (${c.freeToday} daily free · ${c.paid} paid)">
-    <span class="coin-art-wrap" aria-hidden="true">${coinIcon(variant === 'sidebar' ? 24 : 24)}${freeDot}</span>
+  const label = t('coins.pillAria', `${c.total} Clean Fit ${c.total === 1 ? 'coin' : 'coins'}. Open Clean Fit coin shop`, { n: c.total });
+  const title = t('coins.pillTitle', `Clean Fit Coins (${c.freeToday} daily free · ${c.paid} paid)`, { free: c.freeToday, paid: c.paid });
+  const freeDot = c.freeToday > 0 ? `<span class="coin-free-dot" title="${e(t('coins.freeDotTitle', 'Daily free coin ready'))}" aria-hidden="true"></span>` : '';
+  return `<button type="button" class="coin-pill is-${e(variant)}" data-modal="coin-shop" aria-label="${e(label)}" title="${e(title)}">
+    <span class="coin-art-wrap" aria-hidden="true">${coinIcon(24)}${freeDot}</span>
     <strong class="coin-count">${c.total}</strong>
-    <span class="coin-pill-label">Clean Fit</span>
+    <span class="coin-pill-label">${e(t('coins.pillLabel', 'Clean Fit'))}</span>
     <span class="coin-plus" aria-hidden="true">+</span>
   </button>`;
 }
 
-// Inline coin strip inside Add a piece modal (replaces the old BYOK API-key line).
+// Inline coin strip inside Add a piece modal.
 export function coinStrip() {
   const c = coinState();
   const detail = c.freeToday > 0
-    ? `<strong>${c.total}</strong> Clean Fit ${c.total === 1 ? 'coin' : 'coins'} · 1 free today`
+    ? t('coins.stripFree', `<strong>${c.total}</strong> Clean Fit ${c.total === 1 ? 'coin' : 'coins'} · 1 free today`, { total: c.total })
     : c.total > 0
-      ? `<strong>${c.total}</strong> Clean Fit ${c.total === 1 ? 'coin' : 'coins'}`
-      : `<strong>0</strong> coins · free coin in ${e(resetCountdown(c.resetsAt))}`;
-  return `<div class="coin-strip">${coinIcon(24)}<span>${detail}</span><button type="button" class="link-button" data-modal="coin-shop">Get coins</button></div>`;
+      ? t('coins.stripPaid', `<strong>${c.total}</strong> Clean Fit ${c.total === 1 ? 'coin' : 'coins'}`, { total: c.total })
+      : t('coins.stripZero', '<strong>0</strong> coins · free coin in {time}', { time: e(resetCountdown(c.resetsAt)) });
+  return `<div class="coin-strip">${coinIcon(24)}<span>${detail}</span><button type="button" class="link-button" data-modal="coin-shop">${e(t('coins.getCoins', 'Get coins'))}</button></div>`;
 }
 
-// Coin Shop sheet body: balance split (daily free + paid) and 4 Stripe Checkout packs.
+// Coin Shop sheet body: balance split (daily free + paid) and 4 checkout packs.
 export function coinShopBody() {
   const c = coinState();
   const busy = S.coinBusyPack || '';
   const freeNote = c.freeToday > 0
-    ? 'Ready to use'
-    : `Resets in ${resetCountdown(c.resetsAt)}`;
+    ? t('coins.readyToUse', 'Ready to use')
+    : t('coins.resetsIn', 'Resets in {time}', { time: resetCountdown(c.resetsAt) });
 
   const packsHtml = c.packs.map((pack) => {
     const popular = pack.badge === 'Most Popular';
     const best = pack.badge === 'Best Value';
     const isBusy = busy === pack.id;
-    const noun = pack.coins === 1 ? 'coin' : 'coins';
+    const badgeLabel = pack.badge ? (PACK_BADGES[pack.badge] ? t(PACK_BADGES[pack.badge], pack.badge) : pack.badge) : '';
+    const packName = PACK_NAMES[pack.name] ? t(PACK_NAMES[pack.name], pack.name) : pack.name;
+    const perCoin = isZh() && typeof pack.perCoin === 'string' && pack.perCoin.endsWith('/coin')
+      ? t('coins.perCoin', pack.perCoin, { price: pack.perCoin.replace('/coin', '') })
+      : pack.perCoin;
     const stack = pack.coins >= 15
       ? `<span class="coin-stack is-triple" aria-hidden="true">${coinIcon(34)}${coinIcon(34)}${coinIcon(34)}</span>`
       : pack.coins >= 5
         ? `<span class="coin-stack is-double" aria-hidden="true">${coinIcon(34)}${coinIcon(34)}</span>`
         : `<span class="coin-stack is-single" aria-hidden="true">${coinIcon(38)}</span>`;
     return `<article class="coin-pack${popular ? ' is-popular' : ''}${best ? ' is-best' : ''}" role="listitem">
-      ${pack.badge ? `<span class="coin-pack-badge">${e(pack.badge)}</span>` : ''}
+      ${badgeLabel ? `<span class="coin-pack-badge">${e(badgeLabel)}</span>` : ''}
       ${stack}
       <div class="coin-pack-meta">
-        <strong>${pack.coins} ${noun}</strong>
-        <span>${e(pack.name)}</span>
-        <small>${e(pack.perCoin)}</small>
+        <strong>${e(tCount(pack.coins, 'coin', 'coin'))}</strong>
+        <span>${e(packName)}</span>
+        <small>${e(perCoin)}</small>
       </div>
       <button type="button" class="button ${popular ? 'primary' : 'outline'} coin-buy-btn" data-action="buy-coins" data-id="${e(pack.id)}" ${busy ? 'disabled' : ''}>
-        ${isBusy ? 'Opening…' : e(pack.price)}
+        ${isBusy ? e(t('coins.opening', 'Opening…')) : e(pack.price)}
       </button>
     </article>`;
   }).join('');
@@ -117,21 +137,21 @@ export function coinShopBody() {
       <span class="coin-hero-glow"></span>
       ${coinIcon(76, 'coin-hero-art')}
     </div>
-    <h2 id="coin-shop-title">Clean Fit Coins</h2>
-    <p class="coin-shop-sub">1 coin regenerates 1 garment into a studio product photo.</p>
+    <h2 id="coin-shop-title">${e(t('coins.shopTitle', 'Clean Fit Coins'))}</h2>
+    <p class="coin-shop-sub">${e(t('coins.shopSub', '1 coin regenerates 1 garment into a studio product photo.'))}</p>
   </header>
-  <div class="coin-balance-row" aria-label="Your Clean Fit coin balance">
+  <div class="coin-balance-row" aria-label="${e(t('coins.balanceAria', 'Your Clean Fit coin balance'))}">
     <div class="coin-balance-card${c.freeToday > 0 ? ' is-ready' : ''}">
-      <span class="coin-balance-kicker">Daily free</span>
+      <span class="coin-balance-kicker">${e(t('coins.dailyFree', 'Daily free'))}</span>
       <strong>${c.freeToday} / ${c.dailyAllowance}</strong>
       <small>${e(freeNote)}</small>
     </div>
     <div class="coin-balance-card">
-      <span class="coin-balance-kicker">Purchased</span>
+      <span class="coin-balance-kicker">${e(t('coins.purchased', 'Purchased'))}</span>
       <strong>${c.paid}</strong>
-      <small>Never expire</small>
+      <small>${e(t('coins.neverExpire', 'Never expire'))}</small>
     </div>
   </div>
-  <div class="coin-pack-grid" role="list" aria-label="Coin packs">${packsHtml}</div>
-  <p class="coin-shop-foot">${I('Check', 14)}<span>Cards, Apple Pay &amp; Google Pay via Polar. Daily free coin resets at 00:00 UTC and does not stack.</span></p>`;
+  <div class="coin-pack-grid" role="list" aria-label="${e(t('coins.packsAria', 'Coin packs'))}">${packsHtml}</div>
+  <p class="coin-shop-foot">${I('Check', 14)}<span>${e(t('coins.shopFoot', 'Cards, Apple Pay & Google Pay via Polar. Daily free coin resets at 00:00 UTC and does not stack.'))}</span></p>`;
 }

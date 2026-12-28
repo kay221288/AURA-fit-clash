@@ -32,8 +32,8 @@
   --ease-expo: cubic-bezier(.16, 1, .3, 1);
   /* one tracking scale: Playfair headlines a touch tight, UI text near neutral, small caps opened up */
   --track-display: -.015em; --track-ui: .02em; --track-caps: .1em; --track-caps-wide: .16em;
-  --font-display: 'Playfair Display', Georgia, serif;
-  --font-ui: 'DM Sans', Arial, sans-serif;
+  --font-display: 'Playfair Display', 'Noto Serif TC', 'Songti TC', 'PMingLiU', Georgia, serif;
+  --font-ui: 'DM Sans', 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', Arial, sans-serif;
   --sidebar-width: 208px;
   /* one spacing scale (4px base) for marketing pages */
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px;
@@ -54,4 +54,15 @@
   --sidebar: #312718; --sidebar-glow: #3f301c; --sidebar-line: #5a4a33; --nav-active: #a42b27;
   --brass: linear-gradient(180deg, #ffdf8e, #f6aa37 38%, #9a601a 62%, #f3bd5c);
   --floor-h: 40px;
+}
+
+/* Traditional Mandarin typography refinements: crisp CJK spacing and upright display clarity */
+:root[lang="zh-Hant"] {
+  --track-display: 0.01em;
+  --track-ui: 0.015em;
+  --track-caps: 0.05em;
+  --track-caps-wide: 0.08em;
+}
+:root[lang="zh-Hant"] :where(h1, h2, h3, .name-quote, .diary-folio, .win-plate span, .contract-oath, .contract-bound, .contract-sig-hint, .duel-head strong, .verify-plaque-title, .clash-vote-hint, .closet-line) {
+  font-style: normal;
 }

@@ -14,8 +14,8 @@ RUN npm ci --no-audit --no-fund
 COPY index.html vite.config.js ./
 COPY public ./public
 COPY src ./src
-# The Learn page bundles the lesson outline (and, for the demo, the full manifest).
-COPY lessons/outline.json lessons/manifest.json ./lessons/
+# The Learn page bundles the lesson outline and zh-Hant overlay (and, for the demo, the full manifest).
+COPY lessons/outline.json lessons/manifest.json lessons/zh-Hant.json lessons/exam-keys.zh-Hant.json ./lessons/
 RUN npm run build
 
 # --- 2. Run the Python server -------------------------------------------------

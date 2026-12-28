@@ -943,6 +943,40 @@
   display: block;
 }
 
+/* Masks baked-in "+ Upload Mirror Selfie / Head to toe" on verify-mirror.webp in zh-Hant */
+.verify-mirror-zh-mask {
+  position: absolute;
+  top: 34%;
+  left: 20%;
+  right: 20%;
+  height: 23%;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 4px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #f3e6d6 0%, #efe0ce 100%);
+  color: #6b151d;
+  text-align: center;
+  pointer-events: none;
+}
+.verify-mirror-zh-mask .verify-mirror-icon {
+  width: 36px;
+  height: 28px;
+  color: #7d1922;
+}
+.verify-mirror-zh-mask strong {
+  font: 700 clamp(11px, 1.15vw, 13.5px)/1.2 var(--font-ui);
+  color: #6b151d;
+}
+.verify-mirror-zh-mask small {
+  font: 500 clamp(10px, 0.95vw, 11.5px)/1.2 var(--font-ui);
+  color: #93534e;
+}
+
 /* Native phone Back / Front camera + Save controls pinned inside the mirror foot */
 .verify-mirror-tools {
   position: absolute;

@@ -361,6 +361,58 @@
   display: flex;
 }
 
+/* Localized HTML gold plaque replacing login-button.webp in zh-Hant */
+.sanctum-submit.is-zh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 12px 28px;
+  border-radius: 10px;
+  border: 2px solid #f5d88f;
+  background: linear-gradient(180deg, #f3d284 0%, #c99232 52%, #8e5f14 100%);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 248, 224, 0.72), inset 0 -2px 4px rgba(56, 30, 8, 0.45);
+  color: #2b1507;
+  font: 700 16px/1.1 var(--font-display);
+  letter-spacing: 0.14em;
+  text-shadow: 0 1px 0 rgba(255, 238, 190, 0.55);
+}
+.sanctum-submit.is-zh .sanctum-submit-label {
+  display: inline-block;
+}
+.sanctum-submit.is-zh:disabled .sanctum-submit-label {
+  opacity: 0;
+}
+
+/* Subtle corner language toggle on Auth Gate & Sign-In */
+.auth-lang-toggle {
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(235, 199, 120, 0.45);
+  background: rgba(18, 10, 8, 0.68);
+  color: #f3dfb8;
+  font: 600 12px/1 var(--font-ui);
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+.auth-lang-toggle:hover {
+  background: rgba(42, 18, 14, 0.88);
+  border-color: #f0cb82;
+}
+.auth-lang-toggle:focus-visible {
+  outline: 2px solid #f0cb82;
+  outline-offset: 2px;
+}
+
 .sanctum-links {
   display: flex;
   flex-wrap: wrap;
@@ -690,6 +742,24 @@
   opacity: 0;
 }
 
+/* Masks baked-in "SIGNATURE OF THE INITIATE" on contract-paper.webp in zh-Hant */
+.contract-sig-caption {
+  position: absolute;
+  top: 64.5%;
+  left: 24%;
+  right: 24%;
+  height: 5.4%;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse 92% 100% at 50% 50%, #f1e3c7 76%, rgba(241, 227, 199, 0) 100%);
+  color: #4d2c19;
+  font: 600 clamp(10px, 1.35vw, 13px)/1 var(--font-display);
+  letter-spacing: 0.18em;
+  pointer-events: none;
+}
+
 .contract-sig-clear {
   position: absolute;
   top: 38%;
@@ -821,6 +891,29 @@
 
 .contract-seal-btn:disabled {
   cursor: default;
+}
+
+/* Masks baked-in "SEAL & ENTER" plate on contract-paper.webp in zh-Hant */
+.contract-seal-btn.is-zh {
+  top: 86%;
+  left: 30.2%;
+  right: 30.2%;
+  height: 7.4%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  border: 1.5px solid #f6db93;
+  background: linear-gradient(180deg, #f3d284 0%, #c99232 54%, #8e5f14 100%);
+  box-shadow: 0 3px 10px rgba(42, 18, 8, 0.45), inset 0 1px 0 rgba(255, 248, 224, 0.72);
+  color: #2b1507;
+  font: 700 clamp(12px, 1.6vw, 15px)/1 var(--font-display);
+  letter-spacing: 0.14em;
+  text-shadow: 0 1px 0 rgba(255, 238, 190, 0.55);
+}
+.contract-seal-btn.is-zh:hover:not(:disabled) {
+  filter: brightness(1.08);
+  background: linear-gradient(180deg, #f7d990 0%, #d39b38 54%, #9a6918 100%);
 }
 
 .sanctum-footer {

@@ -37,6 +37,11 @@ export async function loadDemoPlacement() {
   return { prompt, items: items.map((item) => ({ id: item.id, options: item.images.map((image, index) => ({ id: String(index + 1), image })) })) };
 }
 
+export async function loadDemoExamKeysZh() {
+  const { default: keys } = await import('../../lessons/exam-keys.zh-Hant.json');
+  return keys;
+}
+
 export const CHAPTER_ONE_REF = /^(lesson:c1-l[0-9]+|exam:c1)$/; // server/aura/rules.py CHAPTER_ONE_REF
 export const SKIPPABLE_UNIT = 'c1'; // server/aura/lessons.py SKIPPABLE_UNIT: a passed placement check skips it
 
